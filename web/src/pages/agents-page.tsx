@@ -173,16 +173,14 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
       return { ...f, approvals };
     });
   // What a tool gets without a setting of its own, the way ToolApprovals decides it:
-  // a global deny, then this agent's setting for the whole connector, then aios.yaml,
-  // then a code connector's manifest; otherwise it runs without asking.
+  // aios.yaml, then a code connector's manifest; otherwise it runs without asking.
+  // An agent sets a connector granted with every tool as a whole, and one granted
+  // tool by tool per tool, never both.
   const global = data.approval_tools ?? {};
   const fallback = (tool: string): Fallback => {
     const server = tool.startsWith("mcp__") ? tool.slice(5).split("__")[0] : null;
     const all = server ? `mcp__${server}__*` : null;
     const configured = global[tool] ?? (all && tool !== all ? global[all] : undefined);
-    if (configured === "deny") return "deny";
-    const own = all && tool !== all ? form.approvals[all] : undefined;
-    if (own) return own;
     if (configured) return configured;
     const asked = server ? (data.connectors.find((c) => c.name === server)?.asked ?? []) : [];
     if (tool === all) return asked.length || Object.keys(global).some((t) => t.startsWith(`mcp__${server}__`)) ? "mixed" : "allow";
@@ -206,7 +204,9 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         const [server, name] = tool.slice(5).split("__");
         const g = form.grants[server];
         if (!g) return true;
-        return g.on && (name === "*" || (!g.all && (g.tools.includes(name) || g.text.split(",").map((t) => t.trim()).includes(name))));
+        if (!g.on) return false;
+        if (name === "*") return g.all;
+        return !g.all && (g.tools.includes(name) || g.text.split(",").map((t) => t.trim()).includes(name));
       };
       const approvals = Object.fromEntries(Object.entries(form.approvals).filter(([t]) => granted(t)));
       const body = {
@@ -371,7 +371,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
                   />
                   {g.on ? (
                     <div className="mt-2 space-y-2 pl-6">
-                      <ToolCell approval={pick(`mcp__${c.name}__*`)}>
+                      <ToolCell approval={g.all ? pick(`mcp__${c.name}__*`) : null}>
                         <div className="flex gap-4 text-sm">
                           <label className="flex items-center gap-2">
                             <input type="radio" checked={g.all} onChange={() => setGrant(c.name, { all: true })} /> every tool
