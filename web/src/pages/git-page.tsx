@@ -401,7 +401,7 @@ function Uncommitted({ data }: { data: GitOverview }) {
 function SwitchDialog({ branch, data, onClose }: { branch: string; data: GitOverview; onClose: () => void }) {
   const refreshAll = useRefreshAll();
   const [busy, setBusy] = useState(false);
-  const go = async (edits: "refuse" | "commit" | "discard") => {
+  const go = async (edits: "refuse" | "commit" | "discard" | "carry") => {
     setBusy(true);
     try {
       await api("POST", "/api/git/switch", { branch, edits });
@@ -422,7 +422,8 @@ function SwitchDialog({ branch, data, onClose }: { branch: string; data: GitOver
         {data.clean ? null : (
           <div className="space-y-2 text-sm">
             <p>
-              There are uncommitted edits on <code>{data.current}</code>. Commit them there first, or discard them:
+              There are uncommitted edits on <code>{data.current}</code>. Take them along to <code>{branch}</code> (still uncommitted, to
+              commit there), commit them to <code>{data.current}</code> first, or discard them:
             </p>
             <EditList files={data.uncommitted} />
           </div>
@@ -440,8 +441,11 @@ function SwitchDialog({ branch, data, onClose }: { branch: string; data: GitOver
               <Button variant="outline" className="text-destructive" onClick={() => go("discard")} disabled={busy}>
                 Discard and switch
               </Button>
-              <Button onClick={() => go("commit")} disabled={busy}>
+              <Button variant="outline" onClick={() => go("commit")} disabled={busy}>
                 Commit to {data.current} and switch
+              </Button>
+              <Button onClick={() => go("carry")} disabled={busy}>
+                Take them along to {branch}
               </Button>
             </>
           )}

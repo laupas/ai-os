@@ -14,7 +14,7 @@ NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,60}(/[A-Za-z0-9][A-Za-z0-9._-]{
 PROTECTED = "main"
 OUTSIDE = "Edits made outside the console"
 
-type Edits = Literal["refuse", "commit", "discard"]
+type Edits = Literal["refuse", "commit", "discard", "carry"]
 
 
 class ConfigBranches:
@@ -78,7 +78,9 @@ class ConfigBranches:
 
     async def switch(self, name: str, edits: Edits = "refuse") -> None:
         """`edits` says what happens to uncommitted edits: refuse the switch,
-        commit them to the branch being left, or discard them."""
+        commit them to the branch being left, discard them, or carry them over to
+        `name`, still uncommitted (refused when `name` has other versions of
+        those files)."""
         async with self._store.lock:
             await self._known(name)
             committed = False
@@ -86,10 +88,17 @@ class ConfigBranches:
                 if edits == "refuse":
                     raise BranchError(
                         "there are uncommitted edits in the repository; "
-                        "commit or discard them first"
+                        "commit, discard or take them along"
                     )
-                committed = await self._settle(edits)
-            await asyncio.to_thread(self._repo.checkout, name)
+                if edits != "carry":
+                    committed = await self._settle(edits)
+            try:
+                await asyncio.to_thread(self._repo.checkout, name)
+            except RuntimeError as exc:
+                raise BranchError(
+                    f"the uncommitted edits cannot go along: {name} has other versions "
+                    f"of those files; commit or discard them instead ({exc})"
+                ) from exc
             await self._reload()
         log.info("switched the configuration to branch %s", name)
         if committed:

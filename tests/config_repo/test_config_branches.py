@@ -127,3 +127,20 @@ async def test_a_branch_is_reset_to_another_and_the_running_one_reloads(tmp_path
     for bad in ("old", "nope", "origin/main"):  # itself, unknown, never fetched
         with pytest.raises(BranchError):
             await branches.reset("old", bad)
+
+
+async def test_uncommitted_edits_go_along_to_another_branch_unless_it_differs(tmp_path) -> None:
+    w, branches = await _world(tmp_path)
+    await branches.create("dev", None)
+    (w.root / "agents" / "weather.md").write_text(HAND)
+    (w.root / "notes.txt").write_text("stray\n")
+    await branches.switch("dev", "carry")
+    assert w.repo.current_branch() == "dev"
+    assert {e["path"] for e in w.repo.uncommitted()} == {"agents/weather.md", "notes.txt"}
+    assert w.agents.get("weather").prompt == "Not committed.\n"  # type: ignore[union-attr]
+    await branches.settle("commit")  # on dev
+    await branches.switch("main")
+    (w.root / "agents" / "weather.md").write_text(HAND.replace("Not", "Never"))
+    with pytest.raises(BranchError):
+        await branches.switch("dev", "carry")  # dev has its own version of it
+    assert w.repo.current_branch() == "main" and not w.repo.is_clean()
