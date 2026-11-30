@@ -1,5 +1,6 @@
 from pydantic import BaseModel
 
+from aios.entities.agents.tool_approval import ToolApproval
 from aios.entities.users.audience_entry import AudienceEntry
 
 
@@ -20,6 +21,10 @@ class Agent(BaseModel):
     skills: list[str] = []
     connectors: dict[str, list[str] | None] = {}
     """Connector name to the tools granted on it; `None` as a value grants all."""
+    approvals: dict[str, ToolApproval] = {}
+    """Tool name (`mcp__<connector>__*` for all of a connector's) to whether this
+    agent's calls are asked first. Overrides `approval.tools`, except its `deny`; a
+    tool left out follows `approval.tools`."""
     available_to: list[AudienceEntry] | None = None
     """Who may talk to it or have it work for them: `everyone`, `group:<id>`,
     `role:<id>`, `user:<id>`. None: administrators only. The orchestrator is

@@ -8,6 +8,7 @@ from aios.agents.skill_catalog import SkillCatalog
 from aios.connectors.connector_catalog import ConnectorCatalog
 from aios.connectors.connector_status_board import ConnectorStatusBoard
 from aios.entities.agents.agent import Agent
+from aios.entities.agents.tool_approval import ToolApproval
 from aios.entities.connectors.connector import Connector
 from aios.entities.users.permission import Permission
 from aios.web.agent_edit_scope import AgentEditScope
@@ -34,6 +35,7 @@ class AgentRoutes(WebRoutes):
         board: ConnectorStatusBoard,
         builtin_tools: Callable[[], list[str]],
         scope: AgentEditScope,
+        approval_tools: Callable[[], dict[str, ToolApproval]] = dict,
     ) -> None:
         self._agents = agents
         self._skills = skills
@@ -41,14 +43,21 @@ class AgentRoutes(WebRoutes):
         self._board = board
         self._builtin_tools = builtin_tools
         self._scope = scope
+        self._approval_tools = approval_tools
 
     def _settings_of(self, connector: Connector) -> dict:
-        """A code connector's settings as they apply, and which of them are locked
-        against agents: shown on the agent, changed on the connector."""
+        """A code connector's settings as they apply, which of them are locked
+        against agents, and which tools its manifest asks for: shown on the agent,
+        changed on the connector."""
         code = self._connectors.code
         if code is None or not code.is_code(connector):
             return {}
-        return {"settings": code.settings(connector), "locked": sorted(code.locked(connector))}
+        manifest = code.manifest_of(connector)
+        return {
+            "settings": code.settings(connector),
+            "locked": sorted(code.locked(connector)),
+            "asked": manifest.approval.always if manifest else [],
+        }
 
     def register(self, app: web.Application) -> None:
         app.router.add_get("/api/agents", self._list)
@@ -101,6 +110,8 @@ class AgentRoutes(WebRoutes):
                 "builtin_tools": self._builtin_tools() if reach is None else [],
                 "groups": [{"id": g.id, "name": g.name} for g in self._scope.groups(caller)],
                 "orchestrator": AgentCatalog.ORCHESTRATOR,
+                # What `approval.tools` says, so an agent's "default" can say what it is.
+                "approval_tools": {k: v.value for k, v in self._approval_tools().items()},
             }
         )
 

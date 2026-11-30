@@ -16,10 +16,11 @@ import { CheckRow } from "@/components/ui/checkbox";
 import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { AudiencePicker } from "@/components/audience-picker";
-import { api, type Agent, type AgentsData } from "@/lib/api";
+import { api, type Agent, type AgentsData, type ToolApproval } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { goSaved, href } from "@/lib/router";
 import { can, useMe } from "@/lib/use-me";
+import { cn } from "@/lib/utils";
 
 // Which agent may use which built-in tool, skill and connector. ai-os enforces it in
 // code on every tool call; a change applies to the next turn, no restart.
@@ -117,7 +118,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
   const confirm = useConfirm();
   const isNew = name === "new";
   const a: Agent | undefined = isNew
-    ? { name: "", description: "", prompt: "", model: null, enabled: true, builtin_tools: [], skills: [], connectors: {}, fixed: false }
+    ? { name: "", description: "", prompt: "", model: null, enabled: true, builtin_tools: [], skills: [], connectors: {}, approvals: {}, fixed: false }
     : data.agents.find((x) => x.name === name);
   const isOrchestrator = a?.name === data.orchestrator;
   // Without administer, a fixed agent is read only, and grants that are not the caller's to give are kept as they are.
@@ -143,6 +144,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
     available: (a?.available_to ?? null) as string[] | null,
     builtin: new Set(a?.builtin_tools ?? []),
     skills: new Set(a?.skills ?? []),
+    approvals: { ...(a?.approvals ?? {}) } as Record<string, ToolApproval>,
     grants: Object.fromEntries(
       connectorList.map((c) => {
         const granted = a?.connectors[c.name];
@@ -163,6 +165,30 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
   };
   const setGrant = (c: string, patch: Partial<Grant>) =>
     setForm((f) => ({ ...f, grants: { ...f.grants, [c]: { ...f.grants[c], ...patch } } }));
+  const setApproval = (tool: string, value: ToolApproval | "") =>
+    setForm((f) => {
+      const approvals = { ...f.approvals };
+      if (value) approvals[tool] = value;
+      else delete approvals[tool];
+      return { ...f, approvals };
+    });
+  // What a tool gets without a setting of its own, the way ToolApprovals decides it:
+  // a global deny, then this agent's setting for the whole connector, then aios.yaml,
+  // then a code connector's manifest; otherwise it runs without asking.
+  const global = data.approval_tools ?? {};
+  const fallback = (tool: string): Fallback => {
+    const server = tool.startsWith("mcp__") ? tool.slice(5).split("__")[0] : null;
+    const all = server ? `mcp__${server}__*` : null;
+    const configured = global[tool] ?? (all && tool !== all ? global[all] : undefined);
+    if (configured === "deny") return "deny";
+    const own = all && tool !== all ? form.approvals[all] : undefined;
+    if (own) return own;
+    if (configured) return configured;
+    const asked = server ? (data.connectors.find((c) => c.name === server)?.asked ?? []) : [];
+    if (tool === all) return asked.length || Object.keys(global).some((t) => t.startsWith(`mcp__${server}__`)) ? "mixed" : "allow";
+    return asked.includes(tool.slice(7 + (server?.length ?? 0))) ? "ask" : "allow";
+  };
+  const pick = (tool: string) => <ApprovalPick value={form.approvals[tool]} fallback={fallback(tool)} onChange={(v) => setApproval(tool, v)} />;
 
   const save = useMutation({
     mutationFn: async () => {
@@ -174,6 +200,15 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         const pick = c.tools && c.tools.length ? g.tools : g.text.split(",").map((t) => t.trim()).filter(Boolean);
         connectors[c.name] = g.all ? null : pick;
       }
+      // Only settings for what is granted; a tool not offered here keeps its setting.
+      const granted = (tool: string) => {
+        if (!tool.startsWith("mcp__")) return form.builtin.has(tool) || !builtins.includes(tool);
+        const [server, name] = tool.slice(5).split("__");
+        const g = form.grants[server];
+        if (!g) return true;
+        return g.on && (name === "*" || (!g.all && (g.tools.includes(name) || g.text.split(",").map((t) => t.trim()).includes(name))));
+      };
+      const approvals = Object.fromEntries(Object.entries(form.approvals).filter(([t]) => granted(t)));
       const body = {
         description: form.description.trim(),
         prompt: form.prompt,
@@ -183,6 +218,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         builtin_tools: [...form.builtin].filter((t) => builtins.includes(t)).concat(a.builtin_tools.filter((t) => !builtins.includes(t))),
         skills: [...form.skills],
         connectors,
+        approvals,
         available_to: form.available && form.available.length ? form.available : null,
       };
       if (isNew) return api("POST", "/api/agents", { ...body, name: form.name.trim() });
@@ -241,6 +277,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
                     builtin_tools: a.builtin_tools,
                     skills: a.skills,
                     connectors: a.connectors,
+                    approvals: a.approvals ?? {},
                     available_to: a.available_to ?? null,
                   })
                 }
@@ -294,10 +331,14 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         <Card>
           <CardHeader>
             <CardTitle>Built-in tools</CardTitle>
+            <CardDescription>Each granted tool asks first, or not, as set under Settings → Approvals, unless it is set here.</CardDescription>
           </CardHeader>
-          <CardContent className="grid grid-cols-2 gap-x-4 sm:grid-cols-3">
+          <CardContent className="grid gap-x-6 sm:grid-cols-2">
             {builtins.map((t) => (
-              <CheckRow key={t} label={t} checked={form.builtin.has(t)} onChange={(on) => setForm({ ...form, builtin: toggle(form.builtin, t, on) })} />
+              <div key={t} className="flex min-h-9 items-center justify-between gap-2">
+                <CheckRow label={t} checked={form.builtin.has(t)} onChange={(on) => setForm({ ...form, builtin: toggle(form.builtin, t, on) })} />
+                {form.builtin.has(t) ? pick(t) : null}
+              </div>
             ))}
           </CardContent>
         </Card>
@@ -315,7 +356,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         <Card>
           <CardHeader>
             <CardTitle>Connectors</CardTitle>
-            <CardDescription>Every tool, or only the ones ticked.</CardDescription>
+            <CardDescription>Every tool, or only the ones ticked; and whether a call asks a person first.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {connectorList.map((c) => {
@@ -331,24 +372,27 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
                   />
                   {g.on ? (
                     <div className="mt-2 space-y-2 pl-6">
-                      <div className="flex gap-4 text-sm">
+                      <div className="flex flex-wrap items-center gap-4 text-sm">
                         <label className="flex items-center gap-2">
                           <input type="radio" checked={g.all} onChange={() => setGrant(c.name, { all: true })} /> every tool
                         </label>
                         <label className="flex items-center gap-2">
                           <input type="radio" checked={!g.all} onChange={() => setGrant(c.name, { all: false })} /> only these
                         </label>
+                        <span className="ml-auto">{pick(`mcp__${c.name}__*`)}</span>
                       </div>
                       {!g.all ? (
                         tools.length ? (
-                          <div className="grid gap-x-4 sm:grid-cols-2">
+                          <div className="grid gap-x-6 sm:grid-cols-2">
                             {tools.map((t) => (
-                              <CheckRow
-                                key={t}
-                                label={<code className="text-xs">{t}</code>}
-                                checked={g.tools.includes(t)}
-                                onChange={(on) => setGrant(c.name, { tools: on ? [...g.tools, t] : g.tools.filter((x) => x !== t) })}
-                              />
+                              <div key={t} className="flex min-h-9 items-center justify-between gap-2">
+                                <CheckRow
+                                  label={<code className="text-xs">{t}</code>}
+                                  checked={g.tools.includes(t)}
+                                  onChange={(on) => setGrant(c.name, { tools: on ? [...g.tools, t] : g.tools.filter((x) => x !== t) })}
+                                />
+                                {g.tools.includes(t) ? pick(`mcp__${c.name}__${t}`) : null}
+                              </div>
                             ))}
                           </div>
                         ) : (
@@ -411,6 +455,34 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         )}
       </form>
     </Page>
+  );
+}
+
+/** What a tool without a setting of its own gets; "mixed": a whole connector whose tools differ. */
+type Fallback = ToolApproval | "mixed";
+const SAYS: Record<Fallback, string> = { ask: "asks", allow: "no approval", deny: "denied", mixed: "per tool" };
+
+/** Whether a granted tool asks a person first: as it would anyway ("default", which
+ * says what that is), always, or never. A tool denied for every agent says so. */
+function ApprovalPick({ value, fallback, onChange }: { value: ToolApproval | undefined; fallback: Fallback; onChange: (v: ToolApproval | "") => void }) {
+  if (fallback === "deny") {
+    return (
+      <Badge variant="destructive" title="Denied under Settings → Approvals, for every agent">
+        denied
+      </Badge>
+    );
+  }
+  return (
+    <NativeSelect
+      aria-label="Approval"
+      className={cn("h-7 w-36 shrink-0 text-xs pointer-coarse:h-9", value === "allow" && "border-warning", value === "ask" && "border-primary")}
+      value={value ?? ""}
+      onChange={(e) => onChange(e.target.value as ToolApproval | "")}
+    >
+      <option value="">default: {SAYS[fallback]}</option>
+      <option value="ask">always ask</option>
+      <option value="allow">no approval</option>
+    </NativeSelect>
   );
 }
 

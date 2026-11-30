@@ -45,8 +45,14 @@ Read `README.md` for what ai-os is. This file is the rules for changing it.
   The only way in is the `config_*` tools, which `ConfigChangeApprovalRule` keeps to
   the fixed `ai-os-configurator` agent, whatever an agent was granted, and which ask
   an administrator before every save or delete. Never relax either half.
-- A granted connector tool is still subject to approvals; its write tools belong in
-  `approval.always` or `approval.deny`.
+- A granted connector tool is still subject to approvals; its write tools belong
+  under `approval.tools` as `ask` or `deny`. An agent's own `approvals`
+  (`ToolApprovals`) override `ask` and `allow`, never a global `deny`, and are
+  checked after its grants. `allow` only skips the configurable questions
+  (`ToolApprovalRule`, a code connector's manifest): the rules ai-os keeps itself
+  (config changes, messages, webhooks, data access, a preflight's refusal) still
+  decide, so `ToolApprovalRule` never returns allow. Without `administer`, approvals
+  change only on connectors the caller may grant (`AgentEditScope`).
 - A code connector (`<config>/code/<name>/`) runs in its own process through
   `CodeConnectorLauncher`, which drops every environment variable its manifest does
   not declare: never start one any other way, and never import its code into ai-os.

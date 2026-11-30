@@ -1,41 +1,54 @@
 from dependency_injector import containers, providers
 
-from aios.approvals.always_ask_rule import AlwaysAskRule
 from aios.approvals.deny_list_rule import DenyListRule
 from aios.approvals.file_access_rule import FileAccessRule
 from aios.approvals.file_root_guard import FileRootGuard
 from aios.approvals.known_tools_rule import KnownToolsRule
 from aios.approvals.rule_based_approval_policy import RuleBasedApprovalPolicy
+from aios.approvals.tool_approval_rule import ToolApprovalRule
 
 
 class ApprovalPolicyContainer(containers.DeclarativeContainer):
     """General rules first (unknown or denied tools refused, files kept in their
-    folders, `approval.always` asked), then the rules other domains contribute."""
+    folders), then the agent's grants and the code connectors' own approvals, then
+    the tools set to `ask`, then the rules other domains contribute.
 
-    approval_config = providers.Dependency()  # getters: aios.yaml as it is now
-    files_config = providers.Dependency()
+    The grants come before any question, so a tool an agent was not granted is
+    refused rather than put to a human."""
+
+    tool_approvals = providers.Dependency()
+    files_config = providers.Dependency()  # a getter: aios.yaml as it is now
     builtin_tools = providers.Dependency()
     tool_prefixes = providers.Dependency()
+    grant_rules = providers.Dependency(default=[])
     extra_rules = providers.Dependency(default=[])
     protected_dirs = providers.Dependency(default=[])
 
     known_tools_rule = providers.Singleton(
         KnownToolsRule, builtin_tools=builtin_tools, tool_prefixes=tool_prefixes
     )
-    deny_list_rule = providers.Singleton(DenyListRule, config=approval_config)
+    deny_list_rule = providers.Singleton(DenyListRule, approvals=tool_approvals)
     file_root_guard = providers.Singleton(FileRootGuard, protected=protected_dirs)
     file_access_rule = providers.Singleton(
         FileAccessRule, config=files_config, guard=file_root_guard
     )
-    always_ask_rule = providers.Singleton(AlwaysAskRule, config=approval_config)
+    tool_approval_rule = providers.Singleton(ToolApprovalRule, approvals=tool_approvals)
     policy = providers.Singleton(
         RuleBasedApprovalPolicy,
         rules=providers.Callable(
-            lambda *rules: [*rules[:-1], *rules[-1]],
+            lambda known, deny, files, grants, ask, extra: [
+                known,
+                deny,
+                files,
+                *grants,
+                ask,
+                *extra,
+            ],
             known_tools_rule,
             deny_list_rule,
             file_access_rule,
-            always_ask_rule,
+            grant_rules,
+            tool_approval_rule,
             extra_rules,
         ),
     )

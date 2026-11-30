@@ -2,11 +2,9 @@ import os
 
 import pytest
 
-from aios.approvals.deny_list_rule import DenyListRule
 from aios.approvals.file_access_rule import FileAccessRule
 from aios.approvals.policy_verdict import PolicyVerdict
 from aios.approvals.tool_call import ToolCall
-from aios.config.approval_config import ApprovalConfig
 from aios.config.files_config import FilesConfig
 from aios.entities.users.user import User
 
@@ -71,9 +69,3 @@ def test_no_roots_means_no_file_access() -> None:
 
 def test_other_tools_are_not_its_business() -> None:
     assert FileAccessRule(lambda: FilesConfig()).evaluate(_call("WebSearch", query="x")) is None
-
-
-def test_deny_list() -> None:
-    rule = DenyListRule(lambda: ApprovalConfig(deny=["mcp__gmail__send_email"]))
-    assert rule.evaluate(_call("mcp__gmail__send_email")).verdict is PolicyVerdict.DENY  # type: ignore[union-attr]
-    assert rule.evaluate(_call("mcp__gmail__read_email")) is None

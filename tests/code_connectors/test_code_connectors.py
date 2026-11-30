@@ -7,14 +7,17 @@ from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
 from aios.approvals.policy_verdict import PolicyVerdict
+from aios.approvals.tool_approvals import ToolApprovals
 from aios.approvals.tool_call import ToolCall
 from aios.config.app_config import AppConfig
+from aios.config.approval_config import ApprovalConfig
 from aios.connectors.code_connector_approval_rule import CodeConnectorApprovalRule
 from aios.connectors.code_connector_launcher import CodeConnectorLauncher
 from aios.connectors.code_connector_library import CodeConnectorLibrary
 from aios.connectors.code_connector_manifest import CodeConnectorManifest
 from aios.connectors.code_connectors import CodeConnectors
 from aios.connectors.connector_catalog import ConnectorCatalog
+from aios.entities.agents.agent import Agent
 from aios.entities.connectors.connector import Connector
 from aios.entities.users.user import User
 from aios.entities.variables.variable import Variable
@@ -147,9 +150,17 @@ def test_the_launcher_leaves_ai_os_secrets_behind() -> None:
     assert env == {"PATH": "/bin", "HELLO_TOKEN": "t", "PYTHONDONTWRITEBYTECODE": "1"}
 
 
+def _approvals(tools: dict | None = None) -> ToolApprovals:
+    agents: Collection[Agent] = Collection(
+        CollectionDefinition(name="agents", entity=Agent), InMemoryDocumentStore()
+    )
+    return ToolApprovals(lambda: ApprovalConfig(tools=tools or {}), agents)
+
+
 async def test_a_call_is_asked_in_the_connectors_words_or_refused_by_it(tmp_path) -> None:
     code = _code(tmp_path)
-    rule = CodeConnectorApprovalRule(await _catalog(code, {"code": "hello-world"}), code)
+    catalog = await _catalog(code, {"code": "hello-world"})
+    rule = CodeConnectorApprovalRule(catalog, code, _approvals())
     asked = rule.evaluate(_call("shout", "hi"))
     assert asked.verdict is PolicyVerdict.ASK and asked.question == "Shout 'hi'?"  # type: ignore[union-attr]
     refused = rule.evaluate(_call("shout", "a text far too long to shout"))
@@ -161,8 +172,21 @@ async def test_a_call_is_asked_in_the_connectors_words_or_refused_by_it(tmp_path
 async def test_the_connector_s_settings_hold_in_the_preflight(tmp_path) -> None:
     code = _code(tmp_path)
     config = {"code": "hello-world", "settings": {"max_shout_length": 1}}
-    rule = CodeConnectorApprovalRule(await _catalog(code, config), code)
+    rule = CodeConnectorApprovalRule(await _catalog(code, config), code, _approvals())
     assert rule.evaluate(_call("shout", "hi")).verdict is PolicyVerdict.DENY  # type: ignore[union-attr]
+
+
+async def test_settings_override_the_manifest_but_not_its_refusal(tmp_path) -> None:
+    code = _code(tmp_path)
+    catalog = await _catalog(code, {"code": "hello-world"})
+    allowed = CodeConnectorApprovalRule(
+        catalog, code, _approvals({"mcp__hello-world__shout": "allow"})
+    )
+    assert allowed.evaluate(_call("shout", "hi")) is None
+    refused = allowed.evaluate(_call("shout", "a text far too long to shout"))
+    assert refused.verdict is PolicyVerdict.DENY  # type: ignore[union-attr]
+    asked = CodeConnectorApprovalRule(catalog, code, _approvals({"mcp__hello-world__*": "ask"}))
+    assert asked.evaluate(_call("hello", "hi")).verdict is PolicyVerdict.ASK  # type: ignore[union-attr]
 
 
 def test_the_old_trading_section_is_refused_rather_than_dropped() -> None:

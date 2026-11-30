@@ -77,6 +77,7 @@ class WebContainer(containers.DeclarativeContainer):
     app_config = providers.Dependency()  # aios.yaml as ai-os started
     live_config = providers.Dependency()
     agent_config = providers.Dependency()  # a getter: `agent` as it is now
+    approval_config = providers.Dependency()  # a getter: `approval` as it is now
     config_file = providers.Dependency()
     users = providers.Dependency()
     groups = providers.Dependency()
@@ -341,6 +342,9 @@ class WebContainer(containers.DeclarativeContainer):
             board=connector_board,
             builtin_tools=providers.Callable(
                 lambda agent: lambda: agent().builtin_tools, agent_config
+            ),
+            approval_tools=providers.Callable(
+                lambda approval: lambda: approval().tools, approval_config
             ),
             scope=providers.Singleton(
                 AgentEditScope,

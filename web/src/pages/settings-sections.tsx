@@ -10,7 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { CheckRow } from "@/components/ui/checkbox";
 import { Hint, Input, Label, NativeSelect } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { api, type AgentsData, type SettingsSections } from "@/lib/api";
+import { api, type AgentsData, type SettingsSections, type ToolApproval } from "@/lib/api";
 import { useUnsaved } from "@/lib/router";
 import { cn } from "@/lib/utils";
 
@@ -450,45 +450,47 @@ function ToolLookup({ data }: { data: AgentsData | undefined }) {
   );
 }
 
+/** The section as written: `tools`, or the former `always` and `deny` lists, read
+ * the way ApprovalConfig reads them. A save writes `tools` only. */
+function toolSettings(value: Values): Record<string, ToolApproval> {
+  const list = (key: string) => (Array.isArray(value[key]) ? (value[key] as string[]) : []);
+  return {
+    ...Object.fromEntries(list("always").map((t) => [t, "ask" as const])),
+    ...Object.fromEntries(list("deny").map((t) => [t, "deny" as const])),
+    ...(isPlain(value.tools) ? (value.tools as Record<string, ToolApproval>) : {}),
+  };
+}
+
 function ApprovalsForm({ section, known, connectors }: { section: Section; known: Set<string>; connectors: string[] }) {
-  const initial = isPlain(section.value) ? section.value : {};
+  const raw = isPlain(section.value) ? section.value : {};
+  const initial: Values = { ...(raw.timeout_seconds !== undefined ? { timeout_seconds: raw.timeout_seconds } : {}), tools: toolSettings(raw) };
   const [values, setValues] = useState<Values>(initial);
   const save = useSave();
   const schema = section.schema.$ref ? section.schema.$defs[String(section.schema.$ref).split("/").pop()!] : section.schema;
-  const list = (key: "always" | "deny") => (values[key] as string[] | undefined) ?? [];
+  const tools = values.tools as Record<string, ToolApproval>;
   const set = (key: string, value: unknown) =>
     setValues((v) => {
       const next = { ...v };
-      if (value === undefined || (Array.isArray(value) && value.length === 0)) delete next[key];
+      if (value === undefined) delete next[key];
       else next[key] = value;
       return next;
     });
-  const dirty = JSON.stringify(values) !== JSON.stringify(initial);
+  const migrated = "always" in raw || "deny" in raw;
+  const dirty = migrated || JSON.stringify(values) !== JSON.stringify(initial);
+  const body = () => {
+    const out: Values = { ...values };
+    if (!Object.keys(tools).length) delete out.tools;
+    return Object.keys(out).length ? out : null;
+  };
   return (
     <SectionCard
       title="Approvals"
-      description="Tools that need a person's Yes every time, and tools that are never allowed, whichever agent asks. Applies at once."
+      description="Whether a tool asks a person first, runs without asking, or is never allowed, whichever agent calls it. An agent's own setting (on its page) overrides ask and no approval, never denied. Applies at once."
       dirty={dirty}
-      onSave={() => void save({ approval: Object.keys(values).length ? values : null })}
+      onSave={() => void save({ approval: body() })}
     >
-      <ToolList
-        title="Always ask"
-        hint="An administrator is asked in Slack or the console before each call."
-        value={list("always")}
-        other={list("deny")}
-        known={known}
-        connectors={connectors}
-        onChange={(v) => set("always", v)}
-      />
-      <ToolList
-        title="Never allow"
-        hint="Refused outright, e.g. a connector's send or delete tools."
-        value={list("deny")}
-        other={list("always")}
-        known={known}
-        connectors={connectors}
-        onChange={(v) => set("deny", v)}
-      />
+      {migrated ? <Hint>Written as the former always and deny lists; Save writes them as the settings below.</Hint> : null}
+      <ToolSettings value={tools} known={known} connectors={connectors} onChange={(v) => set("tools", v)} />
       <DurationField
         label="Answer within"
         hint="An approval nobody answers is taken as No after this long."
@@ -501,29 +503,27 @@ function ApprovalsForm({ section, known, connectors }: { section: Section; known
   );
 }
 
-function ToolList({
-  title,
-  hint,
+const APPROVAL_LABEL: Record<ToolApproval, string> = { ask: "ask", allow: "no approval", deny: "never allow" };
+
+/** One setting per tool (or `mcp__<connector>__*` for all of a connector's). A tool
+ * left out runs without asking, unless a code connector's manifest asks for it. */
+function ToolSettings({
   value,
-  other,
   known,
   connectors,
   onChange,
 }: {
-  title: string;
-  hint: string;
-  value: string[];
-  other: string[];
+  value: Record<string, ToolApproval>;
   known: Set<string>;
   connectors: string[];
-  onChange: (v: string[]) => void;
+  onChange: (v: Record<string, ToolApproval>) => void;
 }) {
   const [draft, setDraft] = useState("");
-  const id = `tools-${title.replace(/\W/g, "")}`;
+  const [choice, setChoice] = useState<ToolApproval>("ask");
   const add = () => {
     const name = draft.trim();
-    if (!name || value.includes(name)) return setDraft("");
-    onChange([...value, name]);
+    if (!name) return;
+    onChange({ ...value, [name]: choice });
     setDraft("");
   };
   // A tool of a connector that no longer exists, or not seen yet: still kept, but said.
@@ -531,47 +531,64 @@ function ToolList({
     if (known.has(name)) return null;
     const server = name.startsWith("mcp__") ? name.slice(5).split("__")[0] : null;
     if (server && !connectors.includes(server)) return "no such connector";
+    if (name.endsWith("__*")) return null;
     return "not seen yet";
   };
-  const offered = [...known].filter((t) => !value.includes(t) && !other.includes(t)).sort();
+  const names = Object.keys(value).sort();
+  const offered = [...known, ...connectors.map((c) => `mcp__${c}__*`)].filter((t) => !(t in value)).sort();
   return (
     <div className="space-y-2">
-      <div className="text-sm font-medium">{title}</div>
-      <Hint>{hint}</Hint>
-      <div className="flex flex-wrap gap-1.5">
-        {value.length === 0 ? <span className="text-sm text-muted-foreground">none</span> : null}
-        {value.map((name) => (
-          <span key={name} className="inline-flex items-center gap-1 rounded-md border bg-muted/40 py-0.5 pr-1 pl-2 font-mono text-xs">
-            {name}
-            {state(name) ? (
-              <Badge variant="warning" className="font-sans">
-                {state(name)}
-              </Badge>
-            ) : null}
-            {other.includes(name) ? (
-              <Badge variant="destructive" className="font-sans">
-                also in the other list
-              </Badge>
-            ) : null}
-            <button type="button" className="rounded p-0.5 text-muted-foreground hover:text-foreground" onClick={() => onChange(value.filter((v) => v !== name))} aria-label={`Remove ${name}`}>
+      <div className="text-sm font-medium">Tools</div>
+      <Hint>Ask: a person with the approve right is asked in Slack, Teams or the console before each call.</Hint>
+      {names.length === 0 ? <div className="text-sm text-muted-foreground">none: every tool runs without asking</div> : null}
+      <div className="divide-y rounded-md border">
+        {names.map((name) => (
+          <div key={name} className="flex flex-wrap items-center gap-2 px-2 py-1.5">
+            <code className="min-w-0 flex-1 truncate text-xs">{name}</code>
+            {state(name) ? <Badge variant="warning">{state(name)}</Badge> : null}
+            <NativeSelect
+              aria-label={`Approval for ${name}`}
+              className={cn("h-7 w-36 text-xs pointer-coarse:h-9", value[name] === "deny" && "border-destructive", value[name] === "allow" && "border-warning")}
+              value={value[name]}
+              onChange={(e) => onChange({ ...value, [name]: e.target.value as ToolApproval })}
+            >
+              {(Object.keys(APPROVAL_LABEL) as ToolApproval[]).map((k) => (
+                <option key={k} value={k}>
+                  {APPROVAL_LABEL[k]}
+                </option>
+              ))}
+            </NativeSelect>
+            <button
+              type="button"
+              className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+              onClick={() => onChange(Object.fromEntries(Object.entries(value).filter(([k]) => k !== name)))}
+              aria-label={`Remove ${name}`}
+            >
               <X className="size-3.5" />
             </button>
-          </span>
+          </div>
         ))}
       </div>
       <form
-        className="flex max-w-xl gap-2"
+        className="flex max-w-2xl flex-wrap gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           add();
         }}
       >
-        <Input list={id} className="font-mono text-xs md:text-xs" placeholder="mcp__connector__tool" value={draft} onChange={(e) => setDraft(e.target.value)} />
-        <datalist id={id}>
+        <Input list="approval-tools" className="min-w-0 flex-1 font-mono text-xs md:text-xs" placeholder="mcp__connector__tool, or mcp__connector__*" value={draft} onChange={(e) => setDraft(e.target.value)} />
+        <datalist id="approval-tools">
           {offered.map((t) => (
             <option key={t} value={t} />
           ))}
         </datalist>
+        <NativeSelect aria-label="Approval" className="w-36" value={choice} onChange={(e) => setChoice(e.target.value as ToolApproval)}>
+          {(Object.keys(APPROVAL_LABEL) as ToolApproval[]).map((k) => (
+            <option key={k} value={k}>
+              {APPROVAL_LABEL[k]}
+            </option>
+          ))}
+        </NativeSelect>
         <Button type="submit" variant="outline" disabled={!draft.trim()}>
           <Plus /> Add
         </Button>

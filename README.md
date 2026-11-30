@@ -164,7 +164,7 @@ update anything on its own.
 | `owner` | the first user, created once when there is none |
 | `web` | port, `auth` (the login, see below), `public_url` for OAuth redirects |
 | `agent` | `model`, `auth` (subscription or API key), `builtin_tools` agents may be given, `turn_timeout_seconds` |
-| `approval` | `always` and `deny` (tool names), `timeout_seconds` after which an unanswered approval is No |
+| `approval` | `tools` (tool name, or `mcp__<connector>__*`, to `ask`, `allow` or `deny`), `timeout_seconds` after which an unanswered approval is No |
 | `files` | `read_roots` and `write_roots` for the built-in file tools |
 | `triggers` | `enabled` (off: no trigger runs, on time or by webhook), `tick_seconds`; until 2026-11-23 `scheduler`, still read |
 | `collection_access` | per stored collection, what agents may do with it (`none`, `read`, `write`) |
@@ -493,6 +493,12 @@ enabled agents.
 The grants are enforced in code: `AgentGrantRule` refuses any tool, connector or
 delegation the calling agent was not granted, before any approval is asked.
 
+Each granted tool, or a whole connector, can also be set on the agent to **always
+ask** or **no approval**, overriding Settings → Approvals for that agent (but not a
+tool denied there). "No approval" skips only the questions that are configured; the
+ones ai-os always asks (configuration changes, messages to people who need one, data
+and webhooks set to ask) still come.
+
 A conversation can skip the orchestrator: a new web chat has a **Talk to** picker,
 and a trigger an **Agent** field.
 
@@ -665,7 +671,8 @@ configuration repository, holding
 - `connector.yaml`: what it is, the values it needs (`variables`, asked for on the
   connector and stored as Variables; `env` passes more, with `${VAR}` filled in), its
   settings as a JSON schema with defaults (`settings`), and which of its tools a
-  human approves (`approval.always`);
+  human approves (`approval.always`; `approval.tools` and an agent's own setting
+  override it);
 - `server.py`: the server, over stdio;
 - optionally `agents/*.md`, agents it brings (in the seed format), and `tests/`.
 
@@ -860,8 +867,11 @@ it. A connector does nothing until an agent is granted it.
     key, token, secret, password, credential, auth or cookie, into an encrypted
     variable (`<CONNECTOR>_<KEY>`) and writes `${NAME}` in its place. A commit made
     on the host is not checked; keep `${…}` there yourself.
-- `approval.always` and `approval.deny` in `aios.yaml` list connector tools that must
-  be asked or are never allowed, whichever agent calls them.
+- `approval.tools` in `aios.yaml` (Settings → Approvals) sets each tool, or all of a
+  connector's as `mcp__<connector>__*`, to `ask`, `allow` or `deny`, whichever agent
+  calls it; a tool left out runs without asking. An agent can override `ask` and
+  `allow` for itself on its page ("always ask", "no approval"), never `deny`. The
+  former `always` and `deny` lists are still read, as `ask` and `deny`.
 - A Node server built on Google's older client libraries (gaxios 6, node-fetch 2),
   such as `@gongrzhe/server-gmail-autoauth-mcp`, starts fine and then fails every
   token refresh with "Premature close". Give it

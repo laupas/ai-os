@@ -113,6 +113,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         approval_config=config.approval,
         conversations=storage.conversations,
         observers=providers.List(channels.web_hub),
+        agents=storage.agents,
     )
     conversations = providers.Container(
         ConversationsContainer,
@@ -166,6 +167,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         tools_file=providers.Callable(
             lambda s: s.data_dir / "connector-tools.json", config.settings
         ),
+        tool_approvals=approvals.tool_approvals,
     )
     agents = providers.Container(
         AgentsContainer,
@@ -176,7 +178,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
     )
     approval_policy = providers.Container(
         ApprovalPolicyContainer,
-        approval_config=config.approval,
+        tool_approvals=approvals.tool_approvals,
         files_config=config.files,
         # ai-os's own data and code, the decrypted variables, and the Claude CLI's
         # sign-ins: never reachable by the file tools, whatever aios.yaml says.
@@ -186,12 +188,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         ),
         builtin_tools=providers.Callable(lambda agent: lambda: agent().builtin_tools, config.agent),
         tool_prefixes=connectors.catalog.provided.tool_prefixes,
-        extra_rules=providers.Callable(
-            lambda grant, code, rules: [grant, code, *rules],
-            agents.grant_rule,
-            connectors.approval_rule,
-            tools.approval_rules,
-        ),
+        grant_rules=providers.List(agents.grant_rule, connectors.approval_rule),
+        extra_rules=tools.approval_rules,
     )
     engine = providers.Container(
         EngineContainer,
@@ -274,6 +272,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         app_config=app_config,
         live_config=config.live,
         agent_config=config.agent,
+        approval_config=config.approval,
         config_file=config.settings.provided.resolved_config_file.call(),
         users=storage.users,
         groups=storage.groups,

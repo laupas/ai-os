@@ -25,6 +25,7 @@ class ConnectorsContainer(containers.DeclarativeContainer):
     state_root = providers.Dependency()
     timezone = providers.Dependency(default=lambda: "UTC")
     tools_file = providers.Dependency(default=None)
+    tool_approvals = providers.Dependency()
 
     code = providers.Singleton(
         CodeConnectors,
@@ -44,7 +45,9 @@ class ConnectorsContainer(containers.DeclarativeContainer):
         expander=expander,
         code=code,
     )
-    approval_rule = providers.Singleton(CodeConnectorApprovalRule, catalog=catalog, code=code)
+    approval_rule = providers.Singleton(
+        CodeConnectorApprovalRule, catalog=catalog, code=code, approvals=tool_approvals
+    )
 
     board = providers.Singleton(ConnectorStatusBoard, clock=clock, tools_file=tools_file)
     authorizer = providers.Singleton(

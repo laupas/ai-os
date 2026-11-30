@@ -10,6 +10,7 @@ from aios.common.id_generator import IdGenerator
 from aios.config_repo.git_document_store import GitDocumentStore
 from aios.connectors.code_connectors import CODE_KEY
 from aios.entities.agents.agent import Agent
+from aios.entities.agents.tool_approval import ToolApproval
 from aios.entities.connectors.connector import Connector
 from aios.entities.skills.skill import Skill
 from aios.entities.store.store_install_record import StoreInstallRecord
@@ -32,9 +33,9 @@ from aios.variables.variable_catalog import VariableCatalog
 MAX_CODE_FILE = 1024**2
 KEPT_CONNECTOR = {"enabled", "sign_in", "shared_fallback", "available_to"}
 """What a connector keeps of its own when it is installed again: who has it, and how."""
-KEPT_AGENT = {"enabled", "available_to"}
-"""What an agent keeps of its own when it is installed again: who has it, and whether
-it is on. Its grants come from the template."""
+KEPT_AGENT = {"enabled", "available_to", "approvals"}
+"""What an agent keeps of its own when it is installed again: who has it, whether it
+is on, and which tools it asks for. Its grants come from the template."""
 SKIPPED = {"__pycache__", ".git", ".venv", "node_modules"}
 
 
@@ -243,6 +244,12 @@ class StoreInstaller:
             match item.kind:
                 case StoreKind.AGENT:
                     agent = Agent.model_validate(item.document)
+                    # A template may ask for more, never less: "no approval" is
+                    # this installation's to give.
+                    asked = {
+                        k: v for k, v in agent.approvals.items() if v is not ToolApproval.ALLOW
+                    }
+                    agent = agent.model_copy(update={"approvals": asked})
                     existing = self._agents.get(agent.id)
                     if existing is not None:
                         kept = {k: getattr(existing, k) for k in KEPT_AGENT}

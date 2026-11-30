@@ -310,6 +310,9 @@ export interface Settings {
   in_repository?: boolean;
 }
 
+/** Whether a tool call needs a person's yes first: globally in `approval.tools`, or for one agent. */
+export type ToolApproval = "ask" | "allow" | "deny";
+
 export interface Agent {
   name: string;
   description: string;
@@ -319,6 +322,8 @@ export interface Agent {
   builtin_tools: string[];
   skills: string[];
   connectors: Record<string, string[] | null>;
+  /** Tool name (`mcp__<connector>__*` for all of a connector's) to whether this agent's calls are asked first. */
+  approvals?: Record<string, ToolApproval>;
   /** Who may use it: everyone, group:<id>, role:<id>, user:<id>; null for administrators only. */
   available_to?: string[] | null;
   /** Always there and always on: ai-os depends on it. */
@@ -351,8 +356,12 @@ export interface AgentsData {
     /** A code connector's settings as they apply, and which are locked against agents. */
     settings?: Record<string, unknown>;
     locked?: string[];
+    /** The tools a code connector's manifest asks for, unless a setting says otherwise. */
+    asked?: string[];
   }[];
   builtin_tools: string[];
+  /** `approval.tools` in aios.yaml: what an agent's "default" means. */
+  approval_tools?: Record<string, ToolApproval>;
   /** The groups the caller may make an agent available to. */
   groups: AudienceGroup[];
   orchestrator: string;

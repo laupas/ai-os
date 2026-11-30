@@ -9,6 +9,7 @@ FILES = {
     "agents/cal.md": (
         "---\ndescription: Calendar.\nskills: [message-style]\n"
         "connectors: {gcal: null}\n"
+        "approvals: {mcp__gcal__*: allow, mcp__gcal__delete_event: ask}\n"
         "store: {title: Calendar, category: Google, version: '1.0.0', author: Tester,\n"
         "  license: MIT, homepage: 'https://cal.example', tags: [google, calendar]}\n---\n\n"
         "You manage the calendar.\n"

@@ -1,11 +1,13 @@
 from dependency_injector import containers, providers
 
 from aios.approvals.approval_service import ApprovalService
+from aios.approvals.tool_approvals import ToolApprovals
 
 
 class ApprovalsContainer(containers.DeclarativeContainer):
-    """The approval service. The policy is in `ApprovalPolicyContainer`, because it
-    takes rules from the tools, and one of the tools needs this service."""
+    """The approval service, and which tools are asked for. The policy is in
+    `ApprovalPolicyContainer`, because it takes rules from the tools, and one of the
+    tools needs this service."""
 
     approvals = providers.Dependency()
     users = providers.Dependency()
@@ -16,6 +18,9 @@ class ApprovalsContainer(containers.DeclarativeContainer):
     approval_config = providers.Dependency()  # a getter: aios.yaml as it is now
     conversations = providers.Dependency()
     observers = providers.Dependency(default=[])
+    agents = providers.Dependency()
+
+    tool_approvals = providers.Singleton(ToolApprovals, config=approval_config, agents=agents)
 
     service = providers.Singleton(
         ApprovalService,

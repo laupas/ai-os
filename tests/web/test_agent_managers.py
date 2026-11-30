@@ -46,6 +46,22 @@ async def test_a_manager_grants_only_within_their_own_reach(tmp_path) -> None:
         assert (await _create(c, name="e", available_to=["everyone"])).status == 201
 
 
+async def test_a_manager_sets_approvals_only_on_their_own_connectors(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        await _manager(c)
+        approvals = {"mcp__weather__*": "allow", "mcp__weather__alert": "ask"}
+        ok = await _create(c, connectors={"weather": None}, approvals=approvals)
+        assert ok.status == 201 and (await ok.json())["approvals"] == approvals
+        refused = [
+            await _create(c, name="a", approvals={"mcp__gcal__*": "allow"}),
+            await _create(c, name="b", approvals={"mcp__aios__data_put": "allow"}),
+            await _create(c, name="c", approvals={"WebFetch": "allow"}),
+        ]
+        assert [r.status for r in refused] == [403, 403, 403]
+        admin = await (await c.client.get("/api/agents", headers=c.headers(ALICE))).json()
+        assert admin["approval_tools"] == {}
+
+
 async def test_a_manager_leaves_fixed_agents_alone(tmp_path) -> None:
     async with Console(tmp_path) as c:
         await _manager(c)

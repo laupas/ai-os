@@ -1,5 +1,6 @@
 from pydantic import BaseModel
 
+from aios.entities.agents.tool_approval import ToolApproval
 from aios.entities.users.audience_entry import AudienceEntry
 
 
@@ -15,5 +16,6 @@ class AgentRequest(BaseModel):
     builtin_tools: list[str] = []
     skills: list[str] = []
     connectors: dict[str, list[str] | None] = {}
+    approvals: dict[str, ToolApproval] = {}
     available_to: list[AudienceEntry] | None = None
     """Who may use it; None: administrators only."""

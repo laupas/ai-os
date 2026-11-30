@@ -3,9 +3,11 @@ import logging
 
 from aios.approvals.approval_rule import ApprovalRule
 from aios.approvals.policy_decision import PolicyDecision
+from aios.approvals.tool_approvals import ToolApprovals
 from aios.approvals.tool_call import ToolCall
 from aios.connectors.code_connectors import CodeConnectors
 from aios.connectors.connector_catalog import ConnectorCatalog
+from aios.entities.agents.tool_approval import ToolApproval
 
 log = logging.getLogger(__name__)
 
@@ -14,13 +16,20 @@ class CodeConnectorApprovalRule(ApprovalRule):
     """Asks before the tools a code connector's manifest lists under
     `approval.always`, after asking the connector itself where it says `preflight`.
 
+    `approval.tools` and the calling agent's `approvals` override the manifest: `ask`
+    asks for any of its tools, `allow` runs one without asking. A preflight still
+    runs then, and its refusal still counts.
+
     A preflight that fails still asks, with the failure in the question: refusing
     would lock the tool, and saying nothing would hide that its own check broke.
     """
 
-    def __init__(self, catalog: ConnectorCatalog, code: CodeConnectors) -> None:
+    def __init__(
+        self, catalog: ConnectorCatalog, code: CodeConnectors, approvals: ToolApprovals
+    ) -> None:
         self._catalog = catalog
         self._code = code
+        self._approvals = approvals
 
     def evaluate(self, call: ToolCall) -> PolicyDecision | None:
         parts = call.tool_name.split("__", 2)
@@ -29,11 +38,18 @@ class CodeConnectorApprovalRule(ApprovalRule):
         name, tool = parts[1], parts[2]
         connector = self._catalog.get(name)
         manifest = self._code.manifest_of(connector) if connector else None
-        if manifest is None or tool not in manifest.approval.always:
+        if manifest is None:
+            return None
+        setting = self._approvals.setting(call.agent, call.tool_name)
+        asked = setting is ToolApproval.ASK or (
+            setting is None and tool in manifest.approval.always
+        )
+        checked = tool in manifest.approval.preflight and (asked or setting is ToolApproval.ALLOW)
+        if not asked and not checked:
             return None
         details = json.dumps(call.tool_input, ensure_ascii=False)[:500]
         question = f"Allow {name} {tool}?\n{details}"
-        if tool in manifest.approval.preflight:
+        if checked:
             config = self._catalog.server_config(name)
             try:
                 answer = self._code.preflight(config or {}, tool, call.tool_input)
@@ -43,4 +59,4 @@ class CodeConnectorApprovalRule(ApprovalRule):
             if "deny" in answer:
                 return PolicyDecision.deny(str(answer["deny"]))
             question = str(answer["ask"])
-        return PolicyDecision.ask(question)
+        return PolicyDecision.ask(question) if asked else None
