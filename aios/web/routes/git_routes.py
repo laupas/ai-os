@@ -7,6 +7,7 @@ from aios.config_repo.remote_result import RemoteResult
 from aios.entities.users.permission import Permission
 from aios.web.branch_request import BranchRequest
 from aios.web.delete_branch_request import DeleteBranchRequest
+from aios.web.key_request import KeyRequest
 from aios.web.merge_request import MergeRequest
 from aios.web.pull_request import PullRequest
 from aios.web.push_request import PushRequest
@@ -113,7 +114,8 @@ class GitRoutes(WebRoutes):
 
     async def _remote_key(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request, Permission.ADMINISTER)
-        public = await self._need_remote().generate_key(caller.user.name)
+        body = await RequestBody.parse(request, KeyRequest)
+        public = await self._need_remote().generate_key(caller.user.name, body.kind)
         return web.json_response({"public_key": public})
 
     async def _remote_test(self, request: web.Request) -> web.Response:

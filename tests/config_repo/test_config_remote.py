@@ -99,6 +99,10 @@ async def test_keys_and_tokens_are_kept_encrypted_and_never_in_argv(tmp_path) ->
     w, remote, _ = await _world(tmp_path)
     public = await remote.generate_key("Alice")
     assert public.startswith("ssh-ed25519 ") and public.endswith(" ai-os")
+    public = await remote.generate_key("Alice", "rsa")
+    assert public.startswith("ssh-rsa ") and public.endswith(" ai-os")
+    private = remote._box.decrypt(remote.settings().private_key)  # type: ignore[union-attr,arg-type]
+    assert private.startswith("-----BEGIN OPENSSH PRIVATE KEY-----")
     stored = remote.settings()
     assert stored is not None and "OPENSSH PRIVATE KEY" not in (stored.private_key or "")
     await remote.save(

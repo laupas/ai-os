@@ -339,6 +339,11 @@ function githubRepo(url: string): string | null {
   return m ? m[1] : null;
 }
 
+/** Azure DevOps takes only RSA SSH keys. */
+function azureDevOps(url: string): boolean {
+  return /dev\.azure\.com|visualstudio\.com/.test(url);
+}
+
 function RemoteCard() {
   const { data: remote, isLoading } = useRemote();
   const refreshAll = useRefreshAll();
@@ -347,6 +352,7 @@ function RemoteCard() {
   const [auth, setAuth] = useState<"ssh" | "token">("ssh");
   const [token, setToken] = useState("");
   const [autoPush, setAutoPush] = useState(true);
+  const [keyKind, setKeyKind] = useState<"ed25519" | "rsa">("ed25519");
   const [busy, setBusy] = useState(false);
   if (isLoading || !remote) return null;
   const configured = Boolean(remote.url);
@@ -355,6 +361,7 @@ function RemoteCard() {
     setAuth(remote.auth === "token" ? "token" : "ssh");
     setToken("");
     setAutoPush(configured ? remote.auto_push : true);
+    setKeyKind(remote.public_key?.startsWith("ssh-rsa ") || azureDevOps(remote.url) ? "rsa" : "ed25519");
     setEditing(true);
   };
   const act = async (label: string, run: () => Promise<unknown>) => {
@@ -427,7 +434,10 @@ function RemoteCard() {
             <Input
               className="font-mono"
               value={url}
-              onChange={(e) => setUrl(e.target.value)}
+              onChange={(e) => {
+                setUrl(e.target.value);
+                if (azureDevOps(e.target.value)) setKeyKind("rsa");
+              }}
               placeholder={auth === "ssh" ? "git@github.com:owner/ai-os-config.git" : "https://github.com/owner/ai-os-config.git"}
             />
             <Hint>An empty private repository works best: ai-os pushes every branch into it.</Hint>
@@ -446,10 +456,14 @@ function RemoteCard() {
                 <p className="text-xs text-muted-foreground">No key yet.</p>
               )}
               <div className="flex flex-wrap items-center gap-2">
+                <NativeSelect className="w-auto" value={keyKind} onChange={(e) => setKeyKind(e.target.value as "ed25519" | "rsa")} aria-label="Key type">
+                  <option value="ed25519">Ed25519 (GitHub, GitLab, Bitbucket)</option>
+                  <option value="rsa">RSA 4096 (Azure DevOps)</option>
+                </NativeSelect>
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => act("Key", () => api("POST", "/api/git/remote/key"))}
+                  onClick={() => act("Key", () => api("POST", "/api/git/remote/key", { kind: keyKind }))}
                   disabled={busy}
                 >
                   <KeyRound /> {remote.public_key ? "Make a new key" : "Generate a key"}
@@ -460,7 +474,10 @@ function RemoteCard() {
                   </a>
                 ) : null}
               </div>
-              <Hint>The private half stays in ai-os, encrypted. A new key replaces the old one, which then has to be removed on GitHub.</Hint>
+              <Hint>
+                The private half stays in ai-os, encrypted. A new key replaces the old one, which then has to be removed on the server. Azure DevOps
+                takes only RSA keys.
+              </Hint>
             </div>
           ) : (
             <Label>

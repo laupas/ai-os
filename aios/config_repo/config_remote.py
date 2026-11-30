@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from aios.common.clock import Clock
@@ -94,10 +95,15 @@ class ConfigRemote:
         await asyncio.to_thread(self._repo.set_remote, url)
         return remote
 
-    async def generate_key(self, author: str) -> str:
-        """A new SSH key pair; returns the public half to give the server. The
+    async def generate_key(self, author: str, kind: str = "ed25519") -> str:
+        """A new SSH key pair, Ed25519 or RSA 4096 (for servers that take only RSA,
+        such as Azure DevOps); returns the public half to give the server. The
         private half is never shown."""
-        key = Ed25519PrivateKey.generate()
+        key: Ed25519PrivateKey | rsa.RSAPrivateKey
+        if kind == "rsa":
+            key = await asyncio.to_thread(rsa.generate_private_key, 65537, 4096)
+        else:
+            key = Ed25519PrivateKey.generate()
         private = key.private_bytes(
             serialization.Encoding.PEM,
             serialization.PrivateFormat.OpenSSH,
