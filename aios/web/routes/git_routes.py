@@ -13,15 +13,17 @@ from aios.web.pull_request import PullRequest
 from aios.web.push_request import PushRequest
 from aios.web.remote_request import RemoteRequest
 from aios.web.request_body import RequestBody
+from aios.web.reset_request import ResetRequest
 from aios.web.switch_request import SwitchRequest
+from aios.web.uncommitted_request import UncommittedRequest
 from aios.web.web_auth import WebAuth
 from aios.web.web_routes import WebRoutes
 
 
 class GitRoutes(WebRoutes):
     """Branches of the configuration repository: list, create, switch, merge,
-    compare, delete. Administrators only. Branch names travel in the body or the
-    query, since they may contain a slash."""
+    compare, reset, delete, and the edits nobody committed. Administrators only.
+    Branch names travel in the body or the query, since they may contain a slash."""
 
     def __init__(self, branches: ConfigBranches, remote: ConfigRemote | None = None) -> None:
         self._branches = branches
@@ -34,6 +36,8 @@ class GitRoutes(WebRoutes):
         app.router.add_post("/api/git/switch", self._switch)
         app.router.add_post("/api/git/merge", self._merge)
         app.router.add_post("/api/git/delete", self._delete)
+        app.router.add_post("/api/git/reset", self._reset)
+        app.router.add_post("/api/git/uncommitted", self._uncommitted)
         app.router.add_get("/api/git/remote", self._remote_read)
         app.router.add_put("/api/git/remote", self._remote_save)
         app.router.add_delete("/api/git/remote", self._remote_remove)
@@ -62,7 +66,19 @@ class GitRoutes(WebRoutes):
     async def _switch(self, request: web.Request) -> web.Response:
         WebAuth.caller(request, Permission.ADMINISTER)
         body = await RequestBody.parse(request, SwitchRequest)
-        await self._run(self._branches.switch(body.branch))
+        await self._run(self._branches.switch(body.branch, body.edits))
+        return web.json_response({"ok": True})
+
+    async def _uncommitted(self, request: web.Request) -> web.Response:
+        WebAuth.caller(request, Permission.ADMINISTER)
+        body = await RequestBody.parse(request, UncommittedRequest)
+        await self._run(self._branches.settle(body.action))
+        return web.json_response({"ok": True})
+
+    async def _reset(self, request: web.Request) -> web.Response:
+        WebAuth.caller(request, Permission.ADMINISTER)
+        body = await RequestBody.parse(request, ResetRequest)
+        await self._run(self._branches.reset(body.branch, body.to))
         return web.json_response({"ok": True})
 
     async def _merge(self, request: web.Request) -> web.Response:
@@ -94,6 +110,7 @@ class GitRoutes(WebRoutes):
                 "updated_by": settings.updated_by if settings else None,
                 "last": remote.last.model_dump(mode="json") if remote.last else None,
                 "branches": remote.branch_status() if settings and settings.url else {},
+                "commits": remote.open_commits() if settings and settings.url else {},
             }
         )
 

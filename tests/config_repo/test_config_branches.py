@@ -5,6 +5,7 @@ from aios.config_repo.config_branches import ConfigBranches
 from aios.entities.agents.agent import Agent
 from tests.config_repo.repo_world import RepoWorld
 
+HAND = "---\ndescription: By hand.\n---\n\nNot committed.\n"
 WEATHER = Agent(id="weather", description="Weather.", prompt="Say the weather.\n")
 
 
@@ -84,3 +85,45 @@ async def test_switching_is_refused_over_uncommitted_edits(tmp_path) -> None:
     (w.root / "agents" / "weather.md").write_text("edited by hand, not committed\n")
     with pytest.raises(BranchError):
         await branches.switch("experiment")
+
+
+async def test_uncommitted_edits_are_listed_and_a_switch_commits_or_discards_them(
+    tmp_path,
+) -> None:
+    w, branches = await _world(tmp_path)
+    await branches.create("experiment", None)
+    (w.root / "agents" / "weather.md").write_text(HAND)
+    (w.root / "notes.txt").write_text("stray\n")
+    overview = await branches.overview()
+    assert not overview["clean"]
+    assert overview["uncommitted"] == [
+        {"status": "M", "path": "agents/weather.md"},
+        {"status": "?", "path": "notes.txt"},
+    ]
+    await branches.switch("experiment", "commit")  # onto main, then switch
+    assert w.repo.is_clean() and w.repo.current_branch() == "experiment"
+    assert w.repo.show("main", "notes.txt") == "stray\n"
+    (w.root / "agents" / "weather.md").write_text(HAND)
+    await branches.switch("main", "discard")
+    assert w.repo.is_clean() and w.repo.show("experiment", "notes.txt") is None
+    (w.root / "agents" / "weather.md").write_text(HAND.replace("Not", "Never"))
+    await branches.settle("discard")  # back to what the commit above put on main
+    assert w.repo.is_clean() and w.agents.get("weather").prompt == "Not committed.\n"  # type: ignore[union-attr]
+
+
+async def test_a_branch_is_reset_to_another_and_the_running_one_reloads(tmp_path) -> None:
+    w, branches = await _world(tmp_path)
+    await branches.create("experiment", None)
+    await w.agents.put(WEATHER.model_copy(update={"prompt": "Only on main.\n"}))
+    await branches.reset("experiment", "main")  # not running: just moved
+    assert w.repo.ahead_behind("experiment", "main") == (0, 0)
+    await branches.create("old", None)
+    await branches.reset("old", "main")
+    await branches.switch("old")
+    await w.agents.put(WEATHER.model_copy(update={"prompt": "Only on old.\n"}))
+    (w.root / "stray.txt").write_text("x\n")
+    await branches.reset("old", "main")  # running: commit and edits dropped, reloaded
+    assert w.repo.is_clean() and w.agents.get("weather").prompt == "Only on main.\n"  # type: ignore[union-attr]
+    for bad in ("old", "nope", "origin/main"):  # itself, unknown, never fetched
+        with pytest.raises(BranchError):
+            await branches.reset("old", bad)

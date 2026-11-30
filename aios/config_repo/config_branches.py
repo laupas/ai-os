@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import re
-from typing import Any
+from typing import Any, Literal
 
 from aios.config_repo.branch_error import BranchError
 from aios.config_repo.current_author import CurrentAuthor
@@ -12,6 +12,9 @@ log = logging.getLogger(__name__)
 
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,60}(/[A-Za-z0-9][A-Za-z0-9._-]{0,60})?$")
 PROTECTED = "main"
+OUTSIDE = "Edits made outside the console"
+
+type Edits = Literal["refuse", "commit", "discard"]
 
 
 class ConfigBranches:
@@ -23,6 +26,10 @@ class ConfigBranches:
     worktree, so it never changes what is running; a conflicting merge is undone
     and its files named. Every operation holds the store's lock, so no save can
     land halfway through a switch.
+
+    Edits made on the host and never committed block a switch until they are
+    committed or discarded; a branch can be reset to another branch or to the
+    remote's copy of itself, which drops the commits only it had.
     """
 
     def __init__(self, store: GitDocumentStore, collections: list[Collection[Any]]) -> None:
@@ -51,6 +58,7 @@ class ConfigBranches:
                 "protected": PROTECTED,
                 "branches": rows,
                 "clean": self._repo.is_clean(),
+                "uncommitted": self._repo.uncommitted(),
             }
 
         return await asyncio.to_thread(read)
@@ -68,16 +76,61 @@ class ConfigBranches:
         log.info("branch %s created from %s", name, origin)
         await self._store.committed()
 
-    async def switch(self, name: str) -> None:
+    async def switch(self, name: str, edits: Edits = "refuse") -> None:
+        """`edits` says what happens to uncommitted edits: refuse the switch,
+        commit them to the branch being left, or discard them."""
         async with self._store.lock:
             await self._known(name)
+            committed = False
             if not await asyncio.to_thread(self._repo.is_clean):
-                raise BranchError(
-                    "there are uncommitted edits in the repository; commit them first"
-                )
+                if edits == "refuse":
+                    raise BranchError(
+                        "there are uncommitted edits in the repository; "
+                        "commit or discard them first"
+                    )
+                committed = await self._settle(edits)
             await asyncio.to_thread(self._repo.checkout, name)
             await self._reload()
         log.info("switched the configuration to branch %s", name)
+        if committed:
+            await self._store.committed()
+
+    async def settle(self, edits: Literal["commit", "discard"]) -> None:
+        """Commits the uncommitted edits to the running branch, or discards them."""
+        async with self._store.lock:
+            committed = await self._settle(edits)
+            await self._reload()
+        log.info("%s the uncommitted edits", "committed" if committed else "discarded")
+        if committed:
+            await self._store.committed()
+
+    async def reset(self, name: str, target: str) -> None:
+        """Points `name` at `target`: another branch, or `origin/<branch>` as of
+        the last fetch. Commits only `name` had are dropped; for the running branch,
+        uncommitted edits too, and the configuration reloads."""
+        async with self._store.lock:
+            await self._known(name)
+            local = {b["name"] for b in await asyncio.to_thread(self._repo.branches)}
+            remote = target.startswith("origin/") and await asyncio.to_thread(
+                self._repo.resolve, f"refs/remotes/{target}"
+            )
+            if target == name or (target not in local and not remote):
+                raise BranchError(f"cannot reset {name} to {target}")
+            ref = f"refs/remotes/{target}" if remote else f"refs/heads/{target}"
+            await asyncio.to_thread(self._repo.reset_branch, name, ref)
+            if name == await asyncio.to_thread(self._repo.current_branch):
+                await self._reload()
+        log.info("reset branch %s to %s", name, target)
+
+    async def _settle(self, edits: Edits) -> bool:
+        """True when the edits became a commit."""
+        if edits == "discard":
+            await asyncio.to_thread(self._repo.discard)
+            return False
+        if edits == "commit":
+            commit = await asyncio.to_thread(self._repo.commit_all, OUTSIDE, CurrentAuthor.get())
+            return commit is not None
+        raise BranchError("there are uncommitted edits in the repository")
 
     async def merge(self, source: str, target: str) -> list[str]:
         """Returns the conflicting files; empty when merged."""

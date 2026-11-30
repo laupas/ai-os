@@ -81,15 +81,21 @@ class GitRepository:
         return entries
 
     def changes(
-        self, limit: int, ref: str = "HEAD", path: str | None = None, skip: int = 0
+        self,
+        limit: int,
+        ref: str = "HEAD",
+        path: str | None = None,
+        skip: int = 0,
+        exclude: list[str] | None = None,
     ) -> list[dict]:
         """The newest `limit` commits of `ref` (after skipping `skip`), newest first,
         each with the files it touched: commit, author, email, date, subject and
         `files`, a list of (status letter, path). With `path`, only the commits
-        touching it."""
+        touching it; with `exclude`, only those none of those refs has."""
         result = self._git(
             "log", f"-{limit}", f"--skip={skip}", "--name-status", "--no-renames",
-            "--format=%x1e%H%x1f%an%x1f%ae%x1f%aI%x1f%s", ref, "--", *([path] if path else []),
+            "--format=%x1e%H%x1f%an%x1f%ae%x1f%aI%x1f%s", ref,
+            *(["--not", *exclude] if exclude else []), "--", *([path] if path else []),
             check=False,
         )  # fmt: skip
         entries = []
@@ -191,6 +197,43 @@ class GitRepository:
 
     def is_clean(self) -> bool:
         return not self._git("status", "--porcelain").stdout.strip()
+
+    def uncommitted(self) -> list[dict[str, str]]:
+        """Edits in the working tree no commit holds: status letter and path, `?`
+        for a file git does not track yet."""
+        result = self._git("status", "--porcelain", "--untracked-files=all", "--no-renames")
+        rows = []
+        for line in result.stdout.splitlines():
+            status = line[:2].strip()
+            rows.append({"status": "?" if status == "??" else status[:1], "path": line[3:]})
+        return rows
+
+    def commit_all(self, message: str, author: ChangeAuthor) -> str | None:
+        """Commits every edit in the working tree; None when there is none."""
+        self._git("add", "--all")
+        if self._git("diff", "--cached", "--quiet", check=False).returncode == 0:
+            return None
+        identity = f"{author.name} <{author.email}>"
+        self._git(
+            "-c", f"user.name={author.name}", "-c", f"user.email={author.email}",
+            "commit", "--quiet", f"--author={identity}", "-m", message,
+        )  # fmt: skip
+        return self.head()
+
+    def discard(self) -> None:
+        """Throws away every edit in the working tree, untracked files too (ignored
+        ones stay)."""
+        self._git("reset", "--hard", "--quiet", "HEAD")
+        self._git("clean", "-d", "--force", "--quiet")
+
+    def reset_branch(self, name: str, target: str) -> None:
+        """Points `name` at `target`'s commit. The checked-out branch takes the
+        working tree along, so its uncommitted edits are gone too."""
+        if name == self.current_branch():
+            self._git("reset", "--hard", "--quiet", target)
+            self._git("clean", "-d", "--force", "--quiet")
+        else:
+            self._git("branch", "--force", name, target)
 
     def create_branch(self, name: str, start: str) -> None:
         self._git("branch", name, start)

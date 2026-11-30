@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CloudDownload, CloudUpload, Copy, GitBranch, GitCompare, GitMerge, KeyRound, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { CloudDownload, CloudUpload, Copy, GitBranch, GitCompare, GitMerge, KeyRound, Plus, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ErrorBox, Loading } from "@/components/page";
@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Hint, Input, Label, NativeSelect } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { api, type GitBranchRow, type GitOverview, type GitRemoteInfo, type RemoteResult } from "@/lib/api";
+import { api, type GitBranchRow, type GitCommit, type GitOverview, type GitRemoteInfo, type RemoteResult } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { when } from "@/lib/utils";
 
@@ -23,6 +23,8 @@ export function GitPanel() {
   const { data, isLoading, error } = useGit();
   const [creating, setCreating] = useState(false);
   const [merging, setMerging] = useState<string | null>(null);
+  const [switching, setSwitching] = useState<string | null>(null);
+  const [resetting, setResetting] = useState<string | null>(null);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-start gap-3">
@@ -37,18 +39,23 @@ export function GitPanel() {
       {isLoading ? <Loading /> : null}
       {error ? <ErrorBox error={error} /> : null}
       <RemoteCard />
-      {data && !data.clean ? (
-        <Card className="mb-3 border-warning/50 p-3 text-sm">
-          The repository has uncommitted edits (made outside the console). Commit or discard them on the host before switching branches.
-        </Card>
-      ) : null}
+      {data ? <OpenChanges data={data} /> : null}
       <div className="grid gap-3">
         {data?.branches.map((b) => (
-          <BranchCard key={b.name} branch={b} data={data} onMerge={() => setMerging(b.name)} />
+          <BranchCard
+            key={b.name}
+            branch={b}
+            data={data}
+            onMerge={() => setMerging(b.name)}
+            onSwitch={() => setSwitching(b.name)}
+            onReset={() => setResetting(b.name)}
+          />
         ))}
       </div>
       {data ? <NewBranch open={creating} onOpenChange={setCreating} data={data} /> : null}
       {data && merging ? <MergeDialog source={merging} data={data} onClose={() => setMerging(null)} /> : null}
+      {data && switching ? <SwitchDialog branch={switching} data={data} onClose={() => setSwitching(null)} /> : null}
+      {data && resetting ? <ResetDialog branch={resetting} data={data} onClose={() => setResetting(null)} /> : null}
     </div>
   );
 }
@@ -59,7 +66,19 @@ function useRefreshAll() {
   return () => void queryClient.invalidateQueries();
 }
 
-function BranchCard({ branch: b, data, onMerge }: { branch: GitBranchRow; data: GitOverview; onMerge: () => void }) {
+function BranchCard({
+  branch: b,
+  data,
+  onMerge,
+  onSwitch,
+  onReset,
+}: {
+  branch: GitBranchRow;
+  data: GitOverview;
+  onMerge: () => void;
+  onSwitch: () => void;
+  onReset: () => void;
+}) {
   const refreshAll = useRefreshAll();
   const { data: remote } = useRemote();
   const onRemote = remote?.url ? remote.branches[b.name] : undefined;
@@ -85,21 +104,6 @@ function BranchCard({ branch: b, data, onMerge }: { branch: GitBranchRow; data: 
   };
   const confirm = useConfirm();
   const [files, setFiles] = useState<{ status: string; path: string }[] | null>(null);
-  const [busy, setBusy] = useState(false);
-  const switchTo = async () => {
-    if (!(await confirm({ title: `Switch to ${b.name}?`, body: "ai-os runs this branch's agents, skills, connectors and triggers from the next turn.", action: "Switch" })))
-      return;
-    setBusy(true);
-    try {
-      await api("POST", "/api/git/switch", { branch: b.name });
-      toast.success(`ai-os now runs ${b.name}.`);
-      refreshAll();
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
   const compare = async () => {
     if (files) return setFiles(null);
     try {
@@ -183,7 +187,7 @@ function BranchCard({ branch: b, data, onMerge }: { branch: GitBranchRow; data: 
       ) : null}
       <div className="mt-3 flex flex-wrap gap-2 border-t pt-3">
         {!b.current ? (
-          <Button size="sm" onClick={switchTo} disabled={busy || !data.clean}>
+          <Button size="sm" onClick={onSwitch}>
             <GitBranch /> Switch to it
           </Button>
         ) : null}
@@ -205,6 +209,9 @@ function BranchCard({ branch: b, data, onMerge }: { branch: GitBranchRow; data: 
             <CloudDownload /> Pull
           </Button>
         ) : null}
+        <Button size="sm" variant="outline" onClick={onReset} disabled={data.branches.length < 2 && !onRemote}>
+          <RotateCcw /> Reset to…
+        </Button>
         <span className="flex-1" />
         {!b.current && b.name !== data.protected ? (
           <Button size="sm" variant="ghost" className="text-destructive" onClick={() => remove()}>
@@ -263,6 +270,237 @@ function NewBranch({ open, onOpenChange, data }: { open: boolean; onOpenChange: 
           </Button>
           <Button onClick={create} disabled={!name.trim()}>
             Create
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const EDIT_LABEL: Record<string, string> = { A: "added", M: "changed", D: "deleted", R: "renamed", "?": "new file" };
+
+function EditList({ files }: { files: { status: string; path: string }[] }) {
+  return (
+    <div className="max-h-48 overflow-auto rounded-md border bg-muted/30 p-2 text-xs">
+      {files.map((f) => (
+        <div key={f.path}>
+          <span className="inline-block w-16 text-muted-foreground">{EDIT_LABEL[f.status] ?? f.status}</span>
+          <code>{f.path}</code>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** What is not committed, not pushed and not pulled yet; only shown when something is. */
+function OpenChanges({ data }: { data: GitOverview }) {
+  const { data: remote } = useRemote();
+  const commits = remote?.url ? Object.entries(remote.commits ?? {}) : [];
+  if (data.clean && commits.length === 0) return null;
+  return (
+    <Card className="mb-3 space-y-3 border-warning/50 p-3 text-sm">
+      <div className="font-medium">Open changes</div>
+      {data.clean ? null : <Uncommitted data={data} />}
+      {commits.map(([branch, open]) => (
+        <div key={branch} className="space-y-2">
+          {open.to_push.length ? (
+            <CommitList
+              title={
+                remote?.branches[branch] === null
+                  ? `Not pushed: ${branch} is not on the remote yet`
+                  : `Not pushed from ${branch}: ${remote?.branches[branch]?.ahead ?? open.to_push.length}`
+              }
+              commits={open.to_push}
+            />
+          ) : null}
+          {open.to_pull.length ? (
+            <CommitList title={`Not pulled into ${branch}: ${remote?.branches[branch]?.behind ?? open.to_pull.length} on the remote`} commits={open.to_pull} />
+          ) : null}
+        </div>
+      ))}
+      {commits.length ? <Hint>As of the last fetch. Push, Pull and Reset to… are on each branch below.</Hint> : null}
+    </Card>
+  );
+}
+
+function CommitList({ title, commits }: { title: string; commits: GitCommit[] }) {
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <div>
+      <div className="mb-1 text-xs font-medium">{title}</div>
+      <div className="max-h-56 overflow-auto rounded-md border bg-muted/30 p-2 text-xs">
+        {commits.map((c) => (
+          <div key={c.commit}>
+            <button type="button" className="flex w-full gap-2 text-left hover:underline" onClick={() => setOpen(open === c.commit ? null : c.commit)}>
+              <code className="text-muted-foreground">{c.commit.slice(0, 7)}</code>
+              <span className="min-w-0 flex-1 truncate">{c.subject}</span>
+              <span className="shrink-0 text-muted-foreground">
+                {c.author} · {when(c.date)}
+              </span>
+            </button>
+            {open === c.commit ? (
+              <div className="mb-1 ml-14">
+                {c.files.map(([status, path]) => (
+                  <div key={path}>
+                    <span className="inline-block w-16 text-muted-foreground">{EDIT_LABEL[status] ?? status}</span>
+                    <code>{path}</code>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Edits made in the repository outside the console: what they are, and committing or discarding them. */
+function Uncommitted({ data }: { data: GitOverview }) {
+  const refreshAll = useRefreshAll();
+  const confirm = useConfirm();
+  const [busy, setBusy] = useState(false);
+  const settle = async (action: "commit" | "discard") => {
+    if (
+      action === "discard" &&
+      !(await confirm({
+        title: "Discard the uncommitted edits?",
+        body: "The files go back to how the last commit on " + data.current + " has them; new files are deleted. This cannot be undone.",
+        action: "Discard",
+        destructive: true,
+      }))
+    )
+      return;
+    setBusy(true);
+    try {
+      await api("POST", "/api/git/uncommitted", { action });
+      toast.success(action === "commit" ? `Committed to ${data.current}.` : "Discarded.");
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+      refreshAll();
+    }
+  };
+  return (
+    <div className="space-y-2">
+      <div className="text-xs font-medium">Not committed on {data.current} (edited outside the console)</div>
+      <EditList files={data.uncommitted} />
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" disabled={busy} onClick={() => settle("commit")}>
+          Commit to {data.current}
+        </Button>
+        <Button size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => settle("discard")}>
+          <Trash2 /> Discard
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function SwitchDialog({ branch, data, onClose }: { branch: string; data: GitOverview; onClose: () => void }) {
+  const refreshAll = useRefreshAll();
+  const [busy, setBusy] = useState(false);
+  const go = async (edits: "refuse" | "commit" | "discard") => {
+    setBusy(true);
+    try {
+      await api("POST", "/api/git/switch", { branch, edits });
+      toast.success(`ai-os now runs ${branch}.`);
+      onClose();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+      refreshAll();
+    }
+  };
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogTitle>Switch to {branch}?</DialogTitle>
+        <DialogDescription>ai-os runs this branch's agents, skills, connectors and triggers from the next turn.</DialogDescription>
+        {data.clean ? null : (
+          <div className="space-y-2 text-sm">
+            <p>
+              There are uncommitted edits on <code>{data.current}</code>. Commit them there first, or discard them:
+            </p>
+            <EditList files={data.uncommitted} />
+          </div>
+        )}
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          {data.clean ? (
+            <Button onClick={() => go("refuse")} disabled={busy}>
+              <GitBranch /> Switch
+            </Button>
+          ) : (
+            <>
+              <Button variant="outline" className="text-destructive" onClick={() => go("discard")} disabled={busy}>
+                Discard and switch
+              </Button>
+              <Button onClick={() => go("commit")} disabled={busy}>
+                Commit to {data.current} and switch
+              </Button>
+            </>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Points a branch at another one, or at the remote's copy of itself: the way out of a branch that went its own way. */
+function ResetDialog({ branch, data, onClose }: { branch: string; data: GitOverview; onClose: () => void }) {
+  const refreshAll = useRefreshAll();
+  const { data: remote } = useRemote();
+  const onRemote = remote?.url ? remote.branches[branch] : undefined;
+  const targets = [...(onRemote ? [`origin/${branch}`] : []), ...data.branches.filter((b) => b.name !== branch).map((b) => b.name)];
+  const [to, setTo] = useState(targets[0] ?? "");
+  const [busy, setBusy] = useState(false);
+  const running = branch === data.current;
+  const lost = to === `origin/${branch}` && onRemote ? onRemote.ahead : null;
+  const reset = async () => {
+    setBusy(true);
+    try {
+      if (to.startsWith("origin/")) await api("POST", "/api/git/fetch").catch(() => undefined);
+      await api("POST", "/api/git/reset", { branch, to });
+      toast.success(`${branch} is now the same as ${to}.`);
+      onClose();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+      refreshAll();
+    }
+  };
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogTitle>Reset {branch}</DialogTitle>
+        <DialogDescription>Makes {branch} the same as another branch, or as its copy on the remote.</DialogDescription>
+        <Label>
+          To
+          <NativeSelect value={to} onChange={(e) => setTo(e.target.value)}>
+            {targets.map((t) => (
+              <option key={t} value={t}>
+                {t.startsWith("origin/") ? `${t} (on the remote, fetched first)` : t}
+              </option>
+            ))}
+          </NativeSelect>
+        </Label>
+        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs">
+          {lost ? `${lost} commit${lost === 1 ? "" : "s"} only ${branch} has are dropped` : `Commits only ${branch} has are dropped`}, unless another branch holds
+          them too (check with Changes, or merge them elsewhere first).
+          {running ? " This is the branch ai-os runs: its uncommitted edits are discarded too, and the result applies from the next turn." : ""}
+        </div>
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="destructive" onClick={reset} disabled={busy || !to}>
+            <RotateCcw /> Reset
           </Button>
         </div>
       </DialogContent>

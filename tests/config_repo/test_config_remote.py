@@ -6,6 +6,7 @@ import pytest
 
 import aios.config_repo.config_remote as config_remote
 from aios.config_repo.branch_error import BranchError
+from aios.config_repo.config_branches import ConfigBranches
 from aios.config_repo.config_remote import ConfigRemote
 from aios.entities.agents.agent import Agent
 from aios.entities.git.git_remote import GitRemote
@@ -53,6 +54,13 @@ async def test_every_branch_is_pushed_and_its_standing_known(tmp_path) -> None:
     await w.agents.put(WEATHER.model_copy(update={"prompt": "Newer.\n"}))
     await remote.fetch()
     assert remote.branch_status()["main"] == {"ahead": 1, "behind": 0}
+    open_commits = remote.open_commits()
+    assert list(open_commits) == ["main"] and open_commits["main"]["to_pull"] == []
+    assert [c["files"] for c in open_commits["main"]["to_push"]] == [[("M", "agents/weather.md")]]
+    w.repo.create_branch("local-only", "main")
+    assert [c["subject"] for c in remote.open_commits()["local-only"]["to_push"]] == [
+        open_commits["main"]["to_push"][0]["subject"]
+    ]
     assert (await remote.push("main")).ok and (
         await remote.push("main")
     ).message == "everything was already there"
@@ -118,3 +126,20 @@ async def test_keys_and_tokens_are_kept_encrypted_and_never_in_argv(tmp_path) ->
         await remote.save("https://github.com/laupas/x.git", "ssh", None, False, "Alice")
     with pytest.raises(BranchError):
         await remote.save("not a url", "ssh", None, False, "Alice")
+
+
+async def test_a_diverged_branch_is_reset_to_the_remotes_copy(tmp_path) -> None:
+    w, remote, bare = await _world(tmp_path)
+    await remote.push(None)
+    other = tmp_path / "laptop"
+    git("clone", "--quiet", str(bare), str(other))
+    (other / "agents" / "weather.md").write_text("---\ndescription: x\n---\n\nMerged PR.\n")
+    git("-C", str(other), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "pr")
+    git("-C", str(other), "push", "--quiet", "origin", "main")
+    await w.agents.put(WEATHER.model_copy(update={"prompt": "Local only.\n"}))
+    await remote.fetch()
+    assert w.repo.remote_ahead_behind("main") == (1, 1)
+    assert [c["subject"] for c in remote.open_commits()["main"]["to_pull"]] == ["pr"]
+    await ConfigBranches(w.store, w.collections).reset("main", "origin/main")
+    assert w.repo.remote_ahead_behind("main") == (0, 0)
+    assert w.agents.get("weather").prompt == "Merged PR.\n"  # type: ignore[union-attr]

@@ -387,12 +387,25 @@ export interface GitRemoteInfo {
   last: RemoteResult | null;
   /** Per local branch, as of the last fetch; null when the remote has no such branch. */
   branches: Record<string, { ahead: number; behind: number } | null>;
+  /** Per branch with something open, as of the last fetch: commits not pushed yet, and those not pulled yet (newest 20 each). */
+  commits: Record<string, { to_push: GitCommit[]; to_pull: GitCommit[] }>;
+}
+
+export interface GitCommit {
+  commit: string;
+  author: string;
+  date: string;
+  subject: string;
+  /** [status letter, path] */
+  files: [string, string][];
 }
 
 export interface GitOverview {
   current: string;
   protected: string;
   clean: boolean;
+  /** Edits in the working tree no commit holds; status "?" is a file git does not track. */
+  uncommitted: { status: string; path: string }[];
   branches: GitBranchRow[];
 }
 

@@ -206,6 +206,24 @@ class ConfigRemote:
             result[branch["name"]] = {"ahead": counts[0], "behind": counts[1]} if counts else None
         return result
 
+    def open_commits(self, limit: int = 20) -> dict[str, dict[str, list[dict]]]:
+        """Per local branch, as of the last fetch: the commits not pushed yet (for a
+        branch the remote lacks, those on no remote branch) and those the remote has
+        that are not pulled yet. Branches with neither are left out."""
+        result: dict[str, dict[str, list[dict]]] = {}
+        for branch in self._repo.branches():
+            name = branch["name"]
+            local, theirs = f"refs/heads/{name}", f"refs/remotes/origin/{name}"
+            if self._repo.resolve(theirs):
+                to_push = self._repo.changes(limit, local, exclude=[theirs])
+                to_pull = self._repo.changes(limit, theirs, exclude=[local])
+            else:
+                to_push = self._repo.changes(limit, local, exclude=["--remotes=origin"])
+                to_pull = []
+            if to_push or to_pull:
+                result[name] = {"to_push": to_push, "to_pull": to_pull}
+        return result
+
     async def _after_commit(self) -> None:
         remote = self.settings()
         if remote is None or not remote.auto_push or not remote.url:
