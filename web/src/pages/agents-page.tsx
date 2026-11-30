@@ -188,7 +188,17 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
     if (tool === all) return asked.length || Object.keys(global).some((t) => t.startsWith(`mcp__${server}__`)) ? "mixed" : "allow";
     return asked.includes(tool.slice(7 + (server?.length ?? 0))) ? "ask" : "allow";
   };
-  const pick = (tool: string) => <ApprovalPick tool={tool} value={form.approvals[tool]} fallback={fallback(tool)} onChange={(v) => setApproval(tool, v)} />;
+  // The granted tools, in the order of the cards above: built-in, then per connector
+  // all of its tools, then each one ticked.
+  const approvalRows = [
+    ...builtins.filter((t) => form.builtin.has(t)),
+    ...connectorList.flatMap((c) => {
+      const g = form.grants[c.name];
+      if (!g.on) return [];
+      const ticked = g.all ? [] : c.tools && c.tools.length ? [...g.tools].sort() : g.text.split(",").map((t) => t.trim()).filter(Boolean);
+      return [`mcp__${c.name}__*`, ...ticked.map((t) => `mcp__${c.name}__${t}`)];
+    }),
+  ];
 
   const save = useMutation({
     mutationFn: async () => {
@@ -331,16 +341,10 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         <Card>
           <CardHeader>
             <CardTitle>Built-in tools</CardTitle>
-            <CardDescription>
-              The tag on a ticked tool says whether a call asks a person first. Dashed: as set under Settings → Approvals; click to set it for this agent (always ask, never ask, back).
-            </CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-x-6 sm:grid-cols-2">
+          <CardContent className="grid grid-cols-2 gap-x-4 sm:grid-cols-3">
             {builtins.map((t) => (
-              <div key={t} className="flex min-w-0 items-center justify-between gap-2">
-                <CheckRow label={t} checked={form.builtin.has(t)} onChange={(on) => setForm({ ...form, builtin: toggle(form.builtin, t, on) })} />
-                {form.builtin.has(t) ? pick(t) : null}
-              </div>
+              <CheckRow key={t} label={t} checked={form.builtin.has(t)} onChange={(on) => setForm({ ...form, builtin: toggle(form.builtin, t, on) })} />
             ))}
           </CardContent>
         </Card>
@@ -358,7 +362,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         <Card>
           <CardHeader>
             <CardTitle>Connectors</CardTitle>
-            <CardDescription>Every tool, or only the ones ticked; and whether a call asks a person first.</CardDescription>
+            <CardDescription>Every tool, or only the ones ticked.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {connectorList.map((c) => {
@@ -374,29 +378,24 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
                   />
                   {g.on ? (
                     <div className="mt-2 space-y-2 pl-6">
-                      <div className="flex flex-wrap items-center gap-4 text-sm">
+                      <div className="flex gap-4 text-sm">
                         <label className="flex items-center gap-2">
                           <input type="radio" checked={g.all} onChange={() => setGrant(c.name, { all: true })} /> every tool
                         </label>
                         <label className="flex items-center gap-2">
                           <input type="radio" checked={!g.all} onChange={() => setGrant(c.name, { all: false })} /> only these
                         </label>
-                        <span className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
-                          all its tools {pick(`mcp__${c.name}__*`)}
-                        </span>
                       </div>
                       {!g.all ? (
                         tools.length ? (
-                          <div className="grid gap-x-6 sm:grid-cols-2">
+                          <div className="grid gap-x-4 sm:grid-cols-2">
                             {tools.map((t) => (
-                              <div key={t} className="flex min-w-0 items-center justify-between gap-2">
-                                <CheckRow
-                                  label={<code className="text-xs">{t}</code>}
-                                  checked={g.tools.includes(t)}
-                                  onChange={(on) => setGrant(c.name, { tools: on ? [...g.tools, t] : g.tools.filter((x) => x !== t) })}
-                                />
-                                {g.tools.includes(t) ? pick(`mcp__${c.name}__${t}`) : null}
-                              </div>
+                              <CheckRow
+                                key={t}
+                                label={<code className="text-xs">{t}</code>}
+                                checked={g.tools.includes(t)}
+                                onChange={(on) => setGrant(c.name, { tools: on ? [...g.tools, t] : g.tools.filter((x) => x !== t) })}
+                              />
                             ))}
                           </div>
                         ) : (
@@ -413,6 +412,25 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
                 </div>
               );
             })}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Approvals</CardTitle>
+            <CardDescription>
+              Whether a call of a granted tool asks a person first. Default follows Settings → Approvals; a tool marked "by rule" may be asked by ai-os&apos;s own rule anyway.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {approvalRows.length ? (
+              <div className="divide-y">
+                {approvalRows.map((tool) => (
+                  <ApprovalRow key={tool} tool={tool} value={form.approvals[tool]} fallback={fallback(tool)} onChange={(v) => setApproval(tool, v)} />
+                ))}
+              </div>
+            ) : (
+              <span className="text-sm text-muted-foreground">No tools granted.</span>
+            )}
           </CardContent>
         </Card>
         <Card>
@@ -469,45 +487,53 @@ type Fallback = ToolApproval | "mixed";
  * configuration changes), whatever is set here. */
 const RULED = new Set(["send_message", "send_webhook", "data_put", "data_delete", "config_put", "config_delete"].map((t) => `mcp__aios__${t}`));
 
-const NEXT: Record<string, ToolApproval | ""> = { "": "ask", ask: "allow", allow: "" };
+const SAYS: Record<Fallback, string> = { ask: "asks", allow: "no ask", deny: "denied", mixed: "per tool" };
+const CHOICES: { value: ToolApproval | ""; label: string }[] = [
+  { value: "", label: "Default" },
+  { value: "ask", label: "Ask" },
+  { value: "allow", label: "No ask" },
+];
 
-/** A small tag on a granted tool: whether its calls ask a person first. Dashed and
- * grey while it follows Settings → Approvals; a click sets it for this agent, in
- * turn to always ask, never ask, and back. A tool denied for every agent says so. */
-function ApprovalPick({ tool, value, fallback, onChange }: { tool: string; value: ToolApproval | undefined; fallback: Fallback; onChange: (v: ToolApproval | "") => void }) {
-  if (fallback === "deny") {
-    return (
-      <span className="shrink-0 rounded-full border border-destructive/50 px-2 py-0.5 text-[11px] text-destructive" title="Denied under Settings → Approvals, for every agent">
-        denied
-      </span>
-    );
-  }
-  const effective = value ?? fallback;
-  const ruled = RULED.has(tool) && effective === "allow";
-  const text = effective === "ask" ? "asks" : effective === "mixed" ? "per tool" : ruled ? "by rule" : "no ask";
-  const said = { ask: "always asks", allow: "runs without asking", deny: "denied", mixed: "as set per tool" }[effective];
-  const title = [
-    value ? `Set for this agent: ${said}.` : `Default (Settings → Approvals): ${said}.`,
-    ruled ? "ai-os's own rule for this tool may still ask." : "",
-    `Click: ${value === "ask" ? "never ask" : value === "allow" ? "back to the default" : "always ask"}.`,
-  ]
-    .filter(Boolean)
-    .join(" ");
+/** One granted tool (or all of a connector's) and whether its calls ask a person
+ * first: as Settings → Approvals says (Default, with what that is), always, or
+ * never. A tool denied there for every agent says so instead. */
+function ApprovalRow({ tool, value, fallback, onChange }: { tool: string; value: ToolApproval | undefined; fallback: Fallback; onChange: (v: ToolApproval | "") => void }) {
+  const [server, name] = tool.startsWith("mcp__") ? tool.slice(5).split("__") : [null, tool];
+  const ruled = RULED.has(tool) && (value ?? fallback) === "allow";
   return (
-    <button
-      type="button"
-      title={title}
-      aria-label={`Approval: ${title}`}
-      onClick={() => onChange(NEXT[value ?? ""])}
-      className={cn(
-        "w-16 shrink-0 rounded-full border px-2 py-0.5 text-center text-[11px] whitespace-nowrap transition-colors",
-        !value && "border-dashed text-muted-foreground hover:border-foreground/40 hover:text-foreground",
-        value === "ask" && "border-primary bg-primary/10 font-medium text-primary",
-        value === "allow" && "border-warning bg-warning/20 font-medium text-foreground",
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
+      <div className="min-w-0 flex-1 text-sm">
+        {server ? <span className="text-muted-foreground">{server} · </span> : null}
+        {name === "*" ? <span className="font-medium">all its tools</span> : <code className="text-xs">{name}</code>}
+        <span className="ml-2 text-xs text-muted-foreground">
+          {fallback === "deny" ? null : `default: ${SAYS[fallback]}`}
+          {ruled ? " · by rule" : ""}
+        </span>
+      </div>
+      {fallback === "deny" ? (
+        <Badge variant="destructive" title="Denied under Settings → Approvals, for every agent">
+          denied for all agents
+        </Badge>
+      ) : (
+        <div role="radiogroup" aria-label={`Approval for ${tool}`} className="inline-flex shrink-0 rounded-md border p-0.5">
+          {CHOICES.map((c) => (
+            <button
+              key={c.value}
+              type="button"
+              role="radio"
+              aria-checked={(value ?? "") === c.value}
+              onClick={() => onChange(c.value)}
+              className={cn(
+                "rounded px-2.5 py-0.5 text-xs transition-colors",
+                (value ?? "") === c.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
       )}
-    >
-      {text}
-    </button>
+    </div>
   );
 }
 
