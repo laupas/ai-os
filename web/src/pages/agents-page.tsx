@@ -188,7 +188,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
     if (tool === all) return asked.length || Object.keys(global).some((t) => t.startsWith(`mcp__${server}__`)) ? "mixed" : "allow";
     return asked.includes(tool.slice(7 + (server?.length ?? 0))) ? "ask" : "allow";
   };
-  const pick = (tool: string) => <ApprovalPick value={form.approvals[tool]} fallback={fallback(tool)} onChange={(v) => setApproval(tool, v)} />;
+  const pick = (tool: string) => <ApprovalPick tool={tool} value={form.approvals[tool]} fallback={fallback(tool)} onChange={(v) => setApproval(tool, v)} />;
 
   const save = useMutation({
     mutationFn: async () => {
@@ -331,11 +331,13 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         <Card>
           <CardHeader>
             <CardTitle>Built-in tools</CardTitle>
-            <CardDescription>Each granted tool asks first, or not, as set under Settings → Approvals, unless it is set here.</CardDescription>
+            <CardDescription>
+              The tag on a ticked tool says whether a call asks a person first. Dashed: as set under Settings → Approvals; click to set it for this agent (always ask, never ask, back).
+            </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-x-6 sm:grid-cols-2">
             {builtins.map((t) => (
-              <div key={t} className="flex min-h-9 items-center justify-between gap-2">
+              <div key={t} className="flex min-w-0 items-center justify-between gap-2">
                 <CheckRow label={t} checked={form.builtin.has(t)} onChange={(on) => setForm({ ...form, builtin: toggle(form.builtin, t, on) })} />
                 {form.builtin.has(t) ? pick(t) : null}
               </div>
@@ -379,13 +381,15 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
                         <label className="flex items-center gap-2">
                           <input type="radio" checked={!g.all} onChange={() => setGrant(c.name, { all: false })} /> only these
                         </label>
-                        <span className="ml-auto">{pick(`mcp__${c.name}__*`)}</span>
+                        <span className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+                          all its tools {pick(`mcp__${c.name}__*`)}
+                        </span>
                       </div>
                       {!g.all ? (
                         tools.length ? (
                           <div className="grid gap-x-6 sm:grid-cols-2">
                             {tools.map((t) => (
-                              <div key={t} className="flex min-h-9 items-center justify-between gap-2">
+                              <div key={t} className="flex min-w-0 items-center justify-between gap-2">
                                 <CheckRow
                                   label={<code className="text-xs">{t}</code>}
                                   checked={g.tools.includes(t)}
@@ -460,29 +464,50 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
 
 /** What a tool without a setting of its own gets; "mixed": a whole connector whose tools differ. */
 type Fallback = ToolApproval | "mixed";
-const SAYS: Record<Fallback, string> = { ask: "asks", allow: "no approval", deny: "denied", mixed: "per tool" };
 
-/** Whether a granted tool asks a person first: as it would anyway ("default", which
- * says what that is), always, or never. A tool denied for every agent says so. */
-function ApprovalPick({ value, fallback, onChange }: { value: ToolApproval | undefined; fallback: Fallback; onChange: (v: ToolApproval | "") => void }) {
+/** ai-os's own tools whose rules may ask anyway (messages, webhooks, data writes,
+ * configuration changes), whatever is set here. */
+const RULED = new Set(["send_message", "send_webhook", "data_put", "data_delete", "config_put", "config_delete"].map((t) => `mcp__aios__${t}`));
+
+const NEXT: Record<string, ToolApproval | ""> = { "": "ask", ask: "allow", allow: "" };
+
+/** A small tag on a granted tool: whether its calls ask a person first. Dashed and
+ * grey while it follows Settings → Approvals; a click sets it for this agent, in
+ * turn to always ask, never ask, and back. A tool denied for every agent says so. */
+function ApprovalPick({ tool, value, fallback, onChange }: { tool: string; value: ToolApproval | undefined; fallback: Fallback; onChange: (v: ToolApproval | "") => void }) {
   if (fallback === "deny") {
     return (
-      <Badge variant="destructive" title="Denied under Settings → Approvals, for every agent">
+      <span className="shrink-0 rounded-full border border-destructive/50 px-2 py-0.5 text-[11px] text-destructive" title="Denied under Settings → Approvals, for every agent">
         denied
-      </Badge>
+      </span>
     );
   }
+  const effective = value ?? fallback;
+  const ruled = RULED.has(tool) && effective === "allow";
+  const text = effective === "ask" ? "asks" : effective === "mixed" ? "per tool" : ruled ? "by rule" : "no ask";
+  const said = { ask: "always asks", allow: "runs without asking", deny: "denied", mixed: "as set per tool" }[effective];
+  const title = [
+    value ? `Set for this agent: ${said}.` : `Default (Settings → Approvals): ${said}.`,
+    ruled ? "ai-os's own rule for this tool may still ask." : "",
+    `Click: ${value === "ask" ? "never ask" : value === "allow" ? "back to the default" : "always ask"}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
-    <NativeSelect
-      aria-label="Approval"
-      className={cn("h-7 w-36 shrink-0 text-xs pointer-coarse:h-9", value === "allow" && "border-warning", value === "ask" && "border-primary")}
-      value={value ?? ""}
-      onChange={(e) => onChange(e.target.value as ToolApproval | "")}
+    <button
+      type="button"
+      title={title}
+      aria-label={`Approval: ${title}`}
+      onClick={() => onChange(NEXT[value ?? ""])}
+      className={cn(
+        "w-16 shrink-0 rounded-full border px-2 py-0.5 text-center text-[11px] whitespace-nowrap transition-colors",
+        !value && "border-dashed text-muted-foreground hover:border-foreground/40 hover:text-foreground",
+        value === "ask" && "border-primary bg-primary/10 font-medium text-primary",
+        value === "allow" && "border-warning bg-warning/20 font-medium text-foreground",
+      )}
     >
-      <option value="">default: {SAYS[fallback]}</option>
-      <option value="ask">always ask</option>
-      <option value="allow">no approval</option>
-    </NativeSelect>
+      {text}
+    </button>
   );
 }
 
