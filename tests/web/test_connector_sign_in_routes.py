@@ -2,6 +2,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from aios.connectors.connector_tokens import ConnectorTokens
 from aios.entities.connectors.connector import Connector
+from aios.entities.connectors.connector_account import ConnectorAccount
 from aios.entities.connectors.connector_token import ConnectorToken
 from aios.entities.connectors.sign_in_mode import SignInMode
 from tests.web.console import ALICE, BOB, Console
@@ -141,3 +142,28 @@ async def test_a_literal_secret_saved_in_the_console_becomes_a_variable(tmp_path
         assert data["config"]["headers"]["Authorization"] == "${SVC_AUTHORIZATION}"
         saved = c.agent_world.connector_store.get("svc")
         assert saved is not None and "Bearer x" not in str(saved.config)
+
+
+async def test_who_signed_in_is_shown_to_that_user_and_the_shared_one_to_admins(
+    tmp_path,
+) -> None:
+    async with Console(tmp_path) as c:
+        await _connectors(c)
+        bobs = ConnectorAccount(name="Bob B.", details={"Email": "bob@example.com"})
+        service = ConnectorAccount(name="Service account")
+        alices = ConnectorAccount(name="Alice A.")
+        await c.tokens.put(
+            _token("mail", c.world.bob.id, "Bob").model_copy(update={"account": bobs})
+        )
+        await c.tokens.put(
+            _token("mail", c.world.alice.id, "Alice").model_copy(update={"account": alices})
+        )
+        await c.tokens.put(_token("homey", None, "Alice").model_copy(update={"account": service}))
+        bob = await _list(c, BOB)
+        assert bob["mail"]["sign_in"]["mine"]["account"] == bobs.model_dump()
+        assert bob["homey"]["sign_in"]["shared"]["account"] is None  # not a manager
+        assert "Alice A." not in str(bob) and "Service account" not in str(bob)
+        alice = await _list(c, ALICE)
+        assert alice["mail"]["sign_in"]["mine"]["account"]["name"] == "Alice A."
+        assert alice["homey"]["sign_in"]["shared"]["account"]["name"] == "Service account"
+        assert "Bob B." not in str(alice)  # another user's account, even for an admin

@@ -389,7 +389,7 @@ class ConnectorRoutes(WebRoutes):
         """Whether it can be signed in to, and how: the caller's own sign-in for a
         per-user connector, the shared one where it is used (and always for whoever
         manages connectors), and how many users signed in (for them only). Never a
-        token, and never another user's sign-in."""
+        token, and never another user's sign-in or account."""
         if self._authorizer is None or not self._authorizer.can_sign_in(connector.id):
             return None
         admin = caller.can(Permission.MANAGE_CONNECTORS)
@@ -401,19 +401,23 @@ class ConnectorRoutes(WebRoutes):
         return {
             "mode": connector.sign_in.value,
             "shared_fallback": connector.shared_fallback,
-            "mine": self._state(mine) if per_user else None,
-            "shared": self._state(shared) if show_shared else None,
+            "mine": self._state(mine, show_account=True) if per_user else None,
+            "shared": self._state(shared, show_account=admin) if show_shared else None,
             "users": tokens.users_signed_in(connector.id) if tokens and admin else None,
         }
 
     @staticmethod
-    def _state(token: ConnectorToken | None) -> dict:
+    def _state(token: ConnectorToken | None, show_account: bool) -> dict:
+        """One sign-in's state. Who the account is goes to its own user, and for
+        the shared one to whoever manages connectors, never to anyone else."""
+        account = token.account if token and show_account else None
         return {
             "signed_in": token is not None,
             "by": token.signed_in_by if token else None,
             "at": token.signed_in_at.isoformat() if token and token.signed_in_at else None,
             "expires_at": token.expires_at.isoformat() if token and token.expires_at else None,
             "renewable": bool(token and token.refresh_token),
+            "account": account.model_dump() if account else None,
         }
 
     def _existing(self, request: web.Request) -> Connector:

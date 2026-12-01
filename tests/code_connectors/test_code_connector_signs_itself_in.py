@@ -67,11 +67,14 @@ async def test_the_connector_redeems_the_code_and_renews_the_session(tmp_path) -
     assert await authorizer.finish(state, "good-code", "alice", "Alice") == NAME
     token = tokens.of_user(NAME, "alice")
     assert token is not None and token.by_connector and token.access_token == "session-1"
+    assert token.account is not None and token.account.name == "Ada Lovelace"
+    assert token.account.details == {"Employee": "1234"}
     assert catalog.servers(ALICE)[NAME]["env"][TOKEN_ENV] == "session-1"
     await authorizer.renew_due()  # expires in 60 s, renewed ahead, by the connector
     renewed = tokens.of_user(NAME, "alice")
     assert renewed is not None and renewed.access_token == "session-2"
     assert renewed.refresh_token == "session-2"
+    assert renewed.account == token.account  # a renewal without one keeps it
 
 
 async def test_a_code_the_service_refuses_signs_nobody_in(tmp_path) -> None:

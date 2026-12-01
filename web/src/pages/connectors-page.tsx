@@ -887,6 +887,14 @@ function Account({
     <div className="flex flex-wrap items-center gap-2">
       <span className="text-sm">{label}:</span>
       <Badge variant={signedIn ? "success" : "warning"}>{signedIn ? "signed in" : "not signed in"}</Badge>
+      {signedIn && state?.account ? (
+        <span className="text-sm" title={Object.entries(state.account.details).map(([k, v]) => `${k}: ${v}`).join("\n")}>
+          as <span className="font-medium">{state.account.name}</span>
+          {Object.values(state.account.details).length ? (
+            <span className="text-xs text-muted-foreground"> · {Object.values(state.account.details).join(" · ")}</span>
+          ) : null}
+        </span>
+      ) : null}
       {signedIn ? (
         <span className="text-xs text-muted-foreground">
           {[

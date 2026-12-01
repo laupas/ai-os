@@ -728,8 +728,15 @@ tokens never go on the command line):
 | Run | stdin | Prints |
 |---|---|---|
 | `server.py sign-in start` | `{"redirect_uri"}` | `{"authorization_endpoint", "client_id", "scopes", "params", "pkce"}` (`pkce: false` when the service cannot send a code verifier) |
-| `server.py sign-in finish` | `{"code", "redirect_uri", "code_verifier"}` | `{"access_token", "refresh_token", "expires_in"}` |
+| `server.py sign-in finish` | `{"code", "redirect_uri", "code_verifier"}` | `{"access_token", "refresh_token", "expires_in", "account"}` |
 | `server.py sign-in refresh` | `{"refresh_token"}` | the same |
+
+`account` is optional: `{"name", "details"}`, who signed in as the service names
+them (details are a few labelled values, e.g. an employee number). The console shows
+it beside the sign-in. A connector that ai-os signs in with OAuth gets the same from
+the provider's `id_token` (name and address) when it asks for the `openid` scope
+(add `profile` for the name); it is only shown, never trusted, and only to that
+account's own user (the shared account's to whoever manages connectors).
 
 A step that fails exits non-zero with the reason on stderr, never with a token or a
 code in it. The identity provider must accept ai-os's callback,

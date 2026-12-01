@@ -25,11 +25,9 @@ if sys.argv[1:2] == ["sign-in"]:
     elif step == "finish":
         if asked["code"] != "good-code":
             sys.exit("the service refused the code")
-        print(
-            json.dumps(
-                {"access_token": "session-1", "refresh_token": "session-1", "expires_in": 60}
-            )
-        )
+        account = {"name": "Ada Lovelace", "details": {"Employee": "1234"}}
+        signed = {"access_token": "session-1", "refresh_token": "session-1", "expires_in": 60}
+        print(json.dumps({**signed, "account": account}))
     elif step == "refresh":
         renewed = asked["refresh_token"].replace("1", "2")
         print(json.dumps({"access_token": renewed, "refresh_token": renewed, "expires_in": 60}))

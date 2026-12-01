@@ -3,6 +3,8 @@ from typing import Any
 
 from pydantic import BaseModel, model_validator
 
+from aios.entities.connectors.connector_account import ConnectorAccount
+
 
 class ConnectorToken(BaseModel):
     """The OAuth sign-in of one connector for one account: the tokens, and what is
@@ -31,6 +33,8 @@ class ConnectorToken(BaseModel):
     by_connector: bool = False
     """Redeemed and renewed by the code connector itself (`CodeConnectorSignIn`),
     not at `token_endpoint`, which is then empty."""
+    account: ConnectorAccount | None = None
+    """Who signed in, as the service names them; shown, never trusted."""
     signed_in_by: str | None = None
     signed_in_at: datetime | None = None
     encrypted: bool = False

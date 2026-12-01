@@ -62,6 +62,8 @@ async def test_a_connector_is_signed_in_and_its_token_sent_and_renewed(tmp_path)
         assert await authorizer.finish(state, code, "alice", "Alice") == "homey"
         token = tokens.shared("homey")
         assert token is not None and token.signed_in_by == "Alice"
+        assert token.account is not None and token.account.name == "Alice A."
+        assert token.account.details == {"Email": "alice@example.com"}
         assert w.connectors.servers()["homey"]["headers"]["Authorization"] == "Bearer access-1"
         with pytest.raises(OAuthError):  # the state is single-use
             await authorizer.finish(state, code, "alice", "Alice")
@@ -69,6 +71,7 @@ async def test_a_connector_is_signed_in_and_its_token_sent_and_renewed(tmp_path)
         renewed = tokens.shared("homey")
         assert renewed is not None and renewed.access_token == "access-r1"
         assert renewed.refresh_token == "refresh-1"  # kept when the server does not rotate it
+        assert renewed.account == token.account  # the renewal sent no id_token
         await authorizer.renew_due()  # now an hour left: nothing to do
         assert oauth.refreshes == 1
         await authorizer.sign_out("homey", None)

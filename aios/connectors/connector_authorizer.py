@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 from aios.common.clock import Clock
 from aios.connectors.code_connector_sign_in import CodeConnectorSignIn
 from aios.connectors.code_connectors import CodeConnectors
+from aios.connectors.connector_account_reader import ConnectorAccountReader
 from aios.connectors.connector_catalog import ConnectorCatalog
 from aios.connectors.connector_tokens import ConnectorTokens
 from aios.connectors.oauth_client import OAuthClient
@@ -249,6 +250,9 @@ class ConnectorAuthorizer:
             fields["refresh_token"] = data["refresh_token"]
         if isinstance(data.get("expires_in"), int | float):
             fields["expires_at"] = self._clock.now() + timedelta(seconds=data["expires_in"])
+        account = ConnectorAccountReader.read(data)
+        if account is not None:  # a renewal without one keeps the one there is
+            fields["account"] = account
         return fields
 
     def _drop_stale(self) -> None:

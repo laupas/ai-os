@@ -501,6 +501,7 @@ export interface SignInState {
   at: string | null;
   expires_at: string | null;
   renewable: boolean;
+  account: { name: string; details: Record<string, string> } | null;
 }
 
 export interface AuditEntry {

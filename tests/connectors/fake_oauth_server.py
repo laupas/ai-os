@@ -1,8 +1,17 @@
 import base64
 import hashlib
+import json
 
 from aiohttp import web
 from aiohttp.test_utils import TestServer
+
+
+def _part(value: dict) -> str:
+    return base64.urlsafe_b64encode(json.dumps(value).encode()).decode().rstrip("=")
+
+
+ID_TOKEN = f"{_part({'alg': 'none'})}.{_part({'name': 'Alice A.', 'email': 'alice@example.com'})}.x"
+"""What an OpenID provider adds when `openid` was asked for: who signed in."""
 
 
 class FakeOAuthServer:
@@ -63,5 +72,10 @@ class FakeOAuthServer:
         if challenge != base64.urlsafe_b64encode(digest).decode().rstrip("="):
             return web.json_response({"error": "invalid_grant"}, status=400)
         return web.json_response(
-            {"access_token": "access-1", "refresh_token": "refresh-1", "expires_in": 60}
+            {
+                "access_token": "access-1",
+                "refresh_token": "refresh-1",
+                "expires_in": 60,
+                "id_token": ID_TOKEN,
+            }
         )
