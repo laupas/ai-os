@@ -21,3 +21,5 @@ class PendingSignIn(BaseModel):
     client_secret: str | None = None
     auth_method: str
     started_at: datetime
+    by_connector: bool = False
+    """The code connector redeems the code (`CodeConnectorSignIn`)."""

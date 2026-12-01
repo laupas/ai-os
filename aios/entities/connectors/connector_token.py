@@ -28,6 +28,9 @@ class ConnectorToken(BaseModel):
     """How the client authenticates at the token endpoint: client_secret_basic,
     client_secret_post or none."""
     resource: str | None = None
+    by_connector: bool = False
+    """Redeemed and renewed by the code connector itself (`CodeConnectorSignIn`),
+    not at `token_endpoint`, which is then empty."""
     signed_in_by: str | None = None
     signed_in_at: datetime | None = None
     encrypted: bool = False

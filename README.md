@@ -716,6 +716,26 @@ user who has not signed in does not get the connector at all. ai-os renews the
 sign-in; the server only uses the token. The `check`, `options` and `preflight`
 runs get no token.
 
+Some services redeem their identity provider's code themselves (Deltek Maconomy
+takes the Microsoft code in its own login call and answers with a session token),
+so there is no token endpoint for ai-os to call. Such a connector says
+`sign_in: true` in its manifest and needs no `oauth:`. ai-os still sends the
+browser, checks the state on its return, stores the tokens encrypted per account
+and renews them, but asks the server for the three service-specific steps, each
+started on its own with its settings and variables and JSON on stdin (codes and
+tokens never go on the command line):
+
+| Run | stdin | Prints |
+|---|---|---|
+| `server.py sign-in start` | `{"redirect_uri"}` | `{"authorization_endpoint", "client_id", "scopes", "params", "pkce"}` (`pkce: false` when the service cannot send a code verifier) |
+| `server.py sign-in finish` | `{"code", "redirect_uri", "code_verifier"}` | `{"access_token", "refresh_token", "expires_in"}` |
+| `server.py sign-in refresh` | `{"refresh_token"}` | the same |
+
+A step that fails exits non-zero with the reason on stderr, never with a token or a
+code in it. The identity provider must accept ai-os's callback,
+`https://<your ai-os address>/api/oauth/callback`, as a redirect URI of the
+service's client.
+
 > A code connector is code that ai-os runs. Whoever can commit to the configuration
 > repository, or push to its remote, can run code on the machine; agents cannot
 > write there.

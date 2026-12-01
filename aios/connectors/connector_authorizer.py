@@ -7,6 +7,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 from aios.common.clock import Clock
+from aios.connectors.code_connector_sign_in import CodeConnectorSignIn
 from aios.connectors.code_connectors import CodeConnectors
 from aios.connectors.connector_catalog import ConnectorCatalog
 from aios.connectors.connector_tokens import ConnectorTokens
@@ -33,7 +34,9 @@ class ConnectorAuthorizer:
     replaces the console's CSRF header on that one request.
 
     A connector with its own `oauth:` client (Google: no discovery, no
-    registration) skips both and signs in with the client it names.
+    registration) skips both and signs in with the client it names. A code
+    connector that signs its users in itself names the client, and redeems and
+    renews the tokens, through `CodeConnectorSignIn`; the rest stays here.
 
     A sign-in is for the shared account or for the account of the user who started
     it (`for_user`); who may start which is the caller's business. The token is
@@ -46,8 +49,10 @@ class ConnectorAuthorizer:
         tokens: ConnectorTokens,
         client: OAuthClient,
         clock: Clock,
+        code_sign_in: CodeConnectorSignIn | None = None,
     ) -> None:
         self._connectors = connectors
+        self._code_sign_in = code_sign_in or CodeConnectorSignIn(connectors)
         self._tokens = tokens
         self._client = client
         self._clock = clock
@@ -83,7 +88,19 @@ class ConnectorAuthorizer:
                 "oauth client, can be signed in to"
             )
         configured = self._connectors.oauth_of(name)
-        if configured is None and url is not None:
+        by_connector = self._code_sign_in.applies(name) and configured is None
+        pkce = True
+        if by_connector:
+            asked = await self._code_sign_in.authorization(name, redirect_uri)
+            meta = OAuthMetadata(
+                authorization_endpoint=asked.authorization_endpoint,
+                token_endpoint="",
+                scopes=asked.scopes,
+                params=asked.params,
+            )
+            client_id, client_secret, method = asked.client_id, None, "none"
+            pkce = asked.pkce
+        elif configured is None and url is not None:
             meta = await self._client.discover(url)
             client_id, client_secret, method = await self._client.register(meta, redirect_uri)
         else:
@@ -112,14 +129,18 @@ class ConnectorAuthorizer:
             client_secret=client_secret,
             auth_method=method,
             started_at=self._clock.now(),
+            by_connector=by_connector,
         )
         query: dict[str, str] = {
             "response_type": "code",
             "client_id": client_id,
             "redirect_uri": redirect_uri,
             "state": state,
-            "code_challenge": challenge.decode().rstrip("="),
-            "code_challenge_method": "S256",
+            **(
+                {"code_challenge": challenge.decode().rstrip("="), "code_challenge_method": "S256"}
+                if pkce
+                else {}
+            ),
             **meta.params,
         }
         if meta.resource:
@@ -142,7 +163,35 @@ class ConnectorAuthorizer:
         if user_id is not None and pending.user_id != user_id:
             raise OAuthError("this sign-in was started by somebody else")
         user_name = user_name or pending.user_name or pending.user_id
-        data = await self._client.token(
+        if pending.by_connector:
+            data = await self._code_sign_in.redeem(
+                pending.connector, code, pending.redirect_uri, pending.verifier
+            )
+        else:
+            data = await self._redeem(pending, code)
+        now = self._clock.now()
+        await self._tokens.put(
+            ConnectorToken(
+                id=ConnectorTokens.key(pending.connector, pending.for_user),
+                connector=pending.connector,
+                user_id=pending.for_user,
+                token_endpoint=pending.metadata.token_endpoint,
+                client_id=pending.client_id,
+                client_secret=pending.client_secret,
+                auth_method=pending.auth_method,
+                resource=pending.metadata.resource,
+                by_connector=pending.by_connector,
+                signed_in_by=user_name,
+                signed_in_at=now,
+                **self._token_fields(data),
+            )
+        )
+        account = "own account" if pending.for_user else "shared account"
+        log.info("connector %s signed in by %s (%s)", pending.connector, user_name, account)
+        return pending.connector
+
+    async def _redeem(self, pending: PendingSignIn, code: str) -> dict[str, Any]:
+        return await self._client.token(
             pending.metadata.token_endpoint,
             {
                 "grant_type": "authorization_code",
@@ -155,25 +204,6 @@ class ConnectorAuthorizer:
             pending.client_secret,
             pending.auth_method,
         )
-        now = self._clock.now()
-        await self._tokens.put(
-            ConnectorToken(
-                id=ConnectorTokens.key(pending.connector, pending.for_user),
-                connector=pending.connector,
-                user_id=pending.for_user,
-                token_endpoint=pending.metadata.token_endpoint,
-                client_id=pending.client_id,
-                client_secret=pending.client_secret,
-                auth_method=pending.auth_method,
-                resource=pending.metadata.resource,
-                signed_in_by=user_name,
-                signed_in_at=now,
-                **self._token_fields(data),
-            )
-        )
-        account = "own account" if pending.for_user else "shared account"
-        log.info("connector %s signed in by %s (%s)", pending.connector, user_name, account)
-        return pending.connector
 
     async def sign_out(self, name: str, user_id: str | None) -> None:
         """Forgets a sign-in: `user_id`'s own, or the shared one for None."""
@@ -188,17 +218,7 @@ class ConnectorAuthorizer:
             if not token.refresh_token or token.expires_at is None or token.expires_at > soon:
                 continue
             try:
-                data = await self._client.token(
-                    token.token_endpoint,
-                    {
-                        "grant_type": "refresh_token",
-                        "refresh_token": token.refresh_token,
-                        **({"resource": token.resource} if token.resource else {}),
-                    },
-                    token.client_id,
-                    token.client_secret,
-                    token.auth_method,
-                )
+                data = await self._renew(token)
             except OAuthError:
                 log.exception("could not renew the sign-in of connector %s", token.id)
                 continue
@@ -206,6 +226,22 @@ class ConnectorAuthorizer:
             fields.setdefault("refresh_token", token.refresh_token)  # not every server rotates it
             await self._tokens.put(token.model_copy(update=fields))
             log.info("renewed the sign-in of connector %s", token.id)
+
+    async def _renew(self, token: ConnectorToken) -> dict[str, Any]:
+        assert token.refresh_token is not None
+        if token.by_connector:
+            return await self._code_sign_in.renew(token.connector, token.refresh_token)
+        return await self._client.token(
+            token.token_endpoint,
+            {
+                "grant_type": "refresh_token",
+                "refresh_token": token.refresh_token,
+                **({"resource": token.resource} if token.resource else {}),
+            },
+            token.client_id,
+            token.client_secret,
+            token.auth_method,
+        )
 
     def _token_fields(self, data: dict[str, Any]) -> dict[str, Any]:
         fields: dict[str, Any] = {"access_token": data["access_token"]}

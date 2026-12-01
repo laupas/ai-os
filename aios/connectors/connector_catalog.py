@@ -112,8 +112,14 @@ class ConnectorCatalog:
         `Authorization` header, or a code connector with an `oauth:` client of its
         own, as `AIOS_ACCESS_TOKEN` in its environment."""
         if CodeConnectors.is_code(connector):
-            return self.OAUTH_KEY in connector.config
+            return self.OAUTH_KEY in connector.config or self.signs_itself_in(connector)
         return "url" in connector.config
+
+    def signs_itself_in(self, connector: Connector) -> bool:
+        """A code connector whose manifest says it redeems and renews its sign-ins
+        itself (`CodeConnectorSignIn`)."""
+        manifest = self._code.manifest_of(connector) if self._code is not None else None
+        return manifest is not None and manifest.sign_in
 
     def server_config(self, name: str, user: User | None = None) -> dict[str, Any] | None:
         """One connector's config as a turn of `user` would start it, enabled or not."""
@@ -122,6 +128,12 @@ class ConnectorCatalog:
         if connector is None or config is None:
             return None
         return self._with_token(connector, user, self._expand(config))
+
+    def launch_config(self, name: str) -> dict[str, Any] | None:
+        """How a connector is started, `${VAR}` filled in, without any sign-in."""
+        connector = self._connectors.get(name)
+        config = self._launch(connector) if connector else None
+        return self._expand(config) if config is not None else None
 
     def oauth_of(self, name: str) -> OAuthClientConfig | None:
         """The connector's own OAuth client, with `${VAR}` filled in, if it has one."""

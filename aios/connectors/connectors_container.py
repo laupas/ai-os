@@ -2,6 +2,7 @@ from dependency_injector import containers, providers
 
 from aios.connectors.code_connector_approval_rule import CodeConnectorApprovalRule
 from aios.connectors.code_connector_library import CodeConnectorLibrary
+from aios.connectors.code_connector_sign_in import CodeConnectorSignIn
 from aios.connectors.code_connectors import CodeConnectors
 from aios.connectors.connector_authorizer import ConnectorAuthorizer
 from aios.connectors.connector_catalog import ConnectorCatalog
@@ -56,5 +57,6 @@ class ConnectorsContainer(containers.DeclarativeContainer):
         tokens=token_store,
         client=providers.Singleton(OAuthClient),
         clock=clock,
+        code_sign_in=providers.Singleton(CodeConnectorSignIn, catalog=catalog),
     )
     renewer = providers.Singleton(ConnectorTokenRenewer, authorizer=authorizer)

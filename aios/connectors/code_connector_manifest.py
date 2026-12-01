@@ -38,6 +38,12 @@ class CodeConnectorManifest(BaseModel):
     """The server answers `server.py check` with one JSON line, `{"ok": true|false,
     "detail": "..."}`: whether it works with its settings and variables, e.g. that
     a key is accepted. The console offers it as a Test button."""
+    sign_in: bool = False
+    """It signs its users in itself, for a service that redeems the identity
+    provider's code on its own (no token endpoint ai-os could call). ai-os still
+    sends the browser and checks its return, keeps the tokens (encrypted, per user)
+    and renews them; it asks the server `server.py sign-in start|finish|refresh`
+    with JSON on stdin. See `CodeConnectorSignIn`."""
     folder: Path | None = None
     """Where it was found; set when it is loaded, never written in the file."""
 

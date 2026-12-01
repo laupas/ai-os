@@ -1,0 +1,9 @@
+# A code connector that signs its users in itself, for the tests only.
+description: Signs in by itself.
+sign_in: true
+settings:
+  type: object
+  properties:
+    login:
+      type: string
+      default: https://login.example/authorize

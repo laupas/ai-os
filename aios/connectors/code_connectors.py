@@ -29,6 +29,7 @@ LAUNCHER = "aios.connectors.code_connector_launcher"
 PREFLIGHT_TIMEOUT_SECONDS = 20
 CHECK_TIMEOUT_SECONDS = 30
 OPTIONS_TIMEOUT_SECONDS = 30
+SIGN_IN_TIMEOUT_SECONDS = 30
 
 
 class CodeConnectors:
@@ -175,12 +176,21 @@ class CodeConnectors:
         except (RuntimeError, ValueError) as exc:
             return CodeConnectorOptions(error=str(exc))
 
+    def sign_in(self, config: dict[str, Any], step: str, payload: dict[str, Any]) -> dict:
+        """One step of a sign-in the server does itself (`server.py sign-in <step>`):
+        `start`, `finish` or `refresh`. Codes and tokens go on stdin, never on the
+        command line, where any process could read them."""
+        return self._ask(
+            config, ["sign-in", step], SIGN_IN_TIMEOUT_SECONDS, stdin=json.dumps(payload)
+        )
+
     @staticmethod
-    def _ask(config: dict[str, Any], args: list[str], timeout: int) -> dict:
+    def _ask(config: dict[str, Any], args: list[str], timeout: int, stdin: str = "") -> dict:
         """Runs the server once with `args`, as a turn would start it, and reads the
         JSON object on the last line it prints."""
         result = subprocess.run(
             [config["command"], *config["args"], *args],
+            input=stdin,
             capture_output=True,
             text=True,
             timeout=timeout,

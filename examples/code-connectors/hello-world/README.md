@@ -44,5 +44,8 @@ asking. The connector's page asks for the `HELLO_TOKEN` variable, and shows
   `{"options": [...]}`, e.g. what an API offers. Like `check`, no side effects.
 - Put a tool that changes something real under `approval.always`, and refuse in
   `preflight` what your own rules refuse, so a human is never asked about it.
+- For a service that redeems its identity provider's code itself, set
+  `sign_in: true` and answer `server.py sign-in start|finish|refresh` (see
+  "Code connectors" in ai-os's README); ai-os keeps and renews the tokens.
 - Imports between files of the connector work as plain `import x` (its folder is on
   the path), and nothing is written beside them: ai-os forbids bytecode there.
