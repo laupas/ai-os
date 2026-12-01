@@ -9,8 +9,8 @@ class ProgressLabeler:
 
     def label(self, tool_name: str, tool_input: dict[str, Any]) -> str:
         if tool_name in ("Task", "Agent"):
-            agent = tool_input.get("subagent_type") or "an"
-            return f"Asking the {agent} agent"
+            agent = tool_input.get("subagent_type")
+            return f"Asking the {agent} agent" if agent else "Asking a helper agent"
         if tool_name == "WebSearch":
             return f"Searching the web: {tool_input.get('query', '')}".strip()
         if tool_name == "WebFetch":

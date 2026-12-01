@@ -84,6 +84,12 @@ async def test_subagents_run_in_the_turn_not_in_the_background(tmp_path) -> None
     assert options.env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] == "1"
 
 
+async def test_only_catalog_agents_are_offered_not_the_clis_own(tmp_path) -> None:
+    options = await _options(tmp_path, None)
+    assert options.env["CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS"] == "1"
+    assert options.env["CLAUDE_CODE_FORK_SUBAGENT"] == "0"
+
+
 async def test_a_tool_result_with_pictures_fits_through_the_sdk(tmp_path) -> None:
     options = await _options(tmp_path, None)
     assert options.max_buffer_size == 32 * 1024 * 1024

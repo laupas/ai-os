@@ -44,9 +44,19 @@ class ClaudeOptionsFactory:
     Each message from the CLI must fit `MAX_MESSAGE_BYTES`. The SDK's default is
     1 MB, and a tool result with pictures (a connector showing scanned pages) is
     larger: the turn would fail with "JSON message exceeded maximum buffer size".
+
+    The CLI's own subagents (general-purpose, Explore, Plan, fork, ...) are switched
+    off too. The CLI starts a subagent without asking `can_use_tool`, and one that is
+    not in the agent catalog is refused its first tool call by the grant rule. A Task
+    call without `subagent_type` got general-purpose and failed that way; now the CLI
+    answers it with the agents that are there.
     """
 
-    ENV = {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}
+    ENV = {
+        "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+        "CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS": "1",
+        "CLAUDE_CODE_FORK_SUBAGENT": "0",
+    }
     MAX_MESSAGE_BYTES = 32 * 1024 * 1024
 
     def __init__(
