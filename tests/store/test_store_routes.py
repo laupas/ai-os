@@ -103,6 +103,28 @@ async def test_a_code_connector_needs_trust_and_lands_in_the_repository(tmp_path
         assert [e["subject"] for e in log][:1] == ["Store: install connector hello"]
 
 
+async def test_an_update_keeps_what_the_installation_set_on_its_code_connector(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        url = await _with_source(c, tmp_path)
+        assert (await _install(c, url, "connector", "hello", trust_code=True)).status == 200
+        store = c.agent_world.connector_store
+        hello = store.get("hello")
+        assert hello is not None
+        config = {
+            **hello.config,
+            "settings": {"greeting": "Hi", "dropped_in_this_version": 1},
+            "variables": {"HELLO_TOKEN": "HELLO_WORK_TOKEN"},
+        }
+        await store.put(hello.model_copy(update={"config": config, "enabled": False}))
+        response = await _install(c, url, "connector", "hello", trust_code=True, replace=True)
+        assert response.status == 200, await response.text()
+        updated = store.get("hello")
+        assert updated is not None and not updated.enabled
+        assert updated.config["code"] == "hello-world"
+        assert updated.config["settings"] == {"greeting": "Hi"}  # what the new one still has
+        assert updated.config["variables"] == {"HELLO_TOKEN": "HELLO_WORK_TOKEN"}
+
+
 async def test_a_variable_the_item_does_not_ask_for_is_refused(tmp_path) -> None:
     async with Console(tmp_path) as c:
         url = await _with_source(c, tmp_path)

@@ -1,5 +1,6 @@
 import asyncio
 from pathlib import Path
+from typing import Any
 
 from aios.agents.agent_catalog import AgentCatalog
 from aios.agents.catalog_error import CatalogError
@@ -8,7 +9,9 @@ from aios.agents.skill_catalog import SkillCatalog
 from aios.common.clock import Clock
 from aios.common.id_generator import IdGenerator
 from aios.config_repo.git_document_store import GitDocumentStore
-from aios.connectors.code_connectors import CODE_KEY
+from aios.connectors.code_connector_library import MANIFEST, CodeConnectorLibrary
+from aios.connectors.code_connectors import CODE_KEY, SETTINGS_KEY
+from aios.connectors.connector_variable_names import VARIABLES_KEY
 from aios.entities.agents.agent import Agent
 from aios.entities.agents.tool_approval import ToolApproval
 from aios.entities.connectors.connector import Connector
@@ -32,7 +35,9 @@ from aios.variables.variable_catalog import VariableCatalog
 
 MAX_CODE_FILE = 1024**2
 KEPT_CONNECTOR = {"enabled", "sign_in", "shared_fallback", "available_to"}
-"""What a connector keeps of its own when it is installed again: who has it, and how."""
+"""What a connector keeps of its own when it is installed again: who has it, and how.
+A code connector of the same code also keeps its settings and variable names
+(`_kept_config`): they are the installation's, never the template's."""
 KEPT_AGENT = {"enabled", "available_to", "approvals"}
 """What an agent keeps of its own when it is installed again: who has it, whether it
 is on, and which tools it asks for. Its grants come from the template."""
@@ -258,7 +263,8 @@ class StoreInstaller:
                 case StoreKind.SKILL:
                     await self._skills.save(Skill.model_validate(item.document))
                 case StoreKind.CONNECTOR:
-                    return await self._put_connector(Connector.model_validate(item.document), user)
+                    connector = Connector.model_validate(item.document)
+                    return await self._put_connector(connector, user, self._settings_of(item))
                 case StoreKind.TRIGGER:
                     trigger = {
                         **item.document,
@@ -271,18 +277,52 @@ class StoreInstaller:
             raise StoreError(f"{item.kind.value} {item.copy_of or item.id}: {exc}") from exc
         return []
 
-    async def _put_connector(self, connector: Connector, user: User) -> list[str]:
+    async def _put_connector(
+        self, connector: Connector, user: User, known: set[str] | None = None
+    ) -> list[str]:
         existing = self._connectors.get(connector.id)
         if existing is not None:
-            connector = connector.model_copy(
-                update={k: getattr(existing, k) for k in KEPT_CONNECTOR}
-            )
+            kept = {k: getattr(existing, k) for k in KEPT_CONNECTOR}
+            config = self._kept_config(existing.config, connector.config, known)
+            connector = connector.model_copy(update={**kept, "config": config})
         moved: list[str] = []
         if self._secrets is not None:
             config, moved = await self._secrets.extract(connector.id, connector.config, user.name)
             connector = connector.model_copy(update={"config": config})
         await self._connectors.put(connector)
         return moved
+
+    @staticmethod
+    def _kept_config(
+        old: dict[str, Any], new: dict[str, Any], known: set[str] | None
+    ) -> dict[str, Any]:
+        """The template's config, with what the installation set on the code
+        connector it replaces: its settings (those the new version still has, when
+        its manifest says which) and its variable names. Another code, or none:
+        the template's as it is."""
+        code = new.get(CODE_KEY)
+        if not code or old.get(CODE_KEY) != code:
+            return new
+        config = dict(new)
+        settings = {
+            k: v for k, v in (old.get(SETTINGS_KEY) or {}).items() if known is None or k in known
+        }
+        if settings or new.get(SETTINGS_KEY):
+            config[SETTINGS_KEY] = {**(new.get(SETTINGS_KEY) or {}), **settings}
+        names = {**(new.get(VARIABLES_KEY) or {}), **(old.get(VARIABLES_KEY) or {})}
+        if names:
+            config[VARIABLES_KEY] = names
+        return config
+
+    @staticmethod
+    def _settings_of(item: StoreItem) -> set[str] | None:
+        """The settings the item's code connector declares; None when it brings no
+        code to read them from."""
+        if item.code_folder is None:
+            return None
+        manifest = CodeConnectorLibrary.load(item.code_folder / MANIFEST)
+        properties = (manifest.settings.get("properties") or {}) if manifest else None
+        return set(properties) if properties is not None else None
 
     async def _code_agents(self, folder: Path) -> list[str]:
         """The agents a code connector brings, as adding it in the console does."""
