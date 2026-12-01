@@ -153,10 +153,6 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
     ) as Record<string, Grant>,
   });
   const [form, setForm] = useState(fresh);
-  // Compared as written to the file: sets and lists in any order are the same.
-  const snapshot = (f: ReturnType<typeof fresh>) =>
-    JSON.stringify(f, (_key, v) => (v instanceof Set ? [...v].sort() : Array.isArray(v) && v.every((x) => typeof x === "string") ? [...v].sort() : v));
-  const dirty = !readOnly && snapshot(form) !== snapshot(fresh());
   const toggle = (set: Set<string>, v: string, on: boolean) => {
     const next = new Set(set);
     if (on) next.add(v);
@@ -188,39 +184,56 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
   };
   const pick = (tool: string) => <ApprovalPick tool={tool} value={form.approvals[tool]} fallback={fallback(tool)} onChange={(v) => setApproval(tool, v)} />;
 
+  // What a save writes to the file: only that decides whether anything changed.
+  const toBody = (f: ReturnType<typeof fresh>, agent: Agent) => {
+    const connectors: Record<string, string[] | null> = {};
+    for (const c of connectorList) {
+      const g = f.grants[c.name];
+      if (!g.on) continue;
+      const pick = c.tools && c.tools.length ? g.tools : g.text.split(",").map((t) => t.trim()).filter(Boolean);
+      connectors[c.name] = g.all ? null : pick;
+    }
+    // Only settings for what is granted; a tool not offered here keeps its setting.
+    const granted = (tool: string) => {
+      if (!tool.startsWith("mcp__")) return f.builtin.has(tool) || !builtins.includes(tool);
+      const [server, name] = tool.slice(5).split("__");
+      const g = f.grants[server];
+      if (!g) return true;
+      if (!g.on) return false;
+      if (name === "*") return g.all;
+      return !g.all && (g.tools.includes(name) || g.text.split(",").map((t) => t.trim()).includes(name));
+    };
+    const approvals = Object.fromEntries(Object.entries(f.approvals).filter(([t]) => granted(t)));
+    return {
+      description: f.description.trim(),
+      prompt: f.prompt,
+      model: f.model || null,
+      enabled: agent.fixed || f.enabled,
+      // Task is not offered outside the orchestrator, so keep whatever was there.
+      builtin_tools: [...f.builtin].filter((t) => builtins.includes(t)).concat(agent.builtin_tools.filter((t) => !builtins.includes(t))),
+      skills: [...f.skills],
+      connectors,
+      approvals,
+      available_to: f.available && f.available.length ? f.available : null,
+    };
+  };
+  // Lists of names and the keys of a mapping, in any order, are the same.
+  const snapshot = (f: ReturnType<typeof fresh>) =>
+    a
+      ? JSON.stringify({ name: f.name, ...toBody(f, a) }, (_key, v) =>
+          Array.isArray(v) && v.every((x) => typeof x === "string")
+            ? [...v].sort()
+            : v && typeof v === "object" && !Array.isArray(v)
+              ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => x.localeCompare(y)))
+              : v,
+        )
+      : "";
+  const dirty = !readOnly && snapshot(form) !== snapshot(fresh());
+
   const save = useMutation({
     mutationFn: async () => {
       if (!a) throw new Error("no such agent");
-      const connectors: Record<string, string[] | null> = {};
-      for (const c of connectorList) {
-        const g = form.grants[c.name];
-        if (!g.on) continue;
-        const pick = c.tools && c.tools.length ? g.tools : g.text.split(",").map((t) => t.trim()).filter(Boolean);
-        connectors[c.name] = g.all ? null : pick;
-      }
-      // Only settings for what is granted; a tool not offered here keeps its setting.
-      const granted = (tool: string) => {
-        if (!tool.startsWith("mcp__")) return form.builtin.has(tool) || !builtins.includes(tool);
-        const [server, name] = tool.slice(5).split("__");
-        const g = form.grants[server];
-        if (!g) return true;
-        if (!g.on) return false;
-        if (name === "*") return g.all;
-        return !g.all && (g.tools.includes(name) || g.text.split(",").map((t) => t.trim()).includes(name));
-      };
-      const approvals = Object.fromEntries(Object.entries(form.approvals).filter(([t]) => granted(t)));
-      const body = {
-        description: form.description.trim(),
-        prompt: form.prompt,
-        model: form.model || null,
-        enabled: a.fixed || form.enabled,
-        // Task is not offered outside the orchestrator, so keep whatever was there.
-        builtin_tools: [...form.builtin].filter((t) => builtins.includes(t)).concat(a.builtin_tools.filter((t) => !builtins.includes(t))),
-        skills: [...form.skills],
-        connectors,
-        approvals,
-        available_to: form.available && form.available.length ? form.available : null,
-      };
+      const body = toBody(form, a);
       if (isNew) return api("POST", "/api/agents", { ...body, name: form.name.trim() });
       return api("PUT", `/api/agents/${encodeURIComponent(a.name)}`, body);
     },
