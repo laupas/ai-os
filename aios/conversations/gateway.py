@@ -85,7 +85,12 @@ class Gateway(InboundHandler, TurnStarter):
         await self._converse(user, message.binding, message.text, voice=message.voice)
 
     async def start_turn(
-        self, user: User, bindings: list[ChannelBinding], text: str, agent: str | None = None
+        self,
+        user: User,
+        bindings: list[ChannelBinding],
+        text: str,
+        agent: str | None = None,
+        trigger_id: str | None = None,
     ) -> None:
         if not self._authorizer.has(user, Permission.CHAT):
             log.warning("not starting a turn for %s: no chat permission", user.id)
@@ -93,7 +98,7 @@ class Gateway(InboundHandler, TurnStarter):
         conversation = await self._resolver.resolve(bindings[0], user, agent)
         for binding in bindings[1:]:
             conversation = await self._resolver.attach(conversation, binding)
-        await self._converse(user, bindings[0], text, mirror=False)
+        await self._converse(user, bindings[0], text, mirror=False, trigger_id=trigger_id)
 
     async def cancel(self, binding: ChannelBinding, sender: ChannelAccount) -> bool:
         if self._chat_user(sender) is None:
@@ -111,6 +116,7 @@ class Gateway(InboundHandler, TurnStarter):
         text: str,
         mirror: bool = True,
         voice: bool = False,
+        trigger_id: str | None = None,
     ) -> None:
         conversation = await self._resolver.resolve(binding, user)
         await self._recorder.record(
@@ -119,7 +125,9 @@ class Gateway(InboundHandler, TurnStarter):
         if mirror:
             await self._delivery.mirror(conversation, binding, user, text)
         async with self._locks.lock_for(conversation.id):
-            task = asyncio.create_task(self._run_turn(conversation.id, user, binding, text, voice))
+            task = asyncio.create_task(
+                self._run_turn(conversation.id, user, binding, text, voice, trigger_id)
+            )
             self._canceller.track(conversation.id, task)
             try:
                 await task
@@ -136,7 +144,13 @@ class Gateway(InboundHandler, TurnStarter):
         return user if self._authorizer.has(user, Permission.CHAT) else None
 
     async def _run_turn(
-        self, conversation_id: str, user: User, binding: ChannelBinding, text: str, voice: bool
+        self,
+        conversation_id: str,
+        user: User,
+        binding: ChannelBinding,
+        text: str,
+        voice: bool,
+        trigger_id: str | None = None,
     ) -> None:
         # Re-read under the lock: the previous turn may have stored a new session id.
         conversation = self._resolver.find(binding)
@@ -157,7 +171,12 @@ class Gateway(InboundHandler, TurnStarter):
         try:
             result = await self._engine.run_turn(
                 TurnRequest(
-                    conversation=conversation, user=user, binding=binding, text=text, voice=voice
+                    conversation=conversation,
+                    user=user,
+                    binding=binding,
+                    text=text,
+                    voice=voice,
+                    trigger_id=trigger_id,
                 ),
                 on_progress,
                 on_text if self._observers else None,

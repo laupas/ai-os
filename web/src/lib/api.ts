@@ -647,3 +647,52 @@ export interface StoreUninstallResult {
   removed: string[];
   still_used_by: string[];
 }
+
+export interface TokenCounts {
+  input: number;
+  output: number;
+  cache_read: number;
+  cache_write: number;
+}
+
+export interface UsageTotals {
+  tokens: TokenCounts;
+  cost_usd: number;
+  turns: number;
+  errors: number;
+  duration_ms: number;
+}
+
+export interface UserUsage {
+  user_id: string;
+  name: string;
+  totals: UsageTotals;
+  /** The part of `totals` that triggers started. */
+  triggered: UsageTotals;
+  channels: Record<string, number>;
+  agents: Record<string, number>;
+  connectors: Record<string, number>;
+  models: Record<string, number>;
+  conversations_new: number;
+  conversations_active: number;
+  conversations_total: number;
+  triggers: number;
+  triggers_enabled: number;
+  memories: number;
+  last_active: string | null;
+}
+
+export interface UsageReport {
+  start: string;
+  end: string;
+  /** True for an administrator: every user is in it. */
+  everyone: boolean;
+  totals: UsageTotals;
+  users: UserUsage[];
+  days: { day: string; cost_usd: Record<string, number>; tokens: Record<string, number>; turns: Record<string, number> }[];
+  triggers: { trigger_id: string; name: string; user_id: string; totals: UsageTotals }[];
+  agents: Record<string, number>;
+  connectors: Record<string, number>;
+  models: Record<string, number>;
+  channels: Record<string, number>;
+}

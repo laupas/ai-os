@@ -9,8 +9,14 @@ class TurnStarter(ABC):
 
     @abstractmethod
     async def start_turn(
-        self, user: User, bindings: list[ChannelBinding], text: str, agent: str | None = None
+        self,
+        user: User,
+        bindings: list[ChannelBinding],
+        text: str,
+        agent: str | None = None,
+        trigger_id: str | None = None,
     ) -> None:
         """Opens one conversation in all of `bindings` (the first is where the turn
         counts as asked from) and runs `text` there. `text` is not shown as if the
-        user had written it. `agent` answers instead of the orchestrator."""
+        user had written it. `agent` answers instead of the orchestrator;
+        `trigger_id` names the trigger that started it, for the statistics."""

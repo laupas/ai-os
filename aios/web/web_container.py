@@ -59,6 +59,7 @@ from aios.web.routes.skill_routes import SkillRoutes
 from aios.web.routes.store_routes import StoreRoutes
 from aios.web.routes.trigger_hook_routes import TriggerHookRoutes
 from aios.web.routes.trigger_routes import TriggerRoutes
+from aios.web.routes.usage_routes import UsageRoutes
 from aios.web.routes.variable_routes import VariableRoutes
 from aios.web.routes.voice_routes import VoiceRoutes
 from aios.web.routes.voice_settings_routes import VoiceSettingsRoutes
@@ -120,6 +121,8 @@ class WebContainer(containers.DeclarativeContainer):
     config_branches = providers.Dependency()
     config_remote = providers.Dependency()
     audit_trail = providers.Dependency()
+    usage_statistics = providers.Dependency()
+    usage_log = providers.Dependency()
     claude_credentials = providers.Dependency(default=None)
     claude_sign_in_check = providers.Dependency(default=None)
     channel_catalog = providers.Dependency()
@@ -284,6 +287,13 @@ class WebContainer(containers.DeclarativeContainer):
         ),
         providers.Singleton(LogRoutes, log_reader=log_reader, clock=clock),
         providers.Singleton(AuditRoutes, feed=audit_feed),
+        providers.Singleton(
+            UsageRoutes,
+            statistics=usage_statistics,
+            usage=usage_log,
+            trail=audit_trail,
+            clock=clock,
+        ),
         providers.Singleton(RepositoryRoutes, files=repository_files),
         providers.Singleton(
             ConversationRoutes,

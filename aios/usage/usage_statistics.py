@@ -1,0 +1,149 @@
+from collections.abc import Callable
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from aios.agents.agent_grant_rule import DELEGATE_TOOLS
+from aios.entities.conversations.conversation import Conversation
+from aios.entities.memories.memory import Memory
+from aios.entities.triggers.trigger import Trigger
+from aios.entities.usage.turn_usage import TurnUsage
+from aios.entities.users.user import User
+from aios.storage.collection import Collection
+from aios.usage.day_usage import DayUsage
+from aios.usage.trigger_usage import TriggerUsage
+from aios.usage.usage_log import UsageLog
+from aios.usage.usage_report import UsageReport
+from aios.usage.user_usage import UserUsage
+
+
+class UsageStatistics:
+    """Adds up the recorded turns of a period per user, day, agent, connector,
+    model and trigger, next to what users have now (conversations, triggers,
+    memories). Days are counted in ai-os's time zone."""
+
+    def __init__(
+        self,
+        usage: UsageLog,
+        users: Collection[User],
+        conversations: Collection[Conversation],
+        triggers: Collection[Trigger],
+        memories: Collection[Memory],
+        timezone: Callable[[], str],
+    ) -> None:
+        self._usage = usage
+        self._users = users
+        self._conversations = conversations
+        self._triggers = triggers
+        self._memories = memories
+        self._timezone = timezone
+
+    async def report(self, start: date, end: date, user_ids: set[str] | None = None) -> UsageReport:
+        """`user_ids`: only these users; None is everyone, deleted users included."""
+        zone = ZoneInfo(self._timezone())
+        wanted = (lambda _: True) if user_ids is None else (lambda uid: uid in user_ids)
+        turns = [
+            t
+            for t in await self._usage.read(start, end)
+            if wanted(t.user_id) and start <= self._day(t.at, zone) <= end
+        ]
+        report = UsageReport(start=start, end=end)
+        people: dict[str, UserUsage] = {}
+        for user in self._users.all():
+            if wanted(user.id):
+                people[user.id] = UserUsage(user_id=user.id, name=user.name)
+        days = {
+            start + timedelta(days=i): DayUsage(day=start + timedelta(days=i))
+            for i in range((end - start).days + 1)
+        }
+        triggers: dict[str, TriggerUsage] = {}
+        for turn in turns:
+            person = people.setdefault(
+                turn.user_id, UserUsage(user_id=turn.user_id, name=turn.user_id)
+            )
+            self._add(report, person, days[self._day(turn.at, zone)], triggers, turn)
+        self._add_holdings(people, start, end, zone)
+        report.users = sorted(people.values(), key=lambda u: (-u.totals.cost_usd, u.name.lower()))
+        report.days = list(days.values())
+        report.triggers = sorted(triggers.values(), key=lambda t: -t.totals.cost_usd)
+        return report
+
+    def _add(
+        self,
+        report: UsageReport,
+        person: UserUsage,
+        day: DayUsage,
+        triggers: dict[str, TriggerUsage],
+        turn: TurnUsage,
+    ) -> None:
+        report.totals.add(turn)
+        person.totals.add(turn)
+        uid = turn.user_id
+        self._count(person.channels, turn.channel, 1)
+        self._count(report.channels, turn.channel, 1)
+        if person.last_active is None or turn.at > person.last_active:
+            person.last_active = turn.at
+        if turn.trigger_id is not None:
+            person.triggered.add(turn)
+            if turn.trigger_id not in triggers:
+                trigger = self._triggers.get(turn.trigger_id)
+                triggers[turn.trigger_id] = TriggerUsage(
+                    trigger_id=turn.trigger_id,
+                    name=trigger.name if trigger else turn.trigger_id,
+                    user_id=uid,
+                )
+            triggers[turn.trigger_id].totals.add(turn)
+        self._count(day.turns, uid, 1)
+        metrics = turn.metrics
+        if metrics is None:
+            return
+        self._count(day.cost_usd, uid, metrics.cost_usd)
+        self._count(day.tokens, uid, metrics.tokens.total)
+        for agent, tokens in metrics.agents.items():
+            self._count(person.agents, agent, tokens.total)
+            self._count(report.agents, agent, tokens.total)
+        for model, cost in metrics.models.items():
+            self._count(person.models, model, cost)
+            self._count(report.models, model, cost)
+        for tool, calls in metrics.tools.items():
+            if tool in DELEGATE_TOOLS:
+                continue
+            connector = self._connector(tool)
+            self._count(person.connectors, connector, calls)
+            self._count(report.connectors, connector, calls)
+
+    def _add_holdings(
+        self, people: dict[str, UserUsage], start: date, end: date, zone: ZoneInfo
+    ) -> None:
+        for conversation in self._conversations.all():
+            for uid in conversation.participants:
+                person = people.get(uid)
+                if person is None:
+                    continue
+                person.conversations_total += 1
+                if start <= self._day(conversation.created_at, zone) <= end:
+                    person.conversations_new += 1
+                if start <= self._day(conversation.updated_at, zone) <= end:
+                    person.conversations_active += 1
+        for trigger in self._triggers.all():
+            person = people.get(trigger.user_id)
+            if person is not None:
+                person.triggers += 1
+                person.triggers_enabled += int(trigger.enabled)
+        for memory in self._memories.all():
+            person = people.get(memory.user_id) if memory.user_id else None
+            if person is not None:
+                person.memories += 1
+
+    @staticmethod
+    def _connector(tool: str) -> str:
+        """`mcp__outlook__send_mail` is the outlook connector; a built-in tool stands for itself."""
+        parts = tool.split("__")
+        return parts[1] if len(parts) >= 3 and parts[0] == "mcp" else tool
+
+    @staticmethod
+    def _count(counts: dict, key: str, amount: float) -> None:  # type: ignore[type-arg]
+        counts[key] = counts.get(key, 0) + amount
+
+    @staticmethod
+    def _day(moment: datetime, zone: ZoneInfo) -> date:
+        return moment.astimezone(zone).date()

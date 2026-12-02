@@ -27,6 +27,7 @@ from aios.tools.tools_container import ToolsContainer
 from aios.transcription.transcription_container import TranscriptionContainer
 from aios.triggers.triggers_container import TriggersContainer
 from aios.triggers.triggers_migration import TriggersMigration
+from aios.usage.usage_container import UsageContainer
 from aios.users.access_lists_migration import AccessListsMigration
 from aios.users.groups_migration import GroupsMigration
 from aios.users.users_container import UsersContainer
@@ -207,6 +208,17 @@ class ApplicationContainer(containers.DeclarativeContainer):
         variable_resolver=variables.resolver,
         audience=users.audience,
     )
+    usage = providers.Container(
+        UsageContainer,
+        append_log=storage.append_log,
+        clock=common.clock,
+        engine=engine.engine,
+        users=storage.users,
+        conversations=storage.conversations,
+        triggers=storage.triggers,
+        memories=storage.memories,
+        timezone=config.timezone,
+    )
     gateway = providers.Container(
         GatewayContainer,
         users=storage.users,
@@ -215,7 +227,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         recorder=conversations.recorder,
         locks=conversations.locks,
         canceller=conversations.canceller,
-        engine=engine.engine,
+        engine=usage.metered_engine,
         channels=channels.directory,
         approvals=approvals.service,
         observers=providers.List(channels.web_hub),
@@ -319,6 +331,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         config_branches=config_repo.branches,
         config_remote=config_repo.remote,
         audit_trail=storage.audit_trail,
+        usage_statistics=usage.statistics,
+        usage_log=usage.log,
         claude_credentials=engine.credentials,
         claude_sign_in_check=engine.sign_in_check,
         code_connectors=connectors.code,

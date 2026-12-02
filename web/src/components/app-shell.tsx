@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
+  BarChart3,
   Bot,
   GitBranch,
   KeyRound,
@@ -53,6 +54,8 @@ export const NAV: NavItem[] = [
   { id: "triggers", label: "Triggers", icon: CalendarClock, group: "Build", needs: "manage_triggers" },
   { id: "store", label: "Store", icon: Store, group: "Build", needs: "administer" },
   { id: "variables", label: "Variables", icon: KeyRound, group: "Operate", needs: "manage_variables" },
+  // Everyone sees their own numbers; administrators everyone's.
+  { id: "usage", label: "Usage", icon: BarChart3, group: "Operate", needs: "chat" },
   { id: "audit", label: "Audit", icon: ClipboardList, group: "Operate", needs: "view_logs" },
   { id: "logs", label: "Logs", icon: ScrollText, group: "Operate", needs: "view_logs" },
   { id: "health", label: "Health", icon: Activity, group: "Operate", needs: "view_logs" },

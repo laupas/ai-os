@@ -244,6 +244,7 @@ by the Dockerfile. What each person sees depends on their permissions:
 | Agents, Skills | prompts, models and grants; instructions |
 | Connectors | MCP servers and code connectors, starting and signing in; users without `manage_connectors` see only their own sign-ins |
 | Variables | values and secrets for connectors, channels and webhooks |
+| Usage | tokens, cost (Claude's estimate at API prices), turns, conversations, triggers and memories per user and day, by agent, connector, model, channel and trigger; one's own only without `administer`, and administrators may delete recorded usage by month (`<data>/usage/`, one file per month, no message text) |
 | Audit | who changed what when, settings and configuration commits together |
 | Logs, Health | the instance's log, and what is running (channels, connectors, Claude sign-in) |
 | Settings | Claude, Channels (with Webhooks), General, Agents, Approvals, Login, Files, Data access, Users, Groups, Repository (the configuration files, editable), Branches, aios.yaml |

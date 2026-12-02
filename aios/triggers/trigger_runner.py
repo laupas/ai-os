@@ -39,7 +39,7 @@ class TriggerRunner:
             log.error("trigger %s: %s cannot be reached on any channel", trigger.name, user.name)
             return
         prompt = trigger.prompt if payload is None else self._with_payload(trigger.prompt, payload)
-        await self._turns.start_turn(user, bindings, prompt, trigger.agent)
+        await self._turns.start_turn(user, bindings, prompt, trigger.agent, trigger.id)
 
     @classmethod
     def _with_payload(cls, prompt: str, payload: str) -> str:

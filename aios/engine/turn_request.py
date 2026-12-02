@@ -14,3 +14,5 @@ class TurnRequest(BaseModel):
     text: str
     voice: bool = False
     """The reply will be read aloud, so it should be written for listening."""
+    trigger_id: str | None = None
+    """The trigger that started the turn, if one did."""

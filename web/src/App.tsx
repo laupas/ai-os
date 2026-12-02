@@ -16,6 +16,7 @@ import { LoginScreen } from "@/pages/login-page";
 import { LogsPage } from "@/pages/logs-page";
 import { MemoriesPage } from "@/pages/memories-page";
 import { TriggersPage } from "@/pages/triggers-page";
+import { UsagePage } from "@/pages/usage-page";
 import { SettingsPage } from "@/pages/settings-page";
 import { StorePage } from "@/pages/store-page";
 import { VariablesPage } from "@/pages/variables-page";
@@ -59,6 +60,7 @@ export function App() {
     connectors: <ConnectorsPage />,
     store: <StorePage />,
     variables: <VariablesPage />,
+    usage: <UsagePage />,
     audit: <AuditPage />,
     logs: <LogsPage />,
     health: <HealthPage />,

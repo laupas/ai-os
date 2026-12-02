@@ -69,6 +69,8 @@ from aios.store.store_source_reader import StoreSourceReader
 from aios.store.store_sources import StoreSources
 from aios.triggers.trigger_runner import TriggerRunner
 from aios.triggers.trigger_timing import TriggerTiming
+from aios.usage.usage_log import UsageLog
+from aios.usage.usage_statistics import UsageStatistics
 from aios.users.group_limits import GroupLimits
 from aios.users.permission_audience import PermissionAudience
 from aios.users.voice_gate import VoiceGate
@@ -126,6 +128,7 @@ from aios.web.routes.skill_routes import SkillRoutes
 from aios.web.routes.store_routes import StoreRoutes
 from aios.web.routes.trigger_hook_routes import TriggerHookRoutes
 from aios.web.routes.trigger_routes import TriggerRoutes
+from aios.web.routes.usage_routes import UsageRoutes
 from aios.web.routes.variable_routes import VariableRoutes
 from aios.web.routes.voice_routes import MAX_AUDIO_BYTES, VoiceRoutes
 from aios.web.routes.voice_settings_routes import VoiceSettingsRoutes
@@ -244,6 +247,8 @@ class Console:
         self.memories: Collection[Memory] = Collection(
             CollectionDefinition(name="memories", entity=Memory), w.store
         )
+        self.usage = UsageLog(InMemoryAppendLog())
+        self.usage_trail = AuditTrail(InMemoryAppendLog(), w.clock)
         self._channel_task = asyncio.create_task(self.channel.start(gateway, w.approval_service))
         self.config_file = self.tmp_path / "config.yaml"
         self.config_file.write_text("channels: [web]\n")
@@ -524,6 +529,19 @@ class Console:
                     TriggerRunner(w.users, channels, gateway),
                     w.clock,
                     lambda: self.triggers_config,
+                ),
+                UsageRoutes(
+                    UsageStatistics(
+                        self.usage,
+                        w.users,
+                        w.conversations,
+                        self.triggers,
+                        self.memories,
+                        lambda: "Europe/Zurich",
+                    ),
+                    self.usage,
+                    self.usage_trail,
+                    w.clock,
                 ),
             ],
             self.restart,

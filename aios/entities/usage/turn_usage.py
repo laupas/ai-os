@@ -1,0 +1,22 @@
+from datetime import datetime
+
+from pydantic import BaseModel
+
+from aios.entities.usage.turn_metrics import TurnMetrics
+from aios.entities.usage.turn_outcome import TurnOutcome
+
+
+class TurnUsage(BaseModel):
+    """One agent turn for the statistics. No message text: who, where, what it used."""
+
+    at: datetime
+    user_id: str
+    conversation_id: str
+    channel: str
+    trigger_id: str | None = None
+    """Set when a trigger (a schedule or a webhook) started the turn."""
+    agent: str
+    """The main agent: the orchestrator, or the one the conversation was started with."""
+    outcome: TurnOutcome = TurnOutcome.OK
+    metrics: TurnMetrics | None = None
+    """None when the turn ended before Claude reported (a timeout, a Stop)."""
