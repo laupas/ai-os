@@ -79,8 +79,12 @@ class RunnerHostRun(HostRun):
         servers = options.mcp_servers if isinstance(options.mcp_servers, dict) else {}
         access = self._scope.access
         deny = self._denied(access)
+        prompt = options.system_prompt
+        if isinstance(prompt, str):
+            prompt = f"{prompt}\n\n{self._where()}"
         return dataclasses.replace(
             options,
+            system_prompt=prompt,
             mcp_servers={
                 name: config
                 for name, config in servers.items()
@@ -99,6 +103,31 @@ class RunnerHostRun(HostRun):
             ),
             settings=json.dumps({"permissions": {"deny": deny}}) if deny else None,
         )
+
+    def _where(self) -> str:
+        """Tells the agent that it runs on the runner, not in ai-os: without it,
+        it takes its tools for ai-os's and goes looking for the runner."""
+        scope = self._scope
+        lines = [
+            "# Where you run",
+            f"- You run on the computer `{scope.runner}` ({self._link.platform or 'unknown'}),"
+            " a runner of ai-os. Your built-in tools (Bash, the file tools) act on this"
+            " computer itself; nothing has to be handed on to reach it.",
+            f"- Your working folder is `{scope.workdir}`. Access: `{scope.access.value}`.",
+        ]
+        if scope.access is HostAccess.SANDBOX:
+            lines.append("- You reach only your working folder; Bash runs in a sandbox.")
+        elif scope.access is HostAccess.FILES:
+            lines.append("- Bash runs in a sandbox. Shared folders:")
+        elif scope.access is HostAccess.SHELL:
+            lines.append("- Bash runs on the computer. The file tools reach these folders:")
+        if scope.access in {HostAccess.FILES, HostAccess.SHELL}:
+            for root in [*scope.read_roots, *scope.write_roots] or ["(none)"]:
+                lines.append(f"  - `{root}`")
+        if not scope.shell:
+            lines.append("- You have no Bash here, so you cannot run commands.")
+        lines.append("- Commands may need a person's approval first; that is asked for you.")
+        return "\n".join(lines)
 
     @staticmethod
     def _denied(access: HostAccess) -> list[str]:

@@ -118,3 +118,12 @@ async def test_a_lost_runner_ends_the_run_with_an_error(tmp_path) -> None:
         assert "exit code -1" in str(exc)
     else:
         raise AssertionError("expected an error")
+
+
+async def test_the_agent_is_told_it_runs_on_the_runner(tmp_path) -> None:
+    _, public = CredentialOpener.new_key()
+    run, _ = _run(tmp_path, HostAccess.SANDBOX, public)
+    prompt = str(run.adapt(_options()).system_prompt)
+    assert prompt.startswith("You help.")
+    assert "You run on the computer `mac` (Darwin arm64)" in prompt
+    assert "`/tmp/w/k`" in prompt and "sandbox" in prompt

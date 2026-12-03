@@ -3,6 +3,7 @@ from collections.abc import Callable
 from aiohttp import web
 
 from aios.agents.agent_catalog import AgentCatalog
+from aios.agents.agent_grant_rule import REMOTE_DELEGATE_TOOL
 from aios.agents.catalog_error import CatalogError
 from aios.agents.skill_catalog import SkillCatalog
 from aios.approvals.host_scope import HOST_TOOLS
@@ -75,7 +76,12 @@ class AgentRoutes(WebRoutes):
                 {
                     "name": ConnectorCatalog.BUILTIN,
                     "enabled": True,
-                    "tools": self._connectors.builtin_tools(),
+                    # run_remote_agent goes with delegation, not with a tick.
+                    "tools": [
+                        t
+                        for t in self._connectors.builtin_tools()
+                        if f"mcp__{ConnectorCatalog.BUILTIN}__{t}" != REMOTE_DELEGATE_TOOL
+                    ],
                 }
             ]
             if reach is None

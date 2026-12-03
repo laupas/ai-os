@@ -4,7 +4,7 @@ from pathlib import Path
 from claude_agent_sdk import ClaudeAgentOptions
 
 from aios.agents.agent_catalog import AgentCatalog
-from aios.agents.agent_grant_rule import DELEGATE_TOOLS
+from aios.agents.agent_grant_rule import DELEGATE_TOOLS, REMOTE_DELEGATE_TOOL
 from aios.agents.agent_tracker import AgentTracker
 from aios.agents.agent_unavailable_error import AgentUnavailableError
 from aios.approvals.host_scope import HOST_TOOLS
@@ -131,6 +131,9 @@ class ClaudeOptionsFactory:
             setting_sources=["project"],
             tools=tools,
             allowed_tools=[],
+            # Only an agent that hands work on sees run_remote_agent; the grant rule
+            # refuses it to the others anyway, and offered, it misleads them.
+            disallowed_tools=[] if delegating else [REMOTE_DELEGATE_TOOL],
             agents=self._definitions.build(user) if delegating else {},
             skills=self._definitions.skills(main, delegating, user),
             mcp_servers={

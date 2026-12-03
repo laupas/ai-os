@@ -1,3 +1,4 @@
+import logging
 from importlib.metadata import version
 
 from aios.agents.agent_catalog import AgentCatalog
@@ -10,6 +11,8 @@ from aios.runners.runner_host_run import RunnerHostRun
 from aios.runners.runner_link import RunnerLink
 from aios.runners.runner_selector import RunnerSelector
 from aios.runners.skill_bundle import SkillBundle
+
+log = logging.getLogger(__name__)
 
 
 class RunnerPlacement(HostPlacement):
@@ -48,6 +51,14 @@ class RunnerPlacement(HostPlacement):
             read_roots=list(runner.read_roots),
             write_roots=list(runner.write_roots),
             shell=granted_shell and (link.sandbox or not access.sandboxed),
+        )
+        log.info(
+            "turn of %s for %s placed on runner %s (%s%s)",
+            main.id,
+            request.user.name,
+            runner.id,
+            access.value,
+            ", Bash" if scope.shell else "",
         )
         return RunnerHostRun(
             runner, link, scope, key, self._sealer, self._skills, self._sdk_version
