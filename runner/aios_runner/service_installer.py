@@ -77,3 +77,35 @@ WantedBy=default.target
         subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
         subprocess.run(["systemctl", "--user", "enable", "--now", UNIT], check=True)
         return f"started as the systemd user unit {UNIT}; log with journalctl --user -u {UNIT}"
+
+    def uninstall(self) -> list[str]:
+        """Stops the service, removes it, the runner's key and secret, its run
+        folders and sessions, and the client itself. ai-os is not told: remove
+        the runner in the console too (that also ends its secret)."""
+        done = []
+        system = platform.system()
+        if system == "Darwin":
+            plist = Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
+            subprocess.run(
+                ["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True
+            )
+            if plist.exists():
+                plist.unlink()
+                done.append(f"removed the LaunchAgent {LABEL}")
+        elif system == "Linux":
+            unit = Path.home() / ".config" / "systemd" / "user" / UNIT
+            subprocess.run(["systemctl", "--user", "disable", "--now", UNIT], capture_output=True)
+            if unit.exists():
+                unit.unlink()
+                subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True)
+                done.append(f"removed the systemd unit {UNIT}")
+        for folder in [Path.home() / ".aios-runner", Path(f"/tmp/aios-runner-{os.getuid()}")]:
+            if folder.exists():
+                shutil.rmtree(folder, ignore_errors=True)
+                done.append(f"removed {folder}")
+        uv = shutil.which("uv")
+        if uv:
+            subprocess.run([uv, "tool", "uninstall", "aios-runner"], capture_output=True)
+            done.append("uninstalled aios-runner")
+        done.append("remove the runner in the ai-os console too, if not done yet")
+        return done

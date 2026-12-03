@@ -16,7 +16,7 @@ import { CheckRow } from "@/components/ui/checkbox";
 import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { AudiencePicker } from "@/components/audience-picker";
-import { api, type Agent, type AgentsData, type HostAccess, type ToolApproval } from "@/lib/api";
+import { api, type Agent, type AgentsData, type HostAccess, type RunnersData, type ToolApproval } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { goSaved, href } from "@/lib/router";
 import { can, useMe } from "@/lib/use-me";
@@ -32,6 +32,7 @@ const HOST_ACCESS: { value: HostAccess; label: string }[] = [
   { value: "shell", label: "shell: Bash on the computer" },
   { value: "full", label: "full: everything the runner's user may do" },
 ];
+const RANK: HostAccess[] = ["sandbox", "files", "shell", "full"];
 const labelsOf = (text: string) => [...new Set(text.split(/[\s,]+/).map((t) => t.trim()).filter(Boolean))];
 
 export const useAgents = (options?: { enabled?: boolean }) =>
@@ -163,6 +164,17 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
     ) as Record<string, Grant>,
   });
   const [form, setForm] = useState(fresh);
+  // The runners an agent with these labels could run on, and so the most access it can get.
+  const runners = useQuery({
+    queryKey: ["runners"],
+    queryFn: () => api<RunnersData>("GET", "/api/runners"),
+    enabled: admin,
+  }).data?.runners;
+  const wantedLabels = labelsOf(form.runsOn);
+  const fitting = (runners ?? []).filter((r) => r.enabled && wantedLabels.every((l) => r.labels.includes(l) || l === `runner:${r.name}`));
+  const ceiling = fitting.reduce((top, r) => Math.max(top, RANK.indexOf(r.max_host_access)), -1);
+  // Without a fitting runner there is nothing to measure against: every level, with a warning.
+  const levels = HOST_ACCESS.filter((h) => ceiling < 0 || RANK.indexOf(h.value) <= ceiling || h.value === form.hostAccess);
   // Bash only for an agent on a runner: in ai-os itself the environment holds the secrets.
   const offeredFor = (f: ReturnType<typeof fresh>) => [...builtins, ...(labelsOf(f.runsOn).length ? (data.host_tools ?? []) : [])];
   const offered = offeredFor(form);
@@ -481,13 +493,21 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
                 <Label>
                   Access to the runner's computer
                   <NativeSelect disabled={!admin} value={form.hostAccess} onChange={(e) => setForm({ ...form, hostAccess: e.target.value as HostAccess })}>
-                    {HOST_ACCESS.map((h) => (
+                    {levels.map((h) => (
                       <option key={h.value} value={h.value}>
                         {h.label}
+                        {ceiling >= 0 && RANK.indexOf(h.value) > ceiling ? " (more than any fitting runner allows)" : ""}
                       </option>
                     ))}
                   </NativeSelect>
-                  <Hint>At most what the runner allows. Bash, ticked under Built-in tools, asks before each command unless set to No ask. Connectors stay in ai-os and are not used there.</Hint>
+                  <Hint>
+                    {runners === undefined
+                      ? null
+                      : fitting.length
+                        ? `Runners with these labels: ${fitting.map((r) => `${r.name} (up to ${r.max_host_access})`).join(", ")}. On each, the lower of the two applies. `
+                        : "No runner has all these labels yet, so nothing limits the choice here; the runner's own limit applies once there is one. "}
+                    Bash, ticked under Built-in tools, asks before each command unless set to No ask. Connectors stay in ai-os and are not used there.
+                  </Hint>
                 </Label>
               ) : null}
             </CardContent>

@@ -7,7 +7,7 @@ set -eu
 AIOS_URL={url}
 WHEEL={wheel}
 if [ $# -lt 1 ]; then
-  echo "usage: curl -fsSL $AIOS_URL/hooks/runner/install.sh | sh -s -- <join-token> [--service]" >&2
+  echo "usage: curl -fsSL $AIOS_URL/hooks/runner/install.sh | sh -s -- TOKEN [--service|--run]" >&2
   exit 2
 fi
 if ! command -v uv >/dev/null 2>&1; then
@@ -34,5 +34,11 @@ class InstallScript:
         )
 
     @staticmethod
-    def command(url: str, token: str) -> str:
-        return f"curl -fsSL {url}/hooks/runner/install.sh | sh -s -- {token} --service"
+    def command(url: str, token: str, background: bool = True) -> str:
+        """`background`: started now and at every login (LaunchAgent, systemd);
+        otherwise it runs in the terminal it was started in, until that closes."""
+        flag = "--service" if background else "--run"
+        return f"curl -fsSL {url}/hooks/runner/install.sh | sh -s -- {token} {flag}"
+
+    UNINSTALL = "aios-runner uninstall"
+    """Run on the computer: stops it and removes the service, key, folders and client."""

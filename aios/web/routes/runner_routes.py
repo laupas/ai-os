@@ -121,6 +121,8 @@ class RunnerRoutes(WebRoutes):
             "runner": self._row(stored),
             "token": token,
             "command": InstallScript.command(url, token),
+            "terminal_command": InstallScript.command(url, token, background=False),
+            "uninstall_command": InstallScript.UNINSTALL,
         }
 
     async def _store(self, runner: Runner) -> Runner:

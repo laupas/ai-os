@@ -366,7 +366,12 @@ export interface RunnersData {
 export interface RunnerInvitation {
   runner: RunnerRow;
   token: string;
+  /** Joins and starts it now and at every login. */
   command: string;
+  /** Joins and runs it in the terminal it was started in. */
+  terminal_command: string;
+  /** Run on the computer to remove the runner client again. */
+  uninstall_command: string;
 }
 
 export interface Skill {

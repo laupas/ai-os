@@ -564,7 +564,12 @@ curl -fsSL https://<ai-os>/hooks/runner/install.sh | sh -s -- <join-token> --ser
 
 It installs the client (`runner/`, served by ai-os, with the Claude Agent SDK of the
 version ai-os runs) with `uv`, makes a key pair (the private key stays in
-`~/.aios-runner/`), joins, and starts at login.
+`~/.aios-runner/`), joins, and starts at login. With `--run` instead of `--service`
+the runner runs only in that terminal, until it closes; the console shows both.
+
+To remove a runner, remove it in the console (its connection ends and its secret
+stops working), then run `aios-runner uninstall` on the computer: it stops the
+client and removes its service, key, folders and itself.
 
 An agent runs on a runner when its **Runs on** names labels: it needs a connected
 runner that has all of them (its name counts as `runner:<name>`), open to the turn's

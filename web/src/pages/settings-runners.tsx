@@ -36,6 +36,7 @@ export function RunnersPanel() {
   });
   const [editing, setEditing] = useState<RunnerRow | "new" | null>(null);
   const [invitation, setInvitation] = useState<RunnerInvitation | null>(null);
+  const [removed, setRemoved] = useState<string | null>(null);
   if (isLoading) return <Loading />;
   if (error || !data) return <ErrorBox error={error} />;
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["runners"] });
@@ -58,7 +59,7 @@ export function RunnersPanel() {
   const remove = async (r: RunnerRow) => {
     const ok = await confirm({
       title: `Remove ${r.name}?`,
-      body: "Its connection ends at once; agents that only it can run stop working.",
+      body: "Its connection ends at once; agents that only it can run stop working. Afterwards you see how to remove the client from the computer.",
       action: "Remove",
       destructive: true,
     });
@@ -66,6 +67,7 @@ export function RunnersPanel() {
     try {
       await api("DELETE", `/api/runners/${encodeURIComponent(r.name)}`);
       refresh();
+      setRemoved(r.name);
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -152,6 +154,26 @@ export function RunnersPanel() {
           ) : null}
         </SheetContent>
       </Sheet>
+      <Card>
+        <CardHeader>
+          <CardTitle>Removing a runner</CardTitle>
+          <CardDescription>Two steps: in ai-os, then on the computer.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Removal />
+        </CardContent>
+      </Card>
+      <Sheet open={removed !== null} onOpenChange={(open) => !open && setRemoved(null)}>
+        <SheetContent side="right" className="gap-0 p-0 sm:max-w-xl">
+          <div className="space-y-4 p-4 md:p-6">
+            <SheetHeader className="p-0">
+              <SheetTitle>{removed} removed</SheetTitle>
+              <SheetDescription>Now take the client off the computer.</SheetDescription>
+            </SheetHeader>
+            {removed ? <Removal name={removed} /> : null}
+          </div>
+        </SheetContent>
+      </Sheet>
       <Sheet open={invitation !== null} onOpenChange={(open) => !open && setInvitation(null)}>
         <SheetContent side="right" className="gap-0 p-0 sm:max-w-xl">
           {invitation ? <Invitation invitation={invitation} /> : null}
@@ -161,33 +183,85 @@ export function RunnersPanel() {
   );
 }
 
-/** The join command, shown once: the token is not kept. */
-function Invitation({ invitation }: { invitation: RunnerInvitation }) {
+/** A command with a button to copy it. */
+function CommandBox({ command }: { command: string }) {
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(invitation.command);
+      await navigator.clipboard.writeText(command);
       toast.success("Copied.");
     } catch {
       toast.error("Could not copy; select the command instead.");
     }
   };
   return (
-    <div className="space-y-4 p-4 md:p-6">
-      <SheetHeader className="p-0">
-        <SheetTitle>Join {invitation.runner.name}</SheetTitle>
-        <SheetDescription>
-          Run this in a terminal on the computer, as the user agents should act as. It works once, for an hour, and is shown only now. It installs
-          the runner client (with uv), joins, and starts it at login.
-        </SheetDescription>
-      </SheetHeader>
-      <pre className="rounded-md border bg-muted/40 p-3 font-mono text-xs break-all whitespace-pre-wrap select-all">{invitation.command}</pre>
-      <Button onClick={copy}>
-        <Copy /> Copy
+    <div className="flex items-start gap-2">
+      <pre className="min-w-0 flex-1 rounded-md border bg-muted/40 p-3 font-mono text-xs break-all whitespace-pre-wrap select-all">{command}</pre>
+      <Button type="button" size="icon" variant="outline" onClick={copy} aria-label="Copy">
+        <Copy />
       </Button>
-      <Hint className="block">Without "--service" at the end it only joins; start it then with "aios-runner run".</Hint>
     </div>
   );
 }
+
+/** The join commands, shown once: the token is not kept. Either works, once. */
+function Invitation({ invitation }: { invitation: RunnerInvitation }) {
+  return (
+    <div className="space-y-5 p-4 md:p-6">
+      <SheetHeader className="p-0">
+        <SheetTitle>Join {invitation.runner.name}</SheetTitle>
+        <SheetDescription>
+          Run one of these in a terminal on the computer, as the user agents should act as. The token works once, for an hour, and is shown only
+          now. Both install the runner client (with uv) and join.
+        </SheetDescription>
+      </SheetHeader>
+      <div className="space-y-2">
+        <div className="text-sm font-medium">In the background, started at every login</div>
+        <CommandBox command={invitation.command} />
+        <Hint className="block">For a computer that should always be a runner: a LaunchAgent on macOS, a systemd user unit on Linux. Log: ~/.aios-runner/runner.log (macOS).</Hint>
+      </div>
+      <div className="space-y-2">
+        <div className="text-sm font-medium">Only in this terminal</div>
+        <CommandBox command={invitation.terminal_command} />
+        <Hint className="block">Runs until the terminal closes or Ctrl+C; nothing starts by itself. Start it again later with "aios-runner run".</Hint>
+      </div>
+    </div>
+  );
+}
+
+/** How a runner is taken away again: in the console, and on the computer. */
+function Removal({ name }: { name?: string }) {
+  return (
+    <div className="space-y-3 text-sm">
+      <p>
+        <span className="font-medium">1. In ai-os:</span> {name ? `${name} is removed:` : "Remove (the bin next to the runner):"} its connection ends at
+        once and its secret stops working, so the computer cannot come back without a new join command.
+      </p>
+      <div className="space-y-2">
+        <p>
+          <span className="font-medium">2. On the computer:</span> stop the client and remove its service, key, folders and itself.
+        </p>
+        <CommandBox command="aios-runner uninstall" />
+        <p className="text-muted-foreground">A client installed before this command existed, on macOS:</p>
+        <CommandBox command={MAC_UNINSTALL} />
+        <p className="text-muted-foreground">On Linux:</p>
+        <CommandBox command={LINUX_UNINSTALL} />
+      </div>
+    </div>
+  );
+}
+
+const MAC_UNINSTALL = [
+  "launchctl bootout gui/$(id -u)/zone.aios.remote-runner",
+  "rm -f ~/Library/LaunchAgents/zone.aios.remote-runner.plist",
+  "uv tool uninstall aios-runner",
+  "rm -rf ~/.aios-runner /tmp/aios-runner-$(id -u)",
+].join("\n");
+const LINUX_UNINSTALL = [
+  "systemctl --user disable --now aios-remote-runner.service",
+  "rm -f ~/.config/systemd/user/aios-remote-runner.service",
+  "uv tool uninstall aios-runner",
+  "rm -rf ~/.aios-runner /tmp/aios-runner-$(id -u)",
+].join("\n");
 
 function RunnerForm({ data, runner, onDone }: { data: RunnersData; runner: RunnerRow | null; onDone: (made: RunnerInvitation | null) => void }) {
   const [form, setForm] = useState({
