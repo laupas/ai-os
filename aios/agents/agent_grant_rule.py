@@ -6,10 +6,15 @@ from aios.connectors.connector_catalog import ConnectorCatalog
 from aios.users.audience import Audience
 
 DELEGATE_TOOLS = ("Task", "Agent")
+REMOTE_DELEGATE_TOOL = "mcp__aios__run_remote_agent"
+"""Handing work to an agent on a runner: granted with delegation, not as a tool."""
 
 
 class AgentGrantRule(ApprovalRule):
     """Refuses a tool, skill, connector or delegation the calling agent was not granted.
+
+    `run_remote_agent` goes with delegation: an agent that may delegate may hand
+    work to the agents on runners available to the user, and no other may.
 
     It never allows anything itself: a granted call goes on to the rules after it,
     so approvals still apply.
@@ -37,6 +42,8 @@ class AgentGrantRule(ApprovalRule):
         ):
             return PolicyDecision.deny(f"{spec.name} is not available to {call.user.name}.")
         tool = call.tool_name
+        if tool == REMOTE_DELEGATE_TOOL:
+            return self._remote_delegation(spec.name, spec.builtin_tools, call)
         if tool.startswith("mcp__"):
             server, _, name = tool[5:].partition("__")
             if not self._connectors.is_enabled(server):
@@ -65,9 +72,26 @@ class AgentGrantRule(ApprovalRule):
             target_spec = next((d for d in self._agents.delegates() if d.id == target), None)
             if target_spec is None:
                 return PolicyDecision.deny(f"{target or 'That agent'} is not an enabled agent.")
+            if target_spec.remote:
+                return PolicyDecision.deny(f"{target} runs on a runner: use run_remote_agent.")
             if not self._audience.includes(call.user, target_spec.available_to):
                 return PolicyDecision.deny(f"{target} is not available to {call.user.name}.")
             return None
         if tool not in spec.builtin_tools:
             return PolicyDecision.deny(f"{spec.name} may not use {tool}.")
+        return None
+
+    def _remote_delegation(
+        self, name: str, builtin_tools: list[str], call: ToolCall
+    ) -> PolicyDecision | None:
+        if not any(t in builtin_tools for t in DELEGATE_TOOLS):
+            return PolicyDecision.deny(f"{name} may not delegate.")
+        target = str(call.tool_input.get("agent", ""))
+        target_spec = next(
+            (d for d in self._agents.delegates() if d.id == target and d.remote), None
+        )
+        if target_spec is None:
+            return PolicyDecision.deny(f"{target or 'That agent'} is not an agent on a runner.")
+        if not self._audience.includes(call.user, target_spec.available_to):
+            return PolicyDecision.deny(f"{target} is not available to {call.user.name}.")
         return None

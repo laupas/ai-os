@@ -21,12 +21,13 @@ import { ClaudePanel } from "./settings-claude";
 import { SecurityPanel } from "./settings-security";
 import { LoginPanel } from "./settings-login";
 import { FilesPanel } from "./settings-files";
+import { RunnersPanel } from "./settings-runners";
 import { AgentsSettingsPanel, ApprovalsSettingsPanel, DataAccessPanel, GeneralPanel } from "./settings-sections";
 import { GroupsPanel, UsersPanel } from "./settings-people";
 
 // The sections, by group. The ids are the addresses (#/settings/git), so old links keep working.
 export const SECTIONS = [
-  { group: "AI", items: [{ id: "claude", label: "Claude" }, { id: "agents", label: "Agents" }, { id: "approvals", label: "Approvals" }] },
+  { group: "AI", items: [{ id: "claude", label: "Claude" }, { id: "agents", label: "Agents" }, { id: "approvals", label: "Approvals" }, { id: "runners", label: "Runners" }] },
   { group: "Access", items: [{ id: "login", label: "Login" }, { id: "users", label: "Users" }, { id: "groups", label: "Groups" }, { id: "access", label: "Data access" }, { id: "security", label: "Security" }] },
   { group: "System", items: [{ id: "general", label: "General" }, { id: "channels", label: "Channels" }, { id: "files", label: "Files" }, { id: "backup", label: "Backup" }] },
   { group: "Configuration", items: [{ id: "repository", label: "Repository" }, { id: "git", label: "Branches" }, { id: "config", label: "aios.yaml" }] },
@@ -59,6 +60,7 @@ export function SettingsPage({ tab }: { tab?: string }) {
     general: <GeneralPanel />,
     agents: <AgentsSettingsPanel />,
     approvals: <ApprovalsSettingsPanel />,
+    runners: <RunnersPanel />,
     repository: <RepositoryPanel />,
     git: <GitPanel />,
     config: <ConfigEditor key={data.config} text={data.config} schema={data.config_schema} inRepository={Boolean(data.in_repository)} />,

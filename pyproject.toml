@@ -44,6 +44,8 @@ packages = ["aios"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests", "examples"]
+# The runner client (runner/) is a package of its own; its tests run here too.
+pythonpath = [".", "runner"]
 
 [tool.ruff]
 line-length = 100

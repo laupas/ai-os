@@ -17,7 +17,8 @@ class AgentEditScope:
     the server's files) and no tool of ai-os's own connector, grant only connectors
     that are available to them, and make an agent available only to their own
     groups or everyone. They change whether a tool is asked only on those
-    connectors. What an administrator granted before stays as it is: only what a
+    connectors. Where an agent runs (`runs_on`, `host_access`) is not theirs to
+    change. What an administrator granted before stays as it is: only what a
     save adds is checked. Administrators may do anything."""
 
     def __init__(
@@ -56,6 +57,8 @@ class AgentEditScope:
         if self._agents.is_fixed(wanted.id):
             return f"{wanted.id} is a fixed agent; only an administrator changes it"
         before = current or Agent(id=wanted.id, description="", prompt="")
+        if wanted.runs_on != before.runs_on or wanted.host_access != before.host_access:
+            return "only an administrator decides where an agent runs"
         added_tools = set(wanted.builtin_tools) - set(before.builtin_tools)
         if added_tools:
             return f"only an administrator grants built-in tools: {', '.join(sorted(added_tools))}"

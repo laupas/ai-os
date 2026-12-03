@@ -5,9 +5,11 @@ from collections.abc import Callable
 from claude_agent_sdk import ClaudeSDKClient, ResultMessage, SystemMessage
 
 from aios.agents.agent_catalog import AgentCatalog
+from aios.agents.agent_unavailable_error import AgentUnavailableError
 from aios.connectors.connector_status_board import ConnectorStatusBoard
 from aios.engine.agent_engine import AgentEngine, ProgressCallback, TextCallback
 from aios.engine.claude_options_factory import ClaudeOptionsFactory
+from aios.engine.host_placement import HostPlacement
 from aios.engine.progress_stream_mapper import ProgressStreamMapper
 from aios.engine.text_stream_mapper import TextStreamMapper
 from aios.engine.turn_deadline import TurnDeadline
@@ -24,6 +26,10 @@ class ClaudeAgentEngine(AgentEngine):
 
     A client per turn is slower to start than a warm one, but context can never
     be lost: it lives in the stored session id, not in a running process.
+
+    With `placement`, an agent that runs on a runner has its CLI started there;
+    the SDK client stays here, so the permission gate, the hooks and ai-os's own
+    tools work as for any other turn.
     """
 
     def __init__(
@@ -33,7 +39,9 @@ class ClaudeAgentEngine(AgentEngine):
         text_mapper: TextStreamMapper,
         timeout_seconds: Callable[[], float],
         board: ConnectorStatusBoard | None = None,
+        placement: HostPlacement | None = None,
     ) -> None:
+        self._placement = placement
         self._options = options_factory
         self._mapper = mapper
         self._text_mapper = text_mapper
@@ -56,7 +64,7 @@ class ClaudeAgentEngine(AgentEngine):
 
         try:
             return await self._attempt(request, resume, tracking_progress, on_text)
-        except (TimeoutError, asyncio.CancelledError):
+        except (TimeoutError, asyncio.CancelledError, AgentUnavailableError):
             raise
         except Exception as exc:
             # A session that cannot be resumed (e.g. its transcript is gone) fails at
@@ -75,11 +83,16 @@ class ClaudeAgentEngine(AgentEngine):
     ) -> TurnResult:
         timeout = self._timeout()
         deadline = TurnDeadline(timeout)
-        options = self._options.create(request, resume, deadline)
+        host = self._placement.place(request) if self._placement else None
+        options = self._options.create(request, resume, deadline, host)
+        transport = host.transport(options) if host else None
         result: ResultMessage | None = None
         meter = UsageMeter(request.conversation.agent or AgentCatalog.ORCHESTRATOR)
         try:
-            async with deadline.running(), ClaudeSDKClient(options=options) as client:
+            async with (
+                deadline.running(),
+                ClaudeSDKClient(options=options, transport=transport) as client,
+            ):
                 await client.query(request.text)
                 async for message in client.receive_response():
                     if (

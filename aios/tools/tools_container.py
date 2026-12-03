@@ -21,6 +21,8 @@ from aios.tools.data_put_tool import DataPutTool
 from aios.tools.data_query_tool import DataQueryTool
 from aios.tools.memory_stamp import MemoryStamp
 from aios.tools.read_logs_tool import ReadLogsTool
+from aios.tools.remote_agents_slot import RemoteAgentsSlot
+from aios.tools.run_remote_agent_tool import RunRemoteAgentTool
 from aios.tools.send_message_approval_rule import SendMessageApprovalRule
 from aios.tools.send_message_tool import SendMessageTool
 from aios.tools.send_webhook_approval_rule import SendWebhookApprovalRule
@@ -88,6 +90,9 @@ class ToolsContainer(containers.DeclarativeContainer):
         ConversationSearchTool, conversations=conversations, recorder=recorder, clock=clock
     )
     create_artifact = providers.Singleton(CreateArtifactTool, publisher=artifact_publisher)
+    # Connected to the runners at start (`RemoteAgentsBinding`).
+    remote_agents = providers.Singleton(RemoteAgentsSlot)
+    run_remote_agent = providers.Singleton(RunRemoteAgentTool, agents=remote_agents)
 
     server = providers.Singleton(
         AiosToolServer,
@@ -107,6 +112,7 @@ class ToolsContainer(containers.DeclarativeContainer):
             read_logs,
             conversation_search,
             create_artifact,
+            run_remote_agent,
         ),
     )
 

@@ -51,6 +51,8 @@ from aios.web.routes.login_routes import LoginRoutes
 from aios.web.routes.memory_routes import MemoryRoutes
 from aios.web.routes.password_routes import PasswordRoutes
 from aios.web.routes.repository_routes import RepositoryRoutes
+from aios.web.routes.runner_hook_routes import RunnerHookRoutes
+from aios.web.routes.runner_routes import RunnerRoutes
 from aios.web.routes.security_routes import SecurityRoutes
 from aios.web.routes.session_routes import SessionRoutes
 from aios.web.routes.settings_routes import SettingsRoutes
@@ -146,6 +148,10 @@ class WebContainer(containers.DeclarativeContainer):
     secret_box = providers.Dependency()
     store_sources = providers.Dependency()
     store_installer = providers.Dependency()
+    runners = providers.Dependency()
+    runner_registry = providers.Dependency()
+    runner_join = providers.Dependency()
+    runner_dist = providers.Dependency()
 
     # The console's own login (`web.auth.mode` pick, password, code or sso). A new way of
     # signing in is a `WebLogin` plus an entry in `logins`.
@@ -447,6 +453,22 @@ class WebContainer(containers.DeclarativeContainer):
             resolver=variable_resolver,
             running_auth=providers.Callable(lambda agent: lambda: agent().auth, agent_config),
             sign_in_check=claude_sign_in_check,
+        ),
+        providers.Singleton(
+            RunnerRoutes,
+            runners=runners,
+            registry=runner_registry,
+            join=runner_join,
+            users=users,
+            groups=groups,
+            public_url=app_config.provided.web.public_url,
+        ),
+        providers.Singleton(
+            RunnerHookRoutes,
+            join=runner_join,
+            registry=runner_registry,
+            dist_dir=runner_dist,
+            public_url=app_config.provided.web.public_url,
         ),
     )
     server = providers.Singleton(

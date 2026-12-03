@@ -1,6 +1,7 @@
 from pydantic import BaseModel
 
 from aios.entities.agents.tool_approval import ToolApproval
+from aios.entities.runners.host_access import HostAccess
 from aios.entities.users.audience_entry import AudienceEntry
 
 
@@ -19,3 +20,5 @@ class AgentRequest(BaseModel):
     approvals: dict[str, ToolApproval] = {}
     available_to: list[AudienceEntry] | None = None
     """Who may use it; None: administrators only."""
+    runs_on: list[str] = []
+    host_access: HostAccess = HostAccess.SANDBOX

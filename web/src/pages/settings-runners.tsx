@@ -1,0 +1,320 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Copy, KeyRound, Pencil, Plus, Server, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { AudiencePicker } from "@/components/audience-picker";
+import { ErrorBox, Loading } from "@/components/page";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Switch } from "@/components/ui/switch";
+import { api, type HostAccess, type RunnerInvitation, type RunnerRow, type RunnersData } from "@/lib/api";
+import { useConfirm } from "@/lib/confirm";
+import { cn } from "@/lib/utils";
+
+const ACCESS: Record<HostAccess, string> = {
+  sandbox: "sandbox: only the run's own folder, Bash in the sandbox",
+  files: "files: also the shared folders below, Bash in the sandbox",
+  shell: "shell: Bash on the computer, files only in the shared folders",
+  full: "full: everything the runner's user may do",
+};
+
+const listOf = (text: string) => [...new Set(text.split(/[\s,]+/).map((t) => t.trim()).filter(Boolean))];
+const linesOf = (text: string) => text.split("\n").map((t) => t.trim()).filter(Boolean);
+
+/** Runners: computers that run agents for ai-os. An agent runs on one when the
+ * runner has every label of the agent's "Runs on". */
+export function RunnersPanel() {
+  const queryClient = useQueryClient();
+  const confirm = useConfirm();
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["runners"],
+    queryFn: () => api<RunnersData>("GET", "/api/runners"),
+    refetchInterval: 10_000,
+  });
+  const [editing, setEditing] = useState<RunnerRow | "new" | null>(null);
+  const [invitation, setInvitation] = useState<RunnerInvitation | null>(null);
+  if (isLoading) return <Loading />;
+  if (error || !data) return <ErrorBox error={error} />;
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["runners"] });
+  const userName = (id: string | null) => data.users.find((u) => u.id === id)?.name ?? id;
+
+  const invite = async (r: RunnerRow) => {
+    const ok = await confirm({
+      title: `New join command for ${r.name}?`,
+      body: r.joined ? "Once it is used, the computer joined now stops working as this runner." : "Any earlier join command stops working.",
+      action: "Make one",
+    });
+    if (!ok) return;
+    try {
+      setInvitation(await api<RunnerInvitation>("POST", `/api/runners/${encodeURIComponent(r.name)}/join`));
+      refresh();
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+  const remove = async (r: RunnerRow) => {
+    const ok = await confirm({
+      title: `Remove ${r.name}?`,
+      body: "Its connection ends at once; agents that only it can run stop working.",
+      action: "Remove",
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await api("DELETE", `/api/runners/${encodeURIComponent(r.name)}`);
+      refresh();
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>Runners</CardTitle>
+          <CardDescription>
+            Computers that run agents for ai-os, such as your Mac. A runner connects to ai-os itself, so it needs no open port. An agent whose
+            "Runs on" names labels runs on a connected runner that has all of them; without, it runs in ai-os. Runs use the Claude sign-in of
+            this ai-os, sealed for each runner.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex justify-end">
+            <Button size="sm" onClick={() => setEditing("new")}>
+              <Plus /> Add runner
+            </Button>
+          </div>
+          {data.runners.length ? (
+            data.runners.map((r) => (
+              <div key={r.name} className={cn("flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-start", !r.enabled && "opacity-70")}>
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
+                  <Server className="size-4" />
+                </span>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{r.name}</span>
+                    {r.online ? <Badge variant="success">online</Badge> : <Badge variant="secondary">{r.joined ? "offline" : "not joined yet"}</Badge>}
+                    {r.enabled ? null : <Badge variant="destructive">off</Badge>}
+                    <Badge variant="outline">{r.max_host_access}</Badge>
+                    <Badge variant="outline">{r.owner_id ? `only ${userName(r.owner_id)}` : "shared"}</Badge>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {r.labels.map((l) => (
+                      <Badge key={l} variant="secondary">
+                        {l}
+                      </Badge>
+                    ))}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {r.online
+                      ? `${r.platform ?? ""} · client ${r.version ?? "?"} · ${r.active}/${r.max_parallel} runs${r.sandbox ? "" : " · no sandbox: Bash only from shell"}`
+                      : r.join_pending
+                        ? "A join command is open."
+                        : r.joined
+                          ? "Not connected."
+                          : "Make a join command and run it on the computer."}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" onClick={() => setEditing(r)}>
+                    <Pencil /> Edit
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => invite(r)}>
+                    <KeyRound /> Join command
+                  </Button>
+                  <Button size="sm" variant="ghost" className="text-destructive" onClick={() => remove(r)} aria-label={`Remove ${r.name}`}>
+                    <Trash2 />
+                  </Button>
+                </div>
+              </div>
+            ))
+          ) : (
+            <p className="text-sm text-muted-foreground">No runners yet.</p>
+          )}
+        </CardContent>
+      </Card>
+      <Sheet open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
+        <SheetContent side="right" className="gap-0 overflow-y-auto p-0 sm:max-w-xl">
+          {editing !== null ? (
+            <RunnerForm
+              data={data}
+              runner={editing === "new" ? null : editing}
+              onDone={(made) => {
+                setEditing(null);
+                if (made) setInvitation(made);
+                refresh();
+              }}
+            />
+          ) : null}
+        </SheetContent>
+      </Sheet>
+      <Sheet open={invitation !== null} onOpenChange={(open) => !open && setInvitation(null)}>
+        <SheetContent side="right" className="gap-0 p-0 sm:max-w-xl">
+          {invitation ? <Invitation invitation={invitation} /> : null}
+        </SheetContent>
+      </Sheet>
+    </div>
+  );
+}
+
+/** The join command, shown once: the token is not kept. */
+function Invitation({ invitation }: { invitation: RunnerInvitation }) {
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(invitation.command);
+      toast.success("Copied.");
+    } catch {
+      toast.error("Could not copy; select the command instead.");
+    }
+  };
+  return (
+    <div className="space-y-4 p-4 md:p-6">
+      <SheetHeader className="p-0">
+        <SheetTitle>Join {invitation.runner.name}</SheetTitle>
+        <SheetDescription>
+          Run this in a terminal on the computer, as the user agents should act as. It works once, for an hour, and is shown only now. It installs
+          the runner client (with uv), joins, and starts it at login.
+        </SheetDescription>
+      </SheetHeader>
+      <pre className="rounded-md border bg-muted/40 p-3 font-mono text-xs break-all whitespace-pre-wrap select-all">{invitation.command}</pre>
+      <Button onClick={copy}>
+        <Copy /> Copy
+      </Button>
+      <Hint className="block">Without "--service" at the end it only joins; start it then with "aios-runner run".</Hint>
+    </div>
+  );
+}
+
+function RunnerForm({ data, runner, onDone }: { data: RunnersData; runner: RunnerRow | null; onDone: (made: RunnerInvitation | null) => void }) {
+  const [form, setForm] = useState({
+    name: runner?.name ?? "",
+    labels: (runner?.labels ?? []).join(", "),
+    owner: runner?.owner_id ?? "",
+    available: runner?.available_to ?? null,
+    access: runner?.max_host_access ?? ("sandbox" as HostAccess),
+    read: (runner?.read_roots ?? []).join("\n"),
+    write: (runner?.write_roots ?? []).join("\n"),
+    parallel: String(runner?.max_parallel ?? 4),
+    enabled: runner?.enabled ?? true,
+  });
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    const body = {
+      labels: listOf(form.labels),
+      owner_id: form.owner || null,
+      available_to: form.owner ? null : form.available && form.available.length ? form.available : null,
+      max_host_access: form.access,
+      read_roots: linesOf(form.read),
+      write_roots: linesOf(form.write),
+      max_parallel: Number(form.parallel) || 4,
+      enabled: form.enabled,
+    };
+    setBusy(true);
+    try {
+      if (runner) {
+        await api("PUT", `/api/runners/${encodeURIComponent(runner.name)}`, body);
+        toast.success("Saved.");
+        onDone(null);
+      } else {
+        onDone(await api<RunnerInvitation>("POST", "/api/runners", { ...body, name: form.name.trim() }));
+      }
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form
+      className="space-y-4 p-4 md:p-6"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <SheetHeader className="p-0">
+        <SheetTitle>{runner ? runner.name : "Add runner"}</SheetTitle>
+        <SheetDescription>What agents may do on this computer, and for whom.</SheetDescription>
+      </SheetHeader>
+      {runner ? null : (
+        <Label>
+          Name
+          <Input required pattern="[a-z][a-z0-9-]*" placeholder="lower-case, e.g. pascal-mac" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        </Label>
+      )}
+      <Label>
+        Labels
+        <Input placeholder="e.g. mac, home" value={form.labels} onChange={(e) => setForm({ ...form, labels: e.target.value })} />
+        <Hint>Comma separated. An agent runs here when the runner has every label of its "Runs on"; the name counts as runner:&lt;name&gt;.</Hint>
+      </Label>
+      <Label>
+        Whose turns run here
+        <NativeSelect value={form.owner} onChange={(e) => setForm({ ...form, owner: e.target.value })}>
+          <option value="">Shared: whoever it is available to</option>
+          {data.users.map((u) => (
+            <option key={u.id} value={u.id}>
+              Only {u.name}
+            </option>
+          ))}
+        </NativeSelect>
+      </Label>
+      {form.owner ? null : (
+        <div className="space-y-1">
+          <div className="text-sm font-medium">Available to</div>
+          <AudiencePicker value={form.available} onChange={(v) => setForm((f) => ({ ...f, available: v }))} what="this runner" groups={data.groups} />
+        </div>
+      )}
+      <Label>
+        Most access an agent gets
+        <NativeSelect value={form.access} onChange={(e) => setForm({ ...form, access: e.target.value as HostAccess })}>
+          {data.access_levels.map((a) => (
+            <option key={a} value={a}>
+              {ACCESS[a]}
+            </option>
+          ))}
+        </NativeSelect>
+        <Hint>An agent gets the lower of this and its own access.</Hint>
+      </Label>
+      <Label>
+        Shared folders to read
+        <Textarea
+          rows={3}
+          className="font-mono text-xs md:text-xs"
+          placeholder="/Users/you/Documents"
+          value={form.read}
+          onChange={(e) => setForm({ ...form, read: e.target.value })}
+        />
+        <Hint>Absolute paths on that computer, one per line; from "files" up.</Hint>
+      </Label>
+      <Label>
+        Shared folders to write
+        <Textarea
+          rows={3}
+          className="font-mono text-xs md:text-xs"
+          placeholder="/Users/you/Projects"
+          value={form.write}
+          onChange={(e) => setForm({ ...form, write: e.target.value })}
+        />
+      </Label>
+      <div className="flex flex-wrap items-end gap-4">
+        <Label className="w-32">
+          Runs at once
+          <Input type="number" min={1} max={32} value={form.parallel} onChange={(e) => setForm({ ...form, parallel: e.target.value })} />
+        </Label>
+        <label className="flex h-9 items-center gap-3 text-sm font-medium">
+          <Switch checked={form.enabled} onCheckedChange={(enabled) => setForm({ ...form, enabled })} />
+          Enabled
+        </label>
+      </div>
+      <div className="flex gap-2">
+        <Button type="submit" disabled={busy}>
+          {runner ? "Save" : "Add and make join command"}
+        </Button>
+      </div>
+    </form>
+  );
+}

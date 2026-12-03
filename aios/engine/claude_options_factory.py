@@ -4,12 +4,15 @@ from pathlib import Path
 from claude_agent_sdk import ClaudeAgentOptions
 
 from aios.agents.agent_catalog import AgentCatalog
+from aios.agents.agent_grant_rule import DELEGATE_TOOLS
 from aios.agents.agent_tracker import AgentTracker
 from aios.agents.agent_unavailable_error import AgentUnavailableError
+from aios.approvals.host_scope import HOST_TOOLS
 from aios.config.agent_config import AgentConfig
 from aios.connectors.connector_catalog import ConnectorCatalog
 from aios.engine.agent_definitions_builder import AgentDefinitionsBuilder
 from aios.engine.claude_credentials import ClaudeCredentials
+from aios.engine.host_run import HostRun
 from aios.engine.system_prompt_builder import SystemPromptBuilder
 from aios.engine.tool_permission_gate import ToolPermissionGate
 from aios.engine.turn_deadline import TurnDeadline
@@ -50,6 +53,11 @@ class ClaudeOptionsFactory:
     not in the agent catalog is refused its first tool call by the grant rule. A Task
     call without `subagent_type` got general-purpose and failed that way; now the CLI
     answers it with the agents that are there.
+
+    On a runner (`host`), the turn hands nothing on: subagents would run on that
+    computer under the same scope, and the connectors, with their secrets and
+    sign-ins, stay here. It keeps ai-os's own tools, which run in this process
+    whatever computer the CLI runs on, and gets Bash when its scope offers it.
     """
 
     ENV = {
@@ -84,10 +92,17 @@ class ClaudeOptionsFactory:
         self._credentials = credentials
 
     def create(
-        self, request: TurnRequest, resume: str | None, deadline: TurnDeadline | None = None
+        self,
+        request: TurnRequest,
+        resume: str | None,
+        deadline: TurnDeadline | None = None,
+        host: HostRun | None = None,
     ) -> ClaudeAgentOptions:
         context = ToolContext(
-            conversation_id=request.conversation.id, user=request.user, binding=request.binding
+            conversation_id=request.conversation.id,
+            user=request.user,
+            binding=request.binding,
+            host=host.scope if host else None,
         )
         main = self._agents.main(request.conversation.agent)
         user = request.user
@@ -103,11 +118,18 @@ class ClaudeOptionsFactory:
         delegating = self._definitions.delegates_work(main)
         tracker = AgentTracker(main.name)
         config = self._config()
-        return ClaudeAgentOptions(
+        tools = list(config.builtin_tools)
+        if host is not None:
+            servers = {}
+            delegating = False
+            tools = [t for t in tools if t not in DELEGATE_TOOLS]
+            if host.scope.shell:
+                tools += list(HOST_TOOLS)
+        options = ClaudeAgentOptions(
             system_prompt=self._prompts.build(request),
             cwd=str(self._repo_dir),
             setting_sources=["project"],
-            tools=list(config.builtin_tools),
+            tools=tools,
             allowed_tools=[],
             agents=self._definitions.build(user) if delegating else {},
             skills=self._definitions.skills(main, delegating, user),
@@ -118,7 +140,9 @@ class ClaudeOptionsFactory:
             # Only our servers: never MCP connectors of whichever account runs this.
             strict_mcp_config=True,
             hooks=tracker.hooks(),  # type: ignore[arg-type]
-            can_use_tool=self._gate.for_context(context, tracker, deadline),
+            can_use_tool=self._gate.for_context(
+                context, tracker, deadline, host.paths if host else None
+            ),
             permission_mode="default",
             env={**self.ENV, **self._credentials.env()},
             resume=resume,
@@ -127,3 +151,4 @@ class ClaudeOptionsFactory:
             include_partial_messages=True,
             max_buffer_size=self.MAX_MESSAGE_BYTES,
         )
+        return host.adapt(options) if host is not None else options

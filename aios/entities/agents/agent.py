@@ -1,6 +1,7 @@
 from pydantic import BaseModel
 
 from aios.entities.agents.tool_approval import ToolApproval
+from aios.entities.runners.host_access import HostAccess
 from aios.entities.users.audience_entry import AudienceEntry
 
 
@@ -29,6 +30,16 @@ class Agent(BaseModel):
     """Who may talk to it or have it work for them: `everyone`, `group:<id>`,
     `role:<id>`, `user:<id>`. None: administrators only. The orchestrator is
     everyone's."""
+    runs_on: list[str] = []
+    """Labels a runner must all have for this agent to run there; empty: in ai-os
+    itself. Set by administrators only."""
+    host_access: HostAccess = HostAccess.SANDBOX
+    """What it may reach on the runner's computer, at most what the runner allows.
+    Means nothing without `runs_on`. Set by administrators only."""
+
+    @property
+    def remote(self) -> bool:
+        return bool(self.runs_on)
 
     @property
     def name(self) -> str:

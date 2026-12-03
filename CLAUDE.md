@@ -32,6 +32,14 @@ Read `README.md` for what ai-os is. This file is the rules for changing it.
   account runs it.
 - Unknown tools are denied by `KnownToolsRule`; built-in tools are opt-in via
   `agent.builtin_tools`, and never Bash: the process environment holds secrets.
+- A runner (`aios/runners/`, client in `runner/`) runs only the Claude CLI; the SDK
+  client, `can_use_tool` and ai-os's tools stay here (`RemoteCliTransport`). Keep it
+  that way: no decision is ever made on a runner. A turn there loses every connector
+  and its subagents (`RunnerHostRun.adapt`), gets Bash only from `HostScope`, and its
+  file paths are resolved on the runner before `HostAccessRule` checks them. The
+  Claude credentials go only sealed to the runner's key (`CredentialSealer`). Who
+  may use a runner is its owner or, if shared, `available_to` (none: administrators);
+  `runs_on` and `host_access` are for administrators only (`AgentEditScope`).
 - The file tools reach only `files.read_roots` / `files.write_roots` (`FileAccessRule`
   resolves symlinks and `..`, and refuses a search without a path). Never add `/data`
   or `/app` there.

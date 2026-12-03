@@ -21,6 +21,9 @@ from aios.conversations.conversations_container import ConversationsContainer
 from aios.conversations.gateway_container import GatewayContainer
 from aios.engine.engine_container import EngineContainer
 from aios.logs.log_reader import LogReader
+from aios.runners.remote_agents_binding import RemoteAgentsBinding
+from aios.runners.runner_delegation import RunnerDelegation
+from aios.runners.runners_container import RunnersContainer
 from aios.storage.storage_container import StorageContainer
 from aios.store.store_container import StoreContainer
 from aios.tools.tools_container import ToolsContainer
@@ -192,6 +195,14 @@ class ApplicationContainer(containers.DeclarativeContainer):
         grant_rules=providers.List(agents.grant_rule, connectors.approval_rule),
         extra_rules=tools.approval_rules,
     )
+    runners = providers.Container(
+        RunnersContainer,
+        runners=storage.runners,
+        agents=agents.catalog,
+        audience=users.audience,
+        clock=common.clock,
+        skills_dir=providers.Callable(lambda s: s.config_dir() / "skills", config.settings),
+    )
     engine = providers.Container(
         EngineContainer,
         agent_config=config.agent,
@@ -207,6 +218,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         clock=common.clock,
         variable_resolver=variables.resolver,
         audience=users.audience,
+        placement=runners.placement,
     )
     usage = providers.Container(
         UsageContainer,
@@ -218,6 +230,15 @@ class ApplicationContainer(containers.DeclarativeContainer):
         triggers=storage.triggers,
         memories=storage.memories,
         timezone=config.timezone,
+    )
+    # Hands work to agents on runners as turns of their own, metered like any turn.
+    runner_delegation = providers.Singleton(
+        RunnerDelegation,
+        agents=agents.catalog,
+        engine=usage.metered_engine,
+        conversations=storage.conversations,
+        sessions=storage.remote_sessions,
+        audience=users.audience,
     )
     gateway = providers.Container(
         GatewayContainer,
@@ -352,6 +373,10 @@ class ApplicationContainer(containers.DeclarativeContainer):
         secret_box=variables.box,
         store_sources=store.catalog,
         store_installer=store.installer,
+        runners=storage.runners,
+        runner_registry=runners.registry,
+        runner_join=runners.join,
+        runner_dist=providers.Callable(lambda s: s.repo_dir / "runner-dist", config.settings),
     )
 
     # aios.yaml applied while ai-os runs. In the configuration repository only a
@@ -421,6 +446,9 @@ class ApplicationContainer(containers.DeclarativeContainer):
             connectors.migration,
             providers.Singleton(
                 ConnectorSettingsMigration, config=web.aios_yaml, connectors=storage.connectors
+            ),
+            providers.Singleton(
+                RemoteAgentsBinding, slot=tools.remote_agents, delegation=runner_delegation
             ),
         ),
         approvals=approvals.service,

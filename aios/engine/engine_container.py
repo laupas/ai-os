@@ -28,6 +28,7 @@ class EngineContainer(containers.DeclarativeContainer):
     clock = providers.Dependency()
     variable_resolver = providers.Dependency()
     audience = providers.Dependency()
+    placement = providers.Dependency(default=None)
 
     credentials = providers.Singleton(
         ClaudeCredentials,
@@ -85,4 +86,5 @@ class EngineContainer(containers.DeclarativeContainer):
             lambda c: lambda: c().turn_timeout_seconds, agent_config
         ),
         board=board,
+        placement=placement,
     )

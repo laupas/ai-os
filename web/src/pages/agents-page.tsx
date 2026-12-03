@@ -16,7 +16,7 @@ import { CheckRow } from "@/components/ui/checkbox";
 import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { AudiencePicker } from "@/components/audience-picker";
-import { api, type Agent, type AgentsData, type ToolApproval } from "@/lib/api";
+import { api, type Agent, type AgentsData, type HostAccess, type ToolApproval } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { goSaved, href } from "@/lib/router";
 import { can, useMe } from "@/lib/use-me";
@@ -26,6 +26,13 @@ import { cn } from "@/lib/utils";
 // code on every tool call; a change applies to the next turn, no restart.
 
 const MODELS = ["", "sonnet", "opus", "haiku"];
+const HOST_ACCESS: { value: HostAccess; label: string }[] = [
+  { value: "sandbox", label: "sandbox: only its own folder, Bash sandboxed" },
+  { value: "files", label: "files: also the runner's shared folders" },
+  { value: "shell", label: "shell: Bash on the computer" },
+  { value: "full", label: "full: everything the runner's user may do" },
+];
+const labelsOf = (text: string) => [...new Set(text.split(/[\s,]+/).map((t) => t.trim()).filter(Boolean))];
 
 export const useAgents = (options?: { enabled?: boolean }) =>
   useQuery({ queryKey: ["agents"], queryFn: () => api<AgentsData>("GET", "/api/agents"), ...options });
@@ -35,6 +42,7 @@ function AgentBadges({ a }: { a: Agent }) {
     <>
       {a.fixed ? <Badge variant="secondary">fixed</Badge> : null}
       {!a.enabled ? <Badge variant="destructive">off</Badge> : null}
+      {a.runs_on?.length ? <Badge variant="outline" title={`Runs on a runner with: ${a.runs_on.join(", ")}`}>runner · {a.runs_on.join(", ")}</Badge> : null}
       {a.name ? <InstalledVersion kind="agent" id={a.name} /> : null}
     </>
   );
@@ -118,7 +126,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
   const confirm = useConfirm();
   const isNew = name === "new";
   const a: Agent | undefined = isNew
-    ? { name: "", description: "", prompt: "", model: null, enabled: true, builtin_tools: [], skills: [], connectors: {}, approvals: {}, fixed: false }
+    ? { name: "", description: "", prompt: "", model: null, enabled: true, builtin_tools: [], skills: [], connectors: {}, approvals: {}, runs_on: [], host_access: "sandbox", fixed: false }
     : data.agents.find((x) => x.name === name);
   const isOrchestrator = a?.name === data.orchestrator;
   // Without administer, a fixed agent is read only, and grants that are not the caller's to give are kept as they are.
@@ -142,6 +150,8 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
     model: a?.model ?? "",
     enabled: a?.enabled ?? true,
     available: (a?.available_to ?? null) as string[] | null,
+    runsOn: (a?.runs_on ?? []).join(", "),
+    hostAccess: (a?.host_access ?? "sandbox") as HostAccess,
     builtin: new Set(a?.builtin_tools ?? []),
     skills: new Set(a?.skills ?? []),
     approvals: { ...(a?.approvals ?? {}) } as Record<string, ToolApproval>,
@@ -153,6 +163,9 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
     ) as Record<string, Grant>,
   });
   const [form, setForm] = useState(fresh);
+  // Bash only for an agent on a runner: in ai-os itself the environment holds the secrets.
+  const offeredFor = (f: ReturnType<typeof fresh>) => [...builtins, ...(labelsOf(f.runsOn).length ? (data.host_tools ?? []) : [])];
+  const offered = offeredFor(form);
   const toggle = (set: Set<string>, v: string, on: boolean) => {
     const next = new Set(set);
     if (on) next.add(v);
@@ -194,8 +207,9 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
       connectors[c.name] = g.all ? null : pick;
     }
     // Only settings for what is granted; a tool not offered here keeps its setting.
+    const tools = offeredFor(f);
     const granted = (tool: string) => {
-      if (!tool.startsWith("mcp__")) return f.builtin.has(tool) || !builtins.includes(tool);
+      if (!tool.startsWith("mcp__")) return f.builtin.has(tool) || !tools.includes(tool);
       const [server, name] = tool.slice(5).split("__");
       const g = f.grants[server];
       if (!g) return true;
@@ -210,11 +224,13 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
       model: f.model || null,
       enabled: agent.fixed || f.enabled,
       // Task is not offered outside the orchestrator, so keep whatever was there.
-      builtin_tools: [...f.builtin].filter((t) => builtins.includes(t)).concat(agent.builtin_tools.filter((t) => !builtins.includes(t))),
+      builtin_tools: [...f.builtin].filter((t) => tools.includes(t)).concat(agent.builtin_tools.filter((t) => !tools.includes(t) && !(data.host_tools ?? []).includes(t))),
       skills: [...f.skills],
       connectors,
       approvals,
       available_to: f.available && f.available.length ? f.available : null,
+      runs_on: labelsOf(f.runsOn),
+      host_access: f.hostAccess,
     };
   };
   // Lists of names and the keys of a mapping, in any order, are the same.
@@ -292,6 +308,8 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
                     connectors: a.connectors,
                     approvals: a.approvals ?? {},
                     available_to: a.available_to ?? null,
+                    runs_on: a.runs_on ?? [],
+                    host_access: a.host_access ?? "sandbox",
                   })
                 }
                 onDone={(copy) => {
@@ -347,7 +365,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
             <CardDescription>{APPROVAL_HINT}</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-x-8 sm:grid-cols-2">
-            {builtins.map((t) => (
+            {offered.map((t) => (
               <ToolCell key={t} approval={form.builtin.has(t) ? pick(t) : null}>
                 <CheckRow label={t} checked={form.builtin.has(t)} onChange={(on) => setForm({ ...form, builtin: toggle(form.builtin, t, on) })} />
               </ToolCell>
@@ -436,6 +454,45 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
             </CardContent>
           )}
         </Card>
+        {isOrchestrator ? null : (
+          <Card>
+            <CardHeader>
+              <CardTitle>Runs on</CardTitle>
+              <CardDescription>
+                Empty: in ai-os itself. With labels, it runs on a connected{" "}
+                <a className="underline" href={href("settings", "runners")}>
+                  runner
+                </a>{" "}
+                that has every one of them, and the orchestrator hands it work with run_remote_agent. Only an administrator changes this.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Label>
+                Runner labels
+                <Input
+                  disabled={!admin}
+                  placeholder="e.g. mac, home"
+                  value={form.runsOn}
+                  onChange={(e) => setForm({ ...form, runsOn: e.target.value })}
+                />
+                <Hint>Comma separated; a runner's name works as the label runner:&lt;name&gt;.</Hint>
+              </Label>
+              {labelsOf(form.runsOn).length ? (
+                <Label>
+                  Access to the runner's computer
+                  <NativeSelect disabled={!admin} value={form.hostAccess} onChange={(e) => setForm({ ...form, hostAccess: e.target.value as HostAccess })}>
+                    {HOST_ACCESS.map((h) => (
+                      <option key={h.value} value={h.value}>
+                        {h.label}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                  <Hint>At most what the runner allows. Bash, ticked under Built-in tools, asks before each command unless set to No ask. Connectors stay in ai-os and are not used there.</Hint>
+                </Label>
+              ) : null}
+            </CardContent>
+          </Card>
+        )}
         <Card>
           <CardHeader>
             <CardTitle>Prompt</CardTitle>

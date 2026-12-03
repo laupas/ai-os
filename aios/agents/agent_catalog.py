@@ -64,7 +64,11 @@ class AgentCatalog:
         and description), so a prompt can name them without going stale."""
         if AGENTS_PLACEHOLDER not in agent.prompt:
             return agent.prompt
-        listing = "\n".join(f"- `{a.id}`: {a.description}" for a in self.delegates())
+        listing = "\n".join(
+            f"- `{a.id}`: {a.description}"
+            + (" (runs on a runner: hand it work with run_remote_agent)" if a.remote else "")
+            for a in self.delegates()
+        )
         return agent.prompt.replace(AGENTS_PLACEHOLDER, listing)
 
     async def save(self, agent: Agent) -> Agent:

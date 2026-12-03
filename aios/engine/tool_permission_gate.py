@@ -11,6 +11,8 @@ from claude_agent_sdk import (
 from aios.agents.agent_tracker import AgentTracker
 from aios.approvals.approval_policy import ApprovalPolicy
 from aios.approvals.approval_service import ApprovalService
+from aios.approvals.host_access_rule import READ_TOOLS, WRITE_TOOLS
+from aios.approvals.host_paths import HostPaths
 from aios.approvals.policy_verdict import PolicyVerdict
 from aios.approvals.tool_call import ToolCall
 from aios.engine.turn_deadline import TurnDeadline
@@ -25,6 +27,11 @@ class ToolPermissionGate:
     No tool is pre-allowed in the SDK options, so nothing bypasses this. The tracker
     names the agent making the call, so the policy can hold it to its grants. While
     a human is asked, the turn's deadline stands still.
+
+    On a runner (`context.host`), the paths of the file tools are first resolved
+    there, and the call goes on with the resolved path, so a symlink cannot lead
+    a tool somewhere the rules did not look. A search without a path gets the
+    run's own folder.
     """
 
     def __init__(self, policy: ApprovalPolicy, approvals: ApprovalService) -> None:
@@ -32,11 +39,20 @@ class ToolPermissionGate:
         self._approvals = approvals
 
     def for_context(
-        self, context: ToolContext, tracker: AgentTracker, deadline: TurnDeadline | None = None
+        self,
+        context: ToolContext,
+        tracker: AgentTracker,
+        deadline: TurnDeadline | None = None,
+        paths: HostPaths | None = None,
     ) -> CanUseTool:
         async def check(
             tool_name: str, tool_input: dict[str, Any], permission: ToolPermissionContext
         ) -> PermissionResultAllow | PermissionResultDeny:
+            if context.host is not None:
+                try:
+                    tool_input = await self._resolved(tool_name, tool_input, context, paths)
+                except Exception as exc:
+                    return PermissionResultDeny(message=f"Could not check the path: {exc}")
             decision = self._policy.evaluate(
                 ToolCall(
                     tool_name=tool_name,
@@ -44,6 +60,7 @@ class ToolPermissionGate:
                     user=context.user,
                     conversation_id=context.conversation_id,
                     agent=tracker.name_of(permission.agent_id),
+                    host=context.host,
                 )
             )
             if decision.verdict is PolicyVerdict.ALLOW:
@@ -66,3 +83,18 @@ class ToolPermissionGate:
             return PermissionResultDeny(message=reason)
 
         return check
+
+    @staticmethod
+    async def _resolved(
+        tool_name: str, tool_input: dict[str, Any], context: ToolContext, paths: HostPaths | None
+    ) -> dict[str, Any]:
+        key = READ_TOOLS.get(tool_name) or WRITE_TOOLS.get(tool_name)
+        if key is None or context.host is None:
+            return tool_input
+        path = tool_input.get(key)
+        if path is None and tool_name in {"Grep", "Glob"}:
+            return {**tool_input, key: context.host.workdir}
+        if not isinstance(path, str) or not path.startswith("/") or paths is None:
+            return tool_input
+        (real,) = await paths.resolve([path])
+        return {**tool_input, key: real}

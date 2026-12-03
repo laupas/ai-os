@@ -18,7 +18,8 @@ class AgentDefinitionsBuilder:
     tool and the rule refuses the ones it was not granted.
 
     Only the agents available to the turn's user are offered, and only with the
-    connectors available to them.
+    connectors available to them. Agents on runners are not subagents: they are
+    reached with `run_remote_agent`.
     """
 
     def __init__(
@@ -35,7 +36,9 @@ class AgentDefinitionsBuilder:
 
     def delegates_for(self, user: User) -> list[Agent]:
         return [
-            a for a in self._agents.delegates() if self._audience.includes(user, a.available_to)
+            a
+            for a in self._agents.delegates()
+            if not a.remote and self._audience.includes(user, a.available_to)
         ]
 
     def build(self, user: User) -> dict[str, AgentDefinition]:

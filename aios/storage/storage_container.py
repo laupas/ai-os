@@ -14,6 +14,8 @@ from aios.entities.connectors.connector_token import ConnectorToken
 from aios.entities.conversations.conversation import Conversation
 from aios.entities.git.git_remote import GitRemote
 from aios.entities.memories.memory import Memory
+from aios.entities.runners.remote_session import RemoteSession
+from aios.entities.runners.runner import Runner
 from aios.entities.skills.skill import Skill
 from aios.entities.triggers.trigger import Trigger
 from aios.entities.users.appearance import Appearance
@@ -64,6 +66,14 @@ class StorageContainer(containers.DeclarativeContainer):
             **{
                 # Field names only: who changed whose password, never the hash.
                 "web-passwords": providers.Object(AuditPolicy()),
+                # Field names only: the hashes and key change when a runner joins.
+                "runners": providers.Object(
+                    AuditPolicy(
+                        ignored_fields=frozenset(
+                            {"token_sha256", "join_sha256", "join_expires_at", "public_key"}
+                        )
+                    )
+                ),
                 "git-remotes": providers.Object(
                     AuditPolicy(ignored_fields=frozenset({"updated_at", "updated_by"}))
                 ),
@@ -216,6 +226,18 @@ class StorageContainer(containers.DeclarativeContainer):
     connectors_definition = providers.Singleton(
         CollectionDefinition, name="connectors", entity=Connector, agent_access=AgentAccess.NONE
     )
+    # A runner runs agents with ai-os's Claude credentials: an agent that could
+    # write one could send them anywhere. In the data dir: its token hash and key
+    # are no configuration.
+    runners_definition = providers.Singleton(
+        CollectionDefinition, name="runners", entity=Runner, agent_access=AgentAccess.NONE
+    )
+    remote_sessions_definition = providers.Singleton(
+        CollectionDefinition,
+        name="remote-sessions",
+        entity=RemoteSession,
+        agent_access=AgentAccess.NONE,
+    )
     # An agent that could write a destination could send anything anywhere, with
     # any Variable in its headers.
     webhooks_definition = providers.Singleton(
@@ -260,6 +282,10 @@ class StorageContainer(containers.DeclarativeContainer):
     approvals = providers.Singleton(
         Collection, definition=approvals_definition, store=document_store
     )
+    runners = providers.Singleton(Collection, definition=runners_definition, store=settings_store)
+    remote_sessions = providers.Singleton(
+        Collection, definition=remote_sessions_definition, store=document_store
+    )
 
     registry = providers.Singleton(
         CollectionRegistry,
@@ -281,5 +307,7 @@ class StorageContainer(containers.DeclarativeContainer):
             web_passwords,
             web_sessions,
             appearances,
+            runners,
+            remote_sessions,
         ),
     )

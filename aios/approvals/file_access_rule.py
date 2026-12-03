@@ -23,6 +23,7 @@ class FileAccessRule(ApprovalRule):
     a configured folder that would reach them (`/`, `/data`, …) is left out.
 
     The folders are those of aios.yaml as it is now, worked out again when it changes.
+    A turn on a runner works on that computer, not this one: `HostAccessRule`.
     """
 
     def __init__(
@@ -50,6 +51,8 @@ class FileAccessRule(ApprovalRule):
         self._seen = config
 
     def evaluate(self, call: ToolCall) -> PolicyDecision | None:
+        if call.host is not None:
+            return None
         self._refresh()
         if call.tool_name in _WRITE_TOOLS:
             path = call.tool_input.get(_WRITE_TOOLS[call.tool_name])

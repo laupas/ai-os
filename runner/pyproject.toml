@@ -1,0 +1,22 @@
+[project]
+name = "aios-runner"
+version = "2.0.0"
+description = "Runs agents of an ai-os on this computer: the runner client."
+requires-python = ">=3.12"
+dependencies = [
+    # The version ai-os runs is pinned by its install script (`--with`).
+    "claude-agent-sdk>=0.2.187",
+    "aiohttp>=3.14.5",
+    "cryptography>=44",
+    "pydantic>=2.14.4",
+]
+
+[project.scripts]
+aios-runner = "aios_runner.__main__:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["aios_runner"]

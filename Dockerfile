@@ -48,7 +48,11 @@ COPY agents ./agents
 COPY .claude ./.claude
 COPY skills ./skills
 COPY node ./node
+COPY runner ./runner
 COPY --from=web /web/dist ./aios/web/static
+# The runner client, served to computers that join as runners (/hooks/runner/).
+RUN uv build --wheel --quiet --out-dir /app/runner-dist /app/runner \
+ && rm -rf /app/runner/dist
 RUN uv sync --frozen --no-dev \
  # Files copied from the Google Drive mount are mode 0600; without this the
  # non-root user below cannot read its own code.
@@ -64,7 +68,7 @@ RUN useradd --create-home --uid 1000 aios && mkdir /data && chown aios:aios /dat
 # the context has .git for this alone, nothing copies it into the image.
 RUN --mount=type=bind,target=/src \
     c=$(git -C /src rev-parse --short=7 HEAD 2>/dev/null) \
- && { git -C /src diff --quiet HEAD -- aios agents skills node web pyproject.toml uv.lock Dockerfile \
+ && { git -C /src diff --quiet HEAD -- aios agents skills node runner web pyproject.toml uv.lock Dockerfile \
       || c="$c-dirty"; } \
  && echo "$c" > aios/COMMIT || true
 USER aios

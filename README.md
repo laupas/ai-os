@@ -549,6 +549,49 @@ fixed ones cannot be switched off or deleted). Everything else comes from the
 **Skills** page; which agent may use one is set on the agent. One ships:
 `message-style`, the user's voice for messages and mails.
 
+### Runners
+
+A runner is another computer, such as a Mac on a desk, that runs agents for ai-os.
+It connects to ai-os itself (a WebSocket to `/hooks/runner/connect`), so it needs no
+open port. An administrator adds one under **Settings, Runners**: name, labels, whose
+turns it takes (one user's, or shared through `available_to`), the most access an
+agent gets there, and the folders it shares. Adding it shows a one-line command,
+good once for an hour:
+
+```
+curl -fsSL https://<ai-os>/hooks/runner/install.sh | sh -s -- <join-token> --service
+```
+
+It installs the client (`runner/`, served by ai-os, with the Claude Agent SDK of the
+version ai-os runs) with `uv`, makes a key pair (the private key stays in
+`~/.aios-runner/`), joins, and starts at login.
+
+An agent runs on a runner when its **Runs on** names labels: it needs a connected
+runner that has all of them (its name counts as `runner:<name>`), open to the turn's
+user and with room; otherwise the turn ends with an error. Without labels it runs in
+ai-os, as before. The orchestrator hands such an agent work with `run_remote_agent`
+instead of `Task`; a conversation started with it runs there whole.
+
+Only the Claude CLI runs on the runner. The SDK client stays in ai-os, so every tool
+call is decided here, approvals included, and ai-os's own tools run here. Connectors
+are not used on a runner: their secrets and sign-ins stay in ai-os. The Claude
+credentials travel sealed to the runner's key (X25519, ChaCha20-Poly1305) and live
+there only in the CLI's environment.
+
+What an agent reaches on the computer is the lower of its **host access** and the
+runner's:
+
+| Access | File tools | Bash (if granted, asked each time unless "No ask") |
+| --- | --- | --- |
+| `sandbox` | only the run's folder (`/tmp/aios-runner-<uid>/…`) | in the OS sandbox, nothing in the home folder |
+| `files` | also the shared folders | in the OS sandbox, not where keys are kept |
+| `shell` | the run's folder and the shared folders | on the computer |
+| `full` | anywhere | on the computer |
+
+Paths are resolved on the runner before they are checked. The sandbox is
+`sandbox-exec` on macOS and bubblewrap on Linux; without it, Bash is offered only
+from `shell` up. `runs_on` and `host_access` are set by administrators only.
+
 ### Store
 
 The **Store** page installs agents, skills, connectors and triggers from git
@@ -1025,7 +1068,10 @@ dir), sign in as the owner, and restore there.
   lives in the data dir (see [Secrets key](#secrets-key)); nothing secret is written
   to the configuration repository. A trigger's webhook keeps only its token's hash.
 - `/hooks/` is the only way in without the console's sign-in; each call there needs
-  the trigger's own token, and what it sends reaches the agent as marked data.
+  the trigger's own token, and what it sends reaches the agent as marked data. A
+  runner needs its own secret (only the hash is kept), got once with a join token.
+- An agent on a runner gets Bash only there, held to its host access
+  (`HostAccessRule`); the decisions stay in ai-os, and connectors never go there.
 
 ## Slack app
 

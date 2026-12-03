@@ -5,6 +5,7 @@ from aiohttp import web
 from aios.agents.agent_catalog import AgentCatalog
 from aios.agents.catalog_error import CatalogError
 from aios.agents.skill_catalog import SkillCatalog
+from aios.approvals.host_scope import HOST_TOOLS
 from aios.connectors.connector_catalog import ConnectorCatalog
 from aios.connectors.connector_status_board import ConnectorStatusBoard
 from aios.entities.agents.agent import Agent
@@ -108,6 +109,7 @@ class AgentRoutes(WebRoutes):
                 "skills": skills,
                 "connectors": connectors,
                 "builtin_tools": self._builtin_tools() if reach is None else [],
+                "host_tools": list(HOST_TOOLS) if reach is None else [],
                 "groups": [{"id": g.id, "name": g.name} for g in self._scope.groups(caller)],
                 "orchestrator": AgentCatalog.ORCHESTRATOR,
                 # What `approval.tools` says, so an agent's "default" can say what it is.
@@ -146,7 +148,9 @@ class AgentRoutes(WebRoutes):
         return web.json_response({"ok": True})
 
     async def _store(self, caller: WebCaller, current: Agent | None, data: dict) -> Agent:
-        unknown = set(data.get("builtin_tools") or []) - set(self._builtin_tools())
+        # Bash only for an agent on a runner: here the environment holds the secrets.
+        host_tools = set(HOST_TOOLS) if data.get("runs_on") else set()
+        unknown = set(data.get("builtin_tools") or []) - set(self._builtin_tools()) - host_tools
         if unknown:
             raise web.HTTPBadRequest(text=f"not enabled for ai-os: {', '.join(sorted(unknown))}")
         missing = set(data.get("skills") or []) - self._skills.names()

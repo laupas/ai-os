@@ -326,8 +326,47 @@ export interface Agent {
   approvals?: Record<string, ToolApproval>;
   /** Who may use it: everyone, group:<id>, role:<id>, user:<id>; null for administrators only. */
   available_to?: string[] | null;
+  /** Labels a runner must all have for it to run there; empty: in ai-os itself. */
+  runs_on?: string[];
+  /** What it may reach on the runner, at most what the runner allows. */
+  host_access?: HostAccess;
   /** Always there and always on: ai-os depends on it. */
   fixed: boolean;
+}
+
+export type HostAccess = "sandbox" | "files" | "shell" | "full";
+
+export interface RunnerRow {
+  name: string;
+  labels: string[];
+  owner_id: string | null;
+  available_to: string[] | null;
+  max_host_access: HostAccess;
+  read_roots: string[];
+  write_roots: string[];
+  max_parallel: number;
+  enabled: boolean;
+  joined: boolean;
+  join_pending: boolean;
+  joined_at: string | null;
+  online: boolean;
+  active: number;
+  platform: string | null;
+  version: string | null;
+  sandbox: boolean | null;
+}
+
+export interface RunnersData {
+  runners: RunnerRow[];
+  users: { id: string; name: string }[];
+  groups: AudienceGroup[];
+  access_levels: HostAccess[];
+}
+
+export interface RunnerInvitation {
+  runner: RunnerRow;
+  token: string;
+  command: string;
 }
 
 export interface Skill {
@@ -360,6 +399,8 @@ export interface AgentsData {
     asked?: string[];
   }[];
   builtin_tools: string[];
+  /** Tools only an agent on a runner may get (Bash). */
+  host_tools?: string[];
   /** `approval.tools` in aios.yaml: what an agent's "default" means. */
   approval_tools?: Record<string, ToolApproval>;
   /** The groups the caller may make an agent available to. */
