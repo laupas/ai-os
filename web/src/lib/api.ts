@@ -358,7 +358,7 @@ export interface RunnerRow {
 
 export interface RunnersData {
   runners: RunnerRow[];
-  users: { id: string; name: string }[];
+  users: { id: string; name: string; email: string | null }[];
   groups: AudienceGroup[];
   access_levels: HostAccess[];
 }

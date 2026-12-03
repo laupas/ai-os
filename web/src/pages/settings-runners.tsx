@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, KeyRound, Pencil, Plus, Server, Trash2 } from "lucide-react";
+import { Copy, KeyRound, Pencil, Plus, Server, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AudiencePicker } from "@/components/audience-picker";
@@ -194,6 +194,7 @@ function RunnerForm({ data, runner, onDone }: { data: RunnersData; runner: Runne
     name: runner?.name ?? "",
     labels: (runner?.labels ?? []).join(", "),
     owner: runner?.owner_id ?? "",
+    onlyOne: Boolean(runner?.owner_id),
     available: runner?.available_to ?? null,
     access: runner?.max_host_access ?? ("sandbox" as HostAccess),
     read: (runner?.read_roots ?? []).join("\n"),
@@ -202,11 +203,16 @@ function RunnerForm({ data, runner, onDone }: { data: RunnersData; runner: Runne
     enabled: runner?.enabled ?? true,
   });
   const [busy, setBusy] = useState(false);
+  const onlyOne = form.onlyOne;
   const save = async () => {
+    if (onlyOne && !form.owner) {
+      toast.error("Choose the user, or make it shared.");
+      return;
+    }
     const body = {
       labels: listOf(form.labels),
-      owner_id: form.owner || null,
-      available_to: form.owner ? null : form.available && form.available.length ? form.available : null,
+      owner_id: onlyOne ? form.owner : null,
+      available_to: onlyOne ? null : form.available && form.available.length ? form.available : null,
       max_host_access: form.access,
       read_roots: linesOf(form.read),
       write_roots: linesOf(form.write),
@@ -251,18 +257,19 @@ function RunnerForm({ data, runner, onDone }: { data: RunnersData; runner: Runne
         <Input placeholder="e.g. mac, home" value={form.labels} onChange={(e) => setForm({ ...form, labels: e.target.value })} />
         <Hint>Comma separated. An agent runs here when the runner has every label of its "Runs on"; the name counts as runner:&lt;name&gt;.</Hint>
       </Label>
-      <Label>
-        Whose turns run here
-        <NativeSelect value={form.owner} onChange={(e) => setForm({ ...form, owner: e.target.value })}>
-          <option value="">Shared: whoever it is available to</option>
-          {data.users.map((u) => (
-            <option key={u.id} value={u.id}>
-              Only {u.name}
-            </option>
-          ))}
-        </NativeSelect>
-      </Label>
-      {form.owner ? null : (
+      <div className="space-y-2">
+        <div className="text-sm font-medium">Whose turns run here</div>
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          <label className="flex items-center gap-2">
+            <input type="radio" checked={!onlyOne} onChange={() => setForm({ ...form, onlyOne: false, owner: "" })} /> Shared
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="radio" checked={onlyOne} onChange={() => setForm({ ...form, onlyOne: true })} /> Only one user
+          </label>
+        </div>
+        {onlyOne ? <OwnerPicker users={data.users} value={form.owner} onChange={(owner) => setForm({ ...form, owner })} /> : null}
+      </div>
+      {onlyOne ? null : (
         <div className="space-y-1">
           <div className="text-sm font-medium">Available to</div>
           <AudiencePicker value={form.available} onChange={(v) => setForm((f) => ({ ...f, available: v }))} what="this runner" groups={data.groups} />
@@ -301,8 +308,8 @@ function RunnerForm({ data, runner, onDone }: { data: RunnersData; runner: Runne
         />
       </Label>
       <div className="flex flex-wrap items-end gap-4">
-        <Label className="w-32">
-          Runs at once
+        <Label className="w-48">
+          Most runs at the same time
           <Input type="number" min={1} max={32} value={form.parallel} onChange={(e) => setForm({ ...form, parallel: e.target.value })} />
         </Label>
         <label className="flex h-9 items-center gap-3 text-sm font-medium">
@@ -310,11 +317,61 @@ function RunnerForm({ data, runner, onDone }: { data: RunnersData; runner: Runne
           Enabled
         </label>
       </div>
+      <Hint className="block">
+        When this many runs are going, another turn goes to another runner with the labels, or ends with "busy" if there is none.
+      </Hint>
       <div className="flex gap-2">
         <Button type="submit" disabled={busy}>
           {runner ? "Save" : "Add and make join command"}
         </Button>
       </div>
     </form>
+  );
+}
+
+/** Finds the one user a runner is for by name or address: a list of everyone
+ * would be useless with hundreds of users. Shows at most `SHOWN` matches. */
+function OwnerPicker({ users, value, onChange }: { users: RunnersData["users"]; value: string; onChange: (id: string) => void }) {
+  const SHOWN = 8;
+  const [search, setSearch] = useState("");
+  const chosen = users.find((u) => u.id === value);
+  if (chosen) {
+    return (
+      <div className="flex items-center gap-2">
+        <Badge variant="secondary" className="gap-1.5 py-1">
+          {chosen.name}
+          {chosen.email ? <span className="text-muted-foreground">{chosen.email}</span> : null}
+          <button type="button" aria-label={`Remove ${chosen.name}`} className="ml-1 hover:text-destructive" onClick={() => onChange("")}>
+            <X className="size-3" />
+          </button>
+        </Badge>
+      </div>
+    );
+  }
+  const wanted = search.trim().toLowerCase();
+  const hits = wanted ? users.filter((u) => `${u.name} ${u.email ?? ""} ${u.id}`.toLowerCase().includes(wanted)) : [];
+  return (
+    <div className="space-y-1">
+      <Input autoFocus placeholder="Search by name or address" value={search} onChange={(e) => setSearch(e.target.value)} />
+      {hits.length ? (
+        <div className="divide-y rounded-md border">
+          {hits.slice(0, SHOWN).map((u) => (
+            <button key={u.id} type="button" className="flex w-full items-baseline gap-2 px-3 py-1.5 text-left text-sm hover:bg-accent" onClick={() => onChange(u.id)}>
+              <span className="font-medium">{u.name}</span>
+              {u.email ? <span className="truncate text-xs text-muted-foreground">{u.email}</span> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <Hint>
+        {!wanted
+          ? `${users.length} users: type to find one.`
+          : hits.length > SHOWN
+            ? `${hits.length} match; showing ${SHOWN}, type more.`
+            : hits.length
+              ? null
+              : "Nobody matches."}
+      </Hint>
+    </div>
   );
 }

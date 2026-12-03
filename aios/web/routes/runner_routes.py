@@ -58,9 +58,19 @@ class RunnerRoutes(WebRoutes):
         return web.json_response(
             {
                 "runners": [self._row(r) for r in runners],
+                # For finding the owner by name or address; administrators only.
                 "users": sorted(
-                    ({"id": u.id, "name": u.name} for u in self._users.all()),
-                    key=lambda u: u["name"].casefold(),
+                    (
+                        {
+                            "id": u.id,
+                            "name": u.name,
+                            "email": (
+                                account.address if (account := u.account_for("web")) else None
+                            ),
+                        }
+                        for u in self._users.all()
+                    ),
+                    key=lambda u: str(u["name"]).casefold(),
                 ),
                 "groups": sorted(
                     ({"id": g.id, "name": g.name} for g in self._groups.all()),
