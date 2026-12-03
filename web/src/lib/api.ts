@@ -694,6 +694,33 @@ export interface StoreUninstallResult {
   still_used_by: string[];
 }
 
+/** `store_updates` in aios.yaml. Unset keys take the defaults. */
+export interface StoreUpdatesSettings {
+  enabled?: boolean;
+  cron?: string[];
+  mode?: "notify" | "update";
+  include_code?: boolean;
+}
+
+/** One run of the scheduled Store check, item (`agent:cal`) to version or reason. */
+export interface StoreUpdateOutcome {
+  checked_at: string;
+  available: Record<string, string>;
+  updated: Record<string, string>;
+  skipped: Record<string, string>;
+  failed: Record<string, string>;
+  source_errors: Record<string, string>;
+}
+
+export interface StoreUpdatesStatus {
+  enabled: boolean;
+  mode: "notify" | "update";
+  include_code: boolean;
+  last_run_at: string | null;
+  next_run_at: string | null;
+  last: StoreUpdateOutcome | null;
+}
+
 export interface TokenCounts {
   input: number;
   output: number;

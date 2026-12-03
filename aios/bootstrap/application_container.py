@@ -299,6 +299,14 @@ class ApplicationContainer(containers.DeclarativeContainer):
         ids=common.ids,
         clock=common.clock,
         secrets=variables.extractor,
+        resolver=variables.resolver,
+        users=storage.users,
+        channels=channels.directory,
+        updates_file=config.settings.provided.store_updates_file.call(),
+        updates_config=providers.Callable(
+            lambda live: lambda: live.current().store_updates, config.live
+        ),
+        timezone=config.timezone,
     )
     web = providers.Container(
         WebContainer,
@@ -373,6 +381,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         secret_box=variables.box,
         store_sources=store.catalog,
         store_installer=store.installer,
+        store_updater=store.updater,
+        store_update_watch=store.watch,
         runners=storage.runners,
         runner_registry=runners.registry,
         runner_join=runners.join,
@@ -386,11 +396,12 @@ class ApplicationContainer(containers.DeclarativeContainer):
     )
     # The triggers loop always runs: it reads `triggers.enabled` on every tick.
     background = providers.Callable(
-        lambda config, yaml_watcher, watcher, renewer, loop, server: [
+        lambda config, yaml_watcher, watcher, renewer, loop, store_updates, server: [
             yaml_watcher,
             watcher,
             renewer,
             loop,
+            store_updates,
             *([server] if config.web.enabled else []),
         ],
         app_config,
@@ -398,6 +409,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         config_repo.watcher,
         connectors.renewer,
         triggers.loop,
+        store.watch,
         web.server,
     )
     notice = providers.Singleton(

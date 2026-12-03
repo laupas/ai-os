@@ -11,10 +11,13 @@ from aios.store.store_connector_copy import StoreConnectorCopy
 from aios.store.store_error import StoreError
 from aios.store.store_installer import StoreInstaller
 from aios.store.store_item import StoreItem
+from aios.store.store_item_gone import StoreItemGone
 from aios.store.store_kind import StoreKind
 from aios.store.store_listing import StoreListing
 from aios.store.store_ref import StoreRef
 from aios.store.store_sources import StoreSources
+from aios.store.store_update_watch import StoreUpdateWatch
+from aios.store.store_updater import StoreUpdater
 from aios.store.store_version import StoreVersion
 from aios.variables.variable_field_state import VariableFieldState
 from aios.variables.variable_resolver import VariableResolver
@@ -40,9 +43,13 @@ class StoreRoutes(WebRoutes):
         installer: StoreInstaller,
         config: AiosYamlFile,
         resolver: VariableResolver,
+        updater: StoreUpdater,
+        watch: StoreUpdateWatch,
     ) -> None:
         self._sources = sources
         self._installer = installer
+        self._updater = updater
+        self._watch = watch
         self._config = config
         self._fields = VariableFieldState(resolver)
         self._editor = ConfigYamlEditor()
@@ -55,6 +62,8 @@ class StoreRoutes(WebRoutes):
         app.router.add_delete("/api/store/sources", self._remove_source)
         app.router.add_post("/api/store/install", self._install)
         app.router.add_post("/api/store/update", self._update)
+        app.router.add_get("/api/store/updates", self._updates)
+        app.router.add_post("/api/store/updates/check", self._check_updates)
         app.router.add_post("/api/store/uninstall", self._uninstall)
         app.router.add_post("/api/store/link", self._link)
 
@@ -173,29 +182,25 @@ class StoreRoutes(WebRoutes):
         has here: what a page of agents, skills or connectors offers as Update."""
         caller = WebAuth.caller(request, Permission.ADMINISTER)
         body = await RequestBody.parse(request, StoreUpdateRequest)
-        ref = StoreRef(kind=body.kind, id=body.id)
-        record = self._installer.records().get(ref)
-        if record is None:
-            raise web.HTTPNotFound(
-                text=f"{body.kind.value} {body.id} was not installed from the Store"
-            )
-        offered = StoreRef(kind=body.kind, id=record.copy_of or body.id)
-        found = await self._sources.find(record.source, offered)
-        if found is None:
-            raise web.HTTPNotFound(
-                text=f"its source offers no {offered.kind.value} {offered.id} any more"
-            )
-        listing, item = found
         try:
-            if record.copy_of:
-                item = StoreConnectorCopy.of(item, body.id)
-            plan = self._installer.plan(listing, item)
-            result = await self._installer.install(
-                plan, caller.user, {}, replace=True, trust_code=body.trust_code
-            )
+            plan = await self._updater.plan(StoreRef(kind=body.kind, id=body.id))
+            result = await self._updater.apply(plan, caller.user, trust_code=body.trust_code)
+        except StoreItemGone as exc:
+            raise web.HTTPNotFound(text=str(exc)) from exc
         except StoreError as exc:
             raise web.HTTPBadRequest(text=str(exc)) from exc
         return web.json_response(result.model_dump())
+
+    async def _updates(self, request: web.Request) -> web.Response:
+        """The scheduled check: whether it is on, when it runs next, what it last did."""
+        WebAuth.caller(request, Permission.ADMINISTER)
+        return web.json_response(self._watch.status())
+
+    async def _check_updates(self, request: web.Request) -> web.Response:
+        """Runs the check at once, in the mode aios.yaml sets, whether or not it is on."""
+        WebAuth.caller(request, Permission.ADMINISTER)
+        await self._watch.check_now()
+        return web.json_response(self._watch.status())
 
     async def _link(self, request: web.Request) -> web.Response:
         """Records an item made here as installed from a source, unchanged."""

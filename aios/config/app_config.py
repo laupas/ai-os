@@ -12,6 +12,7 @@ from aios.config.files_config import FilesConfig
 from aios.config.owner_config import OwnerConfig
 from aios.config.rate_limit_config import RateLimitConfig
 from aios.config.store_config import StoreConfig
+from aios.config.store_updates_config import StoreUpdatesConfig
 from aios.config.triggers_config import TriggersConfig
 from aios.config.web_config import WebConfig
 from aios.storage.agent_access import AgentAccess
@@ -35,6 +36,7 @@ class AppConfig(BaseModel):
     files: FilesConfig = FilesConfig()
     web: WebConfig = WebConfig()
     store: StoreConfig = StoreConfig()
+    store_updates: StoreUpdatesConfig = StoreUpdatesConfig()
     api_docs: ApiDocsConfig = ApiDocsConfig()
     rate_limits: RateLimitConfig = RateLimitConfig()
     connectors: dict[str, ConnectorOverride] = {}

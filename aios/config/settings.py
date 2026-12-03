@@ -87,3 +87,7 @@ class Settings(BaseSettings):
 
     def startup_notice_file(self) -> Path:
         return self.data_dir / "startup_notice"
+
+    def store_updates_file(self) -> Path:
+        """The scheduled Store check's state: when it last ran, what it told."""
+        return self.data_dir / "store-updates.json"

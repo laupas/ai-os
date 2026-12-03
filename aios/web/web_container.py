@@ -148,6 +148,8 @@ class WebContainer(containers.DeclarativeContainer):
     secret_box = providers.Dependency()
     store_sources = providers.Dependency()
     store_installer = providers.Dependency()
+    store_updater = providers.Dependency()
+    store_update_watch = providers.Dependency()
     runners = providers.Dependency()
     runner_registry = providers.Dependency()
     runner_join = providers.Dependency()
@@ -323,6 +325,8 @@ class WebContainer(containers.DeclarativeContainer):
             installer=store_installer,
             config=aios_yaml,
             resolver=variable_resolver,
+            updater=store_updater,
+            watch=store_update_watch,
         ),
         providers.Singleton(
             TriggerRoutes,

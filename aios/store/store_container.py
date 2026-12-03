@@ -1,9 +1,15 @@
 from dependency_injector import containers, providers
 
+from aios.store.owner_store_update_notifier import OwnerStoreUpdateNotifier
 from aios.store.store_installer import StoreInstaller
 from aios.store.store_installs import StoreInstalls
 from aios.store.store_source_reader import StoreSourceReader
 from aios.store.store_sources import StoreSources
+from aios.store.store_update_check import StoreUpdateCheck
+from aios.store.store_update_state_file import StoreUpdateStateFile
+from aios.store.store_update_watch import StoreUpdateWatch
+from aios.store.store_updater import StoreUpdater
+from aios.variables.variable_field_state import VariableFieldState
 
 
 class StoreContainer(containers.DeclarativeContainer):
@@ -20,6 +26,12 @@ class StoreContainer(containers.DeclarativeContainer):
     ids = providers.Dependency()
     clock = providers.Dependency()
     secrets = providers.Dependency(default=None)
+    resolver = providers.Dependency()
+    users = providers.Dependency()
+    channels = providers.Dependency()
+    updates_file = providers.Dependency()  # the scheduled check's state
+    updates_config = providers.Dependency()  # a getter: `store_updates` in aios.yaml now
+    timezone = providers.Dependency()  # a getter: `timezone` in aios.yaml now
 
     catalog = providers.Singleton(
         StoreSources, root=root, sources=sources, reader=providers.Singleton(StoreSourceReader)
@@ -36,4 +48,17 @@ class StoreContainer(containers.DeclarativeContainer):
         clock=clock,
         installs=providers.Singleton(StoreInstalls, config_store=config_store, clock=clock),
         secrets=secrets,
+    )
+    updater = providers.Singleton(StoreUpdater, sources=catalog, installer=installer)
+    watch = providers.Singleton(
+        StoreUpdateWatch,
+        sources=catalog,
+        check=providers.Singleton(StoreUpdateCheck, installer=installer),
+        updater=updater,
+        fields=providers.Singleton(VariableFieldState, resolver=resolver),
+        notifier=providers.Singleton(OwnerStoreUpdateNotifier, users=users, channels=channels),
+        state=providers.Singleton(StoreUpdateStateFile, path=updates_file),
+        clock=clock,
+        config=updates_config,
+        timezone=timezone,
     )

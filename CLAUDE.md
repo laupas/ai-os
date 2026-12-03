@@ -116,9 +116,12 @@ Read `README.md` for what ai-os is. This file is the rules for changing it.
   it in front of any new way of writing a connector.
 - The Store (`aios/store/`) installs only through the same paths as the console:
   agents and skills through their catalogs, connectors through `SecretExtractor`,
-  and never over an item that exists unless the administrator asked to replace it.
+  and never over an item that exists unless the administrator asked to replace it:
+  Update, or `store_updates.mode: update` for the scheduled check
+  (`StoreUpdateWatch`, through the same `StoreUpdater`).
   A code connector from a source is copied into `code/` only with `trust_code`;
-  keep that confirmation, it is third-party code running on the server.
+  keep that confirmation, it is third-party code running on the server. The
+  scheduled check gives it only with `include_code`, never by default.
 
 - The audit trail (`<data>/audit.jsonl`, `AuditedDocumentStore`) records field
   names, and old and new values only where `AuditPolicy.show_values` is set. Never

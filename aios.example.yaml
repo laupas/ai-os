@@ -106,6 +106,15 @@ store:
   sources:
     - url: https://github.com/laupas/ai-os-templates
 
+# Optional: check the Store's sources for newer versions of what was installed
+# from them, on cron times in `timezone`. `notify` tells the owners; `update`
+# installs them (code connectors only with include_code) and says what it did.
+# store_updates:
+#   enabled: true
+#   cron: ["0 6 * * *"]
+#   mode: notify
+#   include_code: false
+
 # Optional: MCP servers, copied into the console's Connectors on the first start.
 # ${VAR} is filled in from the environment (or a Variable) when a server starts.
 # mcp_servers:

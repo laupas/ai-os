@@ -627,6 +627,24 @@ you confirm you trust the source: it is a program that runs on this server.
 from, in `.aios-store.yaml` in the configuration repository. When a source offers a
 higher version, the item shows **Update**, which replaces only the item itself.
 
+**Scheduled updates** (the Store page, or `store_updates` in `aios.yaml`): ai-os
+fetches the sources on a schedule (daily, weekly, every few hours, or any cron
+expression, in the `timezone`) and tells the owners on Slack or Teams about newer
+versions, each version once. With `mode: update` it installs them itself first,
+keeping what **Update** keeps, and says what it installed. It leaves two kinds for
+a person and says why: a code connector, unless `include_code` is set, and an item
+whose new version asks for a Variable that has no value yet. A trigger is never
+updated. **Check now** runs it at once; the card shows the next run and what the
+last one found. State (last run, what was told) is in `<data>/store-updates.json`.
+
+```yaml
+store_updates:
+  enabled: true
+  cron: ["0 6 * * 1"]      # Mondays at 06:00
+  mode: notify             # or: update
+  include_code: false      # with update: code connectors too
+```
+
 **Uninstall** removes one item and its record in one commit, and for a code
 connector its folder under `code/`. What it brought along, its Variables and its
 sign-ins stay, since other items may use them; the page names what still refers to

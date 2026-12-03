@@ -3,6 +3,7 @@ import { AlertTriangle, Bot, CalendarClock, Code2, Copy, Download, ExternalLink,
 import { useState } from "react";
 import { toast } from "sonner";
 import { ListView } from "@/components/list-view";
+import { StoreUpdatesCard } from "@/components/store-updates-card";
 import { ErrorBox, Loading, Page, PageHeader } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -93,6 +94,7 @@ export function StorePage() {
       {data ? (
         <>
           <SourcesCard sources={sources} />
+          <StoreUpdatesCard />
           <ListView
             items={data.items}
             keyOf={(i) => `${i.source} ${i.kind} ${i.id}`}

@@ -67,6 +67,10 @@ from aios.store.store_installer import StoreInstaller
 from aios.store.store_installs import StoreInstalls
 from aios.store.store_source_reader import StoreSourceReader
 from aios.store.store_sources import StoreSources
+from aios.store.store_update_check import StoreUpdateCheck
+from aios.store.store_update_state_file import StoreUpdateStateFile
+from aios.store.store_update_watch import StoreUpdateWatch
+from aios.store.store_updater import StoreUpdater
 from aios.triggers.trigger_runner import TriggerRunner
 from aios.triggers.trigger_timing import TriggerTiming
 from aios.usage.usage_log import UsageLog
@@ -80,6 +84,7 @@ from aios.variables.secret_extractor import SecretExtractor
 from aios.variables.secrets_key_rotation import SecretsKeyRotation
 from aios.variables.secrets_key_source import SecretsKeySource
 from aios.variables.variable_catalog import VariableCatalog
+from aios.variables.variable_field_state import VariableFieldState
 from aios.variables.variable_resolver import VariableResolver
 from aios.web.agent_edit_scope import AgentEditScope
 from aios.web.aios_yaml_file import AiosYamlFile
@@ -145,6 +150,7 @@ from tests.fakes.fake_channel import FakeChannel
 from tests.fakes.fake_channel_type import FakeChannelType
 from tests.fakes.fake_sender import FakeSender
 from tests.fakes.fake_transcriber import FakeTranscriber
+from tests.fakes.recording_store_update_notifier import RecordingStoreUpdateNotifier
 from tests.fakes.world import World
 from tests.web.fake_claude_sign_in_check import FakeClaudeSignInCheck
 
@@ -334,6 +340,31 @@ class Console:
             StoreSourceReader(),
         )
         self.repo_world.repo.init()
+        self.store_installer = StoreInstaller(
+            self.repo_world.store,
+            aw.agents,
+            self.skills,
+            aw.connector_store,
+            self.triggers,
+            self.variables,
+            w.ids,
+            w.clock,
+            StoreInstalls(self.repo_world.store, w.clock),
+            SecretExtractor(self.variables, self.variable_resolver),
+        )
+        self.store_updater = StoreUpdater(self.store_sources, self.store_installer)
+        self.store_notices = RecordingStoreUpdateNotifier()
+        self.store_watch = StoreUpdateWatch(
+            self.store_sources,
+            StoreUpdateCheck(self.store_installer),
+            self.store_updater,
+            VariableFieldState(self.variable_resolver),
+            self.store_notices,
+            StoreUpdateStateFile(self.tmp_path / "store-updates.json"),
+            w.clock,
+            lambda: self.live_config.current().store_updates,
+            lambda: self.live_config.current().timezone,
+        )
         console_users = ConsoleUsers(w.users, w.authorizer)
         self.audience = PermissionAudience(w.authorizer)
         self.passwords = WebPasswords(
@@ -499,20 +530,11 @@ class Console:
                 ApprovalRoutes(w.approvals, w.approval_service),
                 StoreRoutes(
                     self.store_sources,
-                    StoreInstaller(
-                        self.repo_world.store,
-                        aw.agents,
-                        self.skills,
-                        aw.connector_store,
-                        self.triggers,
-                        self.variables,
-                        w.ids,
-                        w.clock,
-                        StoreInstalls(self.repo_world.store, w.clock),
-                        SecretExtractor(self.variables, self.variable_resolver),
-                    ),
+                    self.store_installer,
                     AiosYamlFile(self.config_file, live=self.live_config),
                     self.variable_resolver,
+                    self.store_updater,
+                    self.store_watch,
                 ),
                 TriggerRoutes(
                     self.triggers,
