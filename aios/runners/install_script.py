@@ -14,7 +14,9 @@ if ! command -v uv >/dev/null 2>&1; then
   curl -LsSf https://astral.sh/uv/install.sh | sh
 fi
 PATH="$HOME/.local/bin:$PATH"
+# The wheel keeps its name from build to build: fetch it again, never from uv's cache.
 uv tool install --force --python 3.12 "$AIOS_URL/hooks/runner/$WHEEL" \\
+  --refresh-package aios-runner --reinstall-package aios-runner \\
   --with {sdk}
 aios-runner join "$AIOS_URL" "$@"
 """
