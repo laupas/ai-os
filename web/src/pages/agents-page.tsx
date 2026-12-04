@@ -16,6 +16,7 @@ import { CheckRow } from "@/components/ui/checkbox";
 import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { AudiencePicker } from "@/components/audience-picker";
+import { AiosToolGroups } from "@/pages/aios-tool-groups";
 import { api, type Agent, type AgentsData, type HostAccess, type RunnersData, type ToolApproval } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { goSaved, href } from "@/lib/router";
@@ -425,7 +426,25 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
                         </div>
                       </ToolCell>
                       {!g.all ? (
-                        tools.length ? (
+                        tools.length && c.name === "aios" ? (
+                          <AiosToolGroups
+                            tools={tools}
+                            selected={g.tools}
+                            reach={data.data_reach ?? []}
+                            onChange={(ts, on) =>
+                              setGrant(c.name, { tools: on ? [...new Set([...g.tools, ...ts])] : g.tools.filter((x) => !ts.includes(x)) })
+                            }
+                            renderTool={(t) => (
+                              <ToolCell key={t} approval={g.tools.includes(t) ? pick(`mcp__${c.name}__${t}`) : null}>
+                                <CheckRow
+                                  label={<code className="text-xs break-all">{t}</code>}
+                                  checked={g.tools.includes(t)}
+                                  onChange={(on) => setGrant(c.name, { tools: on ? [...g.tools, t] : g.tools.filter((x) => x !== t) })}
+                                />
+                              </ToolCell>
+                            )}
+                          />
+                        ) : tools.length ? (
                           <div className="grid gap-x-8 sm:grid-cols-2">
                             {tools.map((t) => (
                               <ToolCell key={t} approval={g.tools.includes(t) ? pick(`mcp__${c.name}__${t}`) : null}>

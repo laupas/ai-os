@@ -29,8 +29,9 @@ class ApprovalRoutes(WebRoutes):
     async def _pending(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request)
         pending = self._approvals.filter(
-            lambda a: a.status is ApprovalStatus.PENDING
-            and self._service.may_answer(caller.user, a)
+            lambda a: (
+                a.status is ApprovalStatus.PENDING and self._service.may_answer(caller.user, a)
+            )
         )
         pending.sort(key=lambda a: a.created_at, reverse=True)
         return web.json_response(

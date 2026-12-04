@@ -1,5 +1,6 @@
 from dependency_injector import containers, providers
 
+from aios.agents.data_reach import DataReach
 from aios.approvals.approver_rights import ApproverRights
 from aios.audit.audit_feed import AuditFeed
 from aios.audit.config_history import ConfigHistory
@@ -369,6 +370,7 @@ class WebContainer(containers.DeclarativeContainer):
             approval_tools=providers.Callable(
                 lambda approval: lambda: approval().tools, approval_config
             ),
+            data_reach=providers.Singleton(DataReach, registry=collection_registry),
             scope=providers.Singleton(
                 AgentEditScope,
                 agents=agents,

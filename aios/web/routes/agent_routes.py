@@ -5,6 +5,7 @@ from aiohttp import web
 from aios.agents.agent_catalog import AgentCatalog
 from aios.agents.agent_grant_rule import REMOTE_DELEGATE_TOOL
 from aios.agents.catalog_error import CatalogError
+from aios.agents.data_reach import DataReach
 from aios.agents.skill_catalog import SkillCatalog
 from aios.approvals.host_scope import HOST_TOOLS
 from aios.connectors.connector_catalog import ConnectorCatalog
@@ -38,7 +39,9 @@ class AgentRoutes(WebRoutes):
         builtin_tools: Callable[[], list[str]],
         scope: AgentEditScope,
         approval_tools: Callable[[], dict[str, ToolApproval]] = dict,
+        data_reach: DataReach | None = None,
     ) -> None:
+        self._data_reach = data_reach
         self._agents = agents
         self._skills = skills
         self._connectors = connectors
@@ -116,6 +119,9 @@ class AgentRoutes(WebRoutes):
                 "connectors": connectors,
                 "builtin_tools": self._builtin_tools() if reach is None else [],
                 "host_tools": list(HOST_TOOLS) if reach is None else [],
+                "data_reach": (
+                    self._data_reach.rows() if reach is None and self._data_reach else []
+                ),
                 "groups": [{"id": g.id, "name": g.name} for g in self._scope.groups(caller)],
                 "orchestrator": AgentCatalog.ORCHESTRATOR,
                 # What `approval.tools` says, so an agent's "default" can say what it is.

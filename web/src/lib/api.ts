@@ -393,6 +393,16 @@ export interface AudienceGroup {
   description?: string;
 }
 
+export interface DataReachRow {
+  collection: string;
+  write: boolean;
+  /** Only the current user's documents and the shared ones. */
+  owned: boolean;
+  /** none | shared (a shared document asks) | always; null when read-only. */
+  approval: "none" | "shared" | "always" | null;
+  approver: string | null;
+}
+
 export interface AgentsData {
   agents: Agent[];
   skills: Skill[];
@@ -409,6 +419,8 @@ export interface AgentsData {
   builtin_tools: string[];
   /** Tools only an agent on a runner may get (Bash). */
   host_tools?: string[];
+  /** Which collections ai-os's data tools reach, and who approves a write. */
+  data_reach?: DataReachRow[];
   /** `approval.tools` in aios.yaml: what an agent's "default" means. */
   approval_tools?: Record<string, ToolApproval>;
   /** The groups the caller may make an agent available to. */
