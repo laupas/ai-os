@@ -37,7 +37,8 @@ class Permission(StrEnum):
     """May create and change triggers that run for themselves."""
 
     MANAGE_SHARED_MEMORIES = "manage_shared_memories"
-    """May write memories shared with every user."""
+    """May write memories shared with every user: in the console, and by approving an
+    agent's request to write one from a chat."""
 
     VIEW_LOGS = "view_logs"
     """May read the logs, the audit trail and the health page."""
@@ -53,7 +54,10 @@ class Permission(StrEnum):
     def description(self) -> str:
         """What the right means, for the console's group editor."""
         return {
-            Permission.CHAT: "May talk to ai-os on a channel and in the web console.",
+            Permission.CHAT: (
+                "May talk to ai-os on a channel and in the web console, and read and "
+                "write their own memories and read the shared ones."
+            ),
             Permission.VOICE: "May talk to ai-os by voice in the web console.",
             Permission.APPROVE: "May answer approval requests.",
             Permission.RECEIVE_UNAPPROVED: (
@@ -70,7 +74,10 @@ class Permission(StrEnum):
             ),
             Permission.MANAGE_VARIABLES: "May set variables and secrets (never read one back).",
             Permission.MANAGE_TRIGGERS: "May create and change their own triggers.",
-            Permission.MANAGE_SHARED_MEMORIES: "May write memories shared with every user.",
+            Permission.MANAGE_SHARED_MEMORIES: (
+                "May write memories shared with every user, in the console and by "
+                "approving an agent's request to."
+            ),
             Permission.VIEW_LOGS: "May read logs, the audit trail and health.",
             Permission.MANAGE_USERS: "May approve an agent's changes to users and groups.",
             Permission.ADMINISTER: (
