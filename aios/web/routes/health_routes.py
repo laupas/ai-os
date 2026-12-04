@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from aiohttp import web
 
+from aios.approvals.approver_rights import ApproverRights
 from aios.channels.channel_directory import ChannelDirectory
 from aios.common.build_version import BuildVersion
 from aios.common.clock import Clock
@@ -39,9 +40,11 @@ class HealthRoutes(WebRoutes):
         clock: Clock,
         connectors: ConnectorCatalog,
         build: BuildVersion,
+        approver_rights: ApproverRights,
         credentials: ClaudeCredentials | None = None,
     ) -> None:
         self._config = config
+        self._approver_rights = approver_rights
         self._build = build
         self._credentials = credentials
         self._connectors = connectors
@@ -67,6 +70,7 @@ class HealthRoutes(WebRoutes):
                 "name": caller.user.name,
                 "email": caller.account.address,
                 "permissions": sorted(caller.permissions),
+                "approves": self._approver_rights.any_held(set(caller.permissions)),
                 "chat": "web" in self._channels.names(),
                 "version": self._build.describe(),
             }

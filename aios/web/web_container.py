@@ -1,5 +1,6 @@
 from dependency_injector import containers, providers
 
+from aios.approvals.approver_rights import ApproverRights
 from aios.audit.audit_feed import AuditFeed
 from aios.audit.config_history import ConfigHistory
 from aios.common.build_version import BuildVersion
@@ -101,6 +102,7 @@ class WebContainer(containers.DeclarativeContainer):
     resolver = providers.Dependency()
     recorder = providers.Dependency()
     approval_service = providers.Dependency()
+    collection_registry = providers.Dependency()
     trigger_timing = providers.Dependency()
     trigger_runner = providers.Dependency()
     triggers_config = providers.Dependency()  # a getter: `triggers` as it is now
@@ -251,6 +253,7 @@ class WebContainer(containers.DeclarativeContainer):
             clock=clock,
             connectors=connector_catalog,
             build=providers.Singleton(BuildVersion),
+            approver_rights=providers.Singleton(ApproverRights, registry=collection_registry),
             credentials=claude_credentials,
         ),
         providers.Singleton(

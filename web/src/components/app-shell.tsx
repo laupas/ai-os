@@ -26,7 +26,7 @@ import { CommandPalette, shortcut } from "@/components/command-palette";
 import { RestartBanner } from "@/components/restart-banner";
 import { SecurityBanner } from "@/components/security-banner";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { api, type Approval, type GitOverview, type Permission } from "@/lib/api";
+import { api, type Approval, type GitOverview, type Me, type Permission } from "@/lib/api";
 import { href } from "@/lib/router";
 import { can, useMe } from "@/lib/use-me";
 import { cn } from "@/lib/utils";
@@ -39,12 +39,15 @@ interface NavItem {
   icon: LucideIcon;
   group: (typeof GROUPS)[number];
   needs?: Permission;
+  /** Instead of `needs`, when no single right decides. */
+  shows?: (me: Me | undefined) => boolean;
 }
 
 export const NAV: NavItem[] = [
   { id: "chat", label: "Chat", icon: MessagesSquare, group: "Work" },
   { id: "voice", label: "Voice", icon: Mic, group: "Work", needs: "voice" },
-  { id: "approvals", label: "Approvals", icon: ShieldCheck, group: "Work", needs: "approve" },
+  // Whoever may answer some approval: `approve`, or the right an agent's write needs.
+  { id: "approvals", label: "Approvals", icon: ShieldCheck, group: "Work", shows: (me) => !!me?.approves },
   // Everyone keeps their own memories; shared and other people's need more.
   { id: "memories", label: "Memories", icon: Brain, group: "Work", needs: "chat" },
   { id: "agents", label: "Agents", icon: Bot, group: "Build", needs: "manage_agents" },
@@ -67,7 +70,9 @@ const TABS = ["chat", "voice", "approvals"];
 
 export function useNav() {
   const { data: me } = useMe();
-  return NAV.filter((item) => !item.needs || can(me, item.needs));
+  return NAV.filter((item) =>
+    item.shows ? item.shows(me) : !item.needs || can(me, item.needs),
+  );
 }
 
 function usePending() {
@@ -75,7 +80,7 @@ function usePending() {
   const { data } = useQuery({
     queryKey: ["approvals"],
     queryFn: () => api<{ approvals: Approval[] }>("GET", "/api/approvals"),
-    enabled: can(me, "approve"),
+    enabled: !!me?.approves,
     refetchInterval: 15_000,
   });
   return data?.approvals.length ?? 0;

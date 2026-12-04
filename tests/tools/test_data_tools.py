@@ -97,7 +97,7 @@ async def _with_memories(world: World) -> Collection[Memory]:
             entity=Memory,
             agent_access=AgentAccess.WRITE,
             agent_writes_need_approval=False,
-            approver_permission=Permission.ADMINISTER,
+            write_permission=Permission.ADMINISTER,
             owner_field="user_id",
         ),
         world.store,

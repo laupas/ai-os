@@ -338,6 +338,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         resolver=conversations.resolver,
         recorder=conversations.recorder,
         approval_service=approvals.service,
+        collection_registry=storage.registry,
         trigger_timing=triggers.timing,
         trigger_runner=triggers.runner,
         triggers_config=config.triggers,

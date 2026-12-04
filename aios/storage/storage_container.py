@@ -124,7 +124,7 @@ class StorageContainer(containers.DeclarativeContainer):
                 name="users",
                 entity=User,
                 agent_access=AgentAccess.WRITE,
-                approver_permission=Permission.MANAGE_USERS,
+                write_permission=Permission.MANAGE_USERS,
             )
         )
     )
@@ -138,7 +138,7 @@ class StorageContainer(containers.DeclarativeContainer):
                 name="groups",
                 entity=Group,
                 agent_access=AgentAccess.WRITE,
-                approver_permission=Permission.MANAGE_USERS,
+                write_permission=Permission.MANAGE_USERS,
             )
         )
     )
@@ -165,9 +165,7 @@ class StorageContainer(containers.DeclarativeContainer):
                 entity=Memory,
                 agent_access=AgentAccess.WRITE,
                 agent_writes_need_approval=False,
-                # A shared memory written from a chat is approved by the same right
-                # that writes one in the console.
-                approver_permission=Permission.MANAGE_SHARED_MEMORIES,
+                write_permission=Permission.MANAGE_SHARED_MEMORIES,
                 owner_field="user_id",
             )
         )

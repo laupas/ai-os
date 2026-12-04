@@ -3,7 +3,6 @@ from aiohttp import web
 from aios.approvals.approval_service import ApprovalService
 from aios.entities.approvals.approval import Approval
 from aios.entities.approvals.approval_status import ApprovalStatus
-from aios.entities.users.permission import Permission
 from aios.storage.collection import Collection
 from aios.web.answer_request import AnswerRequest
 from aios.web.request_body import RequestBody
@@ -12,8 +11,10 @@ from aios.web.web_routes import WebRoutes
 
 
 class ApprovalRoutes(WebRoutes):
-    """Pending approvals from every channel, answerable here. Whether the caller may
-    answer one is decided by `ApprovalService`, exactly as for a Slack button. A
+    """Pending approvals from every channel, answerable here. Each caller sees the
+    ones they may answer, decided by `ApprovalService` exactly as for a Slack
+    button: `approve` for tools and questions, and for an agent's write the right
+    that writes that collection, so no separate `approve` is needed for it. A
     spoken answer is taken only for a question an agent asked, never for permission
     to run a tool."""
 
@@ -26,8 +27,11 @@ class ApprovalRoutes(WebRoutes):
         app.router.add_post("/api/approvals/{id}", self._answer)
 
     async def _pending(self, request: web.Request) -> web.Response:
-        WebAuth.caller(request, Permission.APPROVE)
-        pending = self._approvals.filter(lambda a: a.status is ApprovalStatus.PENDING)
+        caller = WebAuth.caller(request)
+        pending = self._approvals.filter(
+            lambda a: a.status is ApprovalStatus.PENDING
+            and self._service.may_answer(caller.user, a)
+        )
         pending.sort(key=lambda a: a.created_at, reverse=True)
         return web.json_response(
             {

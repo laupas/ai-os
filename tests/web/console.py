@@ -251,7 +251,13 @@ class Console:
             CollectionDefinition(name="triggers", entity=Trigger), w.store
         )
         self.memories: Collection[Memory] = Collection(
-            CollectionDefinition(name="memories", entity=Memory), w.store
+            CollectionDefinition(
+                name="memories",
+                entity=Memory,
+                write_permission=Permission.MANAGE_SHARED_MEMORIES,
+                owner_field="user_id",
+            ),
+            w.store,
         )
         self.usage = UsageLog(InMemoryAppendLog())
         self.usage_trail = AuditTrail(InMemoryAppendLog(), w.clock)

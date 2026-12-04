@@ -51,6 +51,9 @@ export interface Me {
   name: string;
   email: string;
   permissions: Permission[];
+  /** Whether some approval is theirs to answer: `approve`, or the right that writes
+   * what an agent asks to write (shared memories, users). */
+  approves: boolean;
   chat: boolean;
   /** `2.0.0 (ee2ee59)`: the package version and the commit the image was built from. */
   version: string;

@@ -89,6 +89,10 @@ class ApprovalService(ApprovalAnswerHandler):
         finally:
             self._waiting.pop(approval.id, None)
 
+    def may_answer(self, user: User | None, approval: Approval) -> bool:
+        """Whether `user` holds the right this approval asks for."""
+        return self._authorizer.has(user, approval.approver_permission)
+
     async def answer(self, approval_id: str, answer: str, sender: ChannelAccount) -> bool:
         approval = self._approvals.get(approval_id)
         if approval is None or approval.status is not ApprovalStatus.PENDING:
@@ -97,7 +101,7 @@ class ApprovalService(ApprovalAnswerHandler):
         if option is None:
             return False
         user = self._users.find(lambda u: u.has_account(sender.channel, sender.address))
-        if not self._authorizer.has(user, approval.approver_permission):
+        if not self.may_answer(user, approval):
             log.warning("approval %s: %s may not answer", approval_id, sender.address)
             return False
         assert user is not None

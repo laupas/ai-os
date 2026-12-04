@@ -15,8 +15,11 @@ class CollectionDefinition(BaseModel):
     entity: type[BaseModel]
     agent_access: AgentAccess = AgentAccess.NONE
     agent_writes_need_approval: bool = True
-    approver_permission: Permission = Permission.APPROVE
-    """Permission a user needs to approve an agent's write to this collection."""
+    write_permission: Permission = Permission.APPROVE
+    """The right that writes this collection: whoever may write a document of it
+    themselves is who approves an agent's write to it. For a collection with an
+    owner field this covers the shared documents; a user's own need no more than
+    chatting."""
     owner_field: str | None = None
     """The field naming whose a document is: a user id (None means shared with every
     user) or a list of user ids. Agents then reach only their turn user's documents

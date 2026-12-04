@@ -21,8 +21,10 @@ class MemoryRoutes(WebRoutes):
     shared, and what of them goes into a user's turns.
 
     Everyone who may chat sees their own memories and the shared ones, and writes
-    their own; writing a shared one needs `manage_shared_memories`, since it goes
-    into every user's turns. Administrators see and write everyone's."""
+    their own; writing a shared one needs the collection's write right
+    (`manage_shared_memories`), since it goes into every user's turns, and is the
+    same right that approves an agent writing one. Administrators see and write
+    everyone's."""
 
     def __init__(
         self,
@@ -135,12 +137,11 @@ class MemoryRoutes(WebRoutes):
     def _may_read(caller: WebCaller, memory: Memory) -> bool:
         return memory.user_id in (None, caller.user.id) or caller.can(Permission.ADMINISTER)
 
-    @staticmethod
-    def _may_write(caller: WebCaller, user_id: str | None) -> bool:
+    def _may_write(self, caller: WebCaller, user_id: str | None) -> bool:
         """Whether the caller may write a memory belonging to `user_id` (None: shared)."""
         if caller.can(Permission.ADMINISTER) or user_id == caller.user.id:
             return True
-        return user_id is None and caller.can(Permission.MANAGE_SHARED_MEMORIES)
+        return user_id is None and caller.can(self._memories.definition.write_permission)
 
     def _writable(self, memory_id: str, caller: WebCaller) -> Memory:
         memory = self._memories.get(memory_id)

@@ -48,7 +48,7 @@ class DataAccessApprovalRule(ApprovalRule):
         details = json.dumps(target, ensure_ascii=False, indent=1)[:1500]
         return PolicyDecision.ask(
             f"Allow ai-os to {action} this in {name}?\n{details}",
-            definition.approver_permission,
+            definition.write_permission,
         )
 
     @staticmethod
