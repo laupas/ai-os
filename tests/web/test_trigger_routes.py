@@ -98,7 +98,7 @@ async def test_without_administer_only_your_own_triggers(tmp_path) -> None:
         assert (await c.client.post("/api/triggers", json=SCHEDULE, headers=h)).status == 403
         listed = await (await c.client.get("/api/triggers", headers=c.headers(BOB))).json()
         assert [t["user_id"] for t in listed["triggers"]] == ["bob"]
-        assert listed["users"] == [{"id": "bob", "name": "Bob"}]
+        assert listed["users"] == [{"id": "bob", "name": "Bob", "team_ids": []}]
         assert (await c.client.post(f"/api/triggers/{alices}/run", headers=h)).status == 404
         assert (await c.client.delete(f"/api/triggers/{alices}", headers=h)).status == 404
         handed = await c.client.put(

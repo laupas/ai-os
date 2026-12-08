@@ -103,7 +103,10 @@ Read `README.md` for what ai-os is. This file is the rules for changing it.
   groups. A team (`Team`, `User.team_ids`) gives no right: it is who shares
   memories and conversations, and only administrators manage it.
 - Who may chat, approve or be messaged is decided from users and their groups in code
-  (`Authorizer`), never by a prompt. `administer` brings the managing rights
+  (`Authorizer`), never by a prompt. A message to a team (`send_message`,
+  `MessageRecipients`) goes to each member and is asked once unless every one of
+  them has `receive_unapproved`. A trigger's run is shared only with a team its
+  user is in (`TriggerRunner`), since it speaks with that user's rights. `administer` brings the managing rights
   (`Permission.implied`); each console area checks its own right, not `administer`.
 - A right that manages something must not reach further than its holder. Without
   `administer`: `manage_agents` goes through `AgentEditScope` (no fixed agents, no

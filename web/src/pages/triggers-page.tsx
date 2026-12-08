@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, CalendarClock, Copy, CopyPlus, KeyRound, Pencil, Play, Plus, Trash2, X, Zap } from "lucide-react";
+import { Bot, CalendarClock, Copy, CopyPlus, KeyRound, Pencil, Play, Plus, Trash2, UsersRound, X, Zap } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { InstalledVersion } from "@/components/installed-version";
@@ -16,6 +16,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api, type Trigger, type UserRef } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { can, useMe } from "@/lib/use-me";
+import { useTeams } from "@/lib/use-teams";
 import { when } from "@/lib/utils";
 
 interface TriggersData {
@@ -66,6 +67,7 @@ export function TriggersPage() {
           timezone: s.timezone,
           user_id: s.user_id,
           agent: s.agent,
+          team_id: s.team_id ?? null,
           enabled: false,
           max_lateness_minutes: s.max_lateness_minutes,
           webhook: false,
@@ -82,6 +84,8 @@ export function TriggersPage() {
     onError: (e) => toast.error(e.message),
   });
   const userName = (id: string) => data?.users.find((u) => u.id === id)?.name ?? "?";
+  const { data: teams = [] } = useTeams();
+  const teamName = (id: string) => teams.find((t) => t.id === id)?.name ?? id;
   return (
     <Page>
       <PageHeader
@@ -129,6 +133,11 @@ export function TriggersPage() {
                     </Badge>
                   ) : null}
                   <Badge variant="outline">for {userName(s.user_id)}</Badge>
+                  {s.team_id ? (
+                    <Badge variant="outline" className="gap-1">
+                      <UsersRound className="size-3" /> {teamName(s.team_id)}
+                    </Badge>
+                  ) : null}
                   {s.agent ? (
                     <Badge variant="outline" className="gap-1">
                       <Bot className="size-3" /> {s.agent}
@@ -229,6 +238,7 @@ function TriggerForm({
   onDone: (made?: Revealed) => void;
 }) {
   const { data: me } = useMe();
+  const { data: teams = [] } = useTeams();
   const defaultUser = users.find((u) => u.name === me?.name)?.id ?? users[0]?.id ?? "";
   const [form, setForm] = useState({
     name: s?.name ?? "",
@@ -240,6 +250,7 @@ function TriggerForm({
     timezone: s?.timezone ?? "Europe/Zurich",
     user_id: s?.user_id ?? defaultUser,
     agent: s?.agent ?? "",
+    team_id: s?.team_id ?? "",
     enabled: s?.enabled ?? true,
     max_lateness_minutes: String(s?.max_lateness_minutes ?? 60),
   });
@@ -257,6 +268,7 @@ function TriggerForm({
         timezone: form.timezone.trim(),
         user_id: form.user_id,
         agent: form.agent || null,
+        team_id: form.team_id || null,
         enabled: form.enabled,
         max_lateness_minutes: Number(form.max_lateness_minutes),
         webhook: hookOnly || form.webhook,
@@ -350,6 +362,22 @@ function TriggerForm({
             </NativeSelect>
             <Hint>Runs as them and reaches them on Slack and here.</Hint>
           </Label>
+          {teams.length ? (
+            <Label>
+              Share with team
+              <NativeSelect value={form.team_id} onChange={(e) => set({ team_id: e.target.value })}>
+                <option value="">No team</option>
+                {teams
+                  .filter((t) => t.id === form.team_id || (users.find((u) => u.id === form.user_id)?.team_ids ?? []).includes(t.id))
+                  .map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+              </NativeSelect>
+              <Hint>Each run's conversation is shared with the team: members see it and can write in it. Only teams the user above is in.</Hint>
+            </Label>
+          ) : null}
           <Label>
             Time zone
             <Input value={form.timezone} onChange={(e) => set({ timezone: e.target.value })} />

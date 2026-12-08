@@ -192,3 +192,35 @@ async def test_runner_does_nothing_for_a_user_without_chat() -> None:
         User(id="x", name="X"), [ChannelBinding(channel="fake", address="a", thread="t")], "hi"
     )
     assert world.engine.requests == []  # type: ignore[attr-defined]
+
+
+async def test_a_team_trigger_shares_its_run_only_with_a_team_of_its_user() -> None:
+    from aios.channels.channel_directory import ChannelDirectory
+    from aios.channels.thread_starter import ThreadStarter
+    from aios.conversations.conversation_delivery import ConversationDelivery
+    from tests.fakes.fake_channel import FakeChannel
+    from tests.fakes.world import World
+
+    class _StartingChannel(FakeChannel, ThreadStarter):
+        runs = 0
+
+        async def start_thread(self, address: str, text: str) -> ChannelBinding:
+            _StartingChannel.runs += 1
+            return ChannelBinding(channel=self.name, address=address, thread=f"run-{self.runs}")
+
+    world = await World().setup()
+    fake = _StartingChannel("fake")
+    world.channels = ChannelDirectory({"fake": lambda: fake}, ["fake"])
+    world.gateway._channels = world.channels
+    world.gateway._delivery = ConversationDelivery(world.channels)
+    runner = TriggerRunner(world.users, world.channels, world.gateway)
+
+    await runner.run(_trigger(user_id="alice", team_id="sales"))  # Alice is in no team
+    alice = world.users.get("alice")
+    assert alice is not None
+    await world.users.put(alice.model_copy(update={"team_ids": ["sales"]}))
+    await runner.run(_trigger(user_id="alice", team_id="sales"))
+
+    first, second = world.engine.requests  # type: ignore[attr-defined]
+    assert world.resolver.find(first.binding).team_ids == []  # type: ignore[union-attr]
+    assert world.resolver.find(second.binding).team_ids == ["sales"]  # type: ignore[union-attr]

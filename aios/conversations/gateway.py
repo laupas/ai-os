@@ -91,6 +91,7 @@ class Gateway(InboundHandler, TurnStarter):
         text: str,
         agent: str | None = None,
         trigger_id: str | None = None,
+        team_ids: list[str] | None = None,
     ) -> None:
         if not self._authorizer.has(user, Permission.CHAT):
             log.warning("not starting a turn for %s: no chat permission", user.id)
@@ -98,6 +99,8 @@ class Gateway(InboundHandler, TurnStarter):
         conversation = await self._resolver.resolve(bindings[0], user, agent)
         for binding in bindings[1:]:
             conversation = await self._resolver.attach(conversation, binding)
+        if team_ids:
+            await self._resolver.save(conversation.model_copy(update={"team_ids": team_ids}))
         await self._converse(user, bindings[0], text, mirror=False, trigger_id=trigger_id)
 
     async def cancel(self, binding: ChannelBinding, sender: ChannelAccount) -> bool:

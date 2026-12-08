@@ -13,6 +13,7 @@ class Trigger(BaseModel):
     Each run is a new conversation that runs as `user_id` and is opened wherever
     that user can be reached (their Slack DM, the web console, ...), like any other
     conversation. Where exactly is the user's accounts' business, not the trigger's.
+    With `team_id` the conversation is also shared with that team.
     """
 
     id: str
@@ -27,6 +28,9 @@ class Trigger(BaseModel):
     """Who the run is for: it runs with their permissions and reaches them."""
     agent: str | None = None
     """The agent each run goes to straight away; None asks the orchestrator."""
+    team_id: str | None = None
+    """A team each run's conversation is shared with: its members see it and may
+    write in it. Only a team `user_id` is in; otherwise the run is not shared."""
     enabled: bool = True
     max_lateness_minutes: int = 60
     """A run that is later than this (e.g. after downtime) is skipped, not replayed."""

@@ -142,6 +142,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
     tools = providers.Container(
         ToolsContainer,
         users=storage.users,
+        teams=storage.teams,
         authorizer=users.authorizer,
         senders=channels.senders,
         webhooks=storage.webhooks,

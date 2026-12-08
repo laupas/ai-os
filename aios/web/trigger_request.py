@@ -14,6 +14,8 @@ class TriggerRequest(BaseModel):
     timezone: str = "Europe/Zurich"
     user_id: str
     agent: str | None = None
+    team_id: str | None = None
+    """A team of `user_id`'s that each run is shared with."""
     enabled: bool = True
     max_lateness_minutes: int = Field(60, ge=1)
     webhook: bool = False

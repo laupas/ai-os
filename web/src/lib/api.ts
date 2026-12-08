@@ -133,6 +133,8 @@ export interface Trigger {
   user_id: string;
   /** The agent each run goes to straight away; null asks the orchestrator. */
   agent: string | null;
+  /** A team of the user's each run is shared with. */
+  team_id?: string | null;
   enabled: boolean;
   max_lateness_minutes: number;
   /** A POST to `/hooks/triggers/<id>` with its token also starts a run. */
@@ -150,6 +152,8 @@ export interface ChatAgent {
 export interface UserRef {
   id: string;
   name: string;
+  /** The teams they are in, where a list says. */
+  team_ids?: string[];
 }
 
 export type MemoryKind = "preference" | "person" | "project" | "note";

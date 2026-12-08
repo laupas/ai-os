@@ -18,6 +18,10 @@ class TriggerRunner:
 
     A run a webhook started gets what the webhook sent below the prompt, fenced
     and marked as data: it comes from outside and may try to give orders.
+
+    A trigger with a team shares the run's conversation with it, but only while
+    the trigger's user is in that team: the run uses their rights and memories, so
+    what it says is theirs to share, as for any conversation of theirs.
     """
 
     MAX_PAYLOAD_CHARS = 20_000
@@ -39,7 +43,23 @@ class TriggerRunner:
             log.error("trigger %s: %s cannot be reached on any channel", trigger.name, user.name)
             return
         prompt = trigger.prompt if payload is None else self._with_payload(trigger.prompt, payload)
-        await self._turns.start_turn(user, bindings, prompt, trigger.agent, trigger.id)
+        await self._turns.start_turn(
+            user, bindings, prompt, trigger.agent, trigger.id, self._teams(trigger, user)
+        )
+
+    @staticmethod
+    def _teams(trigger: Trigger, user: User) -> list[str]:
+        if trigger.team_id is None:
+            return []
+        if trigger.team_id not in user.team_ids:
+            log.warning(
+                "trigger %s: %s is not in the team %s; the run is not shared",
+                trigger.name,
+                user.name,
+                trigger.team_id,
+            )
+            return []
+        return [trigger.team_id]
 
     @classmethod
     def _with_payload(cls, prompt: str, payload: str) -> str:

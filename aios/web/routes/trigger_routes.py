@@ -86,7 +86,7 @@ class TriggerRoutes(WebRoutes):
             {
                 "triggers": rows,
                 "users": [
-                    {"id": u.id, "name": u.name}
+                    {"id": u.id, "name": u.name, "team_ids": u.team_ids}
                     for u in (self._users.all() if admin else [caller.user])
                 ],
                 "agents": [
@@ -151,6 +151,11 @@ class TriggerRoutes(WebRoutes):
         user = self._users.get(str(data["user_id"]))
         if user is None:
             raise web.HTTPBadRequest(text="no such user")
+        if data.get("team_id") and data["team_id"] not in user.team_ids:
+            raise web.HTTPBadRequest(
+                text=f"{user.name} is not in the team {data['team_id']}: a run is shared only "
+                "with a team of the user it runs for"
+            )
         if data.get("agent") == AgentCatalog.ORCHESTRATOR:
             data = {**data, "agent": None}
         try:

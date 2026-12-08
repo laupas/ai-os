@@ -190,3 +190,18 @@ async def test_a_participant_shares_only_with_their_own_teams(tmp_path) -> None:
             headers=c.headers(BOB, write=True),
         )
         assert unknown.status == 400
+
+
+async def test_a_trigger_is_shared_only_with_a_team_of_its_user(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        await _team(c, ["bob"])
+        body = {"name": "brief", "prompt": "brief me", "cron": ["0 7 * * *"]}
+        h = c.headers(ALICE, write=True)
+        refused = await c.client.post(
+            "/api/triggers", json={**body, "user_id": "alice", "team_id": "sales"}, headers=h
+        )
+        assert refused.status == 400
+        made = await c.client.post(
+            "/api/triggers", json={**body, "user_id": "bob", "team_id": "sales"}, headers=h
+        )
+        assert made.status == 201

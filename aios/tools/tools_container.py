@@ -20,6 +20,7 @@ from aios.tools.data_list_collections_tool import DataListCollectionsTool
 from aios.tools.data_put_tool import DataPutTool
 from aios.tools.data_query_tool import DataQueryTool
 from aios.tools.memory_stamp import MemoryStamp
+from aios.tools.message_recipients import MessageRecipients
 from aios.tools.read_logs_tool import ReadLogsTool
 from aios.tools.remote_agents_slot import RemoteAgentsSlot
 from aios.tools.run_remote_agent_tool import RunRemoteAgentTool
@@ -34,6 +35,7 @@ class ToolsContainer(containers.DeclarativeContainer):
     say in approvals, its rule goes into `approval_rules`."""
 
     users = providers.Dependency()
+    teams = providers.Dependency(default=None)
     authorizer = providers.Dependency()
     senders = providers.Dependency()
     webhooks = providers.Dependency()
@@ -55,8 +57,9 @@ class ToolsContainer(containers.DeclarativeContainer):
 
     guard = providers.Singleton(CollectionAccessGuard, registry=registry, permissions=permissions)
 
+    recipients = providers.Singleton(MessageRecipients, users=users, teams=teams)
     send_message = providers.Singleton(
-        SendMessageTool, users=users, senders=senders, recorder=recorder
+        SendMessageTool, recipients=recipients, senders=senders, recorder=recorder
     )
     send_webhook = providers.Singleton(
         SendWebhookTool, destinations=webhooks, poster=webhook_poster, recorder=recorder
@@ -118,7 +121,7 @@ class ToolsContainer(containers.DeclarativeContainer):
     )
 
     approval_rules = providers.List(
-        providers.Singleton(SendMessageApprovalRule, users=users, authorizer=authorizer),
+        providers.Singleton(SendMessageApprovalRule, recipients=recipients, authorizer=authorizer),
         providers.Singleton(SendWebhookApprovalRule, destinations=webhooks),
         providers.Singleton(DataAccessApprovalRule, registry=registry, permissions=permissions),
         providers.Singleton(ConfigChangeApprovalRule),

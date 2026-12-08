@@ -4,7 +4,9 @@ from aios.approvals.policy_verdict import PolicyVerdict
 from aios.approvals.tool_call import ToolCall
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.conversations.message_role import MessageRole
+from aios.entities.users.team import Team
 from aios.messaging.sender_directory import SenderDirectory
+from aios.tools.message_recipients import MessageRecipients
 from aios.tools.send_message_approval_rule import SendMessageApprovalRule
 from aios.tools.send_message_tool import SendMessageTool
 from aios.tools.tool_context import ToolContext
@@ -26,7 +28,7 @@ def _call(world: World, recipient: str, via: str = "signal") -> ToolCall:
 
 async def test_rule_asks_for_an_untrusted_recipient() -> None:
     world = await World().setup()
-    rule = SendMessageApprovalRule(world.users, world.authorizer)
+    rule = SendMessageApprovalRule(MessageRecipients(world.users, world.teams), world.authorizer)
     decision = rule.evaluate(_call(world, "edi"))
     assert decision is not None and decision.verdict is PolicyVerdict.ASK
     assert "+41000000002" in decision.question
@@ -35,28 +37,28 @@ async def test_rule_asks_for_an_untrusted_recipient() -> None:
 async def test_rule_allows_a_trusted_recipient() -> None:
     world = await World().setup()
     await world.users.put(world.bob.model_copy(update={"group_ids": ["trusted_contact"]}))
-    rule = SendMessageApprovalRule(world.users, world.authorizer)
+    rule = SendMessageApprovalRule(MessageRecipients(world.users, world.teams), world.authorizer)
     decision = rule.evaluate(_call(world, "Bob"))
     assert decision is not None and decision.verdict is PolicyVerdict.ALLOW
 
 
 async def test_rule_denies_unknown_recipient_or_missing_account() -> None:
     world = await World().setup()
-    rule = SendMessageApprovalRule(world.users, world.authorizer)
+    rule = SendMessageApprovalRule(MessageRecipients(world.users, world.teams), world.authorizer)
     assert rule.evaluate(_call(world, "Nobody")).verdict is PolicyVerdict.DENY  # type: ignore[union-attr]
     assert rule.evaluate(_call(world, "Bob", "mail")).verdict is PolicyVerdict.DENY  # type: ignore[union-attr]
 
 
 async def test_rule_ignores_other_tools() -> None:
     world = await World().setup()
-    rule = SendMessageApprovalRule(world.users, world.authorizer)
+    rule = SendMessageApprovalRule(MessageRecipients(world.users, world.teams), world.authorizer)
     call = _call(world, "Bob").model_copy(update={"tool_name": "mcp__aios__data_query"})
     assert rule.evaluate(call) is None
 
 
 def _tool(world: World, sender: FakeSender) -> SendMessageTool:
     senders = SenderDirectory({"signal": lambda: sender}, ["signal"])
-    return SendMessageTool(world.users, senders, world.recorder)
+    return SendMessageTool(MessageRecipients(world.users, world.teams), senders, world.recorder)
 
 
 def _context(world: World) -> ToolContext:
@@ -87,3 +89,57 @@ async def test_tool_reports_a_failed_delivery() -> None:
         )
     [record] = await world.recorder.history("c1")
     assert "FAILED" in record.text
+
+
+async def _sales(world: World, *user_ids: str) -> None:
+    await world.teams.put(Team(id="sales", name="Sales"))
+    for user_id in user_ids:
+        user = world.users.get(user_id)
+        assert user is not None
+        await world.users.put(user.model_copy(update={"team_ids": ["sales"]}))
+
+
+async def test_a_team_message_is_asked_once_naming_everyone() -> None:
+    world = await World().setup()
+    await _sales(world, "alice", "bob")
+    rule = SendMessageApprovalRule(MessageRecipients(world.users, world.teams), world.authorizer)
+    for recipient in ("team:sales", "Sales"):
+        decision = rule.evaluate(_call(world, recipient))
+        assert decision is not None and decision.verdict is PolicyVerdict.ASK
+        assert "the team Sales" in decision.question
+        assert "+41000000001" in decision.question and "+41000000002" in decision.question
+
+
+async def test_a_team_of_trusted_members_gets_it_directly() -> None:
+    world = await World().setup()
+    await _sales(world, "alice")
+    rule = SendMessageApprovalRule(MessageRecipients(world.users, world.teams), world.authorizer)
+    decision = rule.evaluate(_call(world, "team:sales"))
+    assert decision is not None and decision.verdict is PolicyVerdict.ALLOW
+    assert rule.evaluate(_call(world, "team:nope")).verdict is PolicyVerdict.DENY  # type: ignore[union-attr]
+    assert rule.evaluate(_call(world, "team:sales", "mail")).verdict is PolicyVerdict.DENY  # type: ignore[union-attr]
+
+
+async def test_a_team_message_reaches_each_member_with_an_account() -> None:
+    world = await World().setup()
+    await _sales(world, "alice", "bob")
+    bob = world.users.get("bob")
+    assert bob is not None
+    await world.users.put(
+        bob.model_copy(update={"accounts": [a for a in bob.accounts if a.channel != "signal"]})
+    )
+    sender = FakeSender()
+    result = await _tool(world, sender).run(
+        {"recipient": "team:sales", "via": "signal", "text": "standup"}, _context(world)
+    )
+    assert result == ("Sent to the team Sales via signal: Alice. No signal account: Bob.")
+    assert [account.address for account, *_ in sender.sent] == ["+41000000001"]
+
+
+async def test_a_user_named_like_a_team_wins() -> None:
+    world = await World().setup()
+    await world.teams.put(Team(id="bob", name="Bob"))
+    found = MessageRecipients(world.users, world.teams).find("Bob")
+    assert found is not None and not found.team
+    team = MessageRecipients(world.users, world.teams).find("team:bob")
+    assert team is not None and team.team
