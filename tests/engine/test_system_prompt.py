@@ -10,6 +10,7 @@ from aios.engine.turn_request import TurnRequest
 from aios.entities.agents.agent import Agent
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.conversations.conversation import Conversation
+from aios.entities.conversations.conversation_context import ConversationContext
 from aios.entities.memories.memory import Memory
 from aios.entities.memories.memory_kind import MemoryKind
 from aios.entities.users.user import User
@@ -112,3 +113,29 @@ async def test_people_and_projects_are_listed_and_given_in_full_when_named() -> 
     assert "- Anna: Sister." in lines and "Due May." not in lines
     # A name inside another word is not a mention.
     assert "Sister." not in "\n".join(section.lines(alice, "Annabelle called"))
+
+
+async def test_an_anonymous_visitor_gets_no_memories(tmp_path) -> None:
+    (tmp_path / "orchestrator.md").write_text("---\nname: orchestrator\n---\nYou are ai-os.\n")
+    store = InMemoryDocumentStore()
+    memories: Collection[Memory] = Collection(
+        CollectionDefinition(name="memories", entity=Memory), store
+    )
+    stored: Collection[Agent] = Collection(CollectionDefinition(name="agents", entity=Agent), store)
+    for agent in RepoAgentReader(tmp_path).read():
+        await stored.put(agent)
+    await memories.put(Memory(id="1", kind=MemoryKind.PREFERENCE, user_id="g", text="A secret."))
+    builder = SystemPromptBuilder(
+        AgentCatalog(stored), _Clock(), lambda: "UTC", MemoryPromptSection(memories)
+    )
+    now = datetime(2026, 10, 9, tzinfo=UTC)
+    context = ConversationContext(source="the embedded chat FAQ (faq)", visitor="abc")
+    prompt = builder.build(
+        TurnRequest(
+            conversation=Conversation(id="c", created_at=now, updated_at=now, context=context),
+            user=User(id="g", name="Guest"),
+            binding=ChannelBinding(channel="embed", address="faq", thread="1"),
+            text="hi",
+        )
+    )
+    assert "A secret." not in prompt and "embedded chat FAQ" in prompt

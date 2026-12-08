@@ -1,7 +1,8 @@
 import re
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
+from aios.entities.embeds.embed_access_mode import EmbedAccessMode
 from aios.entities.embeds.embed_metadata import EmbedMetadata
 from aios.entities.users.audience_entry import AudienceEntry
 
@@ -33,7 +34,21 @@ class Embed(BaseModel):
     session_hours: int = Field(default=8, ge=1, le=24 * 30)
     """How long one sign-in in the frame lasts."""
     metadata: EmbedMetadata = EmbedMetadata()
+    access: EmbedAccessMode = EmbedAccessMode.SIGNED_IN
+    guest_user: str | None = None
+    """With anonymous access: the user every visitor chats as (its id). Only the
+    chat right, nothing more (`EmbedAccess.guest_problem`)."""
     enabled: bool = True
+
+    @property
+    def anonymous(self) -> bool:
+        return self.access is EmbedAccessMode.ANONYMOUS
+
+    @model_validator(mode="after")
+    def _guest(self) -> "Embed":
+        if self.anonymous and not self.guest_user:
+            raise ValueError("anonymous access needs a guest user")
+        return self
 
     @field_validator("allowed_origins")
     @classmethod

@@ -17,7 +17,9 @@ class EmbedContextReader:
     value that does not fit is refused (400) rather than dropped quietly, so the
     page's author sees the mistake."""
 
-    def read(self, embed: Embed, page: dict[str, Any]) -> ConversationContext:
+    def read(
+        self, embed: Embed, page: dict[str, Any], visitor: str | None = None
+    ) -> ConversationContext:
         declared = set(embed.metadata.fields.get("properties", {}))
         kept = {k: v for k, v in page.items() if k in declared}
         errors = sorted(
@@ -32,4 +34,5 @@ class EmbedContextReader:
             source=f"the embedded chat {embed.title} ({embed.id})",
             settings=dict(embed.metadata.static),
             page=kept,
+            visitor=visitor,
         )

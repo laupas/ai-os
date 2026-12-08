@@ -2,6 +2,9 @@ import asyncio
 
 from aios.config.web_auth_config import WebAuthConfig
 from aios.entities.embeds.embed import Embed
+from aios.entities.users.group import Group
+from aios.entities.users.permission import Permission
+from aios.entities.users.user import User
 from tests.fakes.fake_engine import FakeEngine
 from tests.web.console import ALICE, Console
 
@@ -278,3 +281,110 @@ async def test_a_bad_embedded_chat_is_refused(tmp_path) -> None:
             ).status == 400
         bob = c.headers("bob@example.com", write=True)
         assert (await c.client.post("/api/embeds", json=EMBED, headers=bob)).status == 403
+
+
+async def _anonymous(c: Console) -> None:
+    """A guest group with nothing but chat, a guest user in it, and an anonymous
+    embed for them, saved through the console as an administrator would."""
+    await c.world.groups.put(Group(id="guest", name="Guests", permissions={Permission.CHAT}))
+    await c.world.users.put(User(id="guest", name="Guest", group_ids=["guest"]))
+    await c.agent_world.update("messenger", available_to=["group:guest"])
+    await _sign_in(c, "alice")
+    saved = await c.client.post(
+        "/api/embeds",
+        json={
+            **EMBED,
+            "available_to": ["group:guest"],
+            "access": "anonymous",
+            "guest_user": "guest",
+        },
+        headers=W,
+    )
+    assert saved.status == 201, await saved.text()
+    c.client.session.cookie_jar.clear()
+
+
+async def _visit(c: Console) -> str:
+    response = await c.client.post("/embed/qms/guest")
+    assert response.status == 201
+    return (await response.json())["token"]
+
+
+async def test_an_anonymous_visitor_chats_as_the_guest_without_signing_in(tmp_path) -> None:
+    engine = FakeEngine(reply="Hi")
+    async with Console(tmp_path, engine=engine, auth=PICK) as c:
+        await _anonymous(c)
+        guest = c.world.users.get("guest")
+        assert guest is not None and guest.has_account("embed", "qms")
+        info = await (await c.client.get("/embed/qms/info")).json()
+        assert info["access"] == "anonymous"
+        assert (await c.client.post("/embed/qms/handoffs")).status == 409
+
+        token = await _visit(c)
+        started = await c.client.post(
+            "/embed/qms/conversations", json={"text": "hello"}, headers=_bearer(token)
+        )
+        assert started.status == 201
+        await _settle(c, engine, 1)
+        request = engine.requests[0]
+        assert request.user.id == "guest"
+        assert request.conversation.context is not None
+        assert request.conversation.context.visitor is not None
+        # The guest's token is no way into the console.
+        assert (await c.client.get("/api/conversations", headers=_bearer(token))).status == 403
+
+
+async def test_anonymous_visitors_see_only_their_own_conversations(tmp_path) -> None:
+    async with Console(tmp_path, auth=PICK) as c:
+        await _anonymous(c)
+        first, second = await _visit(c), await _visit(c)
+        started = await c.client.post(
+            "/embed/qms/conversations", json={"text": "mine"}, headers=_bearer(first)
+        )
+        cid = (await started.json())["id"]
+        theirs = await (
+            await c.client.get("/embed/qms/conversations", headers=_bearer(second))
+        ).json()
+        assert theirs["conversations"] == []
+        path = f"/embed/qms/conversations/{cid}"
+        assert (await c.client.get(path, headers=_bearer(second))).status == 404
+        assert (await c.client.get(path, headers=_bearer(first))).status == 200
+
+
+async def test_a_guest_user_with_more_than_chat_is_refused(tmp_path) -> None:
+    async with Console(tmp_path, auth=PICK) as c:
+        await _anonymous(c)
+        token = await _visit(c)
+        # A right more, given later: the guest's sessions stop working at once.
+        await c.grant("guest", Permission.APPROVE)
+        assert (
+            await c.client.get("/embed/qms/conversations", headers=_bearer(token))
+        ).status == 401
+        assert (await c.client.post("/embed/qms/guest")).status == 403
+        await _sign_in(c, "alice")
+        refused = await c.client.put(
+            "/api/embeds/qms",
+            json={
+                **EMBED,
+                "available_to": ["group:guest"],
+                "access": "anonymous",
+                "guest_user": "guest",
+            },
+            headers=W,
+        )
+        assert refused.status == 400 and "approve" in await refused.text()
+
+
+async def test_a_signed_in_embed_gives_no_guest_sessions(tmp_path) -> None:
+    async with Console(tmp_path, auth=PICK) as c:
+        await _setup(c)
+        assert (await c.client.post("/embed/qms/guest")).status == 403
+
+
+async def test_switching_back_to_signed_in_takes_the_guests_account(tmp_path) -> None:
+    async with Console(tmp_path, auth=PICK) as c:
+        await _anonymous(c)
+        await _sign_in(c, "alice")
+        await c.client.put("/api/embeds/qms", json=EMBED, headers=W)
+        guest = c.world.users.get("guest")
+        assert guest is not None and not guest.has_account("embed", "qms")

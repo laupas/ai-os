@@ -4,6 +4,7 @@ from aios.audit.audit_trail import AuditTrail
 from aios.entities.audit.audit_action import AuditAction
 from aios.entities.embeds.embed import Embed
 from aios.web.embed.embed_access import EmbedAccess
+from aios.web.embed.embed_auth import GUEST_MODE
 from aios.web.embed.embed_handoff import EmbedHandoff
 from aios.web.embed.embed_handoffs import EmbedHandoffs
 from aios.web.login.web_sessions import WebSessions
@@ -17,7 +18,8 @@ class EmbedSignInRoutes(WebRoutes):
     """Signing an embedded chat's frame in (`EmbedHandoffs`).
 
     The frame's side, open to anyone: `/embed/<id>/info` (what to show before
-    signing in), starting a handoff, and collecting its token with the secret.
+    signing in), starting a handoff, and collecting its token with the secret; for
+    an anonymous embed, a guest session instead (`/guest`).
     The console's side, for a signed-in user: what a handoff is for, and its
     confirmation, which is recorded in the audit trail. Signing out ends the
     frame's session. Without the console's own login there are no `handoffs`, and
@@ -39,6 +41,7 @@ class EmbedSignInRoutes(WebRoutes):
     def register(self, app: web.Application) -> None:
         app.router.add_get("/embed/{id}/info", self._info)
         app.router.add_post("/embed/{id}/handoffs", self._start)
+        app.router.add_post("/embed/{id}/guest", self._guest)
         app.router.add_get("/embed/{id}/handoffs/{handoff}", self._collect)
         app.router.add_post("/embed/{id}/logout", self._logout)
         app.router.add_get("/api/embeds/{id}/handoffs/{handoff}", self._describe)
@@ -51,11 +54,28 @@ class EmbedSignInRoutes(WebRoutes):
                 "title": embed.title,
                 "greeting": embed.greeting,
                 "allowed_origins": embed.allowed_origins,
+                "access": embed.access,
             }
         )
 
+    async def _guest(self, request: web.Request) -> web.Response:
+        """A session for an anonymous visitor, without any login: the embed's guest
+        user, for this embed only. Counted per address like a login."""
+        self._signing_in()
+        embed = self._embed(request)
+        guest = self._access.guest(embed)
+        if guest is None:
+            raise web.HTTPForbidden(text="this embedded chat needs a sign-in")
+        token = await self._sessions.issue(
+            guest.id, GUEST_MODE, "", embed.session_hours / 24, request, embed=embed.id
+        )
+        return web.json_response({"token": token}, status=201)
+
     async def _start(self, request: web.Request) -> web.Response:
-        handoff, secret = self._signing_in().start(self._embed(request))
+        embed = self._embed(request)
+        if embed.anonymous:
+            raise web.HTTPConflict(text="this embedded chat is anonymous: no sign-in")
+        handoff, secret = self._signing_in().start(embed)
         return web.json_response(
             {
                 "id": handoff.id,

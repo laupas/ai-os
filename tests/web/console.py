@@ -97,6 +97,7 @@ from aios.web.embed.embed_access import EmbedAccess
 from aios.web.embed.embed_auth import EmbedAuth
 from aios.web.embed.embed_context_reader import EmbedContextReader
 from aios.web.embed.embed_handoffs import EmbedHandoffs
+from aios.web.embed.guest_accounts import GuestAccounts
 from aios.web.login.chat_code_login import ChatCodeLogin
 from aios.web.login.code_messenger import CodeMessenger
 from aios.web.login.console_users import ConsoleUsers
@@ -434,7 +435,9 @@ class Console:
         self.embeds: Collection[Embed] = Collection(
             CollectionDefinition(name="embeds", entity=Embed), w.store
         )
-        self.embed_access = EmbedAccess(self.embeds, aw.agents, self.audience, w.authorizer)
+        self.embed_access = EmbedAccess(
+            self.embeds, aw.agents, self.audience, w.authorizer, w.users
+        )
         identity = self.identities.create(WebConfig(auth=self.auth)) if login else HeaderIdentity()
         server = WebServer(
             WebAuth(
@@ -500,7 +503,15 @@ class Console:
                     EmbedContextReader(),
                 ),
                 EmbedPageRoutes(self.embed_access, self.tmp_path / "static"),
-                EmbedSettingsRoutes(self.embeds, aw.agents, w.groups, login is not None),
+                EmbedSettingsRoutes(
+                    self.embeds,
+                    aw.agents,
+                    w.groups,
+                    login is not None,
+                    w.users,
+                    self.embed_access,
+                    GuestAccounts(w.users),
+                ),
                 AgentRoutes(
                     aw.agents,
                     self.skills,

@@ -13,6 +13,7 @@ from aios.web.conversation_chat import ConversationChat
 from aios.web.embed.embed_access import EmbedAccess
 from aios.web.embed.embed_context_reader import EmbedContextReader
 from aios.web.embed.embed_start_request import EmbedStartRequest
+from aios.web.login.web_sessions import CURRENT, PUBLIC_ID
 from aios.web.message_request import MessageRequest
 from aios.web.request_body import RequestBody
 from aios.web.web_auth import WebAuth
@@ -26,7 +27,9 @@ class EmbedChatRoutes(WebRoutes):
     """Chatting in an embedded chat's frame, signed in by `EmbedAuth`.
 
     A caller sees only their own conversations of this embed: those they take part
-    in and that were started here, administrators included. Every new one goes to
+    in and that were started here, administrators included. In an anonymous embed
+    every visitor is the same guest user, so there a conversation is only the
+    session's that started it (`ConversationContext.visitor`). Every new one goes to
     the embed's agent, with the context the page gave (`EmbedContextReader`). Only
     approvals of those conversations can be answered here.
     """
@@ -62,7 +65,7 @@ class EmbedChatRoutes(WebRoutes):
 
     async def _list(self, request: web.Request) -> web.Response:
         caller, embed = self._caller(request)
-        own = [c for c in self._conversations.all() if self._own(caller, embed, c)]
+        own = [c for c in self._conversations.all() if self._own(caller, embed, c, request)]
         own.sort(key=lambda c: c.updated_at, reverse=True)
         rows = await self._chat.rows(own[:LIMIT], self._channel.ready)
         return web.json_response({"conversations": rows})
@@ -71,7 +74,7 @@ class EmbedChatRoutes(WebRoutes):
         caller, embed = self._caller(request)
         self._require_channel()
         body = await RequestBody.parse(request, EmbedStartRequest)
-        context = self._context.read(embed, body.page)
+        context = self._context.read(embed, body.page, self._visitor(embed, request))
         binding = self._channel.binding_for(embed.id)
         conversation = await self._resolver.resolve(binding, caller.user, embed.agent, context)
         self._channel.submit(binding, caller.account, body.text)
@@ -105,7 +108,11 @@ class EmbedChatRoutes(WebRoutes):
         body = await RequestBody.parse(request, AnswerRequest)
         approval = self._approvals.get(request.match_info["aid"])
         conversation = self._conversations.get(approval.conversation_id) if approval else None
-        if approval is None or conversation is None or not self._own(caller, embed, conversation):
+        if (
+            approval is None
+            or conversation is None
+            or not self._own(caller, embed, conversation, request)
+        ):
             raise web.HTTPNotFound(text="no such approval")
         if not await self._service.answer(approval.id, body.answer, caller.account):
             raise web.HTTPConflict(text="not pending any more, or you may not answer it")
@@ -121,11 +128,26 @@ class EmbedChatRoutes(WebRoutes):
 
     def _visible(self, caller: WebCaller, embed: Embed, request: web.Request) -> Conversation:
         conversation = self._conversations.get(request.match_info["cid"])
-        if conversation is None or not self._own(caller, embed, conversation):
+        if conversation is None or not self._own(caller, embed, conversation, request):
             raise web.HTTPNotFound(text="no such conversation")
         return conversation
 
-    def _own(self, caller: WebCaller, embed: Embed, conversation: Conversation) -> bool:
+    @staticmethod
+    def _visitor(embed: Embed, request: web.Request) -> str | None:
+        """An anonymous visitor's session, which alone sees its conversations."""
+        return request[CURRENT][:PUBLIC_ID] if embed.anonymous else None
+
+    def _own(
+        self,
+        caller: WebCaller,
+        embed: Embed,
+        conversation: Conversation,
+        request: web.Request,
+    ) -> bool:
+        if embed.anonymous:
+            context = conversation.context
+            if context is None or context.visitor != self._visitor(embed, request):
+                return False
         return caller.user.id in conversation.participants and any(
             b.channel == self._channel.name and b.address == embed.id for b in conversation.bindings
         )

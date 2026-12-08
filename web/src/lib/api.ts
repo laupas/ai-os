@@ -289,6 +289,9 @@ export interface EmbeddedChat {
   greeting: string;
   session_hours: number;
   metadata: { static: Record<string, string>; fields: Record<string, any> };
+  /** "anonymous": visitors chat without signing in, as `guest_user`. */
+  access: "signed_in" | "anonymous";
+  guest_user: string | null;
   enabled: boolean;
 }
 

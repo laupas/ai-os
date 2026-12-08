@@ -7,7 +7,10 @@ from aios.agents.agent_catalog import AgentCatalog
 from aios.entities.embeds.embed import Embed
 from aios.entities.users.group import Group
 from aios.entities.users.permission import Permission
+from aios.entities.users.user import User
 from aios.storage.collection import Collection
+from aios.web.embed.embed_access import EmbedAccess
+from aios.web.embed.guest_accounts import GuestAccounts
 from aios.web.embed_request import EmbedRequest
 from aios.web.request_body import RequestBody
 from aios.web.web_auth import WebAuth
@@ -23,7 +26,9 @@ class EmbedSettingsRoutes(WebRoutes):
     An embed is a file in the configuration repository and applies at once. Its
     agent must exist and may be neither the orchestrator nor the configurator: a
     frame on another site gets one agent for one purpose, with its grants, and never
-    the one that changes ai-os itself.
+    the one that changes ai-os itself. An anonymous embed's guest user must exist and
+    hold no right but chatting; it gets the account its visitors write from
+    (`GuestAccounts`).
     """
 
     NOT_EMBEDDABLE = frozenset({AgentCatalog.ORCHESTRATOR, AgentCatalog.CONFIGURATOR})
@@ -34,7 +39,13 @@ class EmbedSettingsRoutes(WebRoutes):
         agents: AgentCatalog,
         groups: Collection[Group],
         own_login: bool,
+        users: Collection[User],
+        access: EmbedAccess,
+        guests: GuestAccounts,
     ) -> None:
+        self._users = users
+        self._access = access
+        self._guests = guests
         self._embeds = embeds
         self._agents = agents
         self._groups = groups
@@ -55,6 +66,10 @@ class EmbedSettingsRoutes(WebRoutes):
                     a.id for a in self._agents.delegates() if a.id not in self.NOT_EMBEDDABLE
                 ),
                 "groups": [{"id": g.id, "name": g.name} for g in self._groups.all()],
+                "users": [
+                    {"id": u.id, "name": u.name}
+                    for u in sorted(self._users.all(), key=lambda u: u.name.casefold())
+                ],
                 "embeds": [self._row(e) for e in sorted(self._embeds.all(), key=lambda e: e.id)],
             }
         )
@@ -67,17 +82,22 @@ class EmbedSettingsRoutes(WebRoutes):
         if self._embeds.get(body.name) is not None:
             raise web.HTTPConflict(text=f"there is already an embedded chat called {body.name}")
         stored = await self._embeds.put(self._embed(body.name, body))
+        await self._guests.assign(stored)
         return web.json_response(self._row(stored), status=201)
 
     async def _save(self, request: web.Request) -> web.Response:
         WebAuth.caller(request, Permission.ADMINISTER)
         name = self._existing(request)
         body = await RequestBody.parse(request, EmbedRequest)
-        return web.json_response(self._row(await self._embeds.put(self._embed(name, body))))
+        stored = await self._embeds.put(self._embed(name, body))
+        await self._guests.assign(stored)
+        return web.json_response(self._row(stored))
 
     async def _delete(self, request: web.Request) -> web.Response:
         WebAuth.caller(request, Permission.ADMINISTER)
-        await self._embeds.delete(self._existing(request))
+        name = self._existing(request)
+        await self._embeds.delete(name)
+        await self._guests.remove(name)
         return web.json_response({"ok": True})
 
     def _embed(self, name: str, body: EmbedRequest) -> Embed:
@@ -92,6 +112,13 @@ class EmbedSettingsRoutes(WebRoutes):
             )
         if self._agents.get(embed.agent) is None:
             raise web.HTTPBadRequest(text=f"there is no agent called {embed.agent}")
+        if embed.anonymous:
+            guest = self._users.get(embed.guest_user or "")
+            if guest is None:
+                raise web.HTTPBadRequest(text=f"there is no user {embed.guest_user}")
+            problem = self._access.guest_problem(guest, embed)
+            if problem is not None:
+                raise web.HTTPBadRequest(text=problem)
         return embed
 
     @staticmethod

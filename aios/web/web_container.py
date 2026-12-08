@@ -17,6 +17,7 @@ from aios.web.embed.embed_access import EmbedAccess
 from aios.web.embed.embed_auth import EmbedAuth
 from aios.web.embed.embed_context_reader import EmbedContextReader
 from aios.web.embed.embed_handoffs import EmbedHandoffs
+from aios.web.embed.guest_accounts import GuestAccounts
 from aios.web.login.chat_code_login import ChatCodeLogin
 from aios.web.login.code_messenger import CodeMessenger
 from aios.web.login.console_users import ConsoleUsers
@@ -229,7 +230,12 @@ class WebContainer(containers.DeclarativeContainer):
     )
     # Embedded chats sign in through the console's own login; without one there are none.
     embed_access = providers.Singleton(
-        EmbedAccess, embeds=embeds, agents=agents, audience=audience, authorizer=authorizer
+        EmbedAccess,
+        embeds=embeds,
+        agents=agents,
+        audience=audience,
+        authorizer=authorizer,
+        users=users,
     )
     embed_auth = providers.Singleton(
         lambda login, sessions, users, access, authorizer: (
@@ -381,6 +387,9 @@ class WebContainer(containers.DeclarativeContainer):
             agents=agents,
             groups=groups,
             own_login=providers.Callable(lambda login: login is not None, login),
+            users=users,
+            access=embed_access,
+            guests=providers.Singleton(GuestAccounts, users=users),
         ),
         providers.Singleton(ArtifactRoutes, artifacts=artifacts, conversations=conversations),
         providers.Singleton(ApprovalRoutes, approvals=approvals, service=approval_service),

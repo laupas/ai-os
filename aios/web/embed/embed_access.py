@@ -7,12 +7,15 @@ from aios.storage.collection import Collection
 from aios.users.audience import Audience
 from aios.users.authorizer import Authorizer
 
+GUEST_RIGHTS = frozenset({Permission.CHAT, Permission.VOICE})
+
 
 class EmbedAccess:
     """Which embedded chats there are, and who may use one: a user with the chat
     permission who is in the embed's `available_to` and in its agent's. Asked when a
     browser is connected and again on every request, so a change to either list, or
-    an embed switched off, applies at once."""
+    an embed switched off, applies at once. An anonymous embed's visitors are its
+    `guest_user`, who must stay a user with no right but chatting."""
 
     def __init__(
         self,
@@ -20,7 +23,9 @@ class EmbedAccess:
         agents: AgentCatalog,
         audience: Audience,
         authorizer: Authorizer,
+        users: Collection[User],
     ) -> None:
+        self._users = users
         self._embeds = embeds
         self._agents = agents
         self._audience = audience
@@ -30,6 +35,25 @@ class EmbedAccess:
         """The embed of that name while it is switched on."""
         embed = self._embeds.get(embed_id)
         return embed if embed is not None and embed.enabled else None
+
+    def guest(self, embed: Embed) -> User | None:
+        """The user an anonymous embed's visitors chat as, while it may be one."""
+        if not embed.anonymous or embed.guest_user is None:
+            return None
+        user = self._users.get(embed.guest_user)
+        if user is None or self.guest_problem(user, embed) is not None:
+            return None
+        return user
+
+    def guest_problem(self, user: User, embed: Embed) -> str | None:
+        """Why `user` cannot be `embed`'s guest, or None. Anyone on the internet
+        chats as this user, so it may hold no right but chatting (and voice)."""
+        extra = self._authorizer.permissions_of(user) - GUEST_RIGHTS
+        if extra:
+            return (
+                f"the guest user {user.name} may only chat; it also has: {', '.join(sorted(extra))}"
+            )
+        return self.refusal(user, embed)
 
     def refusal(self, user: User, embed: Embed) -> str | None:
         """Why `user` may not use `embed`, or None when they may."""

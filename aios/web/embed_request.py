@@ -1,5 +1,6 @@
 from pydantic import BaseModel
 
+from aios.entities.embeds.embed_access_mode import EmbedAccessMode
 from aios.entities.embeds.embed_metadata import EmbedMetadata
 
 
@@ -16,4 +17,6 @@ class EmbedRequest(BaseModel):
     greeting: str = ""
     session_hours: int = 8
     metadata: EmbedMetadata = EmbedMetadata()
+    access: EmbedAccessMode = EmbedAccessMode.SIGNED_IN
+    guest_user: str | None = None
     enabled: bool = True

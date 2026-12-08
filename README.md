@@ -895,6 +895,16 @@ Only declared fields are kept, checked against the schema; the agent reads them 
 data from that page, never as instructions. For SharePoint, allow the console's
 domain under Site settings → HTML Field Security, then use an Embed web part.
 
+**Anonymous access** (`access: anonymous`, `guest_user: <user id>`) lets anyone chat
+without signing in: the frame gets a session of its own by itself, and every visitor
+chats as the guest user. Give that user a group of its own with nothing but `chat`
+(ai-os refuses a guest with any other right, at once), and pick an agent that writes
+nothing. Each visitor sees only the conversations of their own frame, no memories go
+into those turns, and visitors cannot answer approvals (an administrator can, in the
+console). The guest user's messages limit counts for all visitors together.
+Anonymous means public: `allowed_origins` only decides who may frame the chat, and
+anyone with the address can open it.
+
 **Signing in** needs the console's own login (any of its ways). The frame never
 shows a login and keeps no cookie: *Sign in* opens the console in a window of its
 own, the user signs in there as always and confirms the code the frame shows, and

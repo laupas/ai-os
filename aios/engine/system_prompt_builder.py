@@ -59,5 +59,9 @@ class SystemPromptBuilder:
                 "do not try another way."
             )
         lines += self._context.lines(request.conversation)
-        lines += self._memories.lines(request.user, request.text)
+        # An anonymous visitor is one of many as the same guest user: what the others
+        # told it is not theirs to read.
+        context = request.conversation.context
+        if context is None or context.visitor is None:
+            lines += self._memories.lines(request.user, request.text)
         return "\n".join(lines) + "\n"

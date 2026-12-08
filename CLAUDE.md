@@ -133,7 +133,12 @@ Read `README.md` for what ai-os is. This file is the rules for changing it.
   embed's `allowed_origins`; never widen the global CSP. The page's metadata goes
   through `EmbedContextReader` (declared fields, schema, size) and reaches the agent
   as data (`ContextPromptSection`). The orchestrator and the configurator are never
-  an embed's agent, and `embeds` stays `AgentAccess.NONE`.
+  an embed's agent, and `embeds` stays `AgentAccess.NONE`. An anonymous embed's
+  visitors are its `guest_user` (`GUEST_MODE` sessions, account `embed:<id>` from
+  `GuestAccounts`), who may hold no right but chat and voice
+  (`EmbedAccess.guest_problem`, checked on save and every request); a visitor sees
+  only conversations whose `context.visitor` is their session, and such turns get
+  no memories. Keep all three.
 
 - The audit trail (`<data>/audit.jsonl`, `AuditedDocumentStore`) records field
   names, and old and new values only where `AuditPolicy.show_values` is set. Never

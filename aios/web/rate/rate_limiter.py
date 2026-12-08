@@ -15,8 +15,8 @@ from aios.web.web_auth import CALLER
 log = logging.getLogger(__name__)
 
 LOGIN_PATHS = ("/api/login", "/api/oauth/callback")
-# An embedded chat's frame starting a sign-in: counted as a login.
-EMBED_HANDOFF = re.compile(r"^/embed/[a-z0-9-]+/handoffs/?$")
+# An embedded chat's frame starting a sign-in, or an anonymous visit: counted as a login.
+EMBED_HANDOFF = re.compile(r"^/embed/[a-z0-9-]+/(handoffs|guest)/?$")
 HOOKS = "/hooks/"
 # Requests that start work costing tokens or transcription: counted on their own.
 MESSAGES = frozenset(

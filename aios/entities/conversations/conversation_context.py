@@ -11,3 +11,7 @@ class ConversationContext(BaseModel):
     source: str
     settings: dict[str, str] = {}
     page: dict[str, Any] = {}
+    visitor: str | None = None
+    """An anonymous visitor's session (its public id): only that frame sees the
+    conversation, and no memories go into its prompt, since every visitor is the
+    same guest user."""

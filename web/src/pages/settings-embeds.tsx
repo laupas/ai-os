@@ -14,7 +14,13 @@ import { api, type AudienceGroup, type EmbeddedChat } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { cn } from "@/lib/utils";
 
-type Listing = { own_login: boolean; agents: string[]; groups: AudienceGroup[]; embeds: EmbeddedChat[] };
+type Listing = {
+  own_login: boolean;
+  agents: string[];
+  groups: AudienceGroup[];
+  users: { id: string; name: string }[];
+  embeds: EmbeddedChat[];
+};
 
 const DEFAULT_FIELDS = {
   type: "object",
@@ -104,6 +110,7 @@ export function EmbeddedChats() {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{e.title}</span>
                 <Badge variant="outline">{e.agent}</Badge>
+                {e.access === "anonymous" ? <Badge variant="warning">anonymous</Badge> : null}
                 {e.enabled ? null : <Badge variant="secondary">off</Badge>}
               </div>
               {e.description ? <p className="text-sm text-muted-foreground">{e.description}</p> : null}
@@ -151,6 +158,8 @@ function EmbedForm({ embed: e, listing, onDone }: { embed: EmbeddedChat | null; 
   const [statics, setStatics] = useState<[string, string][]>(Object.entries(e?.metadata.static ?? {}));
   const [fields, setFields] = useState(JSON.stringify(e?.metadata.fields ?? DEFAULT_FIELDS, null, 2));
   const [enabled, setEnabled] = useState(e?.enabled ?? true);
+  const [access, setAccess] = useState<EmbeddedChat["access"]>(e?.access ?? "signed_in");
+  const [guest, setGuest] = useState(e?.guest_user ?? "");
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
@@ -175,6 +184,8 @@ function EmbedForm({ embed: e, listing, onDone }: { embed: EmbeddedChat | null; 
         static: Object.fromEntries(statics.filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), v])),
         fields: parsedFields,
       },
+      access,
+      guest_user: access === "anonymous" ? guest || null : null,
       enabled,
     };
     setBusy(true);
@@ -246,6 +257,36 @@ function EmbedForm({ embed: e, listing, onDone }: { embed: EmbeddedChat | null; 
           </NativeSelect>
           <Hint>Every conversation here goes to this agent, with its grants and approvals.</Hint>
         </Label>
+        <Label>
+          Access
+          <NativeSelect value={access} onChange={(ev) => setAccess(ev.target.value as EmbeddedChat["access"])}>
+            <option value="signed_in">Signed in, with the console's login</option>
+            <option value="anonymous">Anonymous, without signing in</option>
+          </NativeSelect>
+        </Label>
+        {access === "anonymous" ? (
+          <div className="space-y-2 rounded-lg border border-warning/60 bg-warning/5 p-3">
+            <Label>
+              Guest user
+              <NativeSelect required value={guest} onChange={(ev) => setGuest(ev.target.value)}>
+                <option value="">Choose a user…</option>
+                {listing.users.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Label>
+            <p className="flex items-start gap-2 text-xs">
+              <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" />
+              <span>
+                Anyone who has the address can chat, not only on the sites below, and every message costs tokens. Every visitor is this user:
+                give it a group of its own with nothing but chat, and choose an agent that writes nothing. Visitors see only their own
+                conversations, get no memories and cannot answer approvals; the messages limit of the user counts for all of them together.
+              </span>
+            </p>
+          </div>
+        ) : null}
         <div className="space-y-1.5">
           <div className="text-sm font-medium">Who may use it</div>
           <AudiencePicker value={available} onChange={setAvailable} what="this embedded chat" groups={listing.groups} />

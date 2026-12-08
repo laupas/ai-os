@@ -109,6 +109,8 @@ export interface EmbedInfo {
   title: string;
   greeting: string;
   allowed_origins: string[];
+  /** "anonymous": the frame gets a guest session by itself, without a sign-in. */
+  access: "signed_in" | "anonymous";
 }
 
 export interface Handoff {

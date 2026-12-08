@@ -39,8 +39,27 @@ export function EmbedApp() {
   const page = usePageContext(info.data?.allowed_origins);
   if (info.error) return <Centered><ErrorBox error={info.error} /></Centered>;
   if (!info.data) return <Centered><Loader2 className="size-5 animate-spin" /></Centered>;
+  const anonymous = info.data.access === "anonymous";
+  if (!signedIn && anonymous) return <Visit onSignedIn={() => setSignedIn(true)} />;
   if (!signedIn) return <SignIn info={info.data} onSignedIn={() => setSignedIn(true)} />;
-  return <Chat info={info.data} page={page} />;
+  return <Chat info={info.data} page={page} anonymous={anonymous} />;
+}
+
+/** An anonymous embed: a guest session, fetched by itself (again when it ends). */
+function Visit({ onSignedIn }: { onSignedIn: () => void }) {
+  const [error, setError] = useState<unknown>(null);
+  const done = useRef(onSignedIn);
+  done.current = onSignedIn;
+  useEffect(() => {
+    embedApi<{ token: string }>("POST", "/guest")
+      .then(({ token }) => {
+        setToken(token);
+        done.current();
+      })
+      .catch(setError);
+  }, []);
+  if (error) return <Centered><ErrorBox error={error} /></Centered>;
+  return <Centered><Loader2 className="size-5 animate-spin" /></Centered>;
 }
 
 function Centered({ children }: { children: React.ReactNode }) {
@@ -138,7 +157,7 @@ function SignIn({ info, onSignedIn }: { info: EmbedInfo; onSignedIn: () => void 
   );
 }
 
-function Chat({ info, page }: { info: EmbedInfo; page: Record<string, unknown> }) {
+function Chat({ info, page, anonymous }: { info: EmbedInfo; page: Record<string, unknown>; anonymous: boolean }) {
   const queryClient = useQueryClient();
   const [current, setCurrent] = useState<string | null>(storedConversation);
   const [listing, setListing] = useState(false);
@@ -175,14 +194,16 @@ function Chat({ info, page }: { info: EmbedInfo; page: Record<string, unknown> }
         <Button variant="ghost" size="icon-sm" title="New conversation" onClick={() => choose(null)}>
           <Plus />
         </Button>
-        <Button variant="ghost" size="icon-sm" title="Sign out" onClick={signOut}>
-          <LogOut />
-        </Button>
+        {anonymous ? null : (
+          <Button variant="ghost" size="icon-sm" title="Sign out" onClick={signOut}>
+            <LogOut />
+          </Button>
+        )}
       </header>
       {listing ? (
         <ConversationList current={current} onChoose={choose} />
       ) : current ? (
-        <Thread id={current} onGone={() => choose(null)} />
+        <Thread id={current} onGone={() => choose(null)} anonymous={anonymous} />
       ) : (
         <>
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
@@ -223,7 +244,7 @@ function ConversationList({ current, onChoose }: { current: string | null; onCho
   );
 }
 
-function Thread({ id, onGone }: { id: string; onGone: () => void }) {
+function Thread({ id, onGone, anonymous }: { id: string; onGone: () => void; anonymous: boolean }) {
   const live = useLiveConversation(id, embedSource);
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -249,7 +270,13 @@ function Thread({ id, onGone }: { id: string; onGone: () => void }) {
       toast.error((error as Error).message);
     }
   };
-  const ask = (a: { id: string; question: string; options: string[] }) => (
+  const ask = (a: { id: string; question: string; options: string[] }) =>
+    // A visitor answers nothing: an administrator may, in the console, or it is refused when it times out.
+    anonymous ? (
+      <div key={a.id} className="rounded-xl border border-warning/60 bg-warning/5 p-3 text-sm text-muted-foreground">
+        Waiting for an administrator to allow a step…
+      </div>
+    ) : (
     <AskCard
       key={a.id}
       id={a.id}
@@ -257,7 +284,7 @@ function Thread({ id, onGone }: { id: string; onGone: () => void }) {
       options={a.options}
       send={(answer) => embedApi("POST", `/approvals/${encodeURIComponent(a.id)}`, { answer })}
     />
-  );
+    );
   if (live.error) return <ErrorBox error={live.error} />;
   return (
     <>
