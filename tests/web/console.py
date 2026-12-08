@@ -15,6 +15,7 @@ from aios.backup.pending_restore import PendingRestore
 from aios.channels.channel_catalog import ChannelCatalog
 from aios.channels.channel_directory import ChannelDirectory
 from aios.channels.channel_values import ChannelValues
+from aios.channels.embed.embed_channel import EmbedChannel
 from aios.channels.slack.slack_channel_type import SlackChannelType
 from aios.channels.web.web_channel import WebChannel
 from aios.channels.web.web_channel_type import WebChannelType
@@ -41,6 +42,7 @@ from aios.conversations.turn_canceller import TurnCanceller
 from aios.engine.agent_engine import AgentEngine
 from aios.engine.memory_prompt_section import MemoryPromptSection
 from aios.entities.connectors.connector_token import ConnectorToken
+from aios.entities.embeds.embed import Embed
 from aios.entities.memories.memory import Memory
 from aios.entities.skills.skill import Skill
 from aios.entities.triggers.trigger import Trigger
@@ -90,6 +92,11 @@ from aios.web.agent_edit_scope import AgentEditScope
 from aios.web.aios_yaml_file import AiosYamlFile
 from aios.web.api_docs.openapi_builder import OpenApiBuilder
 from aios.web.client_address import ClientAddress
+from aios.web.conversation_chat import ConversationChat
+from aios.web.embed.embed_access import EmbedAccess
+from aios.web.embed.embed_auth import EmbedAuth
+from aios.web.embed.embed_context_reader import EmbedContextReader
+from aios.web.embed.embed_handoffs import EmbedHandoffs
 from aios.web.login.chat_code_login import ChatCodeLogin
 from aios.web.login.code_messenger import CodeMessenger
 from aios.web.login.console_users import ConsoleUsers
@@ -119,6 +126,9 @@ from aios.web.routes.claude_settings_routes import ClaudeSettingsRoutes
 from aios.web.routes.connector_auth_routes import ConnectorAuthRoutes
 from aios.web.routes.connector_routes import ConnectorRoutes
 from aios.web.routes.conversation_routes import ConversationRoutes
+from aios.web.routes.embed_chat_routes import EmbedChatRoutes
+from aios.web.routes.embed_page_routes import EmbedPageRoutes
+from aios.web.routes.embed_sign_in_routes import EmbedSignInRoutes
 from aios.web.routes.files_settings_routes import FilesSettingsRoutes
 from aios.web.routes.history_routes import HistoryRoutes
 from aios.web.routes.log_routes import LogRoutes
@@ -195,6 +205,7 @@ class Console:
         self.world = World(engine=engine)
         self.hub = WebEventHub()
         self.channel = WebChannel(self.world.ids)
+        self.embed_channel = EmbedChannel(self.world.ids)
         self.slack = FakeChannel("slack")
         self.signal = FakeSender("signal")
         self.recorder = MessageRecorder(
@@ -231,7 +242,12 @@ class Console:
             )
         )
         channels = ChannelDirectory(
-            {"web": lambda: self.channel, "slack": lambda: self.slack}, ["web", "slack"]
+            {
+                "web": lambda: self.channel,
+                "embed": lambda: self.embed_channel,
+                "slack": lambda: self.slack,
+            },
+            ["web", "embed", "slack"],
         )
         canceller = TurnCanceller()
         gateway = Gateway(
@@ -262,6 +278,9 @@ class Console:
         self.usage = UsageLog(InMemoryAppendLog())
         self.usage_trail = AuditTrail(InMemoryAppendLog(), w.clock)
         self._channel_task = asyncio.create_task(self.channel.start(gateway, w.approval_service))
+        self._embed_task = asyncio.create_task(
+            self.embed_channel.start(gateway, w.approval_service)
+        )
         self.config_file = self.tmp_path / "config.yaml"
         self.config_file.write_text("channels: [web]\n")
         self.live_config = LiveAppConfig(AppConfigLoader(self.config_file).load())
@@ -410,6 +429,11 @@ class Console:
             ],
         )
         login = self.identities.login_for(self.auth)
+        chat = ConversationChat(w.users, self.recorder, self.hub, w.approvals)
+        self.embeds: Collection[Embed] = Collection(
+            CollectionDefinition(name="embeds", entity=Embed), w.store
+        )
+        self.embed_access = EmbedAccess(self.embeds, aw.agents, self.audience, w.authorizer)
         identity = self.identities.create(WebConfig(auth=self.auth)) if login else HeaderIdentity()
         server = WebServer(
             WebAuth(
@@ -419,6 +443,11 @@ class Console:
                 login_page=login is not None,
                 new_users=NewUserPolicy(maker, *self.new_users, "header")
                 if self.new_users
+                else None,
+                embeds=EmbedAuth(
+                    self.sessions, login, console_users, self.embed_access, w.authorizer
+                )
+                if login
                 else None,
             ),
             [
@@ -448,12 +477,28 @@ class Console:
                     w.resolver,
                     self.recorder,
                     self.channel,
-                    self.hub,
+                    chat,
                     deleter,
                     aw.agents,
-                    w.approvals,
                     self.audience,
                 ),
+                EmbedSignInRoutes(
+                    self.embed_access,
+                    EmbedHandoffs(self.sessions, login, w.clock) if login else None,
+                    self.sessions,
+                    self.usage_trail,
+                ),
+                EmbedChatRoutes(
+                    self.embed_access,
+                    w.conversations,
+                    w.resolver,
+                    self.embed_channel,
+                    chat,
+                    w.approvals,
+                    w.approval_service,
+                    EmbedContextReader(),
+                ),
+                EmbedPageRoutes(self.embed_access, self.tmp_path / "static"),
                 AgentRoutes(
                     aw.agents,
                     self.skills,
@@ -594,11 +639,13 @@ class Console:
     async def __aexit__(self, *exc: object) -> None:
         await self.client.close()
         self._channel_task.cancel()
+        self._embed_task.cancel()
 
     def _built_page(self) -> Path:
         static = self.tmp_path / "static"
         (static / "assets").mkdir(parents=True)
         (static / "index.html").write_text('<script src="/static/assets/index-abc123.js"></script>')
+        (static / "embed.html").write_text('<script src="/static/assets/embed-abc123.js"></script>')
         (static / "assets" / "index-abc123.js").write_text("console.log('ai-os')")
         return static
 

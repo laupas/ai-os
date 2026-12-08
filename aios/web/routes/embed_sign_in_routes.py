@@ -1,0 +1,125 @@
+from aiohttp import web
+
+from aios.audit.audit_trail import AuditTrail
+from aios.entities.audit.audit_action import AuditAction
+from aios.entities.embeds.embed import Embed
+from aios.web.embed.embed_access import EmbedAccess
+from aios.web.embed.embed_handoff import EmbedHandoff
+from aios.web.embed.embed_handoffs import EmbedHandoffs
+from aios.web.login.web_sessions import WebSessions
+from aios.web.web_auth import WebAuth
+from aios.web.web_routes import WebRoutes
+
+SECRET_HEADER = "X-Handoff-Secret"
+
+
+class EmbedSignInRoutes(WebRoutes):
+    """Signing an embedded chat's frame in (`EmbedHandoffs`).
+
+    The frame's side, open to anyone: `/embed/<id>/info` (what to show before
+    signing in), starting a handoff, and collecting its token with the secret.
+    The console's side, for a signed-in user: what a handoff is for, and its
+    confirmation, which is recorded in the audit trail. Signing out ends the
+    frame's session. Without the console's own login there are no `handoffs`, and
+    no embedded chats.
+    """
+
+    def __init__(
+        self,
+        access: EmbedAccess,
+        handoffs: EmbedHandoffs | None,
+        sessions: WebSessions,
+        trail: AuditTrail,
+    ) -> None:
+        self._access = access
+        self._handoffs = handoffs
+        self._sessions = sessions
+        self._trail = trail
+
+    def register(self, app: web.Application) -> None:
+        app.router.add_get("/embed/{id}/info", self._info)
+        app.router.add_post("/embed/{id}/handoffs", self._start)
+        app.router.add_get("/embed/{id}/handoffs/{handoff}", self._collect)
+        app.router.add_post("/embed/{id}/logout", self._logout)
+        app.router.add_get("/api/embeds/{id}/handoffs/{handoff}", self._describe)
+        app.router.add_post("/api/embeds/{id}/handoffs/{handoff}", self._confirm)
+
+    async def _info(self, request: web.Request) -> web.Response:
+        embed = self._embed(request)
+        return web.json_response(
+            {
+                "title": embed.title,
+                "greeting": embed.greeting,
+                "allowed_origins": embed.allowed_origins,
+            }
+        )
+
+    async def _start(self, request: web.Request) -> web.Response:
+        handoff, secret = self._signing_in().start(self._embed(request))
+        return web.json_response(
+            {
+                "id": handoff.id,
+                "secret": secret,
+                "code": handoff.code,
+                "expires_at": handoff.expires_at.isoformat(),
+            },
+            status=201,
+        )
+
+    async def _collect(self, request: web.Request) -> web.Response:
+        embed = self._embed(request)
+        token = self._signing_in().collect(
+            request.match_info["handoff"], embed.id, request.headers.get(SECRET_HEADER, "")
+        )
+        if token is None:
+            return web.json_response({"waiting": True}, status=202)
+        return web.json_response({"token": token})
+
+    async def _logout(self, request: web.Request) -> web.Response:
+        WebAuth.caller(request)
+        await self._sessions.end(WebSessions.bearer_of(request))
+        return web.json_response({"ok": True})
+
+    async def _describe(self, request: web.Request) -> web.Response:
+        embed, handoff = self._pending(request)
+        return web.json_response(
+            {
+                "embed": embed.id,
+                "title": embed.title,
+                "agent": embed.agent,
+                "allowed_origins": embed.allowed_origins,
+                "code": handoff.code,
+            }
+        )
+
+    async def _confirm(self, request: web.Request) -> web.Response:
+        caller = WebAuth.caller(request)
+        embed, handoff = self._pending(request)
+        await self._signing_in().confirm(handoff, embed, caller.user, request)
+        await self._trail.record(
+            "embed", embed.id, AuditAction.PERFORMED, detail="signed a frame in"
+        )
+        return web.json_response({"ok": True})
+
+    def _pending(self, request: web.Request) -> tuple[Embed, EmbedHandoff]:
+        """The embed and handoff a console user is asked about, if they may use it."""
+        caller = WebAuth.caller(request)
+        embed = self._embed(request)
+        refusal = self._access.refusal(caller.user, embed)
+        if refusal is not None:
+            raise web.HTTPForbidden(text=refusal)
+        handoff = self._signing_in().pending(request.match_info["handoff"], embed.id)
+        if handoff is None:
+            raise web.HTTPNotFound(text="this sign-in expired or was used; start again")
+        return embed, handoff
+
+    def _signing_in(self) -> EmbedHandoffs:
+        if self._handoffs is None:
+            raise web.HTTPNotFound(text="embedded chats need the console's own login")
+        return self._handoffs
+
+    def _embed(self, request: web.Request) -> Embed:
+        embed = self._access.find(request.match_info["id"])
+        if embed is None:
+            raise web.HTTPNotFound(text="no such embedded chat")
+        return embed

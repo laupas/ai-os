@@ -327,6 +327,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         channels=channels.directory,
         web_channel=channels.web,
         web_hub=channels.web_hub,
+        embed_channel=channels.embed,
+        embeds=storage.embeds,
         deleter=conversations.deleter,
         artifacts=conversations.artifacts,
         senders=channels.senders,

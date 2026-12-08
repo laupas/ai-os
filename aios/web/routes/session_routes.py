@@ -69,5 +69,6 @@ class SessionRoutes(WebRoutes):
             "expires_at": session.expires_at.isoformat(),
             "user_agent": session.user_agent,
             "address": session.address,
+            "embed": session.embed,
             "current": session.id == current,
         }

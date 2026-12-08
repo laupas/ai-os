@@ -12,6 +12,11 @@ from aios.web.aios_yaml_file import AiosYamlFile
 from aios.web.api_docs.openapi_builder import OpenApiBuilder
 from aios.web.audit_middleware import AuditMiddleware
 from aios.web.client_address import ClientAddress
+from aios.web.conversation_chat import ConversationChat
+from aios.web.embed.embed_access import EmbedAccess
+from aios.web.embed.embed_auth import EmbedAuth
+from aios.web.embed.embed_context_reader import EmbedContextReader
+from aios.web.embed.embed_handoffs import EmbedHandoffs
 from aios.web.login.chat_code_login import ChatCodeLogin
 from aios.web.login.code_messenger import CodeMessenger
 from aios.web.login.console_users import ConsoleUsers
@@ -44,6 +49,9 @@ from aios.web.routes.claude_settings_routes import ClaudeSettingsRoutes
 from aios.web.routes.connector_auth_routes import ConnectorAuthRoutes
 from aios.web.routes.connector_routes import ConnectorRoutes
 from aios.web.routes.conversation_routes import ConversationRoutes
+from aios.web.routes.embed_chat_routes import EmbedChatRoutes
+from aios.web.routes.embed_page_routes import EmbedPageRoutes
+from aios.web.routes.embed_sign_in_routes import EmbedSignInRoutes
 from aios.web.routes.files_settings_routes import FilesSettingsRoutes
 from aios.web.routes.git_routes import GitRoutes
 from aios.web.routes.health_routes import HealthRoutes
@@ -72,7 +80,7 @@ from aios.web.routes.webhook_routes import WebhookRoutes
 from aios.web.security_headers import SecurityHeaders
 from aios.web.web_auth import WebAuth
 from aios.web.web_identity_factory import WebIdentityFactory
-from aios.web.web_server import WebServer
+from aios.web.web_server import STATIC_DIR, WebServer
 
 
 class WebContainer(containers.DeclarativeContainer):
@@ -95,6 +103,8 @@ class WebContainer(containers.DeclarativeContainer):
     channels = providers.Dependency()
     web_channel = providers.Dependency()
     web_hub = providers.Dependency()
+    embed_channel = providers.Dependency()
+    embeds = providers.Dependency()
     deleter = providers.Dependency()
     artifacts = providers.Dependency()
     senders = providers.Dependency()
@@ -216,6 +226,31 @@ class WebContainer(containers.DeclarativeContainer):
     identity = providers.Singleton(
         lambda factory, web: factory.create(web), identities, app_config.provided.web
     )
+    # Embedded chats sign in through the console's own login; without one there are none.
+    embed_access = providers.Singleton(
+        EmbedAccess, embeds=embeds, agents=agents, audience=audience, authorizer=authorizer
+    )
+    embed_auth = providers.Singleton(
+        lambda login, sessions, users, access, authorizer: (
+            EmbedAuth(sessions, login, users, access, authorizer) if login is not None else None
+        ),
+        login,
+        sessions,
+        console_users,
+        embed_access,
+        authorizer,
+    )
+    embed_handoffs = providers.Singleton(
+        lambda login, sessions, clock: (
+            EmbedHandoffs(sessions, login, clock) if login is not None else None
+        ),
+        login,
+        sessions,
+        clock,
+    )
+    conversation_chat = providers.Singleton(
+        ConversationChat, users=users, recorder=recorder, hub=web_hub, approvals=approvals
+    )
     auth = providers.Singleton(
         WebAuth,
         identity=identity,
@@ -227,6 +262,7 @@ class WebContainer(containers.DeclarativeContainer):
             app_config.provided.web,
             new_user_maker,
         ),
+        embeds=embed_auth,
     )
     restart = providers.Singleton(RestartRequest)
     aios_yaml = providers.Singleton(
@@ -314,12 +350,30 @@ class WebContainer(containers.DeclarativeContainer):
             resolver=resolver,
             recorder=recorder,
             channel=web_channel,
-            hub=web_hub,
+            chat=conversation_chat,
             deleter=deleter,
             agents=agents,
-            approvals=approvals,
             audience=audience,
         ),
+        providers.Singleton(
+            EmbedSignInRoutes,
+            access=embed_access,
+            handoffs=embed_handoffs,
+            sessions=sessions,
+            trail=audit_trail,
+        ),
+        providers.Singleton(
+            EmbedChatRoutes,
+            access=embed_access,
+            conversations=conversations,
+            resolver=resolver,
+            channel=embed_channel,
+            chat=conversation_chat,
+            approvals=approvals,
+            service=approval_service,
+            context=providers.Singleton(EmbedContextReader),
+        ),
+        providers.Singleton(EmbedPageRoutes, access=embed_access, static_dir=STATIC_DIR),
         providers.Singleton(ArtifactRoutes, artifacts=artifacts, conversations=conversations),
         providers.Singleton(ApprovalRoutes, approvals=approvals, service=approval_service),
         providers.Singleton(VoiceRoutes, transcriber=transcriber),

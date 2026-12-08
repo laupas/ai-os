@@ -1,5 +1,3 @@
-import asyncio
-import contextlib
 from datetime import UTC, datetime, timedelta
 
 from aiohttp import web
@@ -7,18 +5,16 @@ from aiohttp import web
 from aios.agents.agent_catalog import AgentCatalog
 from aios.agents.agent_unavailable_error import AgentUnavailableError
 from aios.channels.web.web_channel import WebChannel
-from aios.channels.web.web_event_hub import WebEventHub
 from aios.conversations.conversation_deleter import ConversationDeleter
 from aios.conversations.conversation_resolver import ConversationResolver
 from aios.conversations.message_recorder import MessageRecorder
-from aios.entities.approvals.approval import Approval
-from aios.entities.approvals.approval_status import ApprovalStatus
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.conversations.conversation import Conversation
 from aios.entities.users.permission import Permission
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
 from aios.users.audience import Audience
+from aios.web.conversation_chat import ConversationChat
 from aios.web.message_request import MessageRequest
 from aios.web.prune_request import PruneRequest
 from aios.web.request_body import RequestBody
@@ -26,9 +22,6 @@ from aios.web.start_conversation_request import StartConversationRequest
 from aios.web.web_auth import WebAuth
 from aios.web.web_caller import WebCaller
 from aios.web.web_routes import WebRoutes
-
-KEEPALIVE_SECONDS = 15
-PREVIEW_CHARS = 120
 
 
 class ConversationRoutes(WebRoutes):
@@ -50,10 +43,9 @@ class ConversationRoutes(WebRoutes):
         resolver: ConversationResolver,
         recorder: MessageRecorder,
         channel: WebChannel,
-        hub: WebEventHub,
+        chat: ConversationChat,
         deleter: ConversationDeleter,
         agents: AgentCatalog,
-        approvals: Collection[Approval],
         audience: Audience,
     ) -> None:
         self._conversations = conversations
@@ -61,10 +53,9 @@ class ConversationRoutes(WebRoutes):
         self._resolver = resolver
         self._recorder = recorder
         self._channel = channel
-        self._hub = hub
+        self._chat = chat
         self._deleter = deleter
         self._agents = agents
-        self._approvals = approvals
         self._audience = audience
 
     def register(self, app: web.Application) -> None:
@@ -83,58 +74,13 @@ class ConversationRoutes(WebRoutes):
         visible = [c for c in self._conversations.all() if self._may_read(caller, c)]
         visible.sort(key=lambda c: c.updated_at, reverse=True)
         limit = min(int(request.query.get("limit", "100")), 500)
-        rows = []
-        for conversation in visible[:limit]:
-            history = await self._recorder.history(conversation.id)
-            first = next((m.text for m in history if m.role == "user"), "")
-            rows.append(
-                {
-                    **self._summary(caller, conversation),
-                    "preview": first[:PREVIEW_CHARS],
-                    "messages": len(history),
-                    "last_at": history[-1].created_at.isoformat() if history else None,
-                }
-            )
-        rows.sort(key=lambda r: r["last_at"] or r["updated_at"], reverse=True)
+        rows = await self._chat.rows(visible[:limit], self._channel.ready)
         return web.json_response({"conversations": rows})
 
     async def _read(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request)
         conversation = self._visible(caller, request)
-        history = await self._recorder.history(conversation.id)
-        names = {u.id: u.name for u in self._users.all()}
-        return web.json_response(
-            {
-                **self._summary(caller, conversation),
-                "messages": [
-                    {
-                        "id": m.id,
-                        "role": m.role,
-                        "author": names.get(m.author_user_id or "", None),
-                        "channel": m.channel,
-                        "text": m.text,
-                        "created_at": m.created_at.isoformat(),
-                        "artifact": m.artifact.model_dump(mode="json") if m.artifact else None,
-                    }
-                    for m in history
-                ],
-                # A tab opened while the turn waits for an answer must still show it.
-                "approvals": [
-                    {
-                        "id": a.id,
-                        "question": a.question,
-                        "options": a.options,
-                        "voice_answerable": a.voice_answerable,
-                    }
-                    for a in sorted(self._pending(conversation.id), key=lambda a: a.created_at)
-                ],
-            }
-        )
-
-    def _pending(self, conversation_id: str) -> list[Approval]:
-        return self._approvals.filter(
-            lambda a: a.conversation_id == conversation_id and a.status is ApprovalStatus.PENDING
-        )
+        return web.json_response(await self._chat.read(conversation, self._channel.ready))
 
     async def _start(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request)
@@ -203,43 +149,7 @@ class ConversationRoutes(WebRoutes):
 
     async def _events(self, request: web.Request) -> web.StreamResponse:
         caller = WebAuth.caller(request)
-        conversation = self._visible(caller, request)
-        response = web.StreamResponse(
-            headers={
-                "Content-Type": "text/event-stream",
-                "Cache-Control": "no-cache",
-                "X-Accel-Buffering": "no",
-            }
-        )
-        await response.prepare(request)
-        queue = self._hub.subscribe(conversation.id)
-        try:
-            with contextlib.suppress(ConnectionResetError):
-                while True:
-                    try:
-                        event = await asyncio.wait_for(queue.get(), KEEPALIVE_SECONDS)
-                    except TimeoutError:
-                        await response.write(b": keepalive\n\n")
-                        continue
-                    await response.write(f"data: {event.model_dump_json()}\n\n".encode())
-        finally:
-            self._hub.unsubscribe(conversation.id, queue)
-        return response
-
-    def _summary(self, caller: WebCaller, conversation: Conversation) -> dict[str, object]:
-        names = [
-            u.name for uid in conversation.participants if (u := self._users.get(uid)) is not None
-        ]
-        return {
-            "id": conversation.id,
-            "title": conversation.title,
-            "channels": sorted({b.channel for b in conversation.bindings}),
-            "participants": names,
-            "status": conversation.status,
-            "agent": conversation.agent,
-            "updated_at": conversation.updated_at.isoformat(),
-            "writable": self._channel.ready,
-        }
+        return await self._chat.stream(request, self._visible(caller, request))
 
     def _visible(self, caller: WebCaller, request: web.Request) -> Conversation:
         conversation = self._conversations.get(request.match_info["id"])

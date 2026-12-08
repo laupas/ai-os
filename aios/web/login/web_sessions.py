@@ -40,9 +40,10 @@ class WebSessions:
         user_id: str,
         mode: str,
         stamp: str,
-        days: int,
+        days: float,
         request: web.Request | None = None,
         idle_minutes: int | None = None,
+        embed: str | None = None,
     ) -> str:
         await self._prune()
         token = secrets.token_urlsafe(32)
@@ -59,6 +60,7 @@ class WebSessions:
                 idle_minutes=idle_minutes,
                 user_agent=(request.headers.get("User-Agent", "")[:300] if request else ""),
                 address=self._client.of(request) if request else "",
+                embed=embed,
             )
         )
         return token
@@ -110,6 +112,15 @@ class WebSessions:
     @staticmethod
     def token_of(request: web.Request) -> str | None:
         return request.cookies.get(COOKIE)
+
+    @staticmethod
+    def bearer_of(request: web.Request) -> str | None:
+        """An embedded chat's token: sent as `Authorization: Bearer`, never a cookie,
+        since a frame on another site's page may not keep one."""
+        scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+        if scheme.lower() != "bearer":
+            return None
+        return token.strip() or None
 
     @staticmethod
     def set_cookie(response: web.Response, token: str, days: int, secure: bool) -> None:

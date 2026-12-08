@@ -1,5 +1,6 @@
 import logging
 import math
+import re
 import time
 from collections.abc import Callable
 
@@ -14,6 +15,8 @@ from aios.web.web_auth import CALLER
 log = logging.getLogger(__name__)
 
 LOGIN_PATHS = ("/api/login", "/api/oauth/callback")
+# An embedded chat's frame starting a sign-in: counted as a login.
+EMBED_HANDOFF = re.compile(r"^/embed/[a-z0-9-]+/handoffs/?$")
 HOOKS = "/hooks/"
 # Requests that start work costing tokens or transcription: counted on their own.
 MESSAGES = frozenset(
@@ -22,6 +25,8 @@ MESSAGES = frozenset(
         ("POST", "/api/conversations/{id}/messages"),
         ("POST", "/api/voice/transcriptions"),
         ("POST", "/api/triggers/{id}/run"),
+        ("POST", "/embed/{id}/conversations"),
+        ("POST", "/embed/{id}/conversations/{cid}/messages"),
     }
 )
 
@@ -55,7 +60,7 @@ class RateLimiter:
         if not config.enabled:
             return await handler(request)
         path = request.path
-        if path.startswith(LOGIN_PATHS):
+        if path.startswith(LOGIN_PATHS) or (request.method == "POST" and EMBED_HANDOFF.match(path)):
             client = self._address.of(request)
             self._take(f"login:{client}", config.login_per_minute, client)
             return await handler(request)

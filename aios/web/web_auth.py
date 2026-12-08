@@ -9,6 +9,7 @@ from aios.entities.users.permission import Permission
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
 from aios.users.authorizer import Authorizer
+from aios.web.embed.embed_auth import EmbedAuth
 from aios.web.login.new_user_policy import NewUserPolicy
 from aios.web.web_caller import WebCaller
 from aios.web.web_identity import WebIdentity
@@ -48,6 +49,9 @@ class WebAuth:
 
     `/hooks/` is let through without an identity: those routes prove the caller
     with a token of their own, and have no session a CSRF check could protect.
+
+    `/embed/` is an embedded chat's, decided by `EmbedAuth` from a bearer token and
+    never from the console's cookie; without one (no own login), it does not exist.
     """
 
     def __init__(
@@ -57,7 +61,9 @@ class WebAuth:
         authorizer: Authorizer,
         login_page: bool = False,
         new_users: NewUserPolicy | None = None,
+        embeds: EmbedAuth | None = None,
     ) -> None:
+        self._embeds = embeds
         self._identity = identity
         self._users = users
         self._authorizer = authorizer
@@ -68,6 +74,8 @@ class WebAuth:
     async def middleware(self, request: web.Request, handler):  # type: ignore[no-untyped-def]
         if request.path.startswith(HOOK_PREFIXES):
             return await handler(request)
+        if EmbedAuth.handles(request.path):
+            return await self._embedded(request, handler)
         if self._login_page and self._open(request.path):
             self._check_csrf(request)
             return await handler(request)
@@ -79,6 +87,18 @@ class WebAuth:
         self._check_csrf(request)
         request[CALLER] = caller
         # Configuration this request changes is committed in the caller's name.
+        CurrentAuthor.set(ChangeAuthor(name=caller.user.name, email=caller.account.address))
+        return await handler(request)
+
+    async def _embedded(self, request: web.Request, handler):  # type: ignore[no-untyped-def]
+        if self._embeds is None:
+            raise web.HTTPNotFound(text="embedded chats need the console's own login")
+        if EmbedAuth.is_open(request.path):
+            return await handler(request)
+        caller = await self._embeds.caller(request)
+        if caller is None:
+            raise web.HTTPUnauthorized(text="sign in again")
+        request[CALLER] = caller
         CurrentAuthor.set(ChangeAuthor(name=caller.user.name, email=caller.account.address))
         return await handler(request)
 

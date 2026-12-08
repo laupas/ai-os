@@ -22,3 +22,6 @@ class WebSession(BaseModel):
     user_agent: str = ""
     address: str = ""
     """Where it signed in from, as the request said."""
+    embed: str | None = None
+    """The embedded chat it was made for: it opens that chat's routes, and nothing
+    of the console. None: a console session."""
