@@ -128,6 +128,7 @@ from aios.web.routes.connector_routes import ConnectorRoutes
 from aios.web.routes.conversation_routes import ConversationRoutes
 from aios.web.routes.embed_chat_routes import EmbedChatRoutes
 from aios.web.routes.embed_page_routes import EmbedPageRoutes
+from aios.web.routes.embed_settings_routes import EmbedSettingsRoutes
 from aios.web.routes.embed_sign_in_routes import EmbedSignInRoutes
 from aios.web.routes.files_settings_routes import FilesSettingsRoutes
 from aios.web.routes.history_routes import HistoryRoutes
@@ -499,6 +500,7 @@ class Console:
                     EmbedContextReader(),
                 ),
                 EmbedPageRoutes(self.embed_access, self.tmp_path / "static"),
+                EmbedSettingsRoutes(self.embeds, aw.agents, login is not None),
                 AgentRoutes(
                     aw.agents,
                     self.skills,

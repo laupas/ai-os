@@ -232,3 +232,48 @@ async def test_without_the_consoles_own_login_there_are_no_embedded_chats(tmp_pa
         assert (await c.client.post("/embed/qms/handoffs")).status == 404
         unused = await c.client.get("/api/embeds/qms/handoffs/x", headers=c.headers(ALICE))
         assert unused.status == 404
+
+
+EMBED = {
+    "name": "qms",
+    "title": "QMS Helpdesk",
+    "agent": "messenger",
+    "available_to": ["group:member"],
+    "allowed_origins": [SITE],
+}
+
+
+async def test_administrators_add_edit_and_delete_embedded_chats(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        admin = c.headers(ALICE, write=True)
+        created = await c.client.post("/api/embeds", json=EMBED, headers=admin)
+        assert created.status == 201
+        assert (await created.json())["path"] == "/embed/qms"
+        stored = c.embeds.get("qms")
+        assert stored is not None and stored.agent == "messenger"
+        listed = await (await c.client.get("/api/embeds", headers=c.headers(ALICE))).json()
+        assert listed["own_login"] is False and "messenger" in listed["agents"]
+        assert "orchestrator" not in listed["agents"]
+        assert (await c.client.post("/api/embeds", json=EMBED, headers=admin)).status == 409
+        edited = await c.client.put(
+            "/api/embeds/qms", json={**EMBED, "title": "QMS"}, headers=admin
+        )
+        assert edited.status == 200 and c.embeds.get("qms").title == "QMS"  # type: ignore[union-attr]
+        assert (await c.client.delete("/api/embeds/qms", headers=admin)).status == 200
+        assert c.embeds.get("qms") is None
+
+
+async def test_a_bad_embedded_chat_is_refused(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        admin = c.headers(ALICE, write=True)
+        for bad in [
+            {"agent": "orchestrator"},
+            {"agent": "nobody"},
+            {"allowed_origins": ["*"]},
+            {"name": "Bad Name"},
+        ]:
+            assert (
+                await c.client.post("/api/embeds", json={**EMBED, **bad}, headers=admin)
+            ).status == 400
+        bob = c.headers("bob@example.com", write=True)
+        assert (await c.client.post("/api/embeds", json=EMBED, headers=bob)).status == 403

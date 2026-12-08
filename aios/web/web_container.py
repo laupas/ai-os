@@ -51,6 +51,7 @@ from aios.web.routes.connector_routes import ConnectorRoutes
 from aios.web.routes.conversation_routes import ConversationRoutes
 from aios.web.routes.embed_chat_routes import EmbedChatRoutes
 from aios.web.routes.embed_page_routes import EmbedPageRoutes
+from aios.web.routes.embed_settings_routes import EmbedSettingsRoutes
 from aios.web.routes.embed_sign_in_routes import EmbedSignInRoutes
 from aios.web.routes.files_settings_routes import FilesSettingsRoutes
 from aios.web.routes.git_routes import GitRoutes
@@ -374,6 +375,12 @@ class WebContainer(containers.DeclarativeContainer):
             context=providers.Singleton(EmbedContextReader),
         ),
         providers.Singleton(EmbedPageRoutes, access=embed_access, static_dir=STATIC_DIR),
+        providers.Singleton(
+            EmbedSettingsRoutes,
+            embeds=embeds,
+            agents=agents,
+            own_login=providers.Callable(lambda login: login is not None, login),
+        ),
         providers.Singleton(ArtifactRoutes, artifacts=artifacts, conversations=conversations),
         providers.Singleton(ApprovalRoutes, approvals=approvals, service=approval_service),
         providers.Singleton(VoiceRoutes, transcriber=transcriber),
