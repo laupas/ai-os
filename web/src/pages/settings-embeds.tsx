@@ -18,14 +18,43 @@ type Listing = { own_login: boolean; agents: string[]; groups: AudienceGroup[]; 
 
 const DEFAULT_FIELDS = {
   type: "object",
-  properties: { page_title: { type: "string", maxLength: 200, description: "The page the chat is on" } },
+  properties: {
+    page_url: { type: "string", maxLength: 500, description: "The address of the page the chat is on" },
+    page_title: { type: "string", maxLength: 200, description: "The title of the page the chat is on" },
+  },
 };
 
+/** The page values the script sends by itself; the others are set by the page. */
+const AUTOMATIC = ["page_url", "page_title"];
+
+function fieldNames(e: EmbeddedChat): string[] {
+  return Object.keys(e.metadata.fields.properties ?? {});
+}
+
 /** The frame to put into another site's page, with the page's values as `ctx_<name>`. */
-function snippet(e: EmbeddedChat): string {
-  const names = Object.keys(e.metadata.fields.properties ?? {});
+function frameSnippet(e: EmbeddedChat): string {
+  const names = fieldNames(e);
   const query = names.length ? `?${names.map((n) => `ctx_${n}=…`).join("&")}` : "";
   return `<iframe src="${location.origin}${e.path}${query}" title="${e.title.replace(/"/g, "&quot;")}" style="width:100%;height:640px;border:0"></iframe>`;
+}
+
+/** The script that puts a chat button on the page (or the chat into `data-target`),
+ * and sends the page's address and title by itself. */
+function scriptSnippet(e: EmbeddedChat): string {
+  const ctx = fieldNames(e)
+    .filter((n) => !AUTOMATIC.includes(n))
+    .map((n) => ` data-ctx-${n.replace(/_/g, "-")}="…"`)
+    .join("");
+  return `<script src="${location.origin}/static/embed.js" data-embed="${e.name}"${ctx} async></script>`;
+}
+
+async function copyText(text: string, what: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success(`Copied the ${what}.`);
+  } catch {
+    toast.error("Could not copy; select the text instead.");
+  }
 }
 
 /** The embedded chats, inside the embed channel's card in Settings → Channels. Unlike
@@ -35,14 +64,6 @@ export function EmbeddedChats() {
   const [editing, setEditing] = useState<EmbeddedChat | "new" | null>(null);
   if (isLoading) return <Loading />;
   if (error || !data) return <ErrorBox error={error} />;
-  const copy = async (e: EmbeddedChat) => {
-    try {
-      await navigator.clipboard.writeText(snippet(e));
-      toast.success("Copied the frame's HTML.");
-    } catch {
-      toast.error("Could not copy; select the address instead.");
-    }
-  };
   return (
     <div className="space-y-2 border-t pt-4">
       <div className="flex items-center gap-2">
@@ -70,8 +91,11 @@ export function EmbeddedChats() {
                 {e.path} · on {e.allowed_origins.join(", ")}
               </p>
             </div>
-            <Button size="sm" variant="ghost" onClick={() => copy(e)} title="Copy the frame's HTML">
-              <Copy />
+            <Button size="sm" variant="ghost" onClick={() => copyText(frameSnippet(e), "frame")} title="Copy the frame (iframe)">
+              <Copy /> iframe
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => copyText(scriptSnippet(e), "script")} title="Copy the script (chat button)">
+              <Copy /> script
             </Button>
             <Button size="sm" variant="outline" onClick={() => setEditing(e)}>
               <Pencil /> Edit
@@ -247,11 +271,25 @@ function EmbedForm({ embed: e, listing, onDone }: { embed: EmbeddedChat | null; 
           </label>
         </div>
         {e ? (
-          <Label>
-            The frame
-            <Textarea readOnly rows={3} className="font-mono text-xs md:text-xs" value={snippet(e)} />
-            <Hint>For SharePoint: allow this console's domain under Site settings → HTML Field Security, then put this into an Embed web part.</Hint>
-          </Label>
+          <>
+            <Label>
+              As a frame
+              <Textarea readOnly rows={3} className="font-mono text-xs md:text-xs" value={frameSnippet(e)} />
+              <Hint>
+                For pages that allow no script. SharePoint: allow this console's domain under Site settings → HTML Field Security, then put this
+                into an Embed web part. Page values go into the address as ctx_&lt;name&gt;.
+              </Hint>
+            </Label>
+            <Label>
+              As a script
+              <Textarea readOnly rows={3} className="font-mono text-xs md:text-xs" value={scriptSnippet(e)} />
+              <Hint>
+                A chat button at the bottom of the page; with data-target="#element" the chat fills that element instead. It sends the page's
+                address and title as page_url and page_title (declare them under Page values to keep them; data-page="off" to not send them),
+                and data-ctx-&lt;name&gt; values. Needs a page that runs scripts (an intranet, a SharePoint SPFx web part).
+              </Hint>
+            </Label>
+          </>
         ) : null}
       </div>
       <div className="flex gap-2 border-t p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">

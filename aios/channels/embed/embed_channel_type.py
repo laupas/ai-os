@@ -49,7 +49,10 @@ class EmbedChannelType(ChannelType):
                 ),
             ),
             SetupStep(
-                text="Put the frame its page shows into the other site's page.",
+                text=(
+                    "Put the chat into the other site's page: as a frame, or as a script "
+                    "that adds a chat button (the embedded chat's card copies both)."
+                ),
                 details=[
                     "SharePoint: allow this console's domain under Site settings → HTML "
                     "Field Security, then add an Embed web part with the frame.",

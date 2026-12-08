@@ -877,8 +877,18 @@ metadata:
 enabled: true
 ```
 
-The page shows `<iframe src="https://ai-os.example.com/embed/qms-helpdesk?ctx_topic=capa">`
-(the card copies it). A page's value is `ctx_<name>` in the frame's address, or
+The chat goes into a page in one of two ways (the card copies both):
+
+- **A frame**, for pages that run no script of yours (a SharePoint Embed web part):
+  `<iframe src="https://ai-os.example.com/embed/qms-helpdesk?ctx_topic=capa">`.
+- **A script**, which puts a chat button at the bottom of the page, or with
+  `data-target="#element"` the chat into that element:
+  `<script src="https://ai-os.example.com/static/embed.js" data-embed="qms-helpdesk" data-ctx-topic="capa" async></script>`.
+  It sends the page's address and title as `page_url` and `page_title` by itself
+  (declare them under the page values to keep them; `data-page="off"` not to send
+  them). Further attributes: `data-height`, `data-label`, `data-color`,
+  `data-position="left"`. The frame is only loaded when the button is first opened.
+ A page's value is `ctx_<name>` in the frame's address, or
 posted by a script of the page once the frame says `aios-embed-ready`:
 `frame.contentWindow.postMessage({type: "aios-embed-context", page: {topic: "capa"}}, "https://ai-os.example.com")`.
 Only declared fields are kept, checked against the schema; the agent reads them as
