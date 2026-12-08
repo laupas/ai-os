@@ -12,6 +12,8 @@
  *   data-position   "right" (default) or "left"
  *   data-ctx-<name> a value for the agent, as ctx_<name> in the frame's address
  *   data-page       "off" to not send the page's address and title
+ *   data-origin     where ai-os is, for a copy of this script inline in the page
+ *                   (without src): https://ai-os.example.com
  *
  * The page's address and title go to the frame as page_url and page_title, with the
  * data-ctx values, once the frame says it is ready. ai-os keeps only the values the
@@ -23,7 +25,12 @@
     document.currentScript ||
     Array.prototype.slice.call(document.querySelectorAll('script[src*="/static/embed.js"]')).pop();
   if (!script) return;
-  var origin = new URL(script.src, location.href).origin;
+  // Copied into the page as an inline script, it has no src: data-origin says where ai-os is.
+  var origin = script.getAttribute("data-origin") || (script.src && new URL(script.src, location.href).origin);
+  if (!origin) {
+    console.error("ai-os embed: data-origin is missing");
+    return;
+  }
   var name = script.getAttribute("data-embed");
   if (!name) {
     console.error("ai-os embed: data-embed is missing");

@@ -48,6 +48,26 @@ function scriptSnippet(e: EmbeddedChat): string {
   return `<script src="${location.origin}/static/embed.js" data-embed="${e.name}"${ctx} async></script>`;
 }
 
+/** The script as a whole, inline, for pages that may not load a script from another
+ * site: the same loader, told where ai-os is with data-origin. */
+async function inlineSnippet(e: EmbeddedChat): Promise<string> {
+  const response = await fetch("/static/embed.js", { cache: "no-cache" });
+  if (!response.ok) throw new Error(`could not read embed.js (${response.status})`);
+  const code = (await response.text()).replace(/^\/\*[\s\S]*?\*\/\s*/, "");
+  const attributes = scriptSnippet(e)
+    .replace(/^<script src="[^"]*"/, "")
+    .replace(/ async><\/script>$/, "");
+  return `<script data-origin="${location.origin}"${attributes}>\n${code}</script>`;
+}
+
+async function copyInline(e: EmbeddedChat) {
+  try {
+    await copyText(await inlineSnippet(e), "inline script");
+  } catch (error) {
+    toast.error((error as Error).message);
+  }
+}
+
 async function copyText(text: string, what: string) {
   try {
     await navigator.clipboard.writeText(text);
@@ -96,6 +116,9 @@ export function EmbeddedChats() {
             </Button>
             <Button size="sm" variant="ghost" onClick={() => copyText(scriptSnippet(e), "script")} title="Copy the script (chat button)">
               <Copy /> script
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => copyInline(e)} title="Copy the script with its code inline (no link to another site)">
+              <Copy /> inline
             </Button>
             <Button size="sm" variant="outline" onClick={() => setEditing(e)}>
               <Pencil /> Edit
@@ -289,6 +312,15 @@ function EmbedForm({ embed: e, listing, onDone }: { embed: EmbeddedChat | null; 
                 and data-ctx-&lt;name&gt; values. Needs a page that runs scripts (an intranet, a SharePoint SPFx web part).
               </Hint>
             </Label>
+            <div className="space-y-1.5">
+              <Button type="button" size="sm" variant="outline" onClick={() => copyInline(e)}>
+                <Copy /> Copy the script inline
+              </Button>
+              <Hint className="block">
+                The same script with its code in the page instead of a link to embed.js, for pages that may not load scripts from another site.
+                The chat itself still comes from this console. A copy does not get later changes to embed.js.
+              </Hint>
+            </div>
           </>
         ) : null}
       </div>
