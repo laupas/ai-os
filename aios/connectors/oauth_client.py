@@ -12,6 +12,8 @@ from aios.connectors.oauth_metadata import OAuthMetadata
 log = logging.getLogger(__name__)
 
 TIMEOUT = aiohttp.ClientTimeout(total=20)
+MAX_FIELD_SIZE = 64 * 1024
+"""aiohttp stops at 8 KiB per header; monday's Content-Security-Policy is longer."""
 PREFERRED_AUTH = ("client_secret_basic", "client_secret_post", "none")
 
 
@@ -20,18 +22,23 @@ class OAuthClient:
     client registration (RFC 7591) and the token endpoint (authorization code with
     PKCE, refresh)."""
 
+    @staticmethod
+    def _session() -> aiohttp.ClientSession:
+        return aiohttp.ClientSession(timeout=TIMEOUT, max_field_size=MAX_FIELD_SIZE)
+
     async def discover(self, server_url: str) -> OAuthMetadata:
         origin = "{0.scheme}://{0.netloc}".format(urlsplit(server_url))
-        async with aiohttp.ClientSession(timeout=TIMEOUT) as session:
+        async with self._session() as session:
             resource_meta = await self._get_json(
                 session, urljoin(origin, "/.well-known/oauth-protected-resource")
             )
             resource = (resource_meta or {}).get("resource") or server_url
             servers = (resource_meta or {}).get("authorization_servers") or [origin]
-            issuer = servers[0].rstrip("/")
-            meta = await self._get_json(session, f"{issuer}/.well-known/oauth-authorization-server")
-            if meta is None:
-                meta = await self._get_json(session, f"{issuer}/.well-known/openid-configuration")
+            meta = None
+            for url in self._metadata_urls(servers[0]):
+                meta = await self._get_json(session, url)
+                if meta is not None:
+                    break
         if not meta or "authorization_endpoint" not in meta or "token_endpoint" not in meta:
             raise OAuthError(f"{origin} does not offer an OAuth sign-in")
         return OAuthMetadata(
@@ -46,6 +53,25 @@ class OAuthClient:
             or [],
         )
 
+    @staticmethod
+    def _metadata_urls(issuer: str) -> list[str]:
+        """Where an authorization server's metadata may be. For an issuer with a
+        path (monday's `https://auth.monday.com/mcp`) RFC 8414 puts the well-known
+        part between host and path; some servers serve it after the path instead."""
+        parts = urlsplit(issuer.rstrip("/"))
+        origin = f"{parts.scheme}://{parts.netloc}"
+        path = parts.path
+        urls = [
+            f"{origin}/.well-known/oauth-authorization-server{path}",
+            f"{origin}/.well-known/openid-configuration{path}",
+        ]
+        if path:
+            urls += [
+                f"{origin}{path}/.well-known/oauth-authorization-server",
+                f"{origin}{path}/.well-known/openid-configuration",
+            ]
+        return urls
+
     async def register(self, meta: OAuthMetadata, redirect_uri: str) -> tuple[str, str | None, str]:
         """Registers ai-os as a client; returns its id, its secret and how it
         authenticates at the token endpoint."""
@@ -59,7 +85,7 @@ class OAuthClient:
             "response_types": ["code"],
             "token_endpoint_auth_method": method,
         }
-        async with aiohttp.ClientSession(timeout=TIMEOUT) as session:
+        async with self._session() as session:
             async with session.post(meta.registration_endpoint, json=body) as response:
                 data = await self._json(response, "registering ai-os")
         return (
@@ -87,7 +113,7 @@ class OAuthClient:
             if auth_method == "client_secret_post" and client_secret:
                 form["client_secret"] = client_secret
         try:
-            async with aiohttp.ClientSession(timeout=TIMEOUT) as session:
+            async with self._session() as session:
                 async with session.post(token_endpoint, data=form, headers=headers) as response:
                     data = await self._json(response, "getting a token")
         except (aiohttp.ClientError, TimeoutError) as exc:
