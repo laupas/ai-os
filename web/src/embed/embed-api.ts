@@ -111,6 +111,20 @@ export interface EmbedInfo {
   allowed_origins: string[];
   /** "anonymous": the frame gets a guest session by itself, without a sign-in. */
   access: "signed_in" | "anonymous";
+  appearance: EmbedAppearance;
+}
+
+/** How the chat looks; the frame uses the colours, header and hint. */
+export interface EmbedAppearance {
+  mode: "system" | "light" | "dark";
+  accent: string;
+  show_header: boolean;
+  placeholder: string;
+  button_label: string;
+  button_color: string;
+  button_position: "right" | "left";
+  panel_width: number;
+  panel_height: number;
 }
 
 export interface Handoff {

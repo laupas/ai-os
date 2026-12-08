@@ -7,9 +7,10 @@
  *   data-embed      the embedded chat's name (required)
  *   data-target     a CSS selector: the chat fills that element instead of a floating button
  *   data-height     the inline chat's height (default 640px)
- *   data-label      the floating button's title (default: Chat)
- *   data-color      the floating button's colour (default #4f46e5)
- *   data-position   "right" (default) or "left"
+ *   data-label      the floating button's title
+ *   data-color      the floating button's colour (#rrggbb)
+ *   data-position   "right" or "left"
+ *                   (these three default to the embedded chat's appearance settings)
  *   data-ctx-<name> a value for the agent, as ctx_<name> in the frame's address
  *   data-page       "off" to not send the page's address and title
  *   data-origin     where ai-os is, for a copy of this script inline in the page
@@ -78,10 +79,17 @@
     target.appendChild(box);
   }
 
-  function bubble() {
-    var color = script.getAttribute("data-color") || "#4f46e5";
-    var side = script.getAttribute("data-position") === "left" ? "left" : "right";
-    var label = script.getAttribute("data-label") || "Chat";
+  // The button's look: the embedded chat's settings, unless an attribute says otherwise.
+  function setting(attribute, value, fallback) {
+    return script.getAttribute(attribute) || value || fallback;
+  }
+
+  function bubble(look) {
+    var color = setting("data-color", look.button_color, "#4f46e5");
+    var side = setting("data-position", look.button_position, "right") === "left" ? "left" : "right";
+    var label = setting("data-label", look.button_label, "Chat");
+    var width = (look.panel_width || 400) + "px";
+    var height = (look.panel_height || 640) + "px";
     var chat = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
     var close = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
@@ -100,7 +108,7 @@
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-label", label);
     panel.style.cssText =
-      "position:fixed;bottom:88px;" + side + ":20px;z-index:2147483647;width:400px;height:640px;" +
+      "position:fixed;bottom:88px;" + side + ":20px;z-index:2147483647;width:" + width + ";height:" + height + ";" +
       "max-width:calc(100vw - 40px);max-height:calc(100vh - 108px);border-radius:16px;overflow:hidden;" +
       "box-shadow:0 12px 40px rgba(0,0,0,.3);background:#fff;display:none";
 
@@ -117,14 +125,31 @@
     document.body.appendChild(button);
   }
 
-  function start() {
+  function start(look) {
     var selector = script.getAttribute("data-target");
-    if (!selector) return bubble();
+    if (!selector) return bubble(look);
     var target = document.querySelector(selector);
     if (target) inline(target);
     else console.error("ai-os embed: no element matches " + selector);
   }
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
-  else start();
+  // The embedded chat's look, read across origins (ai-os allows it for the chat's own
+  // sites); without it, the defaults and the attributes.
+  function begin() {
+    fetch(origin + "/embed/" + encodeURIComponent(name) + "/info", { credentials: "omit" })
+      .then(function (response) {
+        return response.ok ? response.json() : {};
+      })
+      .then(
+        function (info) {
+          start(info.appearance || {});
+        },
+        function () {
+          start({});
+        }
+      );
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", begin);
+  else begin();
 })();

@@ -70,3 +70,19 @@ def test_anonymous_access_needs_a_guest_user() -> None:
     with pytest.raises(ValidationError):
         _embed(access="anonymous")
     assert _embed(access="anonymous", guest_user="guest").anonymous
+
+
+def test_an_embed_knows_the_sites_it_allows_with_wildcards() -> None:
+    embed = _embed(allowed_origins=["https://intranet.example.com", "https://*.sharepoint.com"])
+    assert embed.allows("https://intranet.example.com")
+    assert embed.allows("https://contoso.sharepoint.com")
+    assert not embed.allows("https://sharepoint.com")
+    assert not embed.allows("https://evil.com")
+    assert not embed.allows("https://evilsharepoint.com")
+
+
+def test_appearance_values_are_checked() -> None:
+    assert _embed(appearance={"accent": "teal", "mode": "dark"}).appearance.accent == "teal"
+    for bad in [{"accent": "pink"}, {"button_color": "red"}, {"panel_width": 10}]:
+        with pytest.raises(ValidationError):
+            _embed(appearance=bad)

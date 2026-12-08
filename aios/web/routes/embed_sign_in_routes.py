@@ -48,14 +48,24 @@ class EmbedSignInRoutes(WebRoutes):
         app.router.add_post("/api/embeds/{id}/handoffs/{handoff}", self._confirm)
 
     async def _info(self, request: web.Request) -> web.Response:
+        """What the frame shows before anything else, and how it looks. The script
+        on another site's page reads it too (for the chat button), so a page of the
+        embed's own sites may read it across origins: only this, never with
+        credentials, and no other route answers CORS."""
         embed = self._embed(request)
+        headers = {"Vary": "Origin"}
+        origin = request.headers.get("Origin")
+        if origin and embed.allows(origin):
+            headers["Access-Control-Allow-Origin"] = origin
         return web.json_response(
             {
                 "title": embed.title,
                 "greeting": embed.greeting,
                 "allowed_origins": embed.allowed_origins,
                 "access": embed.access,
-            }
+                "appearance": embed.appearance.model_dump(mode="json"),
+            },
+            headers=headers,
         )
 
     async def _guest(self, request: web.Request) -> web.Response:

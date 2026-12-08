@@ -292,7 +292,21 @@ export interface EmbeddedChat {
   /** "anonymous": visitors chat without signing in, as `guest_user`. */
   access: "signed_in" | "anonymous";
   guest_user: string | null;
+  appearance: EmbedAppearanceSettings;
   enabled: boolean;
+}
+
+/** How an embedded chat looks: the frame, and the chat button of the script. */
+export interface EmbedAppearanceSettings {
+  mode: "system" | "light" | "dark";
+  accent: string;
+  show_header: boolean;
+  placeholder: string;
+  button_label: string;
+  button_color: string;
+  button_position: "right" | "left";
+  panel_width: number;
+  panel_height: number;
 }
 
 /** One setup step of a channel, with the provider's page for it and what to watch out for. */

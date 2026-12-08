@@ -388,3 +388,15 @@ async def test_switching_back_to_signed_in_takes_the_guests_account(tmp_path) ->
         await c.client.put("/api/embeds/qms", json=EMBED, headers=W)
         guest = c.world.users.get("guest")
         assert guest is not None and not guest.has_account("embed", "qms")
+
+
+async def test_the_info_carries_the_look_and_only_its_sites_may_read_it(tmp_path) -> None:
+    async with Console(tmp_path, auth=PICK) as c:
+        await _setup(c, appearance={"accent": "teal", "button_label": "Fragen?"})
+        own = await c.client.get("/embed/qms/info", headers={"Origin": SITE})
+        assert own.headers["Access-Control-Allow-Origin"] == SITE
+        assert (await own.json())["appearance"]["button_label"] == "Fragen?"
+        other = await c.client.get("/embed/qms/info", headers={"Origin": "https://evil.com"})
+        assert "Access-Control-Allow-Origin" not in other.headers
+        console = await c.client.get("/api/login", headers={"Origin": SITE})
+        assert "Access-Control-Allow-Origin" not in console.headers

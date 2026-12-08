@@ -900,10 +900,18 @@ without signing in: the frame gets a session of its own by itself, and every vis
 chats as the guest user. Give that user a group of its own with nothing but `chat`
 (ai-os refuses a guest with any other right, at once), and pick an agent that writes
 nothing. Each visitor sees only the conversations of their own frame, no memories go
-into those turns, and visitors cannot answer approvals (an administrator can, in the
-console). The guest user's messages limit counts for all visitors together.
+into those turns, and nothing is put to a human there: a tool call that would ask
+for approval is refused at once, and so is asking the visitor a question with
+buttons (the agent asks in its reply). The guest user's messages limit counts for all visitors together.
 Anonymous means public: `allowed_origins` only decides who may frame the chat, and
 anyone with the address can open it.
+
+**Design** (`appearance`, under Design in the editor): light, dark or as the device,
+one of the console's colours, the title bar on or off, the message box's hint, and
+for the script's chat button its label, colour, side and panel size. The script reads
+them from `/embed/<name>/info`, the one route that answers a page of the embed's own
+sites across origins (never with credentials); its `data-label`, `data-color` and
+`data-position` win over them.
 
 **Signing in** needs the console's own login (any of its ways). The frame never
 shows a login and keeps no cookie: *Sign in* opens the console in a window of its

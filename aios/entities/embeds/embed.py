@@ -3,6 +3,7 @@ import re
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from aios.entities.embeds.embed_access_mode import EmbedAccessMode
+from aios.entities.embeds.embed_appearance import EmbedAppearance
 from aios.entities.embeds.embed_metadata import EmbedMetadata
 from aios.entities.users.audience_entry import AudienceEntry
 
@@ -35,10 +36,22 @@ class Embed(BaseModel):
     """How long one sign-in in the frame lasts."""
     metadata: EmbedMetadata = EmbedMetadata()
     access: EmbedAccessMode = EmbedAccessMode.SIGNED_IN
+    appearance: EmbedAppearance = EmbedAppearance()
     guest_user: str | None = None
     """With anonymous access: the user every visitor chats as (its id). Only the
     chat right, nothing more (`EmbedAccess.guest_problem`)."""
     enabled: bool = True
+
+    def allows(self, origin: str) -> bool:
+        """Whether a page of `origin` is one of `allowed_origins`."""
+        origin = origin.lower()
+        for allowed in self.allowed_origins:
+            scheme, star, host = allowed.partition("*.")
+            if not star and allowed == origin:
+                return True
+            if star and origin.startswith(scheme) and origin[len(scheme) :].endswith(f".{host}"):
+                return True
+        return False
 
     @property
     def anonymous(self) -> bool:

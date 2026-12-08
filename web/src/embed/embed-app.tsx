@@ -37,6 +37,7 @@ export function EmbedApp() {
   const [signedIn, setSignedIn] = useState(hasToken);
   useEffect(() => onSignedOut(() => setSignedIn(false)), []);
   const page = usePageContext(info.data?.allowed_origins);
+  useEmbedTheme(info.data?.appearance);
   if (info.error) return <Centered><ErrorBox error={info.error} /></Centered>;
   if (!info.data) return <Centered><Loader2 className="size-5 animate-spin" /></Centered>;
   const anonymous = info.data.access === "anonymous";
@@ -60,6 +61,23 @@ function Visit({ onSignedIn }: { onSignedIn: () => void }) {
   }, []);
   if (error) return <Centered><ErrorBox error={error} /></Centered>;
   return <Centered><Loader2 className="size-5 animate-spin" /></Centered>;
+}
+
+/** The embed's colours, not the console's: set on <html> like the console's theme. */
+function useEmbedTheme(appearance: EmbedInfo["appearance"] | undefined) {
+  useEffect(() => {
+    if (!appearance) return;
+    const root = document.documentElement;
+    const dark = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      root.classList.toggle("dark", appearance.mode === "dark" || (appearance.mode === "system" && dark.matches));
+      [...root.classList].filter((c) => c.startsWith("theme-")).forEach((c) => root.classList.remove(c));
+      root.classList.add(`theme-${appearance.accent}`);
+    };
+    apply();
+    dark.addEventListener("change", apply);
+    return () => dark.removeEventListener("change", apply);
+  }, [appearance]);
 }
 
 function Centered({ children }: { children: React.ReactNode }) {
@@ -185,9 +203,15 @@ function Chat({ info, page, anonymous }: { info: EmbedInfo; page: Record<string,
     setToken(null);
   };
   return (
-    <div className="flex h-dvh flex-col">
-      <header className="flex shrink-0 items-center gap-1 border-b px-3 py-2">
-        <span className="min-w-0 flex-1 truncate font-semibold">{info.title}</span>
+    <div className="relative flex h-dvh flex-col">
+      <header
+        className={
+          info.appearance.show_header
+            ? "flex shrink-0 items-center gap-1 border-b px-3 py-2"
+            : "absolute right-2 top-2 z-10 flex items-center gap-1 rounded-full bg-background/80 backdrop-blur"
+        }
+      >
+        {info.appearance.show_header ? <span className="min-w-0 flex-1 truncate font-semibold">{info.title}</span> : null}
         <Button variant="ghost" size="icon-sm" title="Conversations" onClick={() => setListing(!listing)}>
           <History />
         </Button>
@@ -203,7 +227,7 @@ function Chat({ info, page, anonymous }: { info: EmbedInfo; page: Record<string,
       {listing ? (
         <ConversationList current={current} onChoose={choose} />
       ) : current ? (
-        <Thread id={current} onGone={() => choose(null)} anonymous={anonymous} />
+        <Thread id={current} onGone={() => choose(null)} anonymous={anonymous} placeholder={info.appearance.placeholder || undefined} />
       ) : (
         <>
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
@@ -212,7 +236,7 @@ function Chat({ info, page, anonymous }: { info: EmbedInfo; page: Record<string,
             </span>
             <p className="max-w-sm text-sm text-muted-foreground">{info.greeting || `Ask ${info.title}.`}</p>
           </div>
-          <Composer onSend={start} autoFocus />
+          <Composer onSend={start} autoFocus placeholder={info.appearance.placeholder || undefined} />
         </>
       )}
     </div>
@@ -244,7 +268,17 @@ function ConversationList({ current, onChoose }: { current: string | null; onCho
   );
 }
 
-function Thread({ id, onGone, anonymous }: { id: string; onGone: () => void; anonymous: boolean }) {
+function Thread({
+  id,
+  onGone,
+  anonymous,
+  placeholder,
+}: {
+  id: string;
+  onGone: () => void;
+  anonymous: boolean;
+  placeholder?: string;
+}) {
   const live = useLiveConversation(id, embedSource);
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -309,7 +343,7 @@ function Thread({ id, onGone, anonymous }: { id: string; onGone: () => void; ano
           ) : null}
         </div>
       </div>
-      {live.conversation?.writable ? <Composer onSend={send} onStop={stop} busy={live.running} /> : null}
+      {live.conversation?.writable ? <Composer onSend={send} onStop={stop} busy={live.running} placeholder={placeholder} /> : null}
     </>
   );
 }

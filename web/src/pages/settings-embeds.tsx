@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Loader2, Pencil, Plus, TriangleAlert } from "lucide-react";
+import { Copy, Loader2, MessageSquare, Pencil, Plus, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AudiencePicker } from "@/components/audience-picker";
@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
-import { api, type AudienceGroup, type EmbeddedChat } from "@/lib/api";
+import { api, type AudienceGroup, type EmbedAppearanceSettings, type EmbeddedChat } from "@/lib/api";
+import { THEMES } from "@/lib/theme";
 import { useConfirm } from "@/lib/confirm";
 import { cn } from "@/lib/utils";
 
@@ -20,6 +21,18 @@ type Listing = {
   groups: AudienceGroup[];
   users: { id: string; name: string }[];
   embeds: EmbeddedChat[];
+};
+
+const DEFAULT_LOOK: EmbedAppearanceSettings = {
+  mode: "system",
+  accent: "indigo",
+  show_header: true,
+  placeholder: "",
+  button_label: "Chat",
+  button_color: "#4f46e5",
+  button_position: "right",
+  panel_width: 400,
+  panel_height: 640,
 };
 
 const DEFAULT_FIELDS = {
@@ -160,6 +173,9 @@ function EmbedForm({ embed: e, listing, onDone }: { embed: EmbeddedChat | null; 
   const [enabled, setEnabled] = useState(e?.enabled ?? true);
   const [access, setAccess] = useState<EmbeddedChat["access"]>(e?.access ?? "signed_in");
   const [guest, setGuest] = useState(e?.guest_user ?? "");
+  const [look, setLook] = useState<EmbedAppearanceSettings>({ ...DEFAULT_LOOK, ...e?.appearance });
+  const setLookValue = <K extends keyof EmbedAppearanceSettings>(key: K, value: EmbedAppearanceSettings[K]) =>
+    setLook((current) => ({ ...current, [key]: value }));
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
@@ -186,6 +202,7 @@ function EmbedForm({ embed: e, listing, onDone }: { embed: EmbeddedChat | null; 
       },
       access,
       guest_user: access === "anonymous" ? guest || null : null,
+      appearance: look,
       enabled,
     };
     setBusy(true);
@@ -325,6 +342,7 @@ function EmbedForm({ embed: e, listing, onDone }: { embed: EmbeddedChat | null; 
             reads them as data from that page, not as instructions.
           </Hint>
         </Label>
+        <Appearance look={look} set={setLookValue} />
         <div className="flex flex-wrap items-end gap-4">
           <Label className="w-40">
             Sign-in lasts (hours)
@@ -382,5 +400,92 @@ function EmbedForm({ embed: e, listing, onDone }: { embed: EmbeddedChat | null; 
         ) : null}
       </div>
     </form>
+  );
+}
+
+/** The look of the frame and of the script's chat button. */
+function Appearance({
+  look,
+  set,
+}: {
+  look: EmbedAppearanceSettings;
+  set: <K extends keyof EmbedAppearanceSettings>(key: K, value: EmbedAppearanceSettings[K]) => void;
+}) {
+  return (
+    <div className="space-y-3 rounded-lg border p-3">
+      <div className="text-sm font-medium">Design</div>
+      <div className="flex flex-wrap gap-3">
+        <Label className="w-40">
+          Light or dark
+          <NativeSelect value={look.mode} onChange={(ev) => set("mode", ev.target.value as EmbedAppearanceSettings["mode"])}>
+            <option value="system">As the device</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </NativeSelect>
+        </Label>
+        <div className="space-y-1.5">
+          <div className="text-sm font-medium">Colour</div>
+          <div className="flex flex-wrap gap-1.5">
+            {THEMES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                title={t.label}
+                aria-label={t.label}
+                aria-pressed={look.accent === t.id}
+                onClick={() => set("accent", t.id)}
+                className={cn(`theme-${t.id}`, "size-7 rounded-full bg-primary ring-offset-2 ring-offset-background", look.accent === t.id && "ring-2 ring-ring")}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+      <label className="flex items-center gap-2 text-sm">
+        <Switch checked={look.show_header} onCheckedChange={(v) => set("show_header", v)} aria-label="Title bar" /> Title bar with the title and
+        the conversation buttons
+      </label>
+      <Label>
+        Hint in the message box
+        <Input value={look.placeholder} maxLength={100} onChange={(ev) => set("placeholder", ev.target.value)} placeholder="Message ai-os…" />
+      </Label>
+      <div className="space-y-2 border-t pt-3">
+        <div className="text-sm font-medium">Chat button (script)</div>
+        <div className="flex flex-wrap items-end gap-3">
+          <Label className="w-40">
+            Label
+            <Input value={look.button_label} maxLength={40} onChange={(ev) => set("button_label", ev.target.value)} />
+          </Label>
+          <Label className="w-28">
+            Colour
+            <Input type="color" className="h-9 p-1" value={look.button_color} onChange={(ev) => set("button_color", ev.target.value)} />
+          </Label>
+          <Label className="w-32">
+            Position
+            <NativeSelect value={look.button_position} onChange={(ev) => set("button_position", ev.target.value as "right" | "left")}>
+              <option value="right">Bottom right</option>
+              <option value="left">Bottom left</option>
+            </NativeSelect>
+          </Label>
+          <span
+            className="flex size-12 items-center justify-center rounded-full text-white shadow-md"
+            style={{ background: look.button_color }}
+            title={look.button_label}
+          >
+            <MessageSquare className="size-5" />
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <Label className="w-32">
+            Panel width (px)
+            <Input type="number" min={280} max={1200} value={look.panel_width} onChange={(ev) => set("panel_width", Number(ev.target.value) || 400)} />
+          </Label>
+          <Label className="w-32">
+            Panel height (px)
+            <Input type="number" min={320} max={1400} value={look.panel_height} onChange={(ev) => set("panel_height", Number(ev.target.value) || 640)} />
+          </Label>
+        </div>
+        <Hint className="block">The script's data-label, data-color and data-position, where set, win over these.</Hint>
+      </div>
+    </div>
   );
 }

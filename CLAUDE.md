@@ -138,7 +138,9 @@ Read `README.md` for what ai-os is. This file is the rules for changing it.
   `GuestAccounts`), who may hold no right but chat and voice
   (`EmbedAccess.guest_problem`, checked on save and every request); a visitor sees
   only conversations whose `context.visitor` is their session, and such turns get
-  no memories. Keep all three.
+  no memories, and `VisitorApprovalPolicy` refuses whatever would be asked (and
+  `ask_human`). Keep all four. `/embed/<id>/info` is the only route that answers CORS,
+  only to the embed's own `allowed_origins` and never with credentials; keep it so.
 
 - The audit trail (`<data>/audit.jsonl`, `AuditedDocumentStore`) records field
   names, and old and new values only where `AuditPolicy.show_values` is set. Never
