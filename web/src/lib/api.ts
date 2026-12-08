@@ -275,6 +275,23 @@ export interface WebhookDestination {
   missing: string[];
 }
 
+/** A chat in a frame on another site's page (`/embed/<name>`), with one agent. */
+export interface EmbeddedChat {
+  name: string;
+  path: string;
+  title: string;
+  description: string;
+  agent: string;
+  /** Groups as `group:<id>` or `everyone`; null: administrators only. */
+  available_to: string[] | null;
+  /** `https://host` or `https://*.host` of the pages that may frame it. */
+  allowed_origins: string[];
+  greeting: string;
+  session_hours: number;
+  metadata: { static: Record<string, string>; fields: Record<string, any> };
+  enabled: boolean;
+}
+
 /** One setup step of a channel, with the provider's page for it and what to watch out for. */
 export interface SetupStep {
   text: string;

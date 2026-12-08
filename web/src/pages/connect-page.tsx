@@ -1,0 +1,68 @@
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { CheckCircle2, Link2, Loader2 } from "lucide-react";
+import { useEffect } from "react";
+import { ErrorBox } from "@/components/page";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { api } from "@/lib/api";
+
+interface Handoff {
+  embed: string;
+  title: string;
+  agent: string;
+  allowed_origins: string[];
+  code: string;
+}
+
+/** Signs an embedded chat's frame in: opened by the frame in a window of its own,
+ * after the console's own sign-in. The user compares the code with the frame's and
+ * confirms; the frame then gets a session for that one chat. */
+export function ConnectPage({ embed = "", handoff = "" }: { embed?: string; handoff?: string }) {
+  const path = `/api/embeds/${encodeURIComponent(embed)}/handoffs/${encodeURIComponent(handoff)}`;
+  const info = useQuery({ queryKey: ["handoff", path], queryFn: () => api<Handoff>("GET", path), retry: false });
+  const confirm = useMutation({ mutationFn: () => api("POST", path) });
+  useEffect(() => {
+    if (!confirm.isSuccess) return;
+    const timer = window.setTimeout(() => window.close(), 1500);
+    return () => window.clearTimeout(timer);
+  }, [confirm.isSuccess]);
+  return (
+    <div className="flex min-h-dvh items-center justify-center p-4">
+      <Card className="w-full max-w-sm">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Link2 className="size-5" /> Sign in an embedded chat
+          </CardTitle>
+          <CardDescription>Only continue if you just clicked "Sign in" in this chat yourself.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {info.isLoading ? <Loader2 className="size-5 animate-spin" /> : null}
+          {info.error ? <ErrorBox error={info.error} /> : null}
+          {info.data && !confirm.isSuccess ? (
+            <>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+                <dt className="text-muted-foreground">Chat</dt>
+                <dd className="font-medium">{info.data.title}</dd>
+                <dt className="text-muted-foreground">Shown on</dt>
+                <dd className="break-all">{info.data.allowed_origins.join(", ")}</dd>
+              </dl>
+              <div className="rounded-lg bg-muted px-3 py-2 text-center">
+                <div className="text-xs text-muted-foreground">The chat shows this code</div>
+                <div className="font-mono text-2xl tracking-[0.3em]">{info.data.code}</div>
+              </div>
+              {confirm.error ? <ErrorBox error={confirm.error} /> : null}
+              <Button className="w-full" onClick={() => confirm.mutate()} disabled={confirm.isPending}>
+                {confirm.isPending ? <Loader2 className="animate-spin" /> : null} The code matches, sign in
+              </Button>
+            </>
+          ) : null}
+          {confirm.isSuccess ? (
+            <p className="flex items-center gap-2 text-sm">
+              <CheckCircle2 className="size-5 text-success" /> Signed in. This window closes; go back to the chat.
+            </p>
+          ) : null}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

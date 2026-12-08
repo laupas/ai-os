@@ -149,6 +149,7 @@ export function AskCard({
   context,
   answered: answeredElsewhere,
   onAnswered,
+  send = (option) => api("POST", `/api/approvals/${encodeURIComponent(id)}`, { answer: option }),
 }: {
   id: string;
   question: string;
@@ -157,12 +158,14 @@ export function AskCard({
   /** An answer given another way, by voice for instance. */
   answered?: string | null;
   onAnswered?: (option: string) => void;
+  /** Sends the answer; the console's approvals API unless an embedded chat has its own. */
+  send?: (option: string) => Promise<unknown>;
 }) {
   const [tapped, setAnswered] = useState<string | null>(null);
   const answered = answeredElsewhere ?? tapped;
   const answer = async (option: string) => {
     try {
-      await api("POST", `/api/approvals/${encodeURIComponent(id)}`, { answer: option });
+      await send(option);
       setAnswered(option);
       onAnswered?.(option);
     } catch (error) {

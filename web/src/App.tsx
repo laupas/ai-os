@@ -1,7 +1,7 @@
 import { AppShell, useNav } from "@/components/app-shell";
 import { ErrorBox, Loading } from "@/components/page";
 import { useEffect } from "react";
-import { useRoute } from "@/lib/router";
+import { restoreRoute, useRoute } from "@/lib/router";
 import { loadAccountAppearance } from "@/lib/theme";
 import { useLogin } from "@/lib/use-login";
 import { useMe } from "@/lib/use-me";
@@ -10,6 +10,7 @@ import { AppearancePage } from "@/pages/appearance-page";
 import { ApprovalsPage } from "@/pages/approvals-page";
 import { AuditPage } from "@/pages/audit-page";
 import { ChatPage } from "@/pages/chat/chat-page";
+import { ConnectPage } from "@/pages/connect-page";
 import { ConnectorsPage } from "@/pages/connectors-page";
 import { HealthPage } from "@/pages/health-page";
 import { LoginScreen } from "@/pages/login-page";
@@ -27,9 +28,11 @@ export function App() {
   const me = useMe();
   const email = me.data?.email;
   useEffect(() => {
-    if (email) void loadAccountAppearance();
+    if (!email) return;
+    void loadAccountAppearance();
+    restoreRoute();
   }, [email]);
-  const [route = "chat", routeArg] = useRoute();
+  const [route = "chat", routeArg, routeRest] = useRoute();
   // Git moved into Settings; an old #/git link still lands there.
   const [page, arg] = route === "git" ? ["settings", "git"] : [route, routeArg];
   // Appearance is everyone's, reached from the account box rather than the menu.
@@ -48,6 +51,8 @@ export function App() {
       </div>
     );
   }
+  // An embedded chat's sign-in, in a window of its own: no menu around it.
+  if (page === "connect") return <ConnectPage embed={arg} handoff={routeRest} />;
   const current = allowed.includes(page) ? page : "chat";
   const body = {
     chat: <ChatPage id={arg} />,

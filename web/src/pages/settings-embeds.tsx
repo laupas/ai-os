@@ -1,0 +1,275 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Copy, Loader2, Pencil, Plus, TriangleAlert } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { AudiencePicker } from "@/components/audience-picker";
+import { HistoryButton } from "@/components/history-button";
+import { ErrorBox, Loading } from "@/components/page";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Switch } from "@/components/ui/switch";
+import { api, type AudienceGroup, type EmbeddedChat } from "@/lib/api";
+import { useConfirm } from "@/lib/confirm";
+import { cn } from "@/lib/utils";
+
+type Listing = { own_login: boolean; agents: string[]; groups: AudienceGroup[]; embeds: EmbeddedChat[] };
+
+const DEFAULT_FIELDS = {
+  type: "object",
+  properties: { page_title: { type: "string", maxLength: 200, description: "The page the chat is on" } },
+};
+
+/** The frame to put into another site's page, with the page's values as `ctx_<name>`. */
+function snippet(e: EmbeddedChat): string {
+  const names = Object.keys(e.metadata.fields.properties ?? {});
+  const query = names.length ? `?${names.map((n) => `ctx_${n}=…`).join("&")}` : "";
+  return `<iframe src="${location.origin}${e.path}${query}" title="${e.title.replace(/"/g, "&quot;")}" style="width:100%;height:640px;border:0"></iframe>`;
+}
+
+/** The embedded chats, inside the embed channel's card in Settings → Channels. Unlike
+ * the channel's switch, a change applies at once. */
+export function EmbeddedChats() {
+  const { data, isLoading, error } = useQuery({ queryKey: ["embeds"], queryFn: () => api<Listing>("GET", "/api/embeds") });
+  const [editing, setEditing] = useState<EmbeddedChat | "new" | null>(null);
+  if (isLoading) return <Loading />;
+  if (error || !data) return <ErrorBox error={error} />;
+  const copy = async (e: EmbeddedChat) => {
+    try {
+      await navigator.clipboard.writeText(snippet(e));
+      toast.success("Copied the frame's HTML.");
+    } catch {
+      toast.error("Could not copy; select the address instead.");
+    }
+  };
+  return (
+    <div className="space-y-2 border-t pt-4">
+      <div className="flex items-center gap-2">
+        <span className="flex-1 text-sm font-medium">Embedded chats</span>
+        <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
+          <Plus /> New embedded chat
+        </Button>
+      </div>
+      {data.own_login ? null : (
+        <p className="flex items-center gap-1 text-xs text-destructive">
+          <TriangleAlert className="size-3" /> Embedded chats need the console's own login (Settings → Login).
+        </p>
+      )}
+      {data.embeds.length ? (
+        data.embeds.map((e) => (
+          <div key={e.name} className={cn("flex items-start gap-3 rounded-lg border p-3", !e.enabled && "opacity-70")}>
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium">{e.title}</span>
+                <Badge variant="outline">{e.agent}</Badge>
+                {e.enabled ? null : <Badge variant="secondary">off</Badge>}
+              </div>
+              {e.description ? <p className="text-sm text-muted-foreground">{e.description}</p> : null}
+              <p className="truncate font-mono text-xs text-muted-foreground">
+                {e.path} · on {e.allowed_origins.join(", ")}
+              </p>
+            </div>
+            <Button size="sm" variant="ghost" onClick={() => copy(e)} title="Copy the frame's HTML">
+              <Copy />
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setEditing(e)}>
+              <Pencil /> Edit
+            </Button>
+          </div>
+        ))
+      ) : (
+        <p className="text-sm text-muted-foreground">No embedded chats yet.</p>
+      )}
+      <Sheet open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
+        <SheetContent side="right" className="gap-0 p-0 sm:max-w-2xl">
+          {editing !== null ? <EmbedForm embed={editing === "new" ? null : editing} listing={data} onDone={() => setEditing(null)} /> : null}
+        </SheetContent>
+      </Sheet>
+    </div>
+  );
+}
+
+function EmbedForm({ embed: e, listing, onDone }: { embed: EmbeddedChat | null; listing: Listing; onDone: () => void }) {
+  const queryClient = useQueryClient();
+  const confirm = useConfirm();
+  const [name, setName] = useState("");
+  const [title, setTitle] = useState(e?.title ?? "");
+  const [description, setDescription] = useState(e?.description ?? "");
+  const [agent, setAgent] = useState(e?.agent ?? listing.agents[0] ?? "");
+  const [available, setAvailable] = useState<string[] | null>(e?.available_to ?? null);
+  const [origins, setOrigins] = useState((e?.allowed_origins ?? []).join("\n"));
+  const [greeting, setGreeting] = useState(e?.greeting ?? "");
+  const [hours, setHours] = useState(String(e?.session_hours ?? 8));
+  const [statics, setStatics] = useState<[string, string][]>(Object.entries(e?.metadata.static ?? {}));
+  const [fields, setFields] = useState(JSON.stringify(e?.metadata.fields ?? DEFAULT_FIELDS, null, 2));
+  const [enabled, setEnabled] = useState(e?.enabled ?? true);
+  const [busy, setBusy] = useState(false);
+
+  const save = async () => {
+    let parsedFields: unknown;
+    try {
+      parsedFields = JSON.parse(fields);
+    } catch {
+      return toast.error("Page values is not valid JSON.");
+    }
+    const value = {
+      title: title.trim(),
+      description: description.trim(),
+      agent,
+      available_to: available,
+      allowed_origins: origins
+        .split(/[\s,]+/)
+        .map((o) => o.trim())
+        .filter(Boolean),
+      greeting: greeting.trim(),
+      session_hours: Number(hours) || 8,
+      metadata: {
+        static: Object.fromEntries(statics.filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), v])),
+        fields: parsedFields,
+      },
+      enabled,
+    };
+    setBusy(true);
+    try {
+      if (e) await api("PUT", `/api/embeds/${encodeURIComponent(e.name)}`, value);
+      else await api("POST", "/api/embeds", { ...value, name: name.trim() });
+      toast.success("Saved. Applies at once.");
+      void queryClient.invalidateQueries({ queryKey: ["embeds"] });
+      onDone();
+    } catch (error) {
+      toast.error((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!e) return;
+    const ok = await confirm({
+      title: `Delete ${e.title}?`,
+      body: "Pages that show it get an empty frame. Its conversations are kept.",
+      action: "Delete",
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await api("DELETE", `/api/embeds/${encodeURIComponent(e.name)}`);
+      void queryClient.invalidateQueries({ queryKey: ["embeds"] });
+      onDone();
+    } catch (error) {
+      toast.error((error as Error).message);
+    }
+  };
+
+  return (
+    <form
+      className="flex h-full flex-col"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <SheetHeader className="border-b">
+        <SheetTitle>{e ? e.title : "New embedded chat"}</SheetTitle>
+        <SheetDescription>The chat with one agent, in a frame on another site's page. People sign in with the console's login.</SheetDescription>
+      </SheetHeader>
+      <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+        {e ? null : (
+          <Label>
+            Name
+            <Input required pattern="[a-z][a-z0-9\-]*" value={name} onChange={(ev) => setName(ev.target.value)} placeholder="qms-helpdesk" />
+            <Hint>Lower-case letters, digits and dashes. The frame's address is /embed/&lt;name&gt;.</Hint>
+          </Label>
+        )}
+        <Label>
+          Title
+          <Input required value={title} onChange={(ev) => setTitle(ev.target.value)} placeholder="QMS Helpdesk" />
+        </Label>
+        <Label>
+          Description
+          <Textarea rows={2} value={description} onChange={(ev) => setDescription(ev.target.value)} placeholder="The chat on the QMS start page." />
+        </Label>
+        <Label>
+          Agent
+          <NativeSelect value={agent} onChange={(ev) => setAgent(ev.target.value)}>
+            {listing.agents.map((a) => (
+              <option key={a}>{a}</option>
+            ))}
+          </NativeSelect>
+          <Hint>Every conversation here goes to this agent, with its grants and approvals.</Hint>
+        </Label>
+        <div className="space-y-1.5">
+          <div className="text-sm font-medium">Who may use it</div>
+          <AudiencePicker value={available} onChange={setAvailable} what="this embedded chat" groups={listing.groups} />
+          <Hint className="block">They must be allowed to use the agent as well.</Hint>
+        </div>
+        <Label>
+          Sites that may show it
+          <Textarea required rows={2} className="font-mono text-xs md:text-xs" value={origins} onChange={(ev) => setOrigins(ev.target.value)} placeholder="https://contoso.sharepoint.com" />
+          <Hint>One per line: https://host, or https://*.host for its subdomains. No path.</Hint>
+        </Label>
+        <Label>
+          Greeting
+          <Input value={greeting} onChange={(ev) => setGreeting(ev.target.value)} placeholder="Questions about the QMS?" />
+        </Label>
+        <div className="space-y-1.5">
+          <div className="text-sm font-medium">Fixed values for the agent</div>
+          {statics.map(([k, v], i) => (
+            <div key={i} className="flex gap-2">
+              <Input className="w-40 font-mono text-xs" value={k} placeholder="site" onChange={(ev) => setStatics((all) => all.map((s, j) => (j === i ? [ev.target.value, s[1]] : s)))} />
+              <Input className="flex-1" value={v} placeholder="QMS" onChange={(ev) => setStatics((all) => all.map((s, j) => (j === i ? [s[0], ev.target.value] : s)))} />
+              <Button type="button" variant="ghost" onClick={() => setStatics((all) => all.filter((_, j) => j !== i))}>
+                Remove
+              </Button>
+            </div>
+          ))}
+          <Button type="button" size="sm" variant="outline" onClick={() => setStatics((all) => [...all, ["", ""]])}>
+            <Plus /> Value
+          </Button>
+          <Hint className="block">The agent reads these as configuration.</Hint>
+        </div>
+        <Label>
+          Page values
+          <Textarea spellCheck={false} rows={8} className="font-mono text-xs md:text-xs" value={fields} onChange={(ev) => setFields(ev.target.value)} />
+          <Hint>
+            JSON schema of what the page may give, as ctx_&lt;name&gt; in the frame's address or posted by a script of the page. Others are dropped; the agent
+            reads them as data from that page, not as instructions.
+          </Hint>
+        </Label>
+        <div className="flex flex-wrap items-end gap-4">
+          <Label className="w-40">
+            Sign-in lasts (hours)
+            <Input type="number" min={1} max={720} value={hours} onChange={(ev) => setHours(ev.target.value)} />
+          </Label>
+          <label className="flex h-9 items-center gap-2 text-sm">
+            <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Embedded chat on" /> {enabled ? "On" : "Off"}
+          </label>
+        </div>
+        {e ? (
+          <Label>
+            The frame
+            <Textarea readOnly rows={3} className="font-mono text-xs md:text-xs" value={snippet(e)} />
+            <Hint>For SharePoint: allow this console's domain under Site settings → HTML Field Security, then put this into an Embed web part.</Hint>
+          </Label>
+        ) : null}
+      </div>
+      <div className="flex gap-2 border-t p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
+        <Button type="submit" disabled={busy} className="flex-1 sm:flex-none">
+          {busy ? <Loader2 className="animate-spin" /> : null}
+          {e ? "Save" : "Create"}
+        </Button>
+        <Button type="button" variant="outline" onClick={onDone}>
+          Cancel
+        </Button>
+        {e ? <HistoryButton kind="embeds" id={e.name} onRestored={onDone} /> : null}
+        <span className="flex-1" />
+        {e ? (
+          <Button type="button" variant="ghost" className="text-destructive" onClick={remove}>
+            Delete
+          </Button>
+        ) : null}
+      </div>
+    </form>
+  );
+}

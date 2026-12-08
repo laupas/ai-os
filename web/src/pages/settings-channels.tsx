@@ -11,6 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { api, type ChannelSetting, type SetupProblem, type SetupStep } from "@/lib/api";
 import { href } from "@/lib/router";
 import { cn } from "@/lib/utils";
+import { EmbeddedChats } from "./settings-embeds";
 import { WebhookDestinations } from "./settings-webhooks";
 
 
@@ -148,6 +149,7 @@ function ChannelCard({ channel: c }: { channel: ChannelSetting }) {
             </div>
           ) : null}
           {c.capabilities.includes("webhook") ? <WebhookDestinations /> : null}
+          {c.name === "embed" ? <EmbeddedChats /> : null}
         </CardContent>
       ) : null}
     </Card>

@@ -29,6 +29,24 @@ const EMPTY: LiveState = {
   error: null,
 };
 
+/** Where a conversation is read from and its events come from: the console's API,
+ * or an embedded chat's (which signs in with a token instead of the cookie). */
+export interface LiveSource {
+  read(id: string): Promise<Conversation>;
+  /** Calls `onOpen` on every (re)connection and `onEvent` per event; returns a closer. */
+  events(id: string, onOpen: () => void, onEvent: (event: ConversationEvent) => void): () => void;
+}
+
+export const consoleSource: LiveSource = {
+  read: (id) => api<Conversation>("GET", `/api/conversations/${encodeURIComponent(id)}`),
+  events: (id, onOpen, onEvent) => {
+    const source = new EventSource(`/api/conversations/${encodeURIComponent(id)}/events`);
+    source.onopen = onOpen;
+    source.onmessage = (raw) => onEvent(JSON.parse(raw.data) as ConversationEvent);
+    return () => source.close();
+  },
+};
+
 const byTime = (a: Message, b: Message) => a.created_at.localeCompare(b.created_at);
 
 /** Adds messages by id. A recorded reply ends the streamed preview, recorded steps
@@ -50,13 +68,13 @@ function mergeInto(s: LiveState, incoming: Message[]): LiveState {
  * event is shown once. The history is reloaded every time the stream (re)connects,
  * which covers whatever happened while it was not connected; the server replays the
  * steps and text of a turn that is still running. */
-export function useLiveConversation(id: string): LiveState {
+export function useLiveConversation(id: string, source: LiveSource = consoleSource): LiveState {
   const queryClient = useQueryClient();
   const [state, setState] = useState<LiveState>(EMPTY);
 
   const load = useCallback(async () => {
     try {
-      const conversation = await api<Conversation>("GET", `/api/conversations/${encodeURIComponent(id)}`);
+      const conversation = await source.read(id);
       setState((s) => {
         // Approvals asked while this tab was away come with the history, not as events.
         const known = new Set(s.approvals.map((a) => a.id));
@@ -67,15 +85,12 @@ export function useLiveConversation(id: string): LiveState {
     } catch (error) {
       setState((s) => ({ ...s, error }));
     }
-  }, [id]);
+  }, [id, source]);
 
   useEffect(() => {
     setState(EMPTY);
     void load();
-    const source = new EventSource(`/api/conversations/${encodeURIComponent(id)}/events`);
-    source.onopen = () => void load();
-    source.onmessage = (raw) => {
-      const event = JSON.parse(raw.data) as ConversationEvent;
+    const onEvent = (event: ConversationEvent) => {
       if (event.kind === "message" && event.message) {
         const message = event.message;
         setState((s) => {
@@ -104,8 +119,8 @@ export function useLiveConversation(id: string): LiveState {
         );
       }
     };
-    return () => source.close();
-  }, [id, load, queryClient]);
+    return source.events(id, () => void load(), onEvent);
+  }, [id, load, queryClient, source]);
 
   return state;
 }

@@ -5,6 +5,7 @@ from pydantic import ValidationError
 
 from aios.agents.agent_catalog import AgentCatalog
 from aios.entities.embeds.embed import Embed
+from aios.entities.users.group import Group
 from aios.entities.users.permission import Permission
 from aios.storage.collection import Collection
 from aios.web.embed_request import EmbedRequest
@@ -24,9 +25,16 @@ class EmbedSettingsRoutes(WebRoutes):
     one agent, with that agent's grants, not everything.
     """
 
-    def __init__(self, embeds: Collection[Embed], agents: AgentCatalog, own_login: bool) -> None:
+    def __init__(
+        self,
+        embeds: Collection[Embed],
+        agents: AgentCatalog,
+        groups: Collection[Group],
+        own_login: bool,
+    ) -> None:
         self._embeds = embeds
         self._agents = agents
+        self._groups = groups
         self._own_login = own_login
 
     def register(self, app: web.Application) -> None:
@@ -41,6 +49,7 @@ class EmbedSettingsRoutes(WebRoutes):
             {
                 "own_login": self._own_login,
                 "agents": sorted(a.id for a in self._agents.delegates()),
+                "groups": [{"id": g.id, "name": g.name} for g in self._groups.all()],
                 "embeds": [self._row(e) for e in sorted(self._embeds.all(), key=lambda e: e.id)],
             }
         )

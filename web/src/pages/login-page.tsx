@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { api, type LoginInfo } from "@/lib/api";
+import { rememberRoute } from "@/lib/router";
 
 /** Why a single sign-on came back without signing in, from `?login_error=`; read once and taken off the address. */
 function takeLoginError(): string | null {
@@ -78,7 +79,10 @@ export function LoginScreen({ info }: { info: LoginInfo }) {
           ) : info.mode === "sso" ? (
             <div className="grid gap-2">
               {(info.providers ?? []).map((p) => (
-                <Button key={p.id} asChild variant="outline" className="justify-start" onClick={() => setBusy(p.id)}>
+                <Button key={p.id} asChild variant="outline" className="justify-start" onClick={() => {
+                  setBusy(p.id);
+                  rememberRoute();
+                }}>
                   <a href={`/api/login/sso/start/${encodeURIComponent(p.id)}`}>
                     {busy === p.id ? <Loader2 className="animate-spin" /> : p.kind === "oidc" ? <KeyRound /> : <ProviderMark kind={p.kind} />} Sign in
                     with {p.label}

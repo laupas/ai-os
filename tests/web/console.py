@@ -500,7 +500,7 @@ class Console:
                     EmbedContextReader(),
                 ),
                 EmbedPageRoutes(self.embed_access, self.tmp_path / "static"),
-                EmbedSettingsRoutes(self.embeds, aw.agents, login is not None),
+                EmbedSettingsRoutes(self.embeds, aw.agents, w.groups, login is not None),
                 AgentRoutes(
                     aw.agents,
                     self.skills,

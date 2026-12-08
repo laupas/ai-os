@@ -8,8 +8,8 @@ from aios.channels.setup_step import SetupStep
 
 class EmbedChannelType(ChannelType):
     """The chat in a frame on other sites' pages. It needs no values: each embedded
-    chat is configured under Settings → Embedded chats, and people sign in with the
-    console's own login, in a window of its own."""
+    chat is configured in this channel's card (Settings → Channels), and people sign
+    in with the console's own login, in a window of its own."""
 
     def __init__(self, channel: EmbedChannel) -> None:
         self._channel = channel
@@ -44,8 +44,8 @@ class EmbedChannelType(ChannelType):
             ),
             SetupStep(
                 text=(
-                    "Add an embedded chat under Settings → Embedded chats: its agent, who "
-                    "may use it, and the sites that may show it."
+                    "Add an embedded chat below: its agent, who may use it, and the sites "
+                    "that may show it."
                 ),
             ),
             SetupStep(

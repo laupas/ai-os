@@ -74,3 +74,27 @@ function goAnyway(hash: string) {
 }
 
 export const goSaved = (...parts: string[]) => goAnyway(href(...parts));
+
+// A single sign-on leaves the page and comes back to /, without the hash. The route
+// it was started from is kept for the tab and taken up again once signed in.
+const AFTER_SIGN_IN = "aios-after-sign-in";
+
+/** Keeps the current route for after a sign-in that leaves the page. */
+export function rememberRoute() {
+  try {
+    if (location.hash.startsWith("#/")) sessionStorage.setItem(AFTER_SIGN_IN, location.hash);
+  } catch {
+    // Without storage the console opens at its start page; nothing else is lost.
+  }
+}
+
+/** Goes back to the route kept by `rememberRoute`, once. */
+export function restoreRoute() {
+  try {
+    const hash = sessionStorage.getItem(AFTER_SIGN_IN);
+    sessionStorage.removeItem(AFTER_SIGN_IN);
+    if (hash?.startsWith("#/") && !location.hash) location.hash = hash;
+  } catch {
+    // As above.
+  }
+}

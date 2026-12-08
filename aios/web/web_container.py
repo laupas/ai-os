@@ -379,6 +379,7 @@ class WebContainer(containers.DeclarativeContainer):
             EmbedSettingsRoutes,
             embeds=embeds,
             agents=agents,
+            groups=groups,
             own_login=providers.Callable(lambda login: login is not None, login),
         ),
         providers.Singleton(ArtifactRoutes, artifacts=artifacts, conversations=conversations),

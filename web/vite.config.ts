@@ -9,6 +9,12 @@ export default defineConfig({
   base: "/static/",
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": path.resolve(__dirname, "src") } },
-  server: { proxy: { "/api": "http://127.0.0.1:8099" } },
-  build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 900 },
+  server: { proxy: { "/api": "http://127.0.0.1:8099", "/embed": "http://127.0.0.1:8099" } },
+  build: {
+    outDir: "dist",
+    emptyOutDir: true,
+    chunkSizeWarningLimit: 900,
+    // The console, and the chat an embedded chat's frame shows (/embed/<id>).
+    rollupOptions: { input: { main: "index.html", embed: "embed.html" } },
+  },
 });
