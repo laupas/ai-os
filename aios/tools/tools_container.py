@@ -51,8 +51,9 @@ class ToolsContainer(containers.DeclarativeContainer):
     secret_extractor = providers.Dependency(default=None)
     code_library = providers.Dependency(default=None)
     artifact_publisher = providers.Dependency()
+    permissions = providers.Dependency()
 
-    guard = providers.Singleton(CollectionAccessGuard, registry=registry)
+    guard = providers.Singleton(CollectionAccessGuard, registry=registry, permissions=permissions)
 
     send_message = providers.Singleton(
         SendMessageTool, users=users, senders=senders, recorder=recorder
@@ -119,6 +120,6 @@ class ToolsContainer(containers.DeclarativeContainer):
     approval_rules = providers.List(
         providers.Singleton(SendMessageApprovalRule, users=users, authorizer=authorizer),
         providers.Singleton(SendWebhookApprovalRule, destinations=webhooks),
-        providers.Singleton(DataAccessApprovalRule, registry=registry),
+        providers.Singleton(DataAccessApprovalRule, registry=registry, permissions=permissions),
         providers.Singleton(ConfigChangeApprovalRule),
     )

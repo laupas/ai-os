@@ -18,6 +18,7 @@ class ConfigContainer(containers.DeclarativeContainer):
 
     agent = providers.Callable(lambda live: lambda: live.current().agent, live)
     approval = providers.Callable(lambda live: lambda: live.current().approval, live)
+    permissions = providers.Callable(lambda live: lambda: live.current().permissions, live)
     files = providers.Callable(lambda live: lambda: live.current().files, live)
     triggers = providers.Callable(lambda live: lambda: live.current().triggers, live)
     timezone = providers.Callable(lambda live: lambda: live.current().timezone, live)

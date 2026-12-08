@@ -15,7 +15,9 @@ from aios.config.store_config import StoreConfig
 from aios.config.store_updates_config import StoreUpdatesConfig
 from aios.config.triggers_config import TriggersConfig
 from aios.config.web_config import WebConfig
-from aios.storage.agent_access import AgentAccess
+from aios.entities.agents.data_access import DataAccess
+from aios.entities.agents.permission_values import PermissionValues
+from aios.entities.agents.tool_approval import ToolApproval
 
 
 class AppConfig(BaseModel):
@@ -46,8 +48,19 @@ class AppConfig(BaseModel):
     mcp_servers: dict[str, dict[str, Any]] = {}
     """External MCP servers, in Claude Code's `.mcp.json` shape. Copied into the
     connectors on the first start and not read again; manage them in the console."""
-    collection_access: dict[str, AgentAccess] = {}
-    """Overrides the agent access of a collection, by collection name."""
+    permissions: dict[str, ToolApproval | DataAccess] = {}
+    """What agents may do, whichever agent it is, unless an agent's own
+    `permissions` say otherwise: a tool (`mcp__<connector>__*` for all of a
+    connector's) to `ask`, `allow` or `deny`, and `data:<collection>` to `none`,
+    `read`, `ask` or `write`. `deny` and `none` here are final; an agent cannot
+    override them. A tool left out runs without asking, unless a code connector's
+    manifest asks for it; a collection left out is `none`. Formerly `approval.tools`
+    (`always`, `deny`) and `collection_access`, which are still read."""
+
+    @field_validator("permissions", mode="before")
+    @classmethod
+    def _parse_permissions(cls, value: Any) -> dict[str, ToolApproval | DataAccess]:
+        return PermissionValues.parse(value)
 
     @field_validator("timezone")
     @classmethod
@@ -64,6 +77,7 @@ class AppConfig(BaseModel):
         if isinstance(data, dict):
             data = cls._channels_as_one_map(data)
             data = cls._schedules_as_triggers(data)
+            data = cls._older_permissions(data)
         # Until 2026-11-06 trading was part of ai-os, with its limits as `trading:`
         # here. Refused rather than ignored: ignoring it would drop the limits.
         if isinstance(data, dict) and "trading" in data:
@@ -106,6 +120,28 @@ class AppConfig(BaseModel):
             access.setdefault("triggers", access.pop("schedules"))
             access.pop("schedules", None)
             data["collection_access"] = access
+        return data
+
+    @staticmethod
+    def _older_permissions(data: dict[str, Any]) -> dict[str, Any]:
+        """Until 2026-12-08 tools were set under `approval` (`tools`, and before that
+        `always` and `deny`) and collections under `collection_access`. Read into
+        `permissions`; what `permissions` itself says wins."""
+        approval = data.get("approval")
+        older: dict[str, Any] = {}
+        if isinstance(approval, dict) and {"tools", "always", "deny"} & approval.keys():
+            approval = dict(approval)
+            older |= {name: "ask" for name in approval.pop("always", None) or []}
+            older |= {name: "deny" for name in approval.pop("deny", None) or []}
+            older |= approval.pop("tools", None) or {}
+            data = {**data, "approval": approval}
+        access = data.get("collection_access")
+        if "collection_access" in data:
+            data = {k: v for k, v in data.items() if k != "collection_access"}
+            if isinstance(access, dict):
+                older |= {PermissionValues.data_key(str(k)): v for k, v in access.items()}
+        if older:
+            data["permissions"] = {**older, **(data.get("permissions") or {})}
         return data
 
     def enabled_channels(self) -> list[str]:

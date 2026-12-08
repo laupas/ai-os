@@ -6,8 +6,9 @@ from pydantic import ValidationError
 
 from aios.config.app_config import AppConfig
 from aios.config.config_yaml_editor import ConfigYamlEditor
+from aios.entities.agents.permission_values import DATA_PREFIX, PermissionValues
 from aios.entities.users.permission import Permission
-from aios.storage.collection_access_overrides import CollectionAccessOverrides
+from aios.storage.configurable_collections import ConfigurableCollections
 from aios.web.aios_yaml_file import AiosYamlFile
 from aios.web.request_body import RequestBody
 from aios.web.section_request import SectionRequest
@@ -19,7 +20,7 @@ EDITABLE = [
     "triggers",
     "agent",
     "approval",
-    "collection_access",
+    "permissions",
     "api_docs",
     "rate_limits",
     "store_updates",
@@ -33,11 +34,11 @@ class SettingsSectionRoutes(WebRoutes):
 
     A save changes only that section, keeps the comments of what stays, is checked
     against the model ai-os reads the file with, and is a commit like any other
-    save of aios.yaml. It applies within seconds, `collection_access` after a restart.
+    save of aios.yaml. It applies within seconds.
     """
 
     def __init__(
-        self, config: AiosYamlFile, collections: CollectionAccessOverrides | None = None
+        self, config: AiosYamlFile, collections: ConfigurableCollections | None = None
     ) -> None:
         self._config = config
         self._collections = collections
@@ -71,8 +72,12 @@ class SettingsSectionRoutes(WebRoutes):
         if key not in EDITABLE:
             raise web.HTTPNotFound(text=f"{key} is edited on the aios.yaml tab")
         body = await RequestBody.parse(request, SectionRequest)
-        if key == "collection_access" and isinstance(body.value, dict):
-            fixed = sorted(set(body.value) - set(self._defaults()))
+        if key == "permissions" and isinstance(body.value, dict):
+            fixed = sorted(
+                k
+                for k in body.value
+                if PermissionValues.is_data(k) and k[len(DATA_PREFIX) :] not in self._defaults()
+            )
             if fixed:
                 raise web.HTTPBadRequest(text=f"agent access is fixed for {', '.join(fixed)}")
         try:

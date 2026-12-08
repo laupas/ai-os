@@ -31,9 +31,9 @@ from aios.entities.variables.variable import Variable
 from aios.entities.webhooks.webhook_destination import WebhookDestination
 from aios.storage.agent_access import AgentAccess
 from aios.storage.collection import Collection
-from aios.storage.collection_access_overrides import CollectionAccessOverrides
 from aios.storage.collection_definition import CollectionDefinition
 from aios.storage.collection_registry import CollectionRegistry
+from aios.storage.configurable_collections import ConfigurableCollections
 from aios.storage.json_file_document_store import JsonFileDocumentStore
 from aios.storage.jsonl_append_log import JsonlAppendLog
 
@@ -47,7 +47,6 @@ class StorageContainer(containers.DeclarativeContainer):
     """
 
     data_dir = providers.Dependency()
-    access_overrides = providers.Dependency(default={})
     config_dir = providers.Dependency()
     clock = providers.Dependency()
 
@@ -118,9 +117,9 @@ class StorageContainer(containers.DeclarativeContainer):
         state=document_store,
         runtime_fields={"triggers": ["last_fired_at"]},
     )
-    collection_overrides = providers.Singleton(
-        CollectionAccessOverrides, overrides=access_overrides
-    )
+    # Those whose access `permissions` may set (`data:<name>`), checked per call
+    # (`PermissionSettings`); their own access is the default.
+    collection_overrides = providers.Singleton(ConfigurableCollections)
 
     users_definition = providers.Singleton(
         collection_overrides.provided.apply.call(
@@ -199,7 +198,7 @@ class StorageContainer(containers.DeclarativeContainer):
     )
 
     # Not through `collection_overrides`: an agent that could write these could grant itself
-    # anything, so `collection_access` in config.yaml cannot open them.
+    # anything, so `permissions` in aios.yaml cannot open them.
     agents_definition = providers.Singleton(
         CollectionDefinition, name="agents", entity=Agent, agent_access=AgentAccess.NONE
     )

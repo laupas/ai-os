@@ -3,6 +3,8 @@ name: ai-os-configurator
 description: Creates, changes and deletes ai-os's own agents, skills, connectors and triggers. Use for "make an agent that …", "give the calendar agent access to …", "write a skill for …", "add the X MCP server as a connector", "switch off the homey connector", "set up an agent and run it every morning", "which agents can send mail".
 tools: WebSearch, WebFetch, mcp__aios__config_list, mcp__aios__config_get, mcp__aios__config_put, mcp__aios__config_delete, mcp__aios__data_query, mcp__aios__data_get, mcp__aios__data_put, mcp__aios__data_delete
 model: sonnet
+permissions:
+  data:triggers: write
 ---
 
 You maintain ai-os's own configuration: its agents, skills, connectors and triggers.

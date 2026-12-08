@@ -16,7 +16,8 @@ import { cn } from "@/lib/utils";
 
 // The aios.yaml sections the forms edit, one PUT per section. What is not set
 // stays out of the file, so its default applies; each save is a commit and
-// applies at once, except collection access, which the restart banner then offers.
+// applies at once. Approvals and Data access are two views of `permissions`: each
+// saves its own keys and keeps the other's.
 
 type Section = SettingsSections["sections"][string];
 
@@ -387,8 +388,9 @@ function AgentsForm({ section }: { section: Section }) {
 
 // ─── Approvals ──────────────────────────────────────────────────────────────
 
-export function ApprovalsSettingsPanel() {
+export function PermissionsPanel() {
   const agents = useQuery({ queryKey: ["agents"], queryFn: () => api<AgentsData>("GET", "/api/agents") });
+  const sections = useSections();
   // Every tool name ai-os knows: a connector's are known once it has run, here or in a turn.
   const known = useMemo(() => {
     const names = new Set<string>();
@@ -396,15 +398,21 @@ export function ApprovalsSettingsPanel() {
     return names;
   }, [agents.data]);
   const connectors = agents.data?.connectors.map((c) => c.name) ?? [];
+  if (sections.isLoading) return <Loading />;
+  if (sections.error || !sections.data) return <ErrorBox error={sections.error} />;
+  const s = sections.data.sections;
   return (
-    <Loaded>
-      {(s) => (
-        <div className="space-y-3">
-          <ToolLookup data={agents.data} />
-          <ApprovalsForm key={JSON.stringify(s.approval.value)} section={s.approval} known={known} connectors={connectors} />
-        </div>
-      )}
-    </Loaded>
+    <div className="space-y-3">
+      <ToolLookup data={agents.data} />
+      <PermissionsForm
+        key={JSON.stringify([s.approval.value, s.permissions.value])}
+        approval={s.approval}
+        permissions={s.permissions}
+        defaults={sections.data.collections ?? {}}
+        known={known}
+        connectors={connectors}
+      />
+    </div>
   );
 }
 
@@ -450,8 +458,8 @@ function ToolLookup({ data }: { data: AgentsData | undefined }) {
   );
 }
 
-/** The section as written: `tools`, or the former `always` and `deny` lists, read
- * the way ApprovalConfig reads them. A save writes `tools` only. */
+/** The former `approval.tools`, `always` and `deny`, read the way AppConfig reads
+ * them into `permissions`. A save moves them there. */
 function toolSettings(value: Values): Record<string, ToolApproval> {
   const list = (key: string) => (Array.isArray(value[key]) ? (value[key] as string[]) : []);
   return {
@@ -461,43 +469,69 @@ function toolSettings(value: Values): Record<string, ToolApproval> {
   };
 }
 
-function ApprovalsForm({ section, known, connectors }: { section: Section; known: Set<string>; connectors: string[] }) {
-  const raw = isPlain(section.value) ? section.value : {};
-  const initial: Values = { ...(raw.timeout_seconds !== undefined ? { timeout_seconds: raw.timeout_seconds } : {}), tools: toolSettings(raw) };
-  const [values, setValues] = useState<Values>(initial);
-  const save = useSave();
-  const schema = section.schema.$ref ? section.schema.$defs[String(section.schema.$ref).split("/").pop()!] : section.schema;
-  const tools = values.tools as Record<string, ToolApproval>;
-  const set = (key: string, value: unknown) =>
-    setValues((v) => {
-      const next = { ...v };
-      if (value === undefined) delete next[key];
-      else next[key] = value;
-      return next;
-    });
-  const migrated = "always" in raw || "deny" in raw;
-  const dirty = migrated || JSON.stringify(values) !== JSON.stringify(initial);
-  const body = () => {
-    const out: Values = { ...values };
-    if (!Object.keys(tools).length) delete out.tools;
-    return Object.keys(out).length ? out : null;
+/** `permissions` as written, split into tools and collections (`data:…`). */
+function permissionsOf(section: Section): { tools: Record<string, ToolApproval>; data: Record<string, string> } {
+  const all = (isPlain(section.value) ? section.value : {}) as Record<string, string>;
+  const pick = (data: boolean) => Object.fromEntries(Object.entries(all).filter(([k]) => k.startsWith("data:") === data));
+  return { tools: pick(false) as Record<string, ToolApproval>, data: pick(true) };
+}
+
+const orNull = (v: Record<string, unknown>) => (Object.keys(v).length ? v : null);
+
+/** The global `permissions` (tools and collections) and how long an approval
+ * waits, saved together. Every agent gets these unless its own page says otherwise. */
+function PermissionsForm({
+  approval,
+  permissions,
+  defaults,
+  known,
+  connectors,
+}: {
+  approval: Section;
+  permissions: Section;
+  defaults: Record<string, string>;
+  known: Set<string>;
+  connectors: string[];
+}) {
+  const raw = isPlain(approval.value) ? approval.value : {};
+  const current = permissionsOf(permissions);
+  const initial = {
+    timeout: raw.timeout_seconds as number | undefined,
+    tools: { ...toolSettings(raw), ...current.tools } as Record<string, ToolApproval>,
+    // By collection name; `*` for all of them.
+    data: Object.fromEntries(Object.entries(current.data).map(([k, v]) => [k.slice(5), v])) as Record<string, string>,
   };
+  const [values, setValues] = useState(initial);
+  const save = useSave();
+  const schema = approval.schema.$ref ? approval.schema.$defs[String(approval.schema.$ref).split("/").pop()!] : approval.schema;
+  const migrated = "always" in raw || "deny" in raw || "tools" in raw;
+  const dirty = migrated || JSON.stringify(values) !== JSON.stringify(initial);
+  const body = () => ({
+    permissions: orNull({ ...values.tools, ...Object.fromEntries(Object.entries(values.data).map(([k, v]) => [`data:${k}`, v])) }),
+    // `approval` keeps only the timeout.
+    approval: values.timeout !== undefined ? { timeout_seconds: values.timeout } : null,
+  });
   return (
     <SectionCard
-      title="Approvals"
-      description="Whether a tool asks a person first, runs without asking, or is never allowed, whichever agent calls it. An agent's own setting (on its page) overrides ask and no approval, never denied. Applies at once."
+      title="Permissions"
+      description={
+        <>
+          What every agent may do, unless its own page says otherwise. Never allow and No access here hold for every agent; without the administer right, an agent can only get less. Applies at once.
+        </>
+      }
       dirty={dirty}
-      onSave={() => void save({ approval: body() })}
+      onSave={() => void save(body())}
     >
-      {migrated ? <Hint>Written as the former always and deny lists; Save writes them as the settings below.</Hint> : null}
-      <ToolSettings value={tools} known={known} connectors={connectors} onChange={(v) => set("tools", v)} />
+      {migrated ? <Hint>Partly written the former way, under approval; Save moves it to permissions.</Hint> : null}
+      <ToolSettings value={values.tools} known={known} connectors={connectors} onChange={(tools) => setValues((v) => ({ ...v, tools }))} />
+      <DataSettings value={values.data} defaults={defaults} onChange={(data) => setValues((v) => ({ ...v, data }))} />
       <DurationField
         label="Answer within"
         hint="An approval nobody answers is taken as No after this long."
-        seconds={values.timeout_seconds as number | undefined}
+        seconds={values.timeout}
         fallback={schema.properties.timeout_seconds.default}
         unit="hours"
-        onChange={(s) => set("timeout_seconds", s)}
+        onChange={(timeout) => setValues((v) => ({ ...v, timeout }))}
       />
     </SectionCard>
   );
@@ -688,67 +722,57 @@ function VoiceCard() {
   );
 }
 
-// ─── Data access ────────────────────────────────────────────────────────────
+// ─── Data permissions ────────────────────────────────────────────────────────────
 
-const ACCESS: Record<string, string> = { none: "No access", read: "Read", write: "Read and write" };
+const ACCESS: Record<string, string> = { none: "No access", read: "Read", ask: "Read, write after a yes", write: "Read and write" };
 const COLLECTION_HINT: Record<string, string> = {
   users: "people ai-os knows, their accounts and notes",
-  roles: "roles and their permissions",
+  groups: "groups and their rights",
   conversations: "chats and their messages",
   approvals: "questions asked and answered",
   memories: "what agents keep for later",
   triggers: "runs started on time or by webhook",
 };
 
-export function DataAccessPanel() {
-  const { data, isLoading, error } = useSections();
-  if (isLoading) return <Loading />;
-  if (error || !data) return <ErrorBox error={error} />;
-  const section = data.sections.collection_access;
-  return <DataAccessForm key={JSON.stringify(section.value)} section={section} defaults={data.collections ?? {}} />;
-}
-
-function DataAccessForm({ section, defaults }: { section: Section; defaults: Record<string, string> }) {
-  const initial = (isPlain(section.value) ? section.value : {}) as Record<string, string>;
-  const [values, setValues] = useState<Record<string, string>>(initial);
-  const save = useSave();
-  const dirty = JSON.stringify(values) !== JSON.stringify(initial);
+/** One setting per collection of stored data (`data:<name>`), as in aios.yaml: a
+ * collection it does not name is No access for every agent. */
+function DataSettings({ value, defaults, onChange }: { value: Record<string, string>; defaults: Record<string, string>; onChange: (v: Record<string, string>) => void }) {
   return (
-    <SectionCard
-      title="Data access"
-      description="How far agents may reach into ai-os's own data through the data tools, whatever agent asks. Agents, skills, connectors and variables are never reachable: an agent that could change those could grant itself anything. Applies after a restart."
-      dirty={dirty}
-      onSave={() => void save({ collection_access: Object.keys(values).length ? values : null })}
-    >
+    <div className="space-y-2">
+      <div className="text-sm font-medium">Data</div>
+      <Hint>
+        How far agents reach into ai-os's own data through the data tools: the default every agent has, unless its own page gives it less. Agents, skills, connectors and variables are never reachable: an agent that could change those could grant itself anything.
+      </Hint>
       <div className="divide-y rounded-lg border">
-        {Object.entries(defaults).map(([name, fallback]) => (
+        {Object.keys(defaults).map((name) => (
           <div key={name} className="flex flex-wrap items-center gap-3 px-3 py-2">
             <div className="min-w-0 flex-1">
               <div className="text-sm font-medium">{name}</div>
               <div className="text-xs text-muted-foreground">{COLLECTION_HINT[name] ?? ""}</div>
             </div>
             <NativeSelect
+              aria-label={`Data access to ${name}`}
               className="w-auto min-w-44"
-              value={values[name] ?? ""}
-              onChange={(e) =>
-                setValues((v) => {
-                  const next = { ...v };
-                  if (e.target.value) next[name] = e.target.value;
-                  else delete next[name];
-                  return next;
-                })
-              }
+              value={value[name] && value[name] !== "none" ? value[name] : ""}
+              onChange={(e) => {
+                const next = { ...value };
+                if (e.target.value) next[name] = e.target.value;
+                else delete next[name];
+                onChange(next);
+              }}
             >
-              <option value="">default: {ACCESS[fallback] ?? fallback}</option>
-              {Object.entries(ACCESS).map(([k, label]) => (
-                <option key={k} value={k}>
-                  {label}
-                </option>
-              ))}
+              <option value="">{ACCESS.none}</option>
+              {Object.entries(ACCESS)
+                .filter(([k]) => k !== "none")
+                .map(([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                ))}
             </NativeSelect>
           </div>
         ))}
       </div>
-    </SectionCard>
+    </div>
   );
 }

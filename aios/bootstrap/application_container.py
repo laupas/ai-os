@@ -3,6 +3,7 @@ from pathlib import Path
 from dependency_injector import containers, providers
 
 from aios.agents.agents_container import AgentsContainer
+from aios.agents.permissions_migration import PermissionsMigration
 from aios.approvals.approval_policy_container import ApprovalPolicyContainer
 from aios.approvals.approvals_container import ApprovalsContainer
 from aios.approvals.visitor_approval_policy import VisitorApprovalPolicy
@@ -50,7 +51,6 @@ class ApplicationContainer(containers.DeclarativeContainer):
     storage = providers.Container(
         StorageContainer,
         data_dir=config.settings.provided.data_dir,
-        access_overrides=app_config.provided.collection_access,
         config_dir=config.settings.provided.config_dir.call(),
         clock=common.clock,
     )
@@ -116,6 +116,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         clock=common.clock,
         ids=common.ids,
         approval_config=config.approval,
+        permissions_config=config.permissions,
+        configurable_collections=storage.collection_overrides,
         conversations=storage.conversations,
         observers=providers.List(channels.web_hub),
         agents=storage.agents,
@@ -157,6 +159,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         secret_extractor=variables.extractor,
         code_library=providers.Singleton(CodeConnectorLibrary, roots=code_roots),
         artifact_publisher=conversations.publisher,
+        permissions=approvals.permissions,
     )
     connectors = providers.Container(
         ConnectorsContainer,
@@ -172,7 +175,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         tools_file=providers.Callable(
             lambda s: s.data_dir / "connector-tools.json", config.settings
         ),
-        tool_approvals=approvals.tool_approvals,
+        tool_approvals=approvals.permissions,
     )
     agents = providers.Container(
         AgentsContainer,
@@ -183,7 +186,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
     )
     approval_policy = providers.Container(
         ApprovalPolicyContainer,
-        tool_approvals=approvals.tool_approvals,
+        tool_approvals=approvals.permissions,
         files_config=config.files,
         # ai-os's own data and code, the decrypted variables, and the Claude CLI's
         # sign-ins: never reachable by the file tools, whatever aios.yaml says.
@@ -226,6 +229,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         variable_resolver=variables.resolver,
         audience=users.audience,
         placement=runners.placement,
+        permissions=approvals.permissions,
+        registry=storage.registry,
     )
     usage = providers.Container(
         UsageContainer,
@@ -308,6 +313,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         ids=common.ids,
         clock=common.clock,
         secrets=variables.extractor,
+        collections=storage.collection_overrides,
         resolver=variables.resolver,
         users=storage.users,
         channels=channels.directory,
@@ -323,6 +329,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         live_config=config.live,
         agent_config=config.agent,
         approval_config=config.approval,
+        permissions_config=config.permissions,
+        permission_settings=approvals.permissions,
         config_file=config.settings.provided.resolved_config_file.call(),
         users=storage.users,
         groups=storage.groups,
@@ -463,6 +471,17 @@ class ApplicationContainer(containers.DeclarativeContainer):
                 roles=storage.roles,
                 groups=storage.groups,
                 config=web.aios_yaml,
+            ),
+            # After GroupsMigration, which still reads `collection_access`.
+            providers.Singleton(
+                PermissionsMigration,
+                store=storage.config_store,
+                agents=storage.agents,
+                config=web.aios_yaml,
+                collections=storage.collection_overrides,
+                new_installation=providers.Callable(
+                    lambda made: lambda: made.created, config_repo.initializer
+                ),
             ),
             users.bootstrapper,
             web.owner_password_seed,

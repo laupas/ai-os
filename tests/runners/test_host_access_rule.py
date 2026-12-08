@@ -1,15 +1,15 @@
 from aios.approvals.host_access_rule import HostAccessRule
 from aios.approvals.host_scope import HostScope
 from aios.approvals.known_tools_rule import KnownToolsRule
+from aios.approvals.permission_settings import PermissionSettings
 from aios.approvals.policy_verdict import PolicyVerdict
-from aios.approvals.tool_approvals import ToolApprovals
 from aios.approvals.tool_call import ToolCall
-from aios.config.approval_config import ApprovalConfig
 from aios.entities.agents.agent import Agent
 from aios.entities.runners.host_access import HostAccess
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
 from aios.storage.collection_definition import CollectionDefinition
+from aios.storage.configurable_collections import ConfigurableCollections
 from aios.storage.in_memory_document_store import InMemoryDocumentStore
 
 USER = User(id="u", name="U")
@@ -40,8 +40,8 @@ def _call(tool: str, scope: HostScope | None, **tool_input: object) -> ToolCall:
 
 async def _rule(**approvals: str) -> HostAccessRule:
     agents = Collection(CollectionDefinition(name="agents", entity=Agent), InMemoryDocumentStore())
-    await agents.put(Agent(id="local", description="d", prompt="p", approvals=approvals))
-    return HostAccessRule(ToolApprovals(lambda: ApprovalConfig(), agents))
+    await agents.put(Agent(id="local", description="d", prompt="p", permissions=approvals))
+    return HostAccessRule(PermissionSettings(dict, agents, ConfigurableCollections()))
 
 
 async def test_in_the_sandbox_only_the_runs_own_folder_is_reached() -> None:

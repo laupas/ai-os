@@ -1,5 +1,9 @@
-from pydantic import BaseModel
+from typing import Any
 
+from pydantic import BaseModel, field_validator
+
+from aios.entities.agents.data_access import DataAccess
+from aios.entities.agents.permission_values import PermissionValues
 from aios.entities.agents.tool_approval import ToolApproval
 from aios.entities.runners.host_access import HostAccess
 from aios.entities.users.audience_entry import AudienceEntry
@@ -17,8 +21,13 @@ class AgentRequest(BaseModel):
     builtin_tools: list[str] = []
     skills: list[str] = []
     connectors: dict[str, list[str] | None] = {}
-    approvals: dict[str, ToolApproval] = {}
+    permissions: dict[str, ToolApproval | DataAccess] = {}
     available_to: list[AudienceEntry] | None = None
     """Who may use it; None: administrators only."""
     runs_on: list[str] = []
     host_access: HostAccess = HostAccess.SANDBOX
+
+    @field_validator("permissions", mode="before")
+    @classmethod
+    def _parse_permissions(cls, value: Any) -> dict[str, ToolApproval | DataAccess]:
+        return PermissionValues.parse(value)

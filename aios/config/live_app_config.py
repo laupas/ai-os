@@ -7,7 +7,7 @@ from aios.config.app_config import AppConfig
 
 log = logging.getLogger(__name__)
 
-STARTUP_ONLY = {"channels", "web", "collection_access", "owner", "connectors", "mcp_servers"}
+STARTUP_ONLY = {"channels", "web", "owner", "connectors", "mcp_servers"}
 """Sections read once, while ai-os starts: a change needs a restart. Every other
 section is read where it is used, and a saved aios.yaml applies within seconds."""
 

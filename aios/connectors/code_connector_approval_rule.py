@@ -2,8 +2,8 @@ import json
 import logging
 
 from aios.approvals.approval_rule import ApprovalRule
+from aios.approvals.permission_settings import PermissionSettings
 from aios.approvals.policy_decision import PolicyDecision
-from aios.approvals.tool_approvals import ToolApprovals
 from aios.approvals.tool_call import ToolCall
 from aios.connectors.code_connectors import CodeConnectors
 from aios.connectors.connector_catalog import ConnectorCatalog
@@ -16,7 +16,7 @@ class CodeConnectorApprovalRule(ApprovalRule):
     """Asks before the tools a code connector's manifest lists under
     `approval.always`, after asking the connector itself where it says `preflight`.
 
-    `approval.tools` and the calling agent's `approvals` override the manifest: `ask`
+    `permissions` (global, then the calling agent's) override the manifest: `ask`
     asks for any of its tools, `allow` runs one without asking. A preflight still
     runs then, and its refusal still counts.
 
@@ -25,7 +25,7 @@ class CodeConnectorApprovalRule(ApprovalRule):
     """
 
     def __init__(
-        self, catalog: ConnectorCatalog, code: CodeConnectors, approvals: ToolApprovals
+        self, catalog: ConnectorCatalog, code: CodeConnectors, approvals: PermissionSettings
     ) -> None:
         self._catalog = catalog
         self._code = code
@@ -40,7 +40,7 @@ class CodeConnectorApprovalRule(ApprovalRule):
         manifest = self._code.manifest_of(connector) if connector else None
         if manifest is None:
             return None
-        setting = self._approvals.setting(call.agent, call.tool_name)
+        setting = self._approvals.tool(call.agent, call.tool_name)
         asked = setting is ToolApproval.ASK or (
             setting is None and tool in manifest.approval.always
         )

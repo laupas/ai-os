@@ -3,7 +3,7 @@ from collections.abc import Callable
 from aiohttp import web
 
 from aios.agents.agent_catalog import AgentCatalog
-from aios.agents.agent_grant_rule import REMOTE_DELEGATE_TOOL
+from aios.agents.agent_grant_rule import DATA_TOOLS, REMOTE_DELEGATE_TOOL
 from aios.agents.catalog_error import CatalogError
 from aios.agents.data_reach import DataReach
 from aios.agents.skill_catalog import SkillCatalog
@@ -11,6 +11,8 @@ from aios.approvals.host_scope import HOST_TOOLS
 from aios.connectors.connector_catalog import ConnectorCatalog
 from aios.connectors.connector_status_board import ConnectorStatusBoard
 from aios.entities.agents.agent import Agent
+from aios.entities.agents.data_access import DataAccess
+from aios.entities.agents.permission_values import PermissionValues
 from aios.entities.agents.tool_approval import ToolApproval
 from aios.entities.connectors.connector import Connector
 from aios.entities.users.permission import Permission
@@ -38,7 +40,7 @@ class AgentRoutes(WebRoutes):
         board: ConnectorStatusBoard,
         builtin_tools: Callable[[], list[str]],
         scope: AgentEditScope,
-        approval_tools: Callable[[], dict[str, ToolApproval]] = dict,
+        permissions: Callable[[], dict[str, ToolApproval | DataAccess]] = dict,
         data_reach: DataReach | None = None,
     ) -> None:
         self._data_reach = data_reach
@@ -48,7 +50,7 @@ class AgentRoutes(WebRoutes):
         self._board = board
         self._builtin_tools = builtin_tools
         self._scope = scope
-        self._approval_tools = approval_tools
+        self._permissions = permissions
 
     def _settings_of(self, connector: Connector) -> dict:
         """A code connector's settings as they apply, which of them are locked
@@ -79,11 +81,13 @@ class AgentRoutes(WebRoutes):
                 {
                     "name": ConnectorCatalog.BUILTIN,
                     "enabled": True,
-                    # run_remote_agent goes with delegation, not with a tick.
+                    # run_remote_agent goes with delegation, the data tools with
+                    # `permissions`: neither with a tick.
                     "tools": [
                         t
                         for t in self._connectors.builtin_tools()
                         if f"mcp__{ConnectorCatalog.BUILTIN}__{t}" != REMOTE_DELEGATE_TOOL
+                        and t not in DATA_TOOLS
                     ],
                 }
             ]
@@ -119,13 +123,16 @@ class AgentRoutes(WebRoutes):
                 "connectors": connectors,
                 "builtin_tools": self._builtin_tools() if reach is None else [],
                 "host_tools": list(HOST_TOOLS) if reach is None else [],
-                "data_reach": (
-                    self._data_reach.rows() if reach is None and self._data_reach else []
-                ),
+                "data_reach": self._data_reach.rows() if self._data_reach else [],
                 "groups": [{"id": g.id, "name": g.name} for g in self._scope.groups(caller)],
                 "orchestrator": AgentCatalog.ORCHESTRATOR,
-                # What `approval.tools` says, so an agent's "default" can say what it is.
-                "approval_tools": {k: v.value for k, v in self._approval_tools().items()},
+                # What the global `permissions` say of tools, so an agent's "default"
+                # can say what it is; of collections, `data_reach` says it.
+                "approval_tools": {
+                    k: v.value
+                    for k, v in self._permissions().items()
+                    if not PermissionValues.is_data(k)
+                },
             }
         )
 

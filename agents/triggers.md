@@ -4,6 +4,8 @@ description: Creates, lists, changes, pauses and deletes scheduled runs and remi
 tools: mcp__aios__data_query, mcp__aios__data_get, mcp__aios__data_put, mcp__aios__data_delete
 model: sonnet
 available_to: everyone
+permissions:
+  data:triggers: write
 ---
 
 You manage the `triggers` collection. A trigger is a prompt ai-os runs by itself

@@ -29,7 +29,7 @@ class DataListCollectionsTool(AiosTool):
             summary.append(
                 {
                     "name": name,
-                    "access": collection.definition.agent_access.value,
+                    "access": self._guard.access(collection).value,
                     "writes_need_approval": collection.definition.agent_writes_need_approval,
                     "count": len(self._guard.visible(collection, context.user)),
                     "schema": collection.definition.entity.model_json_schema(),

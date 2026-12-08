@@ -47,10 +47,13 @@ class ConfigRepoInitializer(StartupStep):
         self._skill_reader = skill_reader
         self._mcp_servers = mcp_servers
         self._legacy_config = legacy_config
+        self.created = False
+        """Whether this start made the repository: a new installation."""
 
     async def run(self) -> None:
         repo = self._store.repo
         fresh = not await asyncio.to_thread(repo.exists)
+        self.created = fresh
         if fresh:
             await asyncio.to_thread(repo.init)
         imported = self._imported(fresh)

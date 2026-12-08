@@ -84,8 +84,20 @@ files:
 
 approval:
   timeout_seconds: 86400  # an unanswered approval counts as No after this long
-  always: []             # tools that always need a human's yes, e.g. [WebFetch]
-  deny: []               # tools never allowed, e.g. [mcp__gmail__send_email]
+
+# What every agent may do, unless its own permissions (on its page) say otherwise.
+# A tool, or all of a connector's as mcp__<connector>__*: ask | allow | deny.
+# A collection of stored data as data:<name>: none | read | ask | write. A collection
+# not named here is none: no agent reaches it.
+# deny and none here are final: no agent overrides them.
+permissions:
+  # WebFetch: ask
+  # mcp__gmail__send_email: deny
+  data:memories: write
+  data:conversations: read
+  data:approvals: read
+  data:triggers: read      # the triggers agent writes them, by its own permissions
+  data:users: read         # the memory agent writes contact details, by its own
 
 agent:
   model: null            # null = Claude Code's default
@@ -96,9 +108,6 @@ agent:
 # Triggers: prompts run on a timer, once, or by webhook. Off, none of them runs.
 triggers:
   enabled: true
-
-# Optional: what agents may do with a collection of stored data (none | read | write).
-collection_access: {}
 
 # The Store page: git repositories to install agents, connectors, skills and
 # triggers from. Add your own below the templates (or on the Store page).

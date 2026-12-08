@@ -22,7 +22,7 @@ async def test_sections_come_with_their_schema_and_what_is_set(tmp_path) -> None
             "triggers",
             "agent",
             "approval",
-            "collection_access",
+            "permissions",
             "api_docs",
             "rate_limits",
             "store_updates",
@@ -94,17 +94,24 @@ async def test_agent_access_can_change_only_where_it_is_not_fixed(tmp_path) -> N
     async with Console(tmp_path) as c:
         h = c.headers(ALICE, write=True)
         ok = await c.client.put(
-            "/api/settings/sections/collection_access",
-            json={"value": {"memories": "read"}},
+            "/api/settings/sections/permissions",
+            json={"value": {"data:memories": "read", "WebFetch": "ask"}},
             headers=h,
         )
         fixed = await c.client.put(
-            "/api/settings/sections/collection_access",
-            json={"value": {"agents": "write"}},
+            "/api/settings/sections/permissions",
+            json={"value": {"data:agents": "write"}},
             headers=h,
         )
         assert ok.status == 200 and fixed.status == 400
-        assert "fixed for agents" in await fixed.text()
-        assert yaml.safe_load(c.config_file.read_text())["collection_access"] == {
-            "memories": "read"
+        assert "fixed for data:agents" in await fixed.text()
+        assert yaml.safe_load(c.config_file.read_text())["permissions"] == {
+            "data:memories": "read",
+            "WebFetch": "ask",
         }
+        wrong = await c.client.put(
+            "/api/settings/sections/permissions",
+            json={"value": {"data:memories": "allow"}},
+            headers=h,
+        )
+        assert wrong.status == 400 and "not one of none, read, ask, write" in await wrong.text()

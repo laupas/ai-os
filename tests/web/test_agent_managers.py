@@ -49,17 +49,64 @@ async def test_a_manager_grants_only_within_their_own_reach(tmp_path) -> None:
 async def test_a_manager_sets_approvals_only_on_their_own_connectors(tmp_path) -> None:
     async with Console(tmp_path) as c:
         await _manager(c)
-        approvals = {"mcp__weather__*": "allow", "mcp__weather__alert": "ask"}
-        ok = await _create(c, connectors={"weather": None}, approvals=approvals)
-        assert ok.status == 201 and (await ok.json())["approvals"] == approvals
+        permissions = {"mcp__weather__*": "ask", "mcp__weather__alert": "deny"}
+        ok = await _create(c, connectors={"weather": None}, permissions=permissions)
+        assert ok.status == 201 and (await ok.json())["permissions"] == permissions
         refused = [
-            await _create(c, name="a", approvals={"mcp__gcal__*": "allow"}),
-            await _create(c, name="b", approvals={"mcp__aios__data_put": "allow"}),
-            await _create(c, name="c", approvals={"WebFetch": "allow"}),
+            await _create(c, name="a", permissions={"mcp__gcal__*": "ask"}),
+            await _create(c, name="b", permissions={"mcp__aios__send_message": "ask"}),
+            await _create(c, name="c", permissions={"WebFetch": "ask"}),
         ]
         assert [r.status for r in refused] == [403, 403, 403]
         admin = await (await c.client.get("/api/agents", headers=c.headers(ALICE))).json()
         assert admin["approval_tools"] == {}
+
+
+async def test_a_manager_only_tightens_permissions(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        await _manager(c)
+        c.config_file.write_text("channels: [web]\npermissions:\n  data:memories: read\n")
+        c.live_config.apply(c.config_file.read_text())
+        tighter = await _create(
+            c,
+            connectors={"weather": None},
+            permissions={"data:memories": "none"},
+        )
+        assert tighter.status == 201, await tighter.text()
+        looser = [
+            await _create(c, name="a", connectors={"weather": None}, permissions=p)
+            for p in (
+                {"mcp__weather__*": "allow"},
+                {"data:memories": "write"},
+                {"data:users": "read"},
+                {"data:agents": "none"},
+            )
+        ]
+        assert [r.status for r in looser] == [403, 403, 403, 403]
+        assert "only an administrator loosens" in await looser[0].text()
+        admin = await c.client.post(
+            "/api/agents",
+            json={
+                "name": "b",
+                "description": "d",
+                "prompt": "p",
+                "permissions": {"data:memories": "write", "mcp__weather__*": "allow"},
+            },
+            headers=c.headers(ALICE, write=True),
+        )
+        assert admin.status == 201
+
+
+async def test_the_editor_sees_what_every_agent_gets_of_each_collection(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        await _manager(c)
+        data = await (await c.client.get("/api/agents", headers=c.headers(BOB))).json()
+        rows = [(r["collection"], r["global"], r["configurable"]) for r in data["data_reach"]]
+        # Not named in aios.yaml: none.
+        assert rows == [("memories", "none", True), ("users", "write", False)]
+        admin = await (await c.client.get("/api/agents", headers=c.headers(ALICE))).json()
+        [aios] = [x for x in admin["connectors"] if x["name"] == "aios"]
+        assert not {"data_query", "data_put"} & set(aios["tools"])
 
 
 async def test_a_manager_leaves_fixed_agents_alone(tmp_path) -> None:

@@ -30,6 +30,8 @@ class EngineContainer(containers.DeclarativeContainer):
     variable_resolver = providers.Dependency()
     audience = providers.Dependency()
     placement = providers.Dependency(default=None)
+    permissions = providers.Dependency(default=None)
+    registry = providers.Dependency(default=None)
 
     credentials = providers.Singleton(
         ClaudeCredentials,
@@ -54,6 +56,8 @@ class EngineContainer(containers.DeclarativeContainer):
         connectors=connectors,
         board=board,
         audience=audience,
+        permissions=permissions,
+        registry=registry,
     )
     options_factory = providers.Singleton(
         ClaudeOptionsFactory,

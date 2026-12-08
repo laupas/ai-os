@@ -32,6 +32,7 @@ class StoreContainer(containers.DeclarativeContainer):
     updates_file = providers.Dependency()  # the scheduled check's state
     updates_config = providers.Dependency()  # a getter: `store_updates` in aios.yaml now
     timezone = providers.Dependency()  # a getter: `timezone` in aios.yaml now
+    collections = providers.Dependency(default=None)  # those `permissions` may set
 
     catalog = providers.Singleton(
         StoreSources, root=root, sources=sources, reader=providers.Singleton(StoreSourceReader)
@@ -48,6 +49,7 @@ class StoreContainer(containers.DeclarativeContainer):
         clock=clock,
         installs=providers.Singleton(StoreInstalls, config_store=config_store, clock=clock),
         secrets=secrets,
+        collections=collections,
     )
     updater = providers.Singleton(StoreUpdater, sources=catalog, installer=installer)
     watch = providers.Singleton(

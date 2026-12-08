@@ -22,18 +22,20 @@ import { SecurityPanel } from "./settings-security";
 import { LoginPanel } from "./settings-login";
 import { FilesPanel } from "./settings-files";
 import { RunnersPanel } from "./settings-runners";
-import { AgentsSettingsPanel, ApprovalsSettingsPanel, DataAccessPanel, GeneralPanel } from "./settings-sections";
+import { AgentsSettingsPanel, GeneralPanel, PermissionsPanel } from "./settings-sections";
 import { GroupsPanel, UsersPanel } from "./settings-people";
 import { TeamsPanel } from "./settings-teams";
 
 // The sections, by group. The ids are the addresses (#/settings/git), so old links keep working.
 export const SECTIONS = [
-  { group: "AI", items: [{ id: "claude", label: "Claude" }, { id: "agents", label: "Agents" }, { id: "approvals", label: "Approvals" }, { id: "runners", label: "Runners" }] },
-  { group: "Access", items: [{ id: "login", label: "Login" }, { id: "users", label: "Users" }, { id: "groups", label: "Groups" }, { id: "teams", label: "Teams" }, { id: "access", label: "Data access" }, { id: "security", label: "Security" }] },
+  { group: "AI", items: [{ id: "claude", label: "Claude" }, { id: "agents", label: "Agents" }, { id: "permissions", label: "Permissions" }, { id: "runners", label: "Runners" }] },
+  { group: "Access", items: [{ id: "login", label: "Login" }, { id: "users", label: "Users" }, { id: "groups", label: "Groups" }, { id: "teams", label: "Teams" }, { id: "security", label: "Security" }] },
   { group: "System", items: [{ id: "general", label: "General" }, { id: "channels", label: "Channels" }, { id: "files", label: "Files" }, { id: "backup", label: "Backup" }] },
   { group: "Configuration", items: [{ id: "repository", label: "Repository" }, { id: "git", label: "Branches" }, { id: "config", label: "aios.yaml" }] },
 ];
 const ALL = SECTIONS.flatMap((g) => g.items);
+/** Sections that were merged into another; their old links land there. */
+const MOVED: Record<string, string> = { approvals: "permissions", access: "permissions" };
 
 const editor = "font-mono text-xs md:text-xs";
 
@@ -53,21 +55,20 @@ export function SettingsPage({ tab }: { tab?: string }) {
       toast.error((e as Error).message);
     }
   };
-  const chosen = ALL.find((s) => s.id === tab);
+  const chosen = ALL.find((s) => s.id === (tab && (MOVED[tab] ?? tab)));
   const shown = chosen ?? ALL[0];
   const panel = {
     claude: <ClaudePanel />,
     channels: <ChannelsPanel />,
     general: <GeneralPanel />,
     agents: <AgentsSettingsPanel />,
-    approvals: <ApprovalsSettingsPanel />,
+    permissions: <PermissionsPanel />,
     runners: <RunnersPanel />,
     repository: <RepositoryPanel />,
     git: <GitPanel />,
     config: <ConfigEditor key={data.config} text={data.config} schema={data.config_schema} inRepository={Boolean(data.in_repository)} />,
     login: <LoginPanel />,
     files: <FilesPanel />,
-    access: <DataAccessPanel />,
     users: <UsersPanel data={data} />,
     groups: <GroupsPanel data={data} />,
     teams: <TeamsPanel data={data} />,
@@ -168,8 +169,8 @@ function ConfigEditor({ text: initial, schema, inRepository }: { text: string; s
           <CardTitle>aios.yaml</CardTitle>
           <CardDescription>
             {inRepository
-              ? "In the configuration repository: every save is a commit, with History and branches like the rest. Checked before it is saved; applies at once, except channels, web, owner and collection access, which need a restart."
-              : "Checked before it is saved; applies at once, except channels, web, owner and collection access, which need a restart."}
+              ? "In the configuration repository: every save is a commit, with History and branches like the rest. Checked before it is saved; applies at once, except channels, web and owner, which need a restart."
+              : "Checked before it is saved; applies at once, except channels, web and owner, which need a restart."}
           </CardDescription>
         </div>
       </CardHeader>

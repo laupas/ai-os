@@ -52,8 +52,12 @@ async def test_installing_an_agent_brings_its_connector_and_the_variables(tmp_pa
         assert result["installed"] == ["connector:gcal", "agent:cal"]
         assert result["kept"] == ["skill:message-style"]
         assert c.agent_world.agents.get("cal").connectors == {"gcal": None}
-        # A template's "no approval" is not taken over; what it asks for is.
-        assert c.agent_world.agents.get("cal").approvals == {"mcp__gcal__delete_event": "ask"}
+        # A template's "no approval" is not taken over; what it asks for is. Written
+        # before permissions and without data tools, it reaches no data.
+        assert c.agent_world.agents.get("cal").permissions == {
+            "mcp__gcal__delete_event": "ask",
+            "data:memories": "none",
+        }
         assert c.agent_world.connector_store.get("gcal").config["headers"] == {
             "X-Client": "${GCAL_ID}",
             "Authorization": "Bearer ${GCAL_SECRET}",
@@ -379,7 +383,7 @@ async def test_an_agent_updated_from_its_page_keeps_who_has_it(tmp_path) -> None
         assert (await _install(c, url, "agent", "cal")).status == 200
         agents = c.agent_world.agents
         mine = agents.get("cal").model_copy(
-            update={"enabled": False, "available_to": ["everyone"], "approvals": {}}
+            update={"enabled": False, "available_to": ["everyone"], "permissions": {}}
         )
         await agents.save(mine)
 
@@ -392,7 +396,7 @@ async def test_an_agent_updated_from_its_page_keeps_who_has_it(tmp_path) -> None
         assert (await response.json())["version"] == "1.2.0"
         cal = agents.get("cal")
         assert "keep the calendar" in cal.prompt
-        assert (cal.enabled, cal.available_to, cal.approvals) == (False, ["everyone"], {})
+        assert (cal.enabled, cal.available_to, cal.permissions) == (False, ["everyone"], {})
 
 
 async def test_each_installed_item_tells_its_source_and_version(tmp_path) -> None:

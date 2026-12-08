@@ -45,7 +45,7 @@ def _context(world: World) -> ToolContext:
 
 async def test_reads_are_allowed_where_access_allows_them() -> None:
     world = await World().setup()
-    rule = DataAccessApprovalRule(world.registry)
+    rule = DataAccessApprovalRule(world.registry, world.permissions)
     assert (
         rule.evaluate(_call(world, "data_query", collection="users")).verdict is PolicyVerdict.ALLOW
     )  # type: ignore[union-attr]
@@ -56,7 +56,7 @@ async def test_reads_are_allowed_where_access_allows_them() -> None:
 
 async def test_writes_ask_with_the_collections_approver_permission() -> None:
     world = await World().setup()
-    rule = DataAccessApprovalRule(world.registry)
+    rule = DataAccessApprovalRule(world.registry, world.permissions)
     decision = rule.evaluate(_call(world, "data_put", collection="users", document={"name": "X"}))
     assert decision is not None and decision.verdict is PolicyVerdict.ASK
     assert decision.approver_permission is Permission.APPROVE
@@ -65,14 +65,14 @@ async def test_writes_ask_with_the_collections_approver_permission() -> None:
 
 async def test_writes_to_read_only_collections_are_denied() -> None:
     world = await World().setup()
-    rule = DataAccessApprovalRule(world.registry)
+    rule = DataAccessApprovalRule(world.registry, world.permissions)
     decision = rule.evaluate(_call(world, "data_delete", collection="conversations", id="x"))
     assert decision is not None and decision.verdict is PolicyVerdict.DENY
 
 
 async def test_put_validates_and_assigns_an_id() -> None:
     world = await World().setup()
-    tool = DataPutTool(CollectionAccessGuard(world.registry), IdGenerator())
+    tool = DataPutTool(CollectionAccessGuard(world.registry, world.permissions), IdGenerator())
     await tool.run({"collection": "users", "document": {"name": "Anna"}}, _context(world))
     assert world.users.find(lambda u: u.name == "Anna") is not None
     with pytest.raises(ToolError, match="does not fit"):
@@ -83,7 +83,7 @@ async def test_put_validates_and_assigns_an_id() -> None:
 
 async def test_query_filters_on_top_level_fields() -> None:
     world = await World().setup()
-    tool = DataQueryTool(CollectionAccessGuard(world.registry))
+    tool = DataQueryTool(CollectionAccessGuard(world.registry, world.permissions))
     result = json.loads(
         await tool.run({"collection": "users", "where": {"name": "Bob"}}, _context(world))
     )
@@ -112,7 +112,7 @@ async def _with_memories(world: World) -> Collection[Memory]:
 async def test_owned_collections_show_only_own_and_shared_documents() -> None:
     world = await World().setup()
     await _with_memories(world)
-    guard = CollectionAccessGuard(world.registry)
+    guard = CollectionAccessGuard(world.registry, world.permissions)
     rows = json.loads(await DataQueryTool(guard).run({"collection": "memories"}, _context(world)))
     assert sorted(r["id"] for r in rows) == ["own", "shared"]
     with pytest.raises(ToolError, match="No document"):
@@ -124,7 +124,7 @@ async def test_owned_collections_show_only_own_and_shared_documents() -> None:
 async def test_put_saves_for_the_turn_user_unless_shared() -> None:
     world = await World().setup()
     memories = await _with_memories(world)
-    tool = DataPutTool(CollectionAccessGuard(world.registry), IdGenerator())
+    tool = DataPutTool(CollectionAccessGuard(world.registry, world.permissions), IdGenerator())
     await tool.run(
         {"collection": "memories", "document": {"id": "n", "text": "x"}}, _context(world)
     )
@@ -150,7 +150,7 @@ async def test_put_saves_for_the_turn_user_unless_shared() -> None:
 async def test_only_shared_writes_ask_an_administrator() -> None:
     world = await World().setup()
     await _with_memories(world)
-    rule = DataAccessApprovalRule(world.registry)
+    rule = DataAccessApprovalRule(world.registry, world.permissions)
 
     def verdict(tool: str, **tool_input: object) -> PolicyDecision:
         decision = rule.evaluate(_call(world, tool, collection="memories", **tool_input))
@@ -183,7 +183,7 @@ async def test_agents_see_only_conversations_the_turn_user_takes_part_in() -> No
         await conversations.put(
             Conversation(id=cid, participants=participants, created_at=now, updated_at=now)
         )
-    guard = CollectionAccessGuard(CollectionRegistry([conversations]))
+    guard = CollectionAccessGuard(CollectionRegistry([conversations]), world.permissions)
     rows = json.loads(
         await DataQueryTool(guard).run({"collection": "conversations"}, _context(world))
     )
@@ -194,7 +194,9 @@ async def test_an_agent_write_to_memories_is_stamped_by_ai_os() -> None:
     world = await World().setup()
     memories = await _with_memories(world)
     tool = DataPutTool(
-        CollectionAccessGuard(world.registry), IdGenerator(), [MemoryStamp(world.clock)]
+        CollectionAccessGuard(world.registry, world.permissions),
+        IdGenerator(),
+        [MemoryStamp(world.clock)],
     )
     forged = {"channel": "console", "conversation_id": None, "user_id": "bob"}
     await tool.run(

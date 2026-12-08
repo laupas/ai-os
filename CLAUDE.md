@@ -48,19 +48,25 @@ Read `README.md` for what ai-os is. This file is the rules for changing it.
   hook). A call whose agent cannot be named is denied. Agents are passed with
   `agents=`, never loaded from `.claude/agents`, so nothing slips past the catalog.
 - The `agents`, `skills` and `connectors` collections are `AgentAccess.NONE` and deliberately
-  not subject to `collection_access`: an agent that could write them could grant
-  itself anything.
+  not configurable (`ConfigurableCollections`), so no `data:<name>` permission
+  opens them: an agent that could write them could grant itself anything.
   The only way in is the `config_*` tools, which `ConfigChangeApprovalRule` keeps to
   the fixed `ai-os-configurator` agent, whatever an agent was granted, and which ask
   an administrator before every save or delete. Never relax either half.
 - A granted connector tool is still subject to approvals; its write tools belong
-  under `approval.tools` as `ask` or `deny`. An agent's own `approvals`
-  (`ToolApprovals`) override `ask` and `allow`, never a global `deny`, and are
-  checked after its grants. `allow` only skips the configurable questions
-  (`ToolApprovalRule`, a code connector's manifest): the rules ai-os keeps itself
+  under `permissions` in aios.yaml as `ask` or `deny`. An agent's own
+  `permissions` (`PermissionSettings`) override the global ones, never a global
+  `deny` (tool) or `none` (collection), and are checked after its grants. The data
+  tools (`DATA_TOOLS`) are every agent's; `DataAccessApprovalRule` decides per call
+  from the agent's `data:<collection>` setting, and `CollectionAccessGuard` holds
+  every call to the most any agent may get (`PermissionSettings.ceiling`). `allow`
+  only skips the configurable questions (`ToolApprovalRule`, a code connector's
+  manifest): the rules ai-os keeps itself
   (config changes, messages, webhooks, data access, a preflight's refusal) still
-  decide, so `ToolApprovalRule` never returns allow. Without `administer`, approvals
-  change only on connectors the caller may grant (`AgentEditScope`).
+  decide, so `ToolApprovalRule` never returns allow. Without `administer`, an
+  agent's permissions only tighten (a tool to `ask` or `deny`, a collection to no
+  more than the global setting), and tool settings change only on connectors the
+  caller may grant (`AgentEditScope`).
 - A code connector (`<config>/code/<name>/`) runs in its own process through
   `CodeConnectorLauncher`, which drops every environment variable its manifest does
   not declare: never start one any other way, and never import its code into ai-os.

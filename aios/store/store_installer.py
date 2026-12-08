@@ -3,6 +3,7 @@ from typing import Any
 
 from aios.agents.agent_catalog import AgentCatalog
 from aios.agents.catalog_error import CatalogError
+from aios.agents.data_grants import DataGrants
 from aios.agents.skill_catalog import SkillCatalog
 from aios.common.clock import Clock
 from aios.common.id_generator import IdGenerator
@@ -11,6 +12,7 @@ from aios.connectors.code_connector_library import MANIFEST, CodeConnectorLibrar
 from aios.connectors.code_connectors import CODE_KEY, SETTINGS_KEY
 from aios.connectors.connector_variable_names import VARIABLES_KEY
 from aios.entities.agents.agent import Agent
+from aios.entities.agents.data_access import DataAccess
 from aios.entities.agents.tool_approval import ToolApproval
 from aios.entities.connectors.connector import Connector
 from aios.entities.skills.skill import Skill
@@ -18,6 +20,7 @@ from aios.entities.store.store_install_record import StoreInstallRecord
 from aios.entities.triggers.trigger import Trigger
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
+from aios.storage.configurable_collections import ConfigurableCollections
 from aios.store.store_error import StoreError
 from aios.store.store_install_result import StoreInstallResult
 from aios.store.store_installs import StoreInstalls
@@ -36,7 +39,7 @@ KEPT_CONNECTOR = {"enabled", "sign_in", "shared_fallback", "available_to"}
 """What a connector keeps of its own when it is installed again: who has it, and how.
 A code connector of the same code also keeps its settings and variable names
 (`_kept_config`): they are the installation's, never the template's."""
-KEPT_AGENT = {"enabled", "available_to", "approvals"}
+KEPT_AGENT = {"enabled", "available_to", "permissions"}
 """What an agent keeps of its own when it is installed again: who has it, whether it
 is on, and which tools it asks for. Its grants come from the template."""
 SKIPPED = {"__pycache__", ".git", ".venv", "node_modules"}
@@ -67,7 +70,9 @@ class StoreInstaller:
         clock: Clock,
         installs: StoreInstalls,
         secrets: SecretExtractor | None = None,
+        collections: ConfigurableCollections | None = None,
     ) -> None:
+        self._collections = collections
         self._installs = installs
         self._store = config_store
         self._agents = agents
@@ -244,12 +249,20 @@ class StoreInstaller:
             match item.kind:
                 case StoreKind.AGENT:
                     agent = Agent.model_validate(item.document)
-                    # A template may ask for more, never less: "no approval" is
-                    # this installation's to give.
-                    asked = {
-                        k: v for k, v in agent.approvals.items() if v is not ToolApproval.ALLOW
+                    if "permissions" not in item.document:
+                        # Written before permissions: as they were read then.
+                        names = sorted(self._collections.defaults()) if self._collections else []
+                        agent = DataGrants.convert(agent, names)
+                    # A template may tighten, never loosen: "no approval" and
+                    # writing data are this installation's to give.
+                    tight = {
+                        k: v
+                        for k, v in agent.permissions.items()
+                        if not (
+                            v is ToolApproval.ALLOW or v is DataAccess.ASK or v is DataAccess.WRITE
+                        )
                     }
-                    agent = agent.model_copy(update={"approvals": asked})
+                    agent = agent.model_copy(update={"permissions": tight})
                     existing = self._agents.get(agent.id)
                     if existing is not None:
                         kept = {k: getattr(existing, k) for k in KEPT_AGENT}

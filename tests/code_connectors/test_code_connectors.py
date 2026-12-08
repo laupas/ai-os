@@ -6,11 +6,10 @@ import pytest
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
+from aios.approvals.permission_settings import PermissionSettings
 from aios.approvals.policy_verdict import PolicyVerdict
-from aios.approvals.tool_approvals import ToolApprovals
 from aios.approvals.tool_call import ToolCall
 from aios.config.app_config import AppConfig
-from aios.config.approval_config import ApprovalConfig
 from aios.connectors.code_connector_approval_rule import CodeConnectorApprovalRule
 from aios.connectors.code_connector_launcher import CodeConnectorLauncher
 from aios.connectors.code_connector_library import CodeConnectorLibrary
@@ -18,11 +17,13 @@ from aios.connectors.code_connector_manifest import CodeConnectorManifest
 from aios.connectors.code_connectors import CodeConnectors
 from aios.connectors.connector_catalog import ConnectorCatalog
 from aios.entities.agents.agent import Agent
+from aios.entities.agents.permission_values import PermissionValues
 from aios.entities.connectors.connector import Connector
 from aios.entities.users.user import User
 from aios.entities.variables.variable import Variable
 from aios.storage.collection import Collection
 from aios.storage.collection_definition import CollectionDefinition
+from aios.storage.configurable_collections import ConfigurableCollections
 from aios.storage.in_memory_document_store import InMemoryDocumentStore
 from aios.variables.secret_box import SecretBox
 from aios.variables.variable_resolver import VariableResolver
@@ -150,11 +151,12 @@ def test_the_launcher_leaves_ai_os_secrets_behind() -> None:
     assert env == {"PATH": "/bin", "HELLO_TOKEN": "t", "PYTHONDONTWRITEBYTECODE": "1"}
 
 
-def _approvals(tools: dict | None = None) -> ToolApprovals:
+def _approvals(tools: dict | None = None) -> PermissionSettings:
     agents: Collection[Agent] = Collection(
         CollectionDefinition(name="agents", entity=Agent), InMemoryDocumentStore()
     )
-    return ToolApprovals(lambda: ApprovalConfig(tools=tools or {}), agents)
+    settings = PermissionValues.parse(tools or {})
+    return PermissionSettings(lambda: settings, agents, ConfigurableCollections())
 
 
 async def test_a_call_is_asked_in_the_connectors_words_or_refused_by_it(tmp_path) -> None:

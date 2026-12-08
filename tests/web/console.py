@@ -4,8 +4,10 @@ from pathlib import Path
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
+from aios.agents.data_reach import DataReach
 from aios.agents.skill_catalog import SkillCatalog
 from aios.approvals.file_root_guard import FileRootGuard
+from aios.approvals.permission_settings import PermissionSettings
 from aios.audit.audit_trail import AuditTrail
 from aios.backup.backup_archive import BackupArchive
 from aios.backup.backup_cipher import BackupCipher
@@ -61,9 +63,9 @@ from aios.messaging.webhook.webhook_poster import WebhookPoster
 from aios.messaging.webhook.webhook_template import WebhookTemplate
 from aios.storage.agent_access import AgentAccess
 from aios.storage.collection import Collection
-from aios.storage.collection_access_overrides import CollectionAccessOverrides
 from aios.storage.collection_definition import CollectionDefinition
-from aios.storage.collection_definition import CollectionDefinition as Definition
+from aios.storage.collection_registry import CollectionRegistry
+from aios.storage.configurable_collections import ConfigurableCollections
 from aios.storage.in_memory_append_log import InMemoryAppendLog
 from aios.store.store_installer import StoreInstaller
 from aios.store.store_installs import StoreInstalls
@@ -274,6 +276,8 @@ class Console:
             CollectionDefinition(
                 name="memories",
                 entity=Memory,
+                agent_access=AgentAccess.WRITE,
+                agent_writes_need_approval=False,
                 write_permission=Permission.MANAGE_SHARED_MEMORIES,
                 owner_field="user_id",
                 team_field="team_id",
@@ -346,10 +350,12 @@ class Console:
             f"2 1 0:2 / {self.vault} rw - fakeowner x rw\n"
             f"3 1 0:3 / {self.tmp_path / 'data'} rw - fakeowner x rw\n"
         )
-        self.collection_overrides = CollectionAccessOverrides({})
-        self.collection_overrides.apply(
-            Definition(name="memories", entity=Memory, agent_access=AgentAccess.WRITE)
+        self.collection_overrides = ConfigurableCollections()
+        self.collection_overrides.apply(self.memories.definition)
+        self.permissions = PermissionSettings(
+            lambda: self.live_config.current().permissions, aw.store, self.collection_overrides
         )
+        self.data_registry = CollectionRegistry([*w.registry.all(), self.memories])
         self.fake_type = FakeChannelType()
         self.channel_catalog = ChannelCatalog(
             [
@@ -381,6 +387,7 @@ class Console:
             w.clock,
             StoreInstalls(self.repo_world.store, w.clock),
             SecretExtractor(self.variables, self.variable_resolver),
+            self.collection_overrides,
         )
         self.store_updater = StoreUpdater(self.store_sources, self.store_installer)
         self.store_notices = RecordingStoreUpdateNotifier()
@@ -525,8 +532,15 @@ class Console:
                     board,
                     lambda: ["Task", "WebSearch", "WebFetch"],
                     AgentEditScope(
-                        aw.agents, aw.connectors, w.groups, PermissionAudience(w.authorizer)
+                        aw.agents,
+                        aw.connectors,
+                        w.groups,
+                        PermissionAudience(w.authorizer),
+                        self.permissions,
+                        self.data_registry,
                     ),
+                    lambda: self.live_config.current().permissions,
+                    DataReach(self.data_registry, self.permissions),
                 ),
                 SkillRoutes(self.skills, aw.agents),
                 HistoryRoutes(self.repo_world.store, self.repo_world.collections),

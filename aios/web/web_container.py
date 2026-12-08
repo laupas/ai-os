@@ -95,6 +95,8 @@ class WebContainer(containers.DeclarativeContainer):
     live_config = providers.Dependency()
     agent_config = providers.Dependency()  # a getter: `agent` as it is now
     approval_config = providers.Dependency()  # a getter: `approval` as it is now
+    permissions_config = providers.Dependency(default=dict)  # a getter: `permissions` now
+    permission_settings = providers.Dependency(default=None)
     config_file = providers.Dependency()
     users = providers.Dependency()
     groups = providers.Dependency()
@@ -451,16 +453,18 @@ class WebContainer(containers.DeclarativeContainer):
             builtin_tools=providers.Callable(
                 lambda agent: lambda: agent().builtin_tools, agent_config
             ),
-            approval_tools=providers.Callable(
-                lambda approval: lambda: approval().tools, approval_config
+            permissions=permissions_config,
+            data_reach=providers.Singleton(
+                DataReach, registry=collection_registry, permissions=permission_settings
             ),
-            data_reach=providers.Singleton(DataReach, registry=collection_registry),
             scope=providers.Singleton(
                 AgentEditScope,
                 agents=agents,
                 connectors=connector_catalog,
                 groups=groups,
                 audience=audience,
+                permissions=permission_settings,
+                registry=collection_registry,
             ),
         ),
         providers.Singleton(SkillRoutes, skills=skills, agents=agents),

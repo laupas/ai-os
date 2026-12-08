@@ -1,16 +1,18 @@
 from aios.approvals.deny_list_rule import DenyListRule
 from aios.approvals.known_tools_rule import KnownToolsRule
+from aios.approvals.permission_settings import PermissionSettings
 from aios.approvals.policy_verdict import PolicyVerdict
 from aios.approvals.rule_based_approval_policy import RuleBasedApprovalPolicy
 from aios.approvals.tool_approval_rule import ToolApprovalRule
-from aios.approvals.tool_approvals import ToolApprovals
 from aios.approvals.tool_call import ToolCall
-from aios.config.approval_config import ApprovalConfig
+from aios.config.app_config import AppConfig
 from aios.entities.agents.agent import Agent
+from aios.entities.agents.data_access import DataAccess
 from aios.entities.agents.tool_approval import ToolApproval
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
 from aios.storage.collection_definition import CollectionDefinition
+from aios.storage.configurable_collections import ConfigurableCollections
 from aios.storage.in_memory_document_store import InMemoryDocumentStore
 
 USER = User(id="u", name="U")
@@ -25,14 +27,16 @@ def _agents() -> Collection[Agent]:
     return Collection(CollectionDefinition(name="agents", entity=Agent), InMemoryDocumentStore())
 
 
-async def _approvals(config: dict, **agents: dict[str, str]) -> ToolApprovals:
+async def _approvals(config: dict, **agents: dict[str, str]) -> PermissionSettings:
     store = _agents()
     for name, approvals in agents.items():
-        await store.put(Agent(id=name, description="d", prompt="p", approvals=approvals))
-    return ToolApprovals(lambda: ApprovalConfig.model_validate(config), store)
+        await store.put(Agent(id=name, description="d", prompt="p", permissions=approvals))
+    # Written the older way (`approval.tools`), read as `permissions`.
+    settings = AppConfig.model_validate({"approval": config}).permissions
+    return PermissionSettings(lambda: settings, store, ConfigurableCollections())
 
 
-def _policy(approvals: ToolApprovals) -> RuleBasedApprovalPolicy:
+def _policy(approvals: PermissionSettings) -> RuleBasedApprovalPolicy:
     return RuleBasedApprovalPolicy(
         [
             KnownToolsRule(lambda: ["WebSearch", "WebFetch"], lambda: ["mcp__aios__", "mcp__x__"]),
@@ -62,11 +66,25 @@ async def test_configured_tools_are_asked_or_denied() -> None:
 
 
 async def test_the_former_lists_still_read() -> None:
-    config = ApprovalConfig.model_validate(
-        {"always": ["WebFetch"], "deny": ["mcp__x__send"], "tools": {"WebFetch": "allow"}}
+    config = AppConfig.model_validate(
+        {
+            "approval": {
+                "always": ["WebFetch"],
+                "deny": ["mcp__x__send"],
+                "tools": {"WebFetch": "allow"},
+                "timeout_seconds": 60,
+            },
+            "collection_access": {"users": "read"},
+            "permissions": {"data:users": "none"},
+        }
     )
-    assert config.tools == {"WebFetch": ToolApproval.ALLOW, "mcp__x__send": ToolApproval.DENY}
-    assert "always" not in config.model_dump()
+    assert config.permissions == {
+        "WebFetch": ToolApproval.ALLOW,
+        "mcp__x__send": ToolApproval.DENY,
+        "data:users": DataAccess.NONE,
+    }
+    assert config.approval.timeout_seconds == 60
+    assert "always" not in config.approval.model_dump()
 
 
 async def test_an_agent_s_own_setting_wins_over_ask_and_allow() -> None:

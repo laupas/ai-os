@@ -1,6 +1,6 @@
 from aios.config.app_config import AppConfig
 from aios.config_repo.current_author import AIOS
-from aios.storage.agent_access import AgentAccess
+from aios.entities.agents.data_access import DataAccess
 from aios.storage.collection_registry import CollectionRegistry
 from aios.triggers.triggers_migration import TriggersMigration
 from aios.web.aios_yaml_file import AiosYamlFile
@@ -70,7 +70,7 @@ def test_an_older_aios_yaml_is_read_under_the_new_names() -> None:
     config = AppConfig.model_validate(yaml.safe_load(AIOS_YAML))
 
     assert config.triggers.tick_seconds == 10
-    assert config.collection_access == {"triggers": AgentAccess.READ, "roles": AgentAccess.READ}
+    assert config.permissions == {"data:triggers": DataAccess.READ, "data:roles": DataAccess.READ}
 
 
 def test_the_old_collection_name_still_finds_the_triggers(tmp_path) -> None:

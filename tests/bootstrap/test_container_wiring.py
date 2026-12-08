@@ -37,3 +37,17 @@ def test_grants_are_checked_before_anyone_is_asked(tmp_path, monkeypatch) -> Non
     assert rules.index(AgentGrantRule) < rules.index(CodeConnectorApprovalRule)
     assert rules.index(CodeConnectorApprovalRule) < rules.index(ToolApprovalRule)
     assert rules.index(ToolApprovalRule) < rules.index(ConfigChangeApprovalRule)
+
+
+def test_the_permissions_migration_knows_a_new_installation(tmp_path, monkeypatch) -> None:
+    from aios.agents.permissions_migration import PermissionsMigration
+
+    monkeypatch.setenv("AIOS_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("AIOS_SECRETS_KEY", "a test key, long enough for one")
+    container = ApplicationContainer()
+    [migration] = [
+        s for s in container.application()._startup if isinstance(s, PermissionsMigration)
+    ]
+    assert migration._new_installation() is False
+    container.config_repo.initializer().created = True
+    assert migration._new_installation() is True

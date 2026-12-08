@@ -1,4 +1,5 @@
 from aios.approvals.approval_service import ApprovalService
+from aios.approvals.permission_settings import PermissionSettings
 from aios.channels.channel_directory import ChannelDirectory
 from aios.common.id_generator import IdGenerator
 from aios.conversations.conversation_lock_manager import ConversationLockManager
@@ -7,6 +8,9 @@ from aios.conversations.gateway import Gateway
 from aios.conversations.message_recorder import MessageRecorder
 from aios.conversations.turn_canceller import TurnCanceller
 from aios.engine.agent_engine import AgentEngine
+from aios.entities.agents.agent import Agent
+from aios.entities.agents.data_access import DataAccess
+from aios.entities.agents.tool_approval import ToolApproval
 from aios.entities.approvals.approval import Approval
 from aios.entities.conversations.conversation import Conversation
 from aios.entities.users.channel_account import ChannelAccount
@@ -18,6 +22,7 @@ from aios.storage.agent_access import AgentAccess
 from aios.storage.collection import Collection
 from aios.storage.collection_definition import CollectionDefinition
 from aios.storage.collection_registry import CollectionRegistry
+from aios.storage.configurable_collections import ConfigurableCollections
 from aios.storage.in_memory_append_log import InMemoryAppendLog
 from aios.storage.in_memory_document_store import InMemoryDocumentStore
 from aios.users.authorizer import Authorizer
@@ -59,6 +64,15 @@ class World:
         )
         self.registry = CollectionRegistry(
             [self.users, self.roles, self.groups, self.conversations, self.approvals]
+        )
+        # `permissions` in aios.yaml, and the agents whose own ones count.
+        self.permission_values: dict[str, ToolApproval | DataAccess] = {}
+        self.agents: Collection[Agent] = Collection(
+            CollectionDefinition(name="agents", entity=Agent), self.store
+        )
+        self.configurable = ConfigurableCollections()
+        self.permissions = PermissionSettings(
+            lambda: self.permission_values, self.agents, self.configurable
         )
         self.authorizer = Authorizer(self.groups)
         self.channel = FakeChannel()

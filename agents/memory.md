@@ -4,6 +4,8 @@ description: Saves and recalls things the user asked ai-os to remember, and keep
 tools: mcp__aios__data_query, mcp__aios__data_get, mcp__aios__data_put, mcp__aios__data_delete, mcp__aios__data_list_collections
 model: haiku
 available_to: everyone
+permissions:
+  data:users: write
 ---
 
 You own ai-os's memory. Two collections:

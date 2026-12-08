@@ -1,11 +1,13 @@
 from claude_agent_sdk import AgentDefinition
 
 from aios.agents.agent_catalog import AgentCatalog
-from aios.agents.agent_grant_rule import DELEGATE_TOOLS
+from aios.agents.agent_grant_rule import DATA_TOOLS, DELEGATE_TOOLS
+from aios.approvals.permission_settings import PermissionSettings
 from aios.connectors.connector_catalog import ConnectorCatalog
 from aios.connectors.connector_status_board import ConnectorStatusBoard
 from aios.entities.agents.agent import Agent
 from aios.entities.users.user import User
+from aios.storage.collection_registry import CollectionRegistry
 from aios.users.audience import Audience
 
 
@@ -19,7 +21,8 @@ class AgentDefinitionsBuilder:
 
     Only the agents available to the turn's user are offered, and only with the
     connectors available to them. Agents on runners are not subagents: they are
-    reached with `run_remote_agent`.
+    reached with `run_remote_agent`. Each one sees the data tools when its
+    `permissions` let it read any collection.
     """
 
     def __init__(
@@ -28,11 +31,15 @@ class AgentDefinitionsBuilder:
         connectors: ConnectorCatalog,
         board: ConnectorStatusBoard,
         audience: Audience,
+        permissions: PermissionSettings | None = None,
+        registry: CollectionRegistry | None = None,
     ) -> None:
         self._agents = agents
         self._connectors = connectors
         self._board = board
         self._audience = audience
+        self._permissions = permissions
+        self._registry = registry
 
     def delegates_for(self, user: User) -> list[Agent]:
         return [
@@ -77,7 +84,16 @@ class AgentDefinitionsBuilder:
             if names is None:
                 return None
             tools += [f"mcp__{server}__{name}" for name in names]
+        if self._reaches_data(spec):
+            prefix = f"mcp__{ConnectorCatalog.BUILTIN}__"
+            tools += [prefix + name for name in DATA_TOOLS if prefix + name not in tools]
         return tools
+
+    def _reaches_data(self, spec: Agent) -> bool:
+        if self._permissions is None or self._registry is None:
+            return False
+        definitions = [c.definition for c in self._registry.all()]
+        return self._permissions.reaches_data(spec.id, definitions)
 
     def _known_tools(self, server: str) -> list[str] | None:
         if server == ConnectorCatalog.BUILTIN:

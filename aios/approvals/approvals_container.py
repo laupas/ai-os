@@ -1,7 +1,7 @@
 from dependency_injector import containers, providers
 
 from aios.approvals.approval_service import ApprovalService
-from aios.approvals.tool_approvals import ToolApprovals
+from aios.approvals.permission_settings import PermissionSettings
 
 
 class ApprovalsContainer(containers.DeclarativeContainer):
@@ -16,11 +16,18 @@ class ApprovalsContainer(containers.DeclarativeContainer):
     clock = providers.Dependency()
     ids = providers.Dependency()
     approval_config = providers.Dependency()  # a getter: aios.yaml as it is now
+    permissions_config = providers.Dependency()  # a getter: `permissions` as they are now
+    configurable_collections = providers.Dependency()
     conversations = providers.Dependency()
     observers = providers.Dependency(default=[])
     agents = providers.Dependency()
 
-    tool_approvals = providers.Singleton(ToolApprovals, config=approval_config, agents=agents)
+    permissions = providers.Singleton(
+        PermissionSettings,
+        config=permissions_config,
+        agents=agents,
+        collections=configurable_collections,
+    )
 
     service = providers.Singleton(
         ApprovalService,

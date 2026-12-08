@@ -366,8 +366,12 @@ export interface Settings {
   in_repository?: boolean;
 }
 
-/** Whether a tool call needs a person's yes first: globally in `approval.tools`, or for one agent. */
+/** Whether a tool call needs a person's yes first: globally in `permissions`, or for one agent. */
 export type ToolApproval = "ask" | "allow" | "deny";
+
+/** How far an agent reaches into a collection (`data:<name>` in `permissions`); ask: writes after a yes. */
+export type DataAccess = "none" | "read" | "ask" | "write";
+export const DATA_ACCESS: DataAccess[] = ["none", "read", "ask", "write"];
 
 export interface Agent {
   name: string;
@@ -378,8 +382,9 @@ export interface Agent {
   builtin_tools: string[];
   skills: string[];
   connectors: Record<string, string[] | null>;
-  /** Tool name (`mcp__<connector>__*` for all of a connector's) to whether this agent's calls are asked first. */
-  approvals?: Record<string, ToolApproval>;
+  /** Over the global `permissions`: a tool (`mcp__<connector>__*` for all of a connector's) to
+   * ask/allow/deny, `data:<collection>` to none/read/ask/write. */
+  permissions?: Record<string, ToolApproval | DataAccess>;
   /** Who may use it: everyone, group:<id>, role:<id>, user:<id>; null for administrators only. */
   available_to?: string[] | null;
   /** Labels a runner must all have for it to run there; empty: in ai-os itself. */
@@ -448,12 +453,15 @@ export interface AudienceGroup {
 
 export interface DataReachRow {
   collection: string;
-  write: boolean;
+  /** What the global `permissions` give every agent. */
+  global: DataAccess;
+  /** Whether `data:<collection>` may set it; otherwise it is fixed. */
+  configurable: boolean;
   /** Only the current user's documents and the shared ones. */
   owned: boolean;
-  /** none | shared (a shared document asks) | always; null when read-only. */
-  approval: "none" | "shared" | "always" | null;
-  approver: string | null;
+  /** When a write asks even with write: none, shared (a shared document), always. */
+  approval: "none" | "shared" | "always";
+  approver: string;
 }
 
 export interface AgentsData {
@@ -472,9 +480,9 @@ export interface AgentsData {
   builtin_tools: string[];
   /** Tools only an agent on a runner may get (Bash). */
   host_tools?: string[];
-  /** Which collections ai-os's data tools reach, and who approves a write. */
+  /** The collections an agent's permissions may set, what every agent gets, and who approves a write. */
   data_reach?: DataReachRow[];
-  /** `approval.tools` in aios.yaml: what an agent's "default" means. */
+  /** The tools in `permissions` in aios.yaml: what an agent's "default" means. */
   approval_tools?: Record<string, ToolApproval>;
   /** The groups the caller may make an agent available to. */
   groups: AudienceGroup[];

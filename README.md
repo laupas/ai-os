@@ -164,10 +164,10 @@ update anything on its own.
 | `owner` | the first user, created once when there is none |
 | `web` | port, `auth` (the login, see below), `public_url` for OAuth redirects |
 | `agent` | `model`, `auth` (subscription or API key), `builtin_tools` agents may be given, `turn_timeout_seconds` |
-| `approval` | `tools` (tool name, or `mcp__<connector>__*`, to `ask`, `allow` or `deny`), `timeout_seconds` after which an unanswered approval is No |
+| `approval` | `timeout_seconds` after which an unanswered approval is No |
+| `permissions` | what every agent may do (see Permissions below): a tool, or `mcp__<connector>__*`, to `ask`, `allow` or `deny`; a collection as `data:<name>` to `none`, `read`, `ask` or `write`; one not named is `none`. Formerly `approval.tools` and `collection_access`, still read |
 | `files` | `read_roots` and `write_roots` for the built-in file tools |
 | `triggers` | `enabled` (off: no trigger runs, on time or by webhook), `tick_seconds`; until 2026-11-23 `scheduler`, still read |
-| `collection_access` | per stored collection, what agents may do with it (`none`, `read`, `write`) |
 
 Every section can be edited on the console's Settings page. Start
 from `aios.example.yaml`: put it at `<data>/config.yaml` before the first start, which
@@ -468,15 +468,16 @@ the host and restart.
 ### ai-os tools
 
 What ai-os offers its agents, besides connectors. Each must be granted to an agent
-(connector `aios`), and passes the approval policy like any tool.
+(connector `aios`), except the data tools, which every agent has: what they reach
+is its permissions on each collection. All pass the approval policy like any tool.
 
 | Tool | Does | Approval |
 |---|---|---|
 | `send_message` | sends a Signal or mail message to a known user | asked, unless the recipient has `receive_unapproved` |
 | `send_webhook` | posts to a webhook destination | per destination: ask, allow or deny |
 | `ask_human` | asks the user to choose between options and waits | none |
-| `data_list_collections`, `data_query`, `data_get` | read stored data (users, triggers, memories, …) | as `collection_access` allows |
-| `data_put`, `data_delete` | change stored data | asked, except a user's own memories; refused where a collection is read-only |
+| `data_list_collections`, `data_query`, `data_get` | read stored data (users, triggers, memories, …) | as the agent's `data:<collection>` permission allows |
+| `data_put`, `data_delete` | change stored data | asked, except a user's own memories with `write`; refused below `ask` |
 | `config_list`, `config_get`, `config_put`, `config_delete` | read and change agents, skills and connectors | only the `ai-os-configurator`, and every change is asked of an administrator |
 | `conversation_search` | the user's own earlier conversations | none |
 | `read_logs` | ai-os's own log lines | none |
@@ -495,7 +496,7 @@ The grants are enforced in code: `AgentGrantRule` refuses any tool, connector or
 delegation the calling agent was not granted, before any approval is asked.
 
 Each granted tool, or a whole connector, can also be set on the agent to **always
-ask** or **no approval**, overriding Settings → Approvals for that agent (but not a
+ask** or **no approval**, overriding Settings → Permissions for that agent (but not a
 tool denied there). "No approval" skips only the questions that are configured; the
 ones ai-os always asks (configuration changes, messages to people who need one, data
 and webhooks set to ask) still come.
@@ -738,8 +739,8 @@ configuration repository, holding
 - `connector.yaml`: what it is, the values it needs (`variables`, asked for on the
   connector and stored as Variables; `env` passes more, with `${VAR}` filled in), its
   settings as a JSON schema with defaults (`settings`), and which of its tools a
-  human approves (`approval.always`; `approval.tools` and an agent's own setting
-  override it);
+  human approves (`approval.always`; `permissions` in `aios.yaml` and an agent's
+  own override it);
 - `server.py`: the server, over stdio;
 - optionally `tests/`.
 
@@ -1032,11 +1033,30 @@ it. A connector does nothing until an agent is granted it.
     key, token, secret, password, credential, auth or cookie, into an encrypted
     variable (`<CONNECTOR>_<KEY>`) and writes `${NAME}` in its place. A commit made
     on the host is not checked; keep `${…}` there yourself.
-- `approval.tools` in `aios.yaml` (Settings → Approvals) sets each tool, or all of a
-  connector's as `mcp__<connector>__*`, to `ask`, `allow` or `deny`, whichever agent
-  calls it; a tool left out runs without asking. An agent can override `ask` and
-  `allow` for itself on its page ("always ask", "no approval"), never `deny`. The
-  former `always` and `deny` lists are still read, as `ask` and `deny`.
+- Permissions: `permissions` in `aios.yaml` (Settings → Permissions)
+  say what every agent may do, and each agent inherits them unless its own
+  `permissions` (on its page) say otherwise, with the same keys:
+  - a tool, or all of a connector's as `mcp__<connector>__*`: `ask`, `allow` or
+    `deny`. A tool left out runs without asking, unless a code connector's
+    manifest asks for it.
+  - a collection of stored data as `data:<name>`: `none`, `read`, `ask` (write
+    after a yes) or `write`. A collection `aios.yaml` does not name is `none`:
+    the file says all there is. Writes to `users` and `groups`, and to documents
+    shared with others, ask even with `write`. Every agent has the data tools;
+    these decide what they reach.
+  - A global `deny` or `none` is final. Somebody with `manage_agents` but not
+    `administer` only tightens an agent: tools to `ask` or `deny`, collections to
+    no more than the global setting.
+  - Until 2026-12-08 these were `approval.tools` (before that `always` and `deny`),
+    `collection_access`, an agent's `approvals`, and data tools granted one by
+    one. All are still read; the first start after moves them, writes each
+    collection's former access into `aios.yaml` (memories and triggers `write`,
+    conversations and approvals `read`; a new installation gets less: memories
+    `write`, conversations, approvals, triggers and users `read`, and the seed
+    agents that write say so themselves), and gives each agent that had no data
+    tools `none`, and one with only reading ones `read`, for every collection, so
+    none reaches more than before. A store template without `permissions` is read
+    the same way.
 - A Node server built on Google's older client libraries (gaxios 6, node-fetch 2),
   such as `@gongrzhe/server-gmail-autoauth-mcp`, starts fine and then fails every
   token refresh with "Premature close". Give it

@@ -2,8 +2,8 @@ import json
 import posixpath
 
 from aios.approvals.approval_rule import ApprovalRule
+from aios.approvals.permission_settings import PermissionSettings
 from aios.approvals.policy_decision import PolicyDecision
-from aios.approvals.tool_approvals import ToolApprovals
 from aios.approvals.tool_call import ToolCall
 from aios.entities.agents.tool_approval import ToolApproval
 from aios.entities.runners.host_access import HostAccess
@@ -22,7 +22,7 @@ class HostAccessRule(ApprovalRule):
     in ai-os itself are left to `FileAccessRule`.
     """
 
-    def __init__(self, approvals: ToolApprovals) -> None:
+    def __init__(self, approvals: PermissionSettings) -> None:
         self._approvals = approvals
 
     def evaluate(self, call: ToolCall) -> PolicyDecision | None:
@@ -52,7 +52,7 @@ class HostAccessRule(ApprovalRule):
             return PolicyDecision.deny(f"Bash is not available on the runner {host.runner}.")
         if host.access.sandboxed and call.tool_input.get("dangerouslyDisableSandbox"):
             return PolicyDecision.deny("Commands on this runner run only in the sandbox.")
-        if self._approvals.setting(call.agent, "Bash") is ToolApproval.ALLOW:
+        if self._approvals.tool(call.agent, "Bash") is ToolApproval.ALLOW:
             return None
         command = str(call.tool_input.get("command", ""))[:500]
         return PolicyDecision.ask(f"Allow Bash on {host.runner}?\n{json.dumps(command)}")

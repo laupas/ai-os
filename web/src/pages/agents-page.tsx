@@ -17,7 +17,7 @@ import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/inpu
 import { Switch } from "@/components/ui/switch";
 import { AudiencePicker } from "@/components/audience-picker";
 import { AiosToolGroups } from "@/pages/aios-tool-groups";
-import { api, type Agent, type AgentsData, type HostAccess, type RunnersData, type ToolApproval } from "@/lib/api";
+import { api, DATA_ACCESS, type Agent, type AgentsData, type DataAccess, type DataReachRow, type HostAccess, type RunnersData, type ToolApproval } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { goSaved, href } from "@/lib/router";
 import { can, useMe } from "@/lib/use-me";
@@ -128,7 +128,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
   const confirm = useConfirm();
   const isNew = name === "new";
   const a: Agent | undefined = isNew
-    ? { name: "", description: "", prompt: "", model: null, enabled: true, builtin_tools: [], skills: [], connectors: {}, approvals: {}, runs_on: [], host_access: "sandbox", fixed: false }
+    ? { name: "", description: "", prompt: "", model: null, enabled: true, builtin_tools: [], skills: [], connectors: {}, permissions: {}, runs_on: [], host_access: "sandbox", fixed: false }
     : data.agents.find((x) => x.name === name);
   const isOrchestrator = a?.name === data.orchestrator;
   // Without administer, a fixed agent is read only, and grants that are not the caller's to give are kept as they are.
@@ -156,7 +156,8 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
     hostAccess: (a?.host_access ?? "sandbox") as HostAccess,
     builtin: new Set(a?.builtin_tools ?? []),
     skills: new Set(a?.skills ?? []),
-    approvals: { ...(a?.approvals ?? {}) } as Record<string, ToolApproval>,
+    approvals: Object.fromEntries(Object.entries(a?.permissions ?? {}).filter(([k]) => !k.startsWith("data:"))) as Record<string, ToolApproval>,
+    data: Object.fromEntries(Object.entries(a?.permissions ?? {}).filter(([k]) => k.startsWith("data:"))) as Record<string, DataAccess>,
     grants: Object.fromEntries(
       connectorList.map((c) => {
         const granted = a?.connectors[c.name];
@@ -208,7 +209,14 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
     if (tool === all) return asked.length || Object.keys(global).some((t) => t.startsWith(`mcp__${server}__`)) ? "mixed" : "allow";
     return asked.includes(tool.slice(7 + (server?.length ?? 0))) ? "ask" : "allow";
   };
-  const pick = (tool: string) => <ApprovalPick tool={tool} value={form.approvals[tool]} fallback={fallback(tool)} onChange={(v) => setApproval(tool, v)} />;
+  const pick = (tool: string) => <ApprovalPick tool={tool} value={form.approvals[tool]} fallback={fallback(tool)} admin={admin} onChange={(v) => setApproval(tool, v)} />;
+  const setData = (key: string, value: DataAccess | "") =>
+    setForm((f) => {
+      const data = { ...f.data };
+      if (value) data[key] = value;
+      else delete data[key];
+      return { ...f, data };
+    });
 
   // What a save writes to the file: only that decides whether anything changed.
   const toBody = (f: ReturnType<typeof fresh>, agent: Agent) => {
@@ -231,6 +239,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
       return !g.all && (g.tools.includes(name) || g.text.split(",").map((t) => t.trim()).includes(name));
     };
     const approvals = Object.fromEntries(Object.entries(f.approvals).filter(([t]) => granted(t)));
+    const permissions = { ...approvals, ...f.data };
     return {
       description: f.description.trim(),
       prompt: f.prompt,
@@ -240,7 +249,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
       builtin_tools: [...f.builtin].filter((t) => tools.includes(t)).concat(agent.builtin_tools.filter((t) => !tools.includes(t) && !(data.host_tools ?? []).includes(t))),
       skills: [...f.skills],
       connectors,
-      approvals,
+      permissions,
       available_to: f.available && f.available.length ? f.available : null,
       runs_on: labelsOf(f.runsOn),
       host_access: f.hostAccess,
@@ -319,7 +328,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
                     builtin_tools: a.builtin_tools,
                     skills: a.skills,
                     connectors: a.connectors,
-                    approvals: a.approvals ?? {},
+                    permissions: a.permissions ?? {},
                     available_to: a.available_to ?? null,
                     runs_on: a.runs_on ?? [],
                     host_access: a.host_access ?? "sandbox",
@@ -430,7 +439,6 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
                           <AiosToolGroups
                             tools={tools}
                             selected={g.tools}
-                            reach={data.data_reach ?? []}
                             onChange={(ts, on) =>
                               setGrant(c.name, { tools: on ? [...new Set([...g.tools, ...ts])] : g.tools.filter((x) => !ts.includes(x)) })
                             }
@@ -472,6 +480,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
             })}
           </CardContent>
         </Card>
+        <DataAccessCard rows={data.data_reach ?? []} values={form.data} admin={admin} onChange={setData} />
         <Card>
           <CardHeader>
             <CardTitle>Available to</CardTitle>
@@ -573,14 +582,15 @@ type Fallback = ToolApproval | "mixed";
  * configuration changes), whatever is set here. */
 const RULED = new Set(["send_message", "send_webhook", "data_put", "data_delete", "config_put", "config_delete"].map((t) => `mcp__aios__${t}`));
 
+const SHORT: Record<Fallback, string> = { ask: "ask", allow: "no ask", deny: "denied", mixed: "per tool" };
 const SAYS: Record<Fallback, string> = { ask: "asks", allow: "runs without asking", deny: "denied", mixed: "as set per tool" };
-const APPROVAL_HINT = "Next to a ticked tool: whether a call asks a person first. Default follows Settings → Approvals.";
+const APPROVAL_HINT = "Next to a ticked tool: whether a call asks a person first. Default follows Settings → Permissions.";
 
 /** A tool's row: the tick on the left, its approval in a column of its own, so the
  * dropdowns line up whether a tool is ticked or not. */
 function ToolCell({ approval, children }: { approval: ReactNode; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] items-center gap-2">
+    <div className="grid grid-cols-[minmax(0,1fr)_8.5rem] items-center gap-2">
       <div className="min-w-0">{children}</div>
       <div>{approval}</div>
     </div>
@@ -590,10 +600,10 @@ function ToolCell({ approval, children }: { approval: ReactNode; children: React
 /** Whether a granted tool's calls ask a person first: Default (as Settings →
  * Approvals says; the tooltip tells what that is), Ask, or No ask. A tool denied
  * there for every agent says so instead. */
-function ApprovalPick({ tool, value, fallback, onChange }: { tool: string; value: ToolApproval | undefined; fallback: Fallback; onChange: (v: ToolApproval | "") => void }) {
+function ApprovalPick({ tool, value, fallback, admin, onChange }: { tool: string; value: ToolApproval | undefined; fallback: Fallback; admin: boolean; onChange: (v: ToolApproval | "") => void }) {
   if (fallback === "deny") {
     return (
-      <span className="block text-center text-xs text-destructive" title="Denied under Settings → Approvals, for every agent">
+      <span className="block text-center text-xs text-destructive" title="Denied under Settings → Permissions, for every agent">
         denied
       </span>
     );
@@ -608,10 +618,90 @@ function ApprovalPick({ tool, value, fallback, onChange }: { tool: string; value
       value={value ?? ""}
       onChange={(e) => onChange(e.target.value as ToolApproval | "")}
     >
-      <option value="">Default</option>
+      <option value="">Default: {SHORT[fallback]}</option>
       <option value="ask">Ask</option>
-      <option value="allow">No ask</option>
+      <option value="allow" disabled={!admin && value !== "allow"}>
+        No ask
+      </option>
     </NativeSelect>
+  );
+}
+
+const DATA_LABEL: Record<DataAccess, string> = { none: "No access", read: "Read", ask: "Read, write after a yes", write: "Read and write" };
+const WRITE_ASKS: Record<DataReachRow["approval"], (approver: string) => string> = {
+  none: () => "",
+  shared: (p) => `A write to a document shared with others still asks (${p}).`,
+  always: (p) => `Every write still asks (${p}).`,
+};
+
+/** What this agent may do with each collection of stored data. Not set, a
+ * collection has the default from Settings → Permissions (aios.yaml), and says so;
+ * set, it says it overrides that. No access in Settings holds for every agent;
+ * without administer, an agent only gets less than the default. */
+function DataAccessCard({
+  rows,
+  values,
+  admin,
+  onChange,
+}: {
+  rows: DataReachRow[];
+  values: Record<string, DataAccess>;
+  admin: boolean;
+  onChange: (key: string, value: DataAccess | "") => void;
+}) {
+  const rank = (v: DataAccess) => DATA_ACCESS.indexOf(v);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Data access</CardTitle>
+        <CardDescription>
+          What this agent may do with ai-os's stored data through its data tools. The default is what{" "}
+          <a className="underline" href={href("settings", "permissions")}>
+            Settings → Permissions
+          </a>{" "}
+          give every agent; No access there holds for every agent.{admin ? "" : " You can only give an agent less than the default."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="divide-y">
+        {rows.map((r) => {
+          const key = `data:${r.collection}`;
+          const own = values[key];
+          const blocked = r.global === "none";
+          const owned = r.owned ? "Only the current user's documents and those shared with them. " : "";
+          const effective = blocked ? "none" : (own ?? r.global);
+          const asks = effective === "write" ? WRITE_ASKS[r.approval](r.approver) : "";
+          return (
+            <div key={r.collection} className="grid grid-cols-[minmax(0,1fr)_11rem] items-center gap-2 py-2">
+              <div className="min-w-0 text-sm">
+                <code>{r.collection}</code>
+                <span className={cn("ml-2 text-xs", own && !blocked ? "font-medium text-primary" : "text-muted-foreground")}>
+                  {blocked ? "No access for every agent (Settings)" : own ? `overrides the default (${DATA_LABEL[r.global]})` : "default applies"}
+                </span>
+                {owned || asks ? <span className="block text-xs text-muted-foreground">{`${owned}${asks}`}</span> : null}
+              </div>
+              {r.configurable ? (
+                <NativeSelect
+                  aria-label={`Data access to ${r.collection}`}
+                  className={cn("h-7 w-full pr-6 pl-2 text-xs pointer-coarse:h-9", own && !blocked && "border-primary")}
+                  value={own ?? ""}
+                  disabled={blocked}
+                  onChange={(e) => onChange(key, e.target.value as DataAccess | "")}
+                >
+                  <option value="">Default: {DATA_LABEL[r.global]}</option>
+                  {DATA_ACCESS.map((v) => (
+                    <option key={v} value={v} disabled={!admin && rank(v) > rank(r.global) && own !== v}>
+                      {DATA_LABEL[v]}
+                    </option>
+                  ))}
+                </NativeSelect>
+              ) : (
+                <span className="text-xs text-muted-foreground">{DATA_LABEL[r.global]} (fixed)</span>
+              )}
+            </div>
+          );
+        })}
+      </CardContent>
+    </Card>
   );
 }
 
