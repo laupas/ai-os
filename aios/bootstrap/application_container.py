@@ -5,6 +5,7 @@ from dependency_injector import containers, providers
 from aios.agents.agents_container import AgentsContainer
 from aios.approvals.approval_policy_container import ApprovalPolicyContainer
 from aios.approvals.approvals_container import ApprovalsContainer
+from aios.approvals.visitor_approval_policy import VisitorApprovalPolicy
 from aios.backup.backup_container import BackupContainer
 from aios.bootstrap.application import Application
 from aios.bootstrap.startup_notice import StartupNotice
@@ -213,7 +214,12 @@ class ApplicationContainer(containers.DeclarativeContainer):
         connectors=connectors.catalog,
         board=connectors.board,
         tool_server=tools.server,
-        policy=approval_policy.policy,
+        # An anonymous visitor's chat asks nobody: what would be asked is refused.
+        policy=providers.Singleton(
+            VisitorApprovalPolicy,
+            inner=approval_policy.policy,
+            conversations=storage.conversations,
+        ),
         approvals=approvals.service,
         clock=common.clock,
         variable_resolver=variables.resolver,
