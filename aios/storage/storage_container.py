@@ -23,6 +23,7 @@ from aios.entities.users.appearance import Appearance
 from aios.entities.users.group import Group
 from aios.entities.users.permission import Permission
 from aios.entities.users.role import Role
+from aios.entities.users.team import Team
 from aios.entities.users.user import User
 from aios.entities.users.web_password import WebPassword
 from aios.entities.users.web_session import WebSession
@@ -109,6 +110,7 @@ class StorageContainer(containers.DeclarativeContainer):
             connectors=providers.Singleton(YamlLayout, "connectors"),
             roles=providers.Singleton(YamlLayout, "roles"),
             groups=providers.Singleton(YamlLayout, "groups"),
+            teams=providers.Singleton(YamlLayout, "teams"),
             triggers=providers.Singleton(YamlLayout, "triggers"),
             webhooks=providers.Singleton(YamlLayout, "webhooks"),
             embeds=providers.Singleton(YamlLayout, "embeds"),
@@ -144,6 +146,17 @@ class StorageContainer(containers.DeclarativeContainer):
             )
         )
     )
+    # Only administrators manage teams; an agent may read them, to know who is in one.
+    teams_definition = providers.Singleton(
+        collection_overrides.provided.apply.call(
+            CollectionDefinition(
+                name="teams",
+                entity=Team,
+                agent_access=AgentAccess.READ,
+                write_permission=Permission.ADMINISTER,
+            )
+        )
+    )
     conversations_definition = providers.Singleton(
         collection_overrides.provided.apply.call(
             CollectionDefinition(
@@ -151,6 +164,7 @@ class StorageContainer(containers.DeclarativeContainer):
                 entity=Conversation,
                 agent_access=AgentAccess.READ,
                 owner_field="participants",
+                team_field="team_ids",
             )
         )
     )
@@ -169,6 +183,7 @@ class StorageContainer(containers.DeclarativeContainer):
                 agent_writes_need_approval=False,
                 write_permission=Permission.MANAGE_SHARED_MEMORIES,
                 owner_field="user_id",
+                team_field="team_id",
             )
         )
     )
@@ -265,6 +280,7 @@ class StorageContainer(containers.DeclarativeContainer):
     )
     roles = providers.Singleton(Collection, definition=roles_definition, store=config_store)
     groups = providers.Singleton(Collection, definition=groups_definition, store=config_store)
+    teams = providers.Singleton(Collection, definition=teams_definition, store=config_store)
     webhooks = providers.Singleton(Collection, definition=webhooks_definition, store=config_store)
     embeds = providers.Singleton(Collection, definition=embeds_definition, store=config_store)
     variables = providers.Singleton(
@@ -302,6 +318,7 @@ class StorageContainer(containers.DeclarativeContainer):
             users,
             roles,
             groups,
+            teams,
             conversations,
             approvals,
             memories,

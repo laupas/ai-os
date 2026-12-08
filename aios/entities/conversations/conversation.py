@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.conversations.conversation_context import ConversationContext
 from aios.entities.conversations.conversation_status import ConversationStatus
+from aios.entities.users.user import User
 
 
 class Conversation(BaseModel):
@@ -21,9 +22,16 @@ class Conversation(BaseModel):
     context: ConversationContext | None = None
     """Where it was started, as that place told (an embedded chat); set when it
     starts and kept."""
+    team_ids: list[str] = []
+    """Teams it is shared with: their members may read it and write in it, which
+    makes them participants. Set by a participant, only to their own teams."""
     status: ConversationStatus = ConversationStatus.OPEN
     created_at: datetime
     updated_at: datetime
+
+    def readable_by(self, user: User) -> bool:
+        """Whether `user` takes part in it or is in a team it is shared with."""
+        return user.id in self.participants or bool(set(self.team_ids) & set(user.team_ids))
 
     def is_bound_to(self, binding: ChannelBinding) -> bool:
         return any(b.same_place(binding) for b in self.bindings)

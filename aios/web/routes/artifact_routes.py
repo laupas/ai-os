@@ -33,9 +33,10 @@ TEXT_CSP = "default-src 'none'; sandbox; frame-ancestors 'self'"
 class ArtifactRoutes(WebRoutes):
     """Serves the artifacts agents made in conversations.
 
-    Whoever may read the conversation may open its artifacts (its participants,
-    administrators all of them), the same rule as `ConversationRoutes`. A page is
-    served with a policy of its own (`HTML_CSP`), never the console's.
+    Whoever may read the conversation may open its artifacts (its participants and
+    the members of a team it is shared with, administrators all of them), the same
+    rule as `ConversationRoutes`. A page is served with a policy of its own
+    (`HTML_CSP`), never the console's.
     """
 
     def __init__(self, artifacts: ArtifactStore, conversations: Collection[Conversation]) -> None:
@@ -53,10 +54,7 @@ class ArtifactRoutes(WebRoutes):
         )
         if artifact is None or conversation is None:
             raise web.HTTPNotFound(text="no such artifact")
-        if (
-            not caller.can(Permission.ADMINISTER)
-            and caller.user.id not in conversation.participants
-        ):
+        if not caller.can(Permission.ADMINISTER) and not conversation.readable_by(caller.user):
             raise web.HTTPNotFound(text="no such artifact")
         html = artifact.format is ArtifactFormat.HTML
         headers = {

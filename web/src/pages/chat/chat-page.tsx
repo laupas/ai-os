@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowLeft, Bot, ChevronDown, Eraser, MessageSquarePlus, Sparkles, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, Bot, ChevronDown, Eraser, MessageSquarePlus, Sparkles, Trash2, UsersRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ListView } from "@/components/list-view";
@@ -7,11 +7,13 @@ import { ErrorBox, Loading } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { CheckRow } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { api, type ChatAgent, type ConversationSummary } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { go, href } from "@/lib/router";
 import { useMe } from "@/lib/use-me";
+import { useTeams } from "@/lib/use-teams";
 import { cn, when } from "@/lib/utils";
 import { Composer } from "./composer";
 import { ActivityCard, AskCard, MessageView, StreamingView } from "./message-views";
@@ -69,6 +71,7 @@ function ConversationList({ current }: { current?: string }) {
               { label: "channels", value: (c) => c.channels },
               { label: "agents", value: (c) => c.agent ?? "orchestrator" },
               { label: "people", value: (c) => c.participants },
+              { label: "sharing", value: (c) => ((c.team_ids ?? []).length ? "shared with a team" : "not shared") },
             ]}
             empty="No conversations yet."
             // minmax(0, 1fr): a grid column otherwise grows to the longest title,
@@ -95,6 +98,7 @@ function ConversationList({ current }: { current?: string }) {
                       {ch}
                     </Badge>
                   ))}
+                  {(c.team_ids ?? []).length ? <UsersRound className="size-3 shrink-0" aria-label="Shared with a team" /> : null}
                   <span className="truncate">{c.participants.join(", ")}</span>
                 </div>
               </a>
@@ -292,9 +296,12 @@ function Thread({ id }: { id: string }) {
         title={c?.title || first?.text.slice(0, 80) || "Conversation"}
         sub={c ? `${c.agent ? `with ${c.agent} · ` : ""}${c.channels.join(" · ")} · ${c.participants.join(", ")}` : undefined}
         actions={
-          <Button variant="ghost" size="icon" onClick={remove} aria-label="Delete conversation">
-            <Trash2 />
-          </Button>
+          <>
+            {c ? <ShareButton key={c.id} id={c.id} teamIds={c.team_ids ?? []} /> : null}
+            <Button variant="ghost" size="icon" onClick={remove} aria-label="Delete conversation">
+              <Trash2 />
+            </Button>
+          </>
         }
       />
       <div className="relative flex min-h-0 flex-1 flex-col">
@@ -347,6 +354,97 @@ function Thread({ id }: { id: string }) {
           <Badge variant="outline">read-only</Badge> the web channel is not enabled in config.yaml
         </div>
       ) : null}
+    </>
+  );
+}
+
+/** Shares the conversation with teams of the caller's: their members see it, with its artifacts, and may write in it. */
+function ShareButton({ id, teamIds }: { id: string; teamIds: string[] }) {
+  const queryClient = useQueryClient();
+  const { data: teams = [] } = useTeams();
+  const [open, setOpen] = useState(false);
+  const [shared, setShared] = useState(teamIds);
+  const [chosen, setChosen] = useState(new Set(teamIds));
+  const [busy, setBusy] = useState(false);
+  // Teams it is shared with that the caller is not in stay as they are, and are listed by id.
+  const others = shared.filter((t) => !teams.some((x) => x.id === t));
+  if (!teams.length && !shared.length) return null;
+  const save = async () => {
+    setBusy(true);
+    try {
+      const result = await api<{ team_ids: string[] }>("PUT", `/api/conversations/${encodeURIComponent(id)}/teams`, { team_ids: [...chosen] });
+      setShared(result.team_ids);
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      toast.success(result.team_ids.length ? "Shared." : "No longer shared.");
+      setOpen(false);
+    } catch (error) {
+      toast.error((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="icon"
+        className={cn(shared.length && "text-primary")}
+        onClick={() => {
+          setChosen(new Set(shared));
+          setOpen(true);
+        }}
+        aria-label="Share with a team"
+        title={shared.length ? "Shared with a team" : "Share with a team"}
+      >
+        <UsersRound />
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-md">
+          <DialogTitle>Share with a team</DialogTitle>
+          <DialogDescription>
+            Members of a chosen team see this conversation and its documents, and may write in it. The agent knows everything said and looked up in it so
+            far, so share only what the team may see.
+          </DialogDescription>
+          <div>
+            {teams.map((t) => (
+              <CheckRow
+                key={t.id}
+                label={t.name}
+                hint={t.members.map((m) => m.name).join(", ") || undefined}
+                checked={chosen.has(t.id)}
+                onChange={(on) => {
+                  const next = new Set(chosen);
+                  if (on) next.add(t.id);
+                  else next.delete(t.id);
+                  setChosen(next);
+                }}
+              />
+            ))}
+            {others.map((t) => (
+              <CheckRow
+                key={t}
+                label={t}
+                hint="not a team of yours: you can only take it away"
+                checked={chosen.has(t)}
+                onChange={(on) => {
+                  const next = new Set(chosen);
+                  if (on) next.add(t);
+                  else next.delete(t);
+                  setChosen(next);
+                }}
+              />
+            ))}
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={() => void save()} disabled={busy}>
+              Save
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

@@ -24,4 +24,4 @@ class Connector(BaseModel):
     Off by default, so nobody ends up working in somebody else's account."""
     available_to: list[AudienceEntry] | None = None
     """In whose conversations it is there at all: `everyone`, `group:<id>`,
-    `role:<id>`, `user:<id>`. None: administrators only."""
+    `team:<id>`. None: administrators only."""

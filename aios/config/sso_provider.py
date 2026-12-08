@@ -52,6 +52,9 @@ class SsoProvider(BaseModel):
     group_map: dict[str, str] = {}
     """A value of `groups_claim` to the ai-os group it puts the user in, kept in
     step on every sign-in. A group that administers is never filled this way."""
+    team_map: dict[str, str] = {}
+    """A value of `groups_claim` to the ai-os team it puts the user in, kept in
+    step on every sign-in like `group_map`. Teams give no rights."""
     email_claim: str = "email"
     scopes: list[str] = ["openid", "email", "profile"]
 

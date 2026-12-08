@@ -92,18 +92,25 @@ Read `README.md` for what ai-os is. This file is the rules for changing it.
   only. Keep all three checks: the main agent and the subagents and connectors of a
   turn (`ClaudeOptionsFactory`, `AgentDefinitionsBuilder`), and per tool call
   (`AgentGrantRule`). The orchestrator is everyone's; what it may hand work to is
-  not. Never let a missing list mean everyone. Lists name groups only (and the
-  built-in `everyone`), never single people; rights come only from groups.
+  not. Never let a missing list mean everyone. Lists name groups and teams only
+  (and the built-in `everyone`), never single people; rights come only from
+  groups. A team (`Team`, `User.team_ids`) gives no right: it is who shares
+  memories and conversations, and only administrators manage it.
 - Who may chat, approve or be messaged is decided from users and their groups in code
   (`Authorizer`), never by a prompt. `administer` brings the managing rights
   (`Permission.implied`); each console area checks its own right, not `administer`.
 - A right that manages something must not reach further than its holder. Without
   `administer`: `manage_agents` goes through `AgentEditScope` (no fixed agents, no
   built-in or ai-os tools, only connectors available to the caller, only their own
-  groups or `everyone`; only what a save adds is checked), and restoring an agent's
-  history stays with administrators since it would skip that check; `manage_triggers`
+  groups, their own teams or `everyone`; only what a save adds is checked), and
+  restoring an agent's history stays with administrators since it would skip that
+  check; `manage_triggers`
   covers only triggers whose `user_id` is the caller (a run acts with its user's
-  rights); memories are one's own, shared ones need `manage_shared_memories`.
+  rights); memories are one's own, a team's are its members' (an agent's write
+  to one is asked like a shared one), and those shared with everyone need
+  `manage_shared_memories`. A conversation shared with a team
+  (`Conversation.team_ids`) is read by its members; only a participant shares it,
+  only with their own teams, and only a participant deletes it.
   `manage_connectors` is as good as `administer` (a connector runs programs and
   reads secrets): keep it `powerful`.
 - A `per_user` connector carries only the turn user's own sign-in

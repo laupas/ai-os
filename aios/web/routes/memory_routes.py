@@ -6,6 +6,7 @@ from aios.engine.memory_prompt_section import MemoryPromptSection
 from aios.entities.memories.memory import Memory
 from aios.entities.memories.memory_source import MemorySource
 from aios.entities.users.permission import Permission
+from aios.entities.users.team import Team
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
 from aios.web.memory_merge_request import MemoryMergeRequest
@@ -23,7 +24,8 @@ class MemoryRoutes(WebRoutes):
     Everyone who may chat sees their own memories and the shared ones, and writes
     their own; writing a shared one needs the collection's write right
     (`manage_shared_memories`), since it goes into every user's turns, and is the
-    same right that approves an agent writing one. Administrators see and write
+    same right that approves an agent writing one. A team's memories go into its
+    members' turns: every member sees and writes them. Administrators see and write
     everyone's."""
 
     def __init__(
@@ -33,7 +35,9 @@ class MemoryRoutes(WebRoutes):
         ids: IdGenerator,
         clock: Clock,
         section: MemoryPromptSection,
+        teams: Collection[Team] | None = None,
     ) -> None:
+        self._teams = teams
         self._memories = memories
         self._users = users
         self._ids = ids
@@ -59,10 +63,11 @@ class MemoryRoutes(WebRoutes):
         return web.json_response(
             {
                 "memories": [
-                    {**m.model_dump(mode="json"), "editable": self._may_write(caller, m.user_id)}
+                    {**m.model_dump(mode="json"), "editable": self._may_write(caller, m)}
                     for m in rows
                 ],
                 "users": [{"id": u.id, "name": u.name} for u in owners],
+                "teams": [{"id": t.id, "name": t.name} for t in self._readable_teams(caller)],
             }
         )
 
@@ -133,21 +138,33 @@ class MemoryRoutes(WebRoutes):
     def _source(caller: WebCaller) -> MemorySource:
         return MemorySource(channel="console", user_id=caller.user.id)
 
-    @staticmethod
-    def _may_read(caller: WebCaller, memory: Memory) -> bool:
-        return memory.user_id in (None, caller.user.id) or caller.can(Permission.ADMINISTER)
+    def _readable_teams(self, caller: WebCaller) -> list[Team]:
+        """The teams whose memories the caller sees: their own, or all for an
+        administrator."""
+        teams = sorted(self._teams.all() if self._teams else [], key=lambda t: t.name.casefold())
+        if caller.can(Permission.ADMINISTER):
+            return teams
+        return [t for t in teams if t.id in caller.user.team_ids]
 
-    def _may_write(self, caller: WebCaller, user_id: str | None) -> bool:
-        """Whether the caller may write a memory belonging to `user_id` (None: shared)."""
-        if caller.can(Permission.ADMINISTER) or user_id == caller.user.id:
+    def _may_read(self, caller: WebCaller, memory: Memory) -> bool:
+        return caller.can(Permission.ADMINISTER) or memory.visible_to(caller.user)
+
+    def _may_write(self, caller: WebCaller, memory: Memory | MemoryRequest) -> bool:
+        """Whether the caller may write a memory of `memory`'s owner: a user, a team,
+        or (neither) every user."""
+        if caller.can(Permission.ADMINISTER) or memory.user_id == caller.user.id:
             return True
-        return user_id is None and caller.can(self._memories.definition.write_permission)
+        if memory.user_id is not None:
+            return False
+        if memory.team_id is not None:
+            return memory.team_id in caller.user.team_ids
+        return caller.can(self._memories.definition.write_permission)
 
     def _writable(self, memory_id: str, caller: WebCaller) -> Memory:
         memory = self._memories.get(memory_id)
         if memory is None or not self._may_read(caller, memory):
             raise web.HTTPNotFound(text="no such memory")
-        if not self._may_write(caller, memory.user_id):
+        if not self._may_write(caller, memory):
             raise web.HTTPForbidden(text="you may not change this memory")
         return memory
 
@@ -157,10 +174,18 @@ class MemoryRoutes(WebRoutes):
         body = await RequestBody.parse(request, model)
         if body.user_id is not None and self._users.get(body.user_id) is None:
             raise web.HTTPBadRequest(text="no such user")
-        if not self._may_write(caller, body.user_id):
-            raise web.HTTPForbidden(
-                text="a shared memory needs manage_shared_memories"
-                if body.user_id is None
-                else "only an administrator writes another user's memories"
-            )
+        if body.user_id is not None and body.team_id is not None:
+            raise web.HTTPBadRequest(text="a memory is a user's or a team's, not both")
+        if body.team_id is not None and (
+            self._teams is None or self._teams.get(body.team_id) is None
+        ):
+            raise web.HTTPBadRequest(text="no such team")
+        if not self._may_write(caller, body):
+            if body.team_id is not None:
+                text = "only the team's members write its memories"
+            elif body.user_id is None:
+                text = "a memory shared with everyone needs manage_shared_memories"
+            else:
+                text = "only an administrator writes another user's memories"
+            raise web.HTTPForbidden(text=text)
         return body

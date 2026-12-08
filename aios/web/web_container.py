@@ -34,6 +34,7 @@ from aios.web.login.sso.group_values_seen import GroupValuesSeen
 from aios.web.login.sso.oidc_client import OidcClient
 from aios.web.login.sso.sso_attempts import SsoAttempts
 from aios.web.login.sso.sso_login import SsoLogin
+from aios.web.login.sso.team_sync import TeamSync
 from aios.web.login.web_passwords import WebPasswords
 from aios.web.login.web_sessions import WebSessions
 from aios.web.rate.rate_limiter import RateLimiter
@@ -71,6 +72,7 @@ from aios.web.routes.settings_routes import SettingsRoutes
 from aios.web.routes.settings_section_routes import SettingsSectionRoutes
 from aios.web.routes.skill_routes import SkillRoutes
 from aios.web.routes.store_routes import StoreRoutes
+from aios.web.routes.team_routes import TeamRoutes
 from aios.web.routes.trigger_hook_routes import TriggerHookRoutes
 from aios.web.routes.trigger_routes import TriggerRoutes
 from aios.web.routes.usage_routes import UsageRoutes
@@ -96,6 +98,7 @@ class WebContainer(containers.DeclarativeContainer):
     config_file = providers.Dependency()
     users = providers.Dependency()
     groups = providers.Dependency()
+    teams = providers.Dependency()
     audience = providers.Dependency()
     conversations = providers.Dependency()
     approvals = providers.Dependency()
@@ -215,6 +218,7 @@ class WebContainer(containers.DeclarativeContainer):
             maker=new_user_maker,
             sync=group_sync,
             seen=group_values_seen,
+            team_sync=providers.Singleton(TeamSync, users=users, teams=teams),
         ),
     )
     identities = providers.Singleton(
@@ -361,6 +365,14 @@ class WebContainer(containers.DeclarativeContainer):
             deleter=deleter,
             agents=agents,
             audience=audience,
+            teams=teams,
+        ),
+        providers.Singleton(
+            TeamRoutes,
+            teams=teams,
+            users=users,
+            memories=memories,
+            conversations=conversations,
         ),
         providers.Singleton(
             EmbedSignInRoutes,
@@ -427,7 +439,8 @@ class WebContainer(containers.DeclarativeContainer):
             users=users,
             ids=ids,
             clock=clock,
-            section=providers.Singleton(MemoryPromptSection, memories=memories),
+            section=providers.Singleton(MemoryPromptSection, memories=memories, teams=teams),
+            teams=teams,
         ),
         providers.Singleton(
             AgentRoutes,
@@ -494,6 +507,7 @@ class WebContainer(containers.DeclarativeContainer):
             ids=ids,
             restart=restart,
             sessions=sessions,
+            teams=teams,
         ),
         providers.Singleton(
             SettingsSectionRoutes, config=aios_yaml, collections=collection_overrides

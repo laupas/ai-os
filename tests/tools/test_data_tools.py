@@ -134,7 +134,7 @@ async def test_put_saves_for_the_turn_user_unless_shared() -> None:
         _context(world),
     )
     assert memories.get("s").user_id is None  # type: ignore[union-attr]
-    with pytest.raises(ToolError, match="current user or is shared"):
+    with pytest.raises(ToolError, match="current user, or is shared"):
         await tool.run(
             {"collection": "memories", "document": {"text": "x", "user_id": "bob"}},
             _context(world),

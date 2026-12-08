@@ -28,7 +28,7 @@ class Agent(BaseModel):
     tool left out follows `approval.tools`."""
     available_to: list[AudienceEntry] | None = None
     """Who may talk to it or have it work for them: `everyone`, `group:<id>`,
-    `role:<id>`, `user:<id>`. None: administrators only. The orchestrator is
+    `team:<id>`. None: administrators only. The orchestrator is
     everyone's."""
     runs_on: list[str] = []
     """Labels a runner must all have for this agent to run there; empty: in ai-os

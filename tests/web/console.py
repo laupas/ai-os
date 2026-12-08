@@ -113,6 +113,7 @@ from aios.web.login.sso.group_values_seen import GroupValuesSeen
 from aios.web.login.sso.oidc_client import OidcClient
 from aios.web.login.sso.sso_attempts import SsoAttempts
 from aios.web.login.sso.sso_login import SsoLogin
+from aios.web.login.sso.team_sync import TeamSync
 from aios.web.login.web_passwords import WebPasswords
 from aios.web.login.web_sessions import WebSessions
 from aios.web.rate.rate_limiter import RateLimiter
@@ -143,6 +144,7 @@ from aios.web.routes.settings_routes import SettingsRoutes
 from aios.web.routes.settings_section_routes import SettingsSectionRoutes
 from aios.web.routes.skill_routes import SkillRoutes
 from aios.web.routes.store_routes import StoreRoutes
+from aios.web.routes.team_routes import TeamRoutes
 from aios.web.routes.trigger_hook_routes import TriggerHookRoutes
 from aios.web.routes.trigger_routes import TriggerRoutes
 from aios.web.routes.usage_routes import UsageRoutes
@@ -274,6 +276,7 @@ class Console:
                 entity=Memory,
                 write_permission=Permission.MANAGE_SHARED_MEMORIES,
                 owner_field="user_id",
+                team_field="team_id",
             ),
             w.store,
         )
@@ -427,6 +430,7 @@ class Console:
                     maker,
                     GroupSync(w.users, w.groups),
                     self.group_values_seen,
+                    team_sync=TeamSync(w.users, w.teams),
                 ),
             ],
         )
@@ -485,7 +489,9 @@ class Console:
                     deleter,
                     aw.agents,
                     self.audience,
+                    w.teams,
                 ),
+                TeamRoutes(w.teams, w.users, self.memories, w.conversations),
                 EmbedSignInRoutes(
                     self.embed_access,
                     EmbedHandoffs(self.sessions, login, w.clock) if login else None,
@@ -554,6 +560,7 @@ class Console:
                     w.ids,
                     self.restart,
                     self.sessions,
+                    w.teams,
                 ),
                 SettingsSectionRoutes(
                     AiosYamlFile(self.config_file, live=self.live_config), self.collection_overrides
@@ -588,7 +595,12 @@ class Console:
                     SecretExtractor(self.variables, self.variable_resolver),
                 ),
                 MemoryRoutes(
-                    self.memories, w.users, w.ids, w.clock, MemoryPromptSection(self.memories)
+                    self.memories,
+                    w.users,
+                    w.ids,
+                    w.clock,
+                    MemoryPromptSection(self.memories, w.teams),
+                    w.teams,
                 ),
                 self.voice,
                 ApprovalRoutes(w.approvals, w.approval_service),

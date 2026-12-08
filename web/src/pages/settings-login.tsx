@@ -391,7 +391,12 @@ function ProvidersEditor({ providers, seen, onChange, callback }: { providers: P
                 {f.hint ? <Hint>{f.hint}</Hint> : null}
               </Label>
             ))}
-            <GroupMap provider={p} seen={seen[String(p.id ?? p.kind)] ?? []} set={(key, value) => update(i, key, value)} />
+            <GroupMap
+              provider={p}
+              seen={seen[String(p.id ?? p.kind)] ?? []}
+              set={(key, value) => update(i, key, value)}
+              patch={(values) => onChange(providers.map((x, j) => (j === i ? { ...x, ...values } : x)))}
+            />
             <NewPeople
               value={p}
               set={(key, value) => update(i, key, value)}
@@ -451,13 +456,35 @@ function NewPeople({ value, set, hint, withDomains }: { value: Record<string, un
   );
 }
 
-/** Which ai-os group a value of the provider's groups claim puts someone in, kept in step on every sign-in. */
-function GroupMap({ provider: p, seen, set }: { provider: Provider; seen: string[]; set: (key: string, value: unknown) => void }) {
+/** Which ai-os group or team a value of the provider's groups claim puts someone in, kept in step on every
+ * sign-in. Groups go to `group_map`, teams to `team_map`; a row's target is `group:<id>` or `team:<id>`. */
+function GroupMap({
+  provider: p,
+  seen,
+  set,
+  patch,
+}: {
+  provider: Provider;
+  seen: string[];
+  set: (key: string, value: unknown) => void;
+  patch: (values: Record<string, unknown>) => void;
+}) {
   const { data: settings } = useQuery({ queryKey: ["settings"], queryFn: () => api<Settings>("GET", "/api/settings") });
   // Groups with a powerful right are never filled from a token (the server refuses them too).
   const groups = (settings?.groups ?? []).filter((g) => !isPowerful(g.permissions));
-  const map = Object.entries((p.group_map as Record<string, string> | undefined) ?? {});
-  const write = (entries: [string, string][]) => set("group_map", entries.length ? Object.fromEntries(entries) : undefined);
+  const teams = settings?.teams ?? [];
+  const map: [string, string][] = [
+    ...Object.entries((p.group_map as Record<string, string> | undefined) ?? {}).map(([v, g]): [string, string] => [v, `group:${g}`]),
+    ...Object.entries((p.team_map as Record<string, string> | undefined) ?? {}).map(([v, t]): [string, string] => [v, `team:${t}`]),
+  ];
+  const write = (entries: [string, string][]) => {
+    const part = (prefix: string) => {
+      const picked = entries.filter(([, target]) => target.startsWith(prefix)).map(([v, target]): [string, string] => [v, target.slice(prefix.length)]);
+      return picked.length ? Object.fromEntries(picked) : undefined;
+    };
+    // One change for both maps: two separate ones would each start from the same provider.
+    patch({ group_map: part("group:"), team_map: part("team:") });
+  };
   const listId = `seen-${String(p.id ?? p.kind)}`;
   if (p.kind === "google") {
     return <Hint>Google sends no groups in its sign-in, so people's groups are set under Users.</Hint>;
@@ -490,23 +517,35 @@ function GroupMap({ provider: p, seen, set }: { provider: Provider; seen: string
           />
           <span className="text-sm text-muted-foreground">puts them in</span>
           <NativeSelect className="w-40" value={group} onChange={(e) => write(map.map((m, k) => (k === j ? [m[0], e.target.value] : m)))}>
-            {groups.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
-            ))}
+            <optgroup label="Groups">
+              {groups.map((g) => (
+                <option key={g.id} value={`group:${g.id}`}>
+                  {g.name}
+                </option>
+              ))}
+            </optgroup>
+            {teams.length ? (
+              <optgroup label="Teams">
+                {teams.map((t) => (
+                  <option key={t.id} value={`team:${t.id}`}>
+                    Team {t.name}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
           </NativeSelect>
           <Button type="button" size="icon-sm" variant="ghost" aria-label="Remove" onClick={() => write(map.filter((_, k) => k !== j))}>
             <Trash2 />
           </Button>
         </div>
       ))}
-      <Button type="button" size="sm" variant="outline" onClick={() => write([...map, [seen.find((v) => !map.some((m) => m[0] === v)) ?? "", groups[0]?.id ?? "member"]])}>
+      <Button type="button" size="sm" variant="outline" onClick={() => write([...map, [seen.find((v) => !map.some((m) => m[0] === v)) ?? "", `group:${groups[0]?.id ?? "member"}`]])}>
         <Plus /> Map a group
       </Button>
       <Hint>
         {seen.length ? `Seen lately: ${seen.join(", ")}. ` : "Values appear here once someone has signed in. "}
-        On every sign-in a mapped group is added when the token has its value and taken away when it has not; groups given by hand under Users stay.
+        On every sign-in a mapped group or team is added when the token has its value and taken away when it has not; groups and teams given by hand
+        under Users stay.
         Groups that administer ai-os, manage users or manage connectors are never filled this way.
       </Hint>
     </div>

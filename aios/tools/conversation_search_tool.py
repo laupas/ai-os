@@ -16,12 +16,13 @@ SNIPPET_CHARS = 400
 
 
 class ConversationSearchTool(AiosTool):
-    """Searches the turn user's own earlier conversations.
+    """Searches the turn user's earlier conversations.
 
-    Only conversations the user took part in are read: the check is on
-    `participants` here, in code, and does not depend on the collection's
-    definition, which an installation can override. The current conversation is
-    left out, since it is already in the agent's context.
+    Only conversations the user took part in, or that are shared with a team of
+    theirs, are read: the check is `Conversation.readable_by` here, in code, and
+    does not depend on the collection's definition, which an installation can
+    override. The current conversation is left out, since it is already in the
+    agent's context.
     """
 
     def __init__(
@@ -38,7 +39,8 @@ class ConversationSearchTool(AiosTool):
     @property
     def description(self) -> str:
         return (
-            "Search the user's own earlier conversations with ai-os. `query` keeps messages "
+            "Search the user's earlier conversations with ai-os (their own and those shared "
+            "with a team of theirs). `query` keeps messages "
             "containing all of its words (any case). `days` limits to the last days. "
             "`conversation_id` searches only that conversation; without a query it returns "
             f"its messages. Newest first, at most {MAX_RESULTS}, long messages shortened."
@@ -61,7 +63,7 @@ class ConversationSearchTool(AiosTool):
         if not words and not only:
             raise ToolError("Give a query, a conversation_id, or both.")
         own = self._conversations.filter(
-            lambda c: context.user.id in c.participants and c.id != context.conversation_id
+            lambda c: c.readable_by(context.user) and c.id != context.conversation_id
         )
         if only:
             own = [c for c in own if c.id == only]

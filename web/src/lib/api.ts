@@ -64,6 +64,8 @@ export interface ConversationSummary {
   title: string | null;
   channels: string[];
   participants: string[];
+  /** The teams it is shared with: their members see it and may write in it. */
+  team_ids: string[];
   status: string;
   /** The agent answering here instead of the orchestrator, if one was chosen. */
   agent: string | null;
@@ -158,6 +160,8 @@ export interface Memory {
   subject: string | null;
   text: string;
   user_id: string | null;
+  /** The team it is shared with, for a memory of no user; neither: shared with everyone. */
+  team_id: string | null;
   created_at: string;
   updated_at: string | null;
   source: MemorySource | null;
@@ -203,7 +207,21 @@ export interface User {
   accounts: ChannelAccount[];
   /** The groups they are in: their only source of rights. */
   group_ids: string[];
+  /** The teams they are in: what they share, never a right. */
+  team_ids: string[];
   notes: string | null;
+}
+
+/** A team: people who share memories, conversations, agents and connectors. */
+export interface TeamDoc {
+  id: string;
+  name: string;
+  description: string;
+}
+
+/** A team as /api/teams lists it: all of them for an administrator, otherwise the caller's own. */
+export interface TeamRow extends TeamDoc {
+  members: { id: string; name: string }[];
 }
 
 export interface GroupDoc {
@@ -341,6 +359,7 @@ export interface Settings {
   config_schema: Record<string, any>;
   users: User[];
   groups: GroupDoc[];
+  teams: TeamDoc[];
   permissions: Permission[];
   permission_descriptions?: Record<string, string>;
   restart_needed?: boolean;

@@ -10,7 +10,7 @@ import { Card } from "@/components/ui/card";
 import { CheckRow } from "@/components/ui/checkbox";
 import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { api, type ChannelAccount, type GroupDoc, type PasswordState, type Settings, type User } from "@/lib/api";
+import { api, type ChannelAccount, type GroupDoc, type PasswordState, type Settings, type TeamDoc, type User } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { useMe } from "@/lib/use-me";
 
@@ -34,6 +34,7 @@ function useRefresh() {
 export function UsersPanel({ data }: { data: Settings }) {
   const [editing, setEditing] = useState<User | "new" | null>(null);
   const groupName = (id: string) => data.groups.find((g) => g.id === id)?.name ?? id;
+  const teamName = (id: string) => data.teams.find((t) => t.id === id)?.name ?? id;
   const chats = (u: User) => u.group_ids.some((g) => data.groups.find((x) => x.id === g)?.permissions.includes("chat"));
   return (
     <div className="space-y-3">
@@ -51,6 +52,7 @@ export function UsersPanel({ data }: { data: Settings }) {
         text={(u) => `${u.name} ${u.aliases.join(" ")} ${u.accounts.map((a) => a.address).join(" ")}`}
         facets={[
           { label: "groups", value: (u) => (u.group_ids.length ? u.group_ids.map(groupName) : "no group") },
+          { label: "teams", value: (u) => ((u.team_ids ?? []).length ? u.team_ids.map(teamName) : "no team") },
           { label: "channels", value: (u) => u.accounts.map((a) => a.channel) },
         ]}
         empty="No users yet."
@@ -67,6 +69,11 @@ export function UsersPanel({ data }: { data: Settings }) {
                 {u.group_ids.map((g) => (
                   <Badge key={g} variant="outline">
                     {groupName(g)}
+                  </Badge>
+                ))}
+                {(u.team_ids ?? []).map((t) => (
+                  <Badge key={`team:${t}`} variant="secondary">
+                    <Users className="size-3" /> {teamName(t)}
                   </Badge>
                 ))}
                 {chats(u) ? null : <span className="text-xs text-muted-foreground">in no group that chats: cannot use ai-os</span>}
@@ -89,14 +96,14 @@ export function UsersPanel({ data }: { data: Settings }) {
       </ListView>
       <Sheet open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
         <SheetContent side="right" className="gap-0 p-0 sm:max-w-xl">
-          {editing !== null ? <UserForm user={editing === "new" ? null : editing} groups={data.groups} onDone={() => setEditing(null)} /> : null}
+          {editing !== null ? <UserForm user={editing === "new" ? null : editing} groups={data.groups} teams={data.teams} onDone={() => setEditing(null)} /> : null}
         </SheetContent>
       </Sheet>
     </div>
   );
 }
 
-function UserForm({ user: u, groups, onDone }: { user: User | null; groups: GroupDoc[]; onDone: () => void }) {
+function UserForm({ user: u, groups, teams, onDone }: { user: User | null; groups: GroupDoc[]; teams: TeamDoc[]; onDone: () => void }) {
   const refresh = useRefresh();
   const confirm = useConfirm();
   const { data: me } = useMe();
@@ -105,6 +112,7 @@ function UserForm({ user: u, groups, onDone }: { user: User | null; groups: Grou
   const [accounts, setAccounts] = useState<ChannelAccount[]>(u?.accounts ?? [{ channel: "web", address: "" }]);
   // New people go into Members, the default group, unless changed here.
   const [groupIds, setGroupIds] = useState(new Set(u?.group_ids ?? (groups.some((g) => g.id === "member") ? ["member"] : [])));
+  const [teamIds, setTeamIds] = useState(new Set(u?.team_ids ?? []));
   const [notes, setNotes] = useState(u?.notes ?? "");
   const [busy, setBusy] = useState(false);
   const isMe = u !== null && me?.name === u.name;
@@ -119,6 +127,7 @@ function UserForm({ user: u, groups, onDone }: { user: User | null; groups: Grou
         aliases: aliases.split(",").map((a) => a.trim()).filter(Boolean),
         accounts: accounts.map((a) => ({ channel: a.channel.trim(), address: a.address.trim() })).filter((a) => a.channel && a.address),
         group_ids: [...groupIds],
+        team_ids: [...teamIds],
         notes: notes.trim() || null,
       };
       if (u) await send("PUT", `/api/settings/users/${encodeURIComponent(u.id)}`, body);
@@ -210,6 +219,26 @@ function UserForm({ user: u, groups, onDone }: { user: User | null; groups: Grou
           ))}
           <Hint>Their rights, and the agents and connectors they may use, come from these groups. Everybody is in Everyone too.</Hint>
         </div>
+        {teams.length ? (
+          <div>
+            <div className="mb-1 text-sm font-medium">Teams</div>
+            {teams.map((t) => (
+              <CheckRow
+                key={t.id}
+                label={t.name}
+                hint={t.description || undefined}
+                checked={teamIds.has(t.id)}
+                onChange={(on) => {
+                  const next = new Set(teamIds);
+                  if (on) next.add(t.id);
+                  else next.delete(t.id);
+                  setTeamIds(next);
+                }}
+              />
+            ))}
+            <Hint>What they share: the team's memories, conversations shared with it, and agents and connectors made available to it. No rights.</Hint>
+          </div>
+        ) : null}
         <Label>
           Notes
           <Textarea rows={3} className="font-sans" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Who they are, for the agents: relationship, language, …" />

@@ -13,6 +13,7 @@ from aios.config.live_app_config import LiveAppConfig
 from aios.entities.users.audience_entry import EVERYONE
 from aios.entities.users.group import Group
 from aios.entities.users.permission import Permission
+from aios.entities.users.team import Team
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
 from aios.web.aios_yaml_file import AiosYamlFile
@@ -50,7 +51,9 @@ class SettingsRoutes(WebRoutes):
         ids: IdGenerator,
         restart: RestartRequest,
         sessions: WebSessions | None = None,
+        teams: Collection[Team] | None = None,
     ) -> None:
+        self._teams = teams
         self._sessions = sessions
         self._config = config
         self._live = live
@@ -84,6 +87,9 @@ class SettingsRoutes(WebRoutes):
                 "in_repository": self._config.in_repository(),
                 "users": [u.model_dump(mode="json") for u in self._users.all()],
                 "groups": [g.model_dump(mode="json") for g in self._groups.all()],
+                "teams": [t.model_dump(mode="json") for t in self._teams.all()]
+                if self._teams
+                else [],
                 "permissions": [p.value for p in Permission],
                 "permission_descriptions": {p.value: p.description for p in Permission},
             }
@@ -192,6 +198,9 @@ class SettingsRoutes(WebRoutes):
         unknown = [g for g in user.group_ids if self._groups.get(g) is None]
         if unknown:
             raise web.HTTPBadRequest(text=f"no such group: {', '.join(unknown)}")
+        unknown = [t for t in user.team_ids if self._teams is None or self._teams.get(t) is None]
+        if unknown:
+            raise web.HTTPBadRequest(text=f"no such team: {', '.join(unknown)}")
 
     def _keep_an_administrator(
         self, users: dict[str, User] | None = None, groups: dict[str, Group] | None = None

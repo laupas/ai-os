@@ -12,6 +12,7 @@ from aios.entities.conversations.conversation import Conversation
 from aios.entities.users.channel_account import ChannelAccount
 from aios.entities.users.group import Group
 from aios.entities.users.role import Role
+from aios.entities.users.team import Team
 from aios.entities.users.user import User
 from aios.storage.agent_access import AgentAccess
 from aios.storage.collection import Collection
@@ -46,6 +47,9 @@ class World:
         )
         self.groups: Collection[Group] = Collection(
             CollectionDefinition(name="groups", entity=Group), self.store
+        )
+        self.teams: Collection[Team] = Collection(
+            CollectionDefinition(name="teams", entity=Team), self.store
         )
         self.conversations: Collection[Conversation] = Collection(
             CollectionDefinition(name="conversations", entity=Conversation), self.store

@@ -12,6 +12,8 @@ class User(BaseModel):
     accounts: list[ChannelAccount] = []
     group_ids: list[str] = []
     """The groups the user is in: their only source of permissions."""
+    team_ids: list[str] = []
+    """The teams the user is in: what they share with others, never a right."""
     role_ids: list[str] = Field(default=[], exclude=True)
     """Read, never written. Older form: roles, which became groups of the same id. Moved into
     `group_ids` at the next start (`GroupsMigration`)."""

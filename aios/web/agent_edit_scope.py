@@ -16,9 +16,9 @@ class AgentEditScope:
     They leave the fixed agents alone, add no built-in tool (the file tools reach
     the server's files) and no tool of ai-os's own connector, grant only connectors
     that are available to them, and make an agent available only to their own
-    groups or everyone. They change whether a tool is asked only on those
-    connectors. Where an agent runs (`runs_on`, `host_access`) is not theirs to
-    change. What an administrator granted before stays as it is: only what a
+    groups, their own teams or everyone. They change whether a tool is asked only on
+    those connectors. Where an agent runs (`runs_on`, `host_access`) is not theirs
+    to change. What an administrator granted before stays as it is: only what a
     save adds is checked. Administrators may do anything."""
 
     def __init__(
@@ -79,8 +79,12 @@ class AgentEditScope:
         ]
         if foreign:
             return f"not available to you, so not yours to approve: {', '.join(sorted(foreign))}"
-        own = {EVERYONE, *(f"group:{g}" for g in caller.user.group_ids)}
+        own = {
+            EVERYONE,
+            *(f"group:{g}" for g in caller.user.group_ids),
+            *(f"team:{t}" for t in caller.user.team_ids),
+        }
         added = set(wanted.available_to or []) - set(before.available_to or []) - own
         if added:
-            return f"available only to your own groups, not: {', '.join(sorted(added))}"
+            return f"available only to your own groups and teams, not: {', '.join(sorted(added))}"
         return None

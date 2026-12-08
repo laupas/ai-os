@@ -17,6 +17,7 @@ from aios.web.login.sso.group_sync import GroupSync
 from aios.web.login.sso.group_values_seen import GroupValuesSeen
 from aios.web.login.sso.oidc_client import OidcClient
 from aios.web.login.sso.sso_attempts import SsoAttempts
+from aios.web.login.sso.team_sync import TeamSync
 from aios.web.login.web_login import WebLogin
 
 log = logging.getLogger(__name__)
@@ -28,8 +29,9 @@ class SsoLogin(RedirectLogin):
     nonce, done by ai-os itself. The user is the one whose `web` account is the
     address in the provider's ID token: only an exact address, never a name. A
     provider with `create_users` makes that user on their first sign-in, and one
-    with a `group_map` keeps their mapped groups as the token says (`GroupSync`)
-    before deciding whether they may sign in.
+    with a `group_map` keeps their mapped groups as the token says (`GroupSync`),
+    and their mapped teams with a `team_map` (`TeamSync`), before deciding whether
+    they may sign in.
 
     Google's address counts only when Google says it is verified; any provider's
     when it does not say it is not. `domains` narrows it further."""
@@ -46,7 +48,9 @@ class SsoLogin(RedirectLogin):
         sync: GroupSync,
         seen: GroupValuesSeen,
         providers: list[SsoProvider] | None = None,
+        team_sync: TeamSync | None = None,
     ) -> None:
+        self._team_sync = team_sync
         self._users = users
         self._attempts = attempts
         self._client = client
@@ -66,6 +70,7 @@ class SsoLogin(RedirectLogin):
             self._sync,
             self._seen,
             auth.providers,
+            self._team_sync,
         )
 
     def page(self) -> dict[str, Any]:
@@ -121,7 +126,9 @@ class SsoLogin(RedirectLogin):
             except ValueError as exc:
                 raise LoginRefused(f"{email} could not be added: {exc}") from exc
         if user is not None and p.group_map:
-            await self._sync.sync(user, values, p.group_map)
+            user = await self._sync.sync(user, values, p.group_map)
+        if user is not None and p.team_map and self._team_sync is not None:
+            await self._team_sync.sync(user, values, p.team_map)
         user = self._users.by_address(email)
         if user is None:
             log.warning("sso: %s signed in at %s, but is no console user", email, p.name)
@@ -143,6 +150,14 @@ class SsoLogin(RedirectLogin):
                     return f"{p.name}: {reason}"
             for group_id in sorted(set(p.group_map.values())):
                 reason = self._sync.refusal(group_id)
+                if reason:
+                    return f"{p.name}: {reason}"
+            for team_id in sorted(set(p.team_map.values())):
+                reason = (
+                    self._team_sync.refusal(team_id)
+                    if self._team_sync
+                    else "teams are not available here"
+                )
                 if reason:
                     return f"{p.name}: {reason}"
             try:

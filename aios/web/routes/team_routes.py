@@ -1,0 +1,132 @@
+import re
+
+from aiohttp import web
+
+from aios.entities.conversations.conversation import Conversation
+from aios.entities.memories.memory import Memory
+from aios.entities.users.permission import Permission
+from aios.entities.users.team import Team
+from aios.entities.users.user import User
+from aios.storage.collection import Collection
+from aios.web.request_body import RequestBody
+from aios.web.team_request import TeamRequest
+from aios.web.web_auth import WebAuth
+from aios.web.web_routes import WebRoutes
+
+TEAM_ID = re.compile(r"^[a-z][a-z0-9_-]{0,40}$")
+TEAM_ID_CHARS = re.compile(r"[^a-z0-9_-]+")
+
+
+class TeamRoutes(WebRoutes):
+    """Teams and who is in them.
+
+    Everyone signed in reads the teams they are in (what they can share with and
+    make things available to); administrators read all of them and are the only
+    ones who make, change or delete a team or change who is in it. Membership is
+    kept on each user (`team_ids`), so saving a team's members writes those users.
+    A team is deleted only once no memory is shared with it; conversations shared
+    with it are unshared, so a later team of the same id does not inherit them."""
+
+    def __init__(
+        self,
+        teams: Collection[Team],
+        users: Collection[User],
+        memories: Collection[Memory],
+        conversations: Collection[Conversation],
+    ) -> None:
+        self._teams = teams
+        self._users = users
+        self._memories = memories
+        self._conversations = conversations
+
+    def register(self, app: web.Application) -> None:
+        app.router.add_get("/api/teams", self._list)
+        app.router.add_post("/api/teams", self._create)
+        app.router.add_put("/api/teams/{id}", self._save)
+        app.router.add_delete("/api/teams/{id}", self._delete)
+
+    async def _list(self, request: web.Request) -> web.Response:
+        caller = WebAuth.caller(request)
+        teams = sorted(self._teams.all(), key=lambda t: t.name.casefold())
+        if not caller.can(Permission.ADMINISTER):
+            teams = [t for t in teams if t.id in caller.user.team_ids]
+        return web.json_response({"teams": [self._row(t) for t in teams]})
+
+    async def _create(self, request: web.Request) -> web.Response:
+        WebAuth.caller(request, Permission.ADMINISTER)
+        body = await RequestBody.parse(request, TeamRequest)
+        team_id = body.id or TEAM_ID_CHARS.sub("_", body.name.strip().lower()).strip("_")
+        if not TEAM_ID.match(team_id):
+            raise web.HTTPBadRequest(text="a team id is lower-case letters, digits, _ and -")
+        if self._teams.get(team_id) is not None:
+            raise web.HTTPConflict(text=f"there is already a team {team_id}")
+        self._check_members(body.member_ids)
+        team = await self._teams.put(
+            Team(id=team_id, name=body.name.strip(), description=body.description)
+        )
+        await self._set_members(team.id, body.member_ids)
+        return web.json_response(self._row(team), status=201)
+
+    async def _save(self, request: web.Request) -> web.Response:
+        WebAuth.caller(request, Permission.ADMINISTER)
+        team = self._team(request)
+        body = await RequestBody.parse(request, TeamRequest)
+        self._check_members(body.member_ids)
+        team = await self._teams.put(
+            team.model_copy(update={"name": body.name.strip(), "description": body.description})
+        )
+        await self._set_members(team.id, body.member_ids)
+        return web.json_response(self._row(team))
+
+    async def _delete(self, request: web.Request) -> web.Response:
+        WebAuth.caller(request, Permission.ADMINISTER)
+        team = self._team(request)
+        shared = self._memories.filter(lambda m: m.team_id == team.id)
+        if shared:
+            raise web.HTTPConflict(
+                text=f"{len(shared)} memories are shared with {team.name}; "
+                "delete them or move them first"
+            )
+        await self._set_members(team.id, [])
+        for conversation in self._conversations.filter(lambda c: team.id in c.team_ids):
+            await self._conversations.put(
+                conversation.model_copy(
+                    update={"team_ids": [t for t in conversation.team_ids if t != team.id]}
+                )
+            )
+        await self._teams.delete(team.id)
+        return web.json_response({"ok": True})
+
+    def _team(self, request: web.Request) -> Team:
+        team = self._teams.get(request.match_info["id"])
+        if team is None:
+            raise web.HTTPNotFound(text="no such team")
+        return team
+
+    def _check_members(self, member_ids: list[str]) -> None:
+        unknown = [u for u in member_ids if self._users.get(u) is None]
+        if unknown:
+            raise web.HTTPBadRequest(text=f"no such user: {', '.join(unknown)}")
+
+    async def _set_members(self, team_id: str, member_ids: list[str]) -> None:
+        wanted = set(member_ids)
+        for user in self._users.all():
+            inside = team_id in user.team_ids
+            if inside == (user.id in wanted):
+                continue
+            team_ids = (
+                [*user.team_ids, team_id]
+                if not inside
+                else [t for t in user.team_ids if t != team_id]
+            )
+            await self._users.put(user.model_copy(update={"team_ids": team_ids}))
+
+    def _row(self, team: Team) -> dict[str, object]:
+        members = sorted(
+            (u for u in self._users.all() if team.id in u.team_ids),
+            key=lambda u: u.name.casefold(),
+        )
+        return {
+            **team.model_dump(mode="json"),
+            "members": [{"id": u.id, "name": u.name} for u in members],
+        }

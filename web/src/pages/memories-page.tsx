@@ -17,15 +17,23 @@ import { href } from "@/lib/router";
 import { can, useMe } from "@/lib/use-me";
 import { cn, when } from "@/lib/utils";
 
-const SHARED = "Shared";
+const SHARED = "Shared with everyone";
 const DUPLICATES = "possible duplicates";
+const TEAM = "team:";
 
-function ownerName(userId: string | null, users: MemoryOwner[]): string {
-  if (userId === null) return SHARED;
-  return users.find((u) => u.id === userId)?.name ?? userId;
+/** Whose a memory is, as one value for a select: a user id, `team:<id>`, or "" (everyone). */
+const ownerOf = (m: Memory) => (m.team_id ? TEAM + m.team_id : (m.user_id ?? ""));
+
+/** The fields the API takes for an owner value. */
+const ownerBody = (owner: string) =>
+  owner.startsWith(TEAM) ? { user_id: null, team_id: owner.slice(TEAM.length) } : { user_id: owner || null, team_id: null };
+
+function ownerName(owner: string | null, users: MemoryOwner[]): string {
+  if (!owner) return SHARED;
+  return users.find((u) => u.id === owner)?.name ?? owner;
 }
 
-const bodyOf = (m: Memory) => ({ kind: m.kind, subject: m.subject, text: m.text, user_id: m.user_id });
+const bodyOf = (m: Memory) => ({ kind: m.kind, subject: m.subject, text: m.text, ...ownerBody(ownerOf(m)) });
 
 export function MemoriesPage() {
   const queryClient = useQueryClient();
@@ -33,9 +41,11 @@ export function MemoriesPage() {
   const { data: me } = useMe();
   const { data, isLoading, error } = useQuery({
     queryKey: ["memories"],
-    queryFn: () => api<{ memories: Memory[]; users: MemoryOwner[] }>("GET", "/api/memories"),
+    queryFn: () => api<{ memories: Memory[]; users: MemoryOwner[]; teams?: MemoryOwner[] }>("GET", "/api/memories"),
   });
-  const users = data?.users ?? [];
+  const people = useMemo(() => data?.users ?? [], [data]);
+  // Owners to choose from: people, then teams as `team:<id>`.
+  const users = useMemo(() => [...people, ...(data?.teams ?? []).map((t) => ({ id: TEAM + t.id, name: `Team ${t.name}` }))], [data, people]);
   const memories = useMemo(() => data?.memories ?? [], [data]);
   const groups = useMemo(() => groupMemories(memories), [memories]);
   const alike = useMemo(() => lookAlikes(memories), [memories]);
@@ -72,7 +82,7 @@ export function MemoriesPage() {
     <Page className="max-w-3xl">
       <PageHeader
         title="Memories"
-        description="What ai-os remembers. Preferences go into every turn of their owner (shared ones into everyone's); the names of saved people and projects do too, and what is saved about one comes in full when a message names it. Notes are looked up when needed."
+        description="What ai-os remembers. Preferences go into every turn of their owner (a team's into its members', shared ones into everyone's); the names of saved people and projects do too, and what is saved about one comes in full when a message names it. Notes are looked up when needed."
         actions={
           <>
             <Button variant="outline" onClick={() => setPreview(true)}>
@@ -102,7 +112,7 @@ export function MemoriesPage() {
             ))}
           </NativeSelect>
           {users.length > 1 || can(me, "manage_shared_memories") ? (
-            <NativeSelect className="h-8 w-auto" value="-" aria-label="Change owner" onChange={(e) => e.target.value !== "-" && void update({ user_id: e.target.value || null })}>
+            <NativeSelect className="h-8 w-auto" value="-" aria-label="Change owner" onChange={(e) => e.target.value !== "-" && void update(ownerBody(e.target.value))}>
               <option value="-">Owner…</option>
               <option value="">{SHARED}</option>
               {users.map((u) => (
@@ -130,7 +140,7 @@ export function MemoriesPage() {
           text={(g) => g.memories.map((m) => `${m.subject ?? ""} ${m.text}`).join(" ")}
           facets={[
             { label: "kinds", value: (g) => g.kind, options: KINDS },
-            { label: "owners", value: (g) => g.memories.map((m) => ownerName(m.user_id, users)) },
+            { label: "owners", value: (g) => g.memories.map((m) => ownerName(ownerOf(m), users)) },
             { label: "hints", value: (g) => (isDuplicate(g) ? DUPLICATES : null) },
           ]}
           empty="Nothing remembered yet."
@@ -158,7 +168,7 @@ export function MemoriesPage() {
           }}
         />
       ) : null}
-      {preview ? <PromptDialog users={users} onClose={() => setPreview(false)} /> : null}
+      {preview ? <PromptDialog users={people} onClose={() => setPreview(false)} /> : null}
     </Page>
   );
 }
@@ -235,7 +245,7 @@ function MemoryRow({
           <div className={cn("text-sm whitespace-pre-wrap", !open && "line-clamp-2")}>{memory.text}</div>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-            {memory.user_id === null || users.length > 1 ? <span>{ownerName(memory.user_id, users)}</span> : null}
+            {memory.user_id === null || users.length > 1 ? <span>{ownerName(ownerOf(memory), users)}</span> : null}
             <span title={`made ${new Date(memory.created_at).toLocaleString()}`}>
               {memory.updated_at ? "changed" : "made"} {when(changedAt(memory))}
             </span>
@@ -290,7 +300,7 @@ function MemoryForm({ memory, users, onDone }: { memory?: Memory; users: MemoryO
     kind: memory?.kind ?? "note",
     subject: memory?.subject ?? "",
     text: memory?.text ?? "",
-    owner: memory ? (memory.user_id ?? "") : mayShare ? "" : (users[0]?.id ?? ""),
+    owner: memory ? ownerOf(memory) : mayShare ? "" : (users[0]?.id ?? ""),
   });
   const dirty =
     editable &&
@@ -298,11 +308,11 @@ function MemoryForm({ memory, users, onDone }: { memory?: Memory; users: MemoryO
       draft.kind !== memory.kind ||
       draft.subject !== (memory.subject ?? "") ||
       draft.text !== memory.text ||
-      draft.owner !== (memory.user_id ?? ""));
+      draft.owner !== ownerOf(memory));
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["memories"] });
   const save = useMutation({
     mutationFn: () => {
-      const body = { kind: draft.kind, subject: draft.subject.trim() || null, text: draft.text.trim(), user_id: draft.owner || null };
+      const body = { kind: draft.kind, subject: draft.subject.trim() || null, text: draft.text.trim(), ...ownerBody(draft.owner) };
       return memory ? api("PUT", `/api/memories/${encodeURIComponent(memory.id)}`, body) : api("POST", "/api/memories", body);
     },
     onSuccess: () => {
@@ -402,7 +412,7 @@ function MergeDialog({ memories, users, onClose }: { memories: Memory[]; users: 
     kind: first.kind,
     subject: ordered.find((m) => m.subject)?.subject ?? "",
     text: [...new Set(ordered.map((m) => m.text.trim()))].join("\n"),
-    owner: first.user_id ?? "",
+    owner: ownerOf(first),
   });
   const merge = useMutation({
     mutationFn: () =>
@@ -411,7 +421,7 @@ function MergeDialog({ memories, users, onClose }: { memories: Memory[]; users: 
         kind: draft.kind,
         subject: draft.subject.trim() || null,
         text: draft.text.trim(),
-        user_id: draft.owner || null,
+        ...ownerBody(draft.owner),
       }),
     onSuccess: () => {
       toast.success(`Merged ${ordered.length} into one.`);

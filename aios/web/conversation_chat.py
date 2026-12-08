@@ -42,6 +42,7 @@ class ConversationChat:
             "title": conversation.title,
             "channels": sorted({b.channel for b in conversation.bindings}),
             "participants": names,
+            "team_ids": conversation.team_ids,
             "status": conversation.status,
             "agent": conversation.agent,
             "updated_at": conversation.updated_at.isoformat(),

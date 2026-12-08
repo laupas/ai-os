@@ -8,7 +8,8 @@ from aios.users.authorizer import Authorizer
 class PermissionAudience(Audience):
     """Administrators are in every audience. Anyone else is when the list names
     `everyone` or one of their groups. No list, or an empty one, means
-    administrators only: that is what a new agent or connector starts as."""
+    administrators only: that is what a new agent or connector starts as. A team
+    counts like a group: it lets its members use what is made available to it."""
 
     def __init__(self, authorizer: Authorizer) -> None:
         self._authorizer = authorizer
@@ -19,4 +20,8 @@ class PermissionAudience(Audience):
         if self._authorizer.has(user, Permission.ADMINISTER):
             return True
         entries = set(available_to or [])
-        return EVERYONE in entries or any(f"group:{g}" in entries for g in user.group_ids)
+        return (
+            EVERYONE in entries
+            or any(f"group:{g}" in entries for g in user.group_ids)
+            or any(f"team:{t}" in entries for t in user.team_ids)
+        )

@@ -38,7 +38,9 @@ class DataPutTool(AiosTool):
             "document first when changing one, since this replaces it whole. In a "
             "collection with an owner field (`user_id`), leave it out to save the document "
             "for the current user; set it to null to share it with every user, which an "
-            "administrator must approve."
+            "administrator must approve. Where there is a team field (`team_id` in memories), "
+            "set the owner field to null and the team field to one of the user's teams to "
+            "share it with that team; that is approved too."
         )
 
     @property
@@ -57,7 +59,7 @@ class DataPutTool(AiosTool):
         existing = collection.get(str(document["id"]))
         if definition.owner_field is not None:
             document.setdefault(definition.owner_field, context.user.id)
-            if existing is not None and not definition.visible_to(existing, context.user.id):
+            if existing is not None and not definition.visible_to(existing, context.user):
                 raise ToolError(f"No document {document['id']!r} in {collection.name}.")
         try:
             item = collection.parse(document)
@@ -66,9 +68,10 @@ class DataPutTool(AiosTool):
         stamp = self._stamps.get(collection.name)
         if stamp is not None:
             item = stamp.stamp(item, existing, context)
-        if not definition.visible_to(item, context.user.id):
+        if not definition.visible_to(item, context.user):
             raise ToolError(
-                f"A document in {collection.name} belongs to the current user or is shared."
+                f"A document in {collection.name} belongs to the current user, or is shared "
+                "with everyone or with a team of theirs."
             )
         await collection.put(item)
         return f"Saved {collection.name}/{document['id']}."

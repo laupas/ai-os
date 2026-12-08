@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from aios.config.sso_provider import SsoProvider
 from aios.config.web_auth_config import WebAuthConfig
 from aios.entities.users.group import Group
+from aios.entities.users.team import Team
 from aios.web.routes.login_routes import STATE_COOKIE
 from tests.web.console import ALICE, BOB, Console
 from tests.web.fake_oidc_provider import CLIENT_ID, CLIENT_SECRET, FakeOidcProvider
@@ -286,6 +287,23 @@ async def test_mapped_groups_follow_the_token_and_hand_given_ones_stay(tmp_path)
             assert await _sign_in(c, idp) == "/"
             assert c.world.users.get("bob").group_ids == ["member", "club", "test"]  # type: ignore[union-attr]
             assert c.group_values_seen.all() == {"oidc": ["Family", "Testers", "Unmapped"]}
+
+
+async def test_mapped_teams_follow_the_token_and_hand_given_ones_stay(tmp_path) -> None:
+    async with FakeOidcProvider() as idp:
+        auth = _auth(idp.issuer, team_map={"Sales": "sales"})
+        async with Console(tmp_path, auth=auth) as c:
+            await c.world.teams.put(Team(id="sales", name="Sales"))
+            await c.world.teams.put(Team(id="hr", name="HR"))
+            bob = c.world.users.get(c.world.bob.id)
+            await c.world.users.put(bob.model_copy(update={"team_ids": ["hr"]}))  # type: ignore[union-attr]
+            idp.claims = {"email": BOB, "groups": ["Sales"]}
+            assert await _sign_in(c, idp) == "/"
+            assert c.world.users.get("bob").team_ids == ["hr", "sales"]  # type: ignore[union-attr]
+            await c.client.post("/api/logout", headers=W)
+            idp.claims = {"email": BOB, "groups": []}
+            assert await _sign_in(c, idp) == "/"
+            assert c.world.users.get("bob").team_ids == ["hr"]  # type: ignore[union-attr]
 
 
 async def test_a_mapped_group_that_chats_lets_a_known_contact_in(tmp_path) -> None:

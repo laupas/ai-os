@@ -8,4 +8,6 @@ class MemoryRequest(BaseModel):
     subject: str | None = None
     text: str = Field(min_length=1)
     user_id: str | None = None
-    """The user it belongs to; None shares it with every user."""
+    """The user it belongs to; None shares it with `team_id`'s members, or without
+    one with every user."""
+    team_id: str | None = None

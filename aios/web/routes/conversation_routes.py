@@ -11,10 +11,12 @@ from aios.conversations.message_recorder import MessageRecorder
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.conversations.conversation import Conversation
 from aios.entities.users.permission import Permission
+from aios.entities.users.team import Team
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
 from aios.users.audience import Audience
 from aios.web.conversation_chat import ConversationChat
+from aios.web.conversation_teams_request import ConversationTeamsRequest
 from aios.web.message_request import MessageRequest
 from aios.web.prune_request import PruneRequest
 from aios.web.request_body import RequestBody
@@ -28,9 +30,13 @@ class ConversationRoutes(WebRoutes):
     """Lists, reads, watches and deletes conversations, and chats in the web ones.
 
     Everyone sees, writes in and may delete the conversations they take part in;
-    administrators all of them. A conversation is the unit, not a channel: writing
-    here into one that lives in a Slack thread attaches the caller's web binding to
-    it, so the reply goes to both places and the message is mirrored into Slack.
+    administrators all of them. A participant may share a conversation with teams
+    of their own: the members then see it, with its artifacts, and writing in it
+    makes them participants. Only a participant deletes it.
+
+    A conversation is the unit, not a channel: writing here into one that lives in
+    a Slack thread attaches the caller's web binding to it, so the reply goes to
+    both places and the message is mirrored into Slack.
 
     A new conversation may go straight to one agent instead of the orchestrator;
     it stays with that agent, whose grants and approvals apply as always.
@@ -47,7 +53,9 @@ class ConversationRoutes(WebRoutes):
         deleter: ConversationDeleter,
         agents: AgentCatalog,
         audience: Audience,
+        teams: Collection[Team] | None = None,
     ) -> None:
+        self._teams = teams
         self._conversations = conversations
         self._users = users
         self._resolver = resolver
@@ -67,6 +75,7 @@ class ConversationRoutes(WebRoutes):
         app.router.add_get("/api/conversations/{id}", self._read)
         app.router.add_post("/api/conversations/{id}/messages", self._say)
         app.router.add_post("/api/conversations/{id}/stop", self._stop)
+        app.router.add_put("/api/conversations/{id}/teams", self._share)
         app.router.add_get("/api/conversations/{id}/events", self._events)
 
     async def _list(self, request: web.Request) -> web.Response:
@@ -130,16 +139,42 @@ class ConversationRoutes(WebRoutes):
 
     async def _delete(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request)
-        await self._deleter.delete(self._visible(caller, request).id)
+        conversation = self._visible(caller, request)
+        if not self._takes_part(caller, conversation):
+            raise web.HTTPForbidden(text="only those who take part in it delete it")
+        await self._deleter.delete(conversation.id)
         return web.json_response({"ok": True})
 
+    async def _share(self, request: web.Request) -> web.Response:
+        """Sets the teams the conversation is shared with. A participant adds only
+        teams of their own; any participant may take a team away."""
+        caller = WebAuth.caller(request)
+        conversation = self._visible(caller, request)
+        if not self._takes_part(caller, conversation):
+            raise web.HTTPForbidden(text="only those who take part in it share it")
+        body = await RequestBody.parse(request, ConversationTeamsRequest)
+        wanted = list(dict.fromkeys(body.team_ids))
+        unknown = [t for t in wanted if self._teams is None or self._teams.get(t) is None]
+        if unknown:
+            raise web.HTTPBadRequest(text=f"no such team: {', '.join(unknown)}")
+        added = set(wanted) - set(conversation.team_ids)
+        foreign = [
+            t
+            for t in sorted(added)
+            if t not in caller.user.team_ids and not caller.can(Permission.ADMINISTER)
+        ]
+        if foreign:
+            raise web.HTTPForbidden(text=f"not a team of yours: {', '.join(foreign)}")
+        await self._conversations.put(conversation.model_copy(update={"team_ids": wanted}))
+        return web.json_response({"team_ids": wanted})
+
     async def _prune(self, request: web.Request) -> web.Response:
-        """Deletes the caller's visible conversations with nothing new for `days`."""
+        """Deletes the conversations the caller takes part in with nothing new for `days`."""
         caller = WebAuth.caller(request)
         body = await RequestBody.parse(request, PruneRequest)
         cutoff = datetime.now(UTC) - timedelta(days=body.days)
         deleted = 0
-        for conversation in [c for c in self._conversations.all() if self._may_read(caller, c)]:
+        for conversation in [c for c in self._conversations.all() if self._takes_part(caller, c)]:
             history = await self._recorder.history(conversation.id)
             last = history[-1].created_at if history else conversation.updated_at
             if last < cutoff:
@@ -159,6 +194,10 @@ class ConversationRoutes(WebRoutes):
 
     @staticmethod
     def _may_read(caller: WebCaller, conversation: Conversation) -> bool:
+        return caller.can(Permission.ADMINISTER) or conversation.readable_by(caller.user)
+
+    @staticmethod
+    def _takes_part(caller: WebCaller, conversation: Conversation) -> bool:
         return caller.can(Permission.ADMINISTER) or caller.user.id in conversation.participants
 
     async def _web_binding(self, caller: WebCaller, conversation: Conversation) -> ChannelBinding:

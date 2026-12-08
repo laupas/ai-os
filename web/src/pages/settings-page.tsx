@@ -24,11 +24,12 @@ import { FilesPanel } from "./settings-files";
 import { RunnersPanel } from "./settings-runners";
 import { AgentsSettingsPanel, ApprovalsSettingsPanel, DataAccessPanel, GeneralPanel } from "./settings-sections";
 import { GroupsPanel, UsersPanel } from "./settings-people";
+import { TeamsPanel } from "./settings-teams";
 
 // The sections, by group. The ids are the addresses (#/settings/git), so old links keep working.
 export const SECTIONS = [
   { group: "AI", items: [{ id: "claude", label: "Claude" }, { id: "agents", label: "Agents" }, { id: "approvals", label: "Approvals" }, { id: "runners", label: "Runners" }] },
-  { group: "Access", items: [{ id: "login", label: "Login" }, { id: "users", label: "Users" }, { id: "groups", label: "Groups" }, { id: "access", label: "Data access" }, { id: "security", label: "Security" }] },
+  { group: "Access", items: [{ id: "login", label: "Login" }, { id: "users", label: "Users" }, { id: "groups", label: "Groups" }, { id: "teams", label: "Teams" }, { id: "access", label: "Data access" }, { id: "security", label: "Security" }] },
   { group: "System", items: [{ id: "general", label: "General" }, { id: "channels", label: "Channels" }, { id: "files", label: "Files" }, { id: "backup", label: "Backup" }] },
   { group: "Configuration", items: [{ id: "repository", label: "Repository" }, { id: "git", label: "Branches" }, { id: "config", label: "aios.yaml" }] },
 ];
@@ -69,6 +70,7 @@ export function SettingsPage({ tab }: { tab?: string }) {
     access: <DataAccessPanel />,
     users: <UsersPanel data={data} />,
     groups: <GroupsPanel data={data} />,
+    teams: <TeamsPanel data={data} />,
     security: <SecurityPanel />,
     backup: <BackupPanel />,
   }[shown.id];

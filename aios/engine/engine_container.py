@@ -19,6 +19,7 @@ class EngineContainer(containers.DeclarativeContainer):
     repo_dir = providers.Dependency()
     timezone = providers.Dependency()
     memories = providers.Dependency()
+    teams = providers.Dependency(default=None)
     agents = providers.Dependency()
     connectors = providers.Dependency()
     board = providers.Dependency()
@@ -44,7 +45,7 @@ class EngineContainer(containers.DeclarativeContainer):
         agents=agents,
         clock=clock,
         timezone=timezone,
-        memories=providers.Singleton(MemoryPromptSection, memories=memories),
+        memories=providers.Singleton(MemoryPromptSection, memories=memories, teams=teams),
         connectors=connectors,
     )
     definitions = providers.Singleton(

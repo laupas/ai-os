@@ -58,6 +58,14 @@ async def test_an_audience_is_everyone_or_groups_and_always_the_administrators(
     assert not audience.includes(None, ["everyone"])
 
 
+async def test_a_team_counts_like_a_group_in_an_audience(tmp_path) -> None:
+    world, alice, bob, audience = await _world(tmp_path)
+    in_sales = bob.model_copy(update={"team_ids": ["sales"]})
+    assert audience.includes(in_sales, ["team:sales"])
+    assert not audience.includes(bob, ["team:sales"])
+    assert not audience.includes(in_sales, ["team:hr"])
+
+
 def _factory(tmp_path, w: AgentWorld, world: World, audience) -> ClaudeOptionsFactory:  # type: ignore[no-untyped-def]
     memories: Collection[Memory] = Collection(
         CollectionDefinition(name="memories", entity=Memory), InMemoryDocumentStore()

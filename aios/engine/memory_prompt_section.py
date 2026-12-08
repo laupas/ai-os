@@ -2,12 +2,14 @@ import re
 
 from aios.entities.memories.memory import Memory
 from aios.entities.memories.memory_kind import MemoryKind
+from aios.entities.users.team import Team
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
 
 
 class MemoryPromptSection:
-    """What a user's turn is told of their memories and the shared ones: every
+    """What a user's turn is told of their memories, their teams' and the shared
+    ones: every
     preference in full, the names of the people and projects something is saved
     about, and in full what is saved about those the message names. Notes are left
     to be looked up."""
@@ -19,11 +21,12 @@ class MemoryPromptSection:
     _INDEXED = (MemoryKind.PERSON, MemoryKind.PROJECT)
     _HEADINGS = {MemoryKind.PERSON: "People", MemoryKind.PROJECT: "Projects"}
 
-    def __init__(self, memories: Collection[Memory]) -> None:
+    def __init__(self, memories: Collection[Memory], teams: Collection[Team] | None = None) -> None:
         self._memories = memories
+        self._teams = teams
 
     def lines(self, user: User, message: str = "") -> list[str]:
-        visible = [m for m in self._memories.all() if m.user_id in (None, user.id)]
+        visible = [m for m in self._memories.all() if m.visible_to(user)]
         lines = self._preferences(visible, user)
         indexed = sorted(
             (m for m in visible if m.kind in self._INDEXED and m.subject),
@@ -42,7 +45,7 @@ class MemoryPromptSection:
 
     def _preferences(self, visible: list[Memory], user: User) -> list[str]:
         preferences = [m for m in visible if m.kind is MemoryKind.PREFERENCE]
-        shared = [m for m in preferences if m.user_id is None]
+        shared = [m for m in preferences if m.user_id is None and m.team_id is None]
         own = [m for m in preferences if m.user_id == user.id]
         if not preferences:
             return []
@@ -54,6 +57,11 @@ class MemoryPromptSection:
         ]
         if shared:
             lines += ["", "## Shared by every user"] + [self._line(m) for m in shared]
+        for team_id in user.team_ids:
+            team = [m for m in preferences if m.team_id == team_id]
+            if team:
+                lines += ["", f"## Shared in the team {self._team_name(team_id)}"]
+                lines += [self._line(m) for m in team]
         if own:
             lines += ["", f"## {user.name}'s own"] + [self._line(m) for m in own]
         return lines
@@ -72,6 +80,10 @@ class MemoryPromptSection:
                     f"- {self._HEADINGS[kind]}: {', '.join(subjects[: self.MAX_SUBJECTS])}"  # type: ignore[arg-type]
                 )
         return lines
+
+    def _team_name(self, team_id: str) -> str:
+        team = self._teams.get(team_id) if self._teams else None
+        return team.name if team else team_id
 
     @staticmethod
     def _names(message: str, subject: str) -> bool:

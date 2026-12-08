@@ -210,6 +210,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         repo_dir=config.settings.provided.repo_dir,
         timezone=config.timezone,
         memories=storage.memories,
+        teams=storage.teams,
         agents=agents.catalog,
         connectors=connectors.catalog,
         board=connectors.board,
@@ -277,6 +278,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         storage.triggers,
         storage.roles,
         storage.groups,
+        storage.teams,
         storage.webhooks,
         storage.embeds,
     )
@@ -324,6 +326,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         config_file=config.settings.provided.resolved_config_file.call(),
         users=storage.users,
         groups=storage.groups,
+        teams=storage.teams,
         audience=users.audience,
         conversations=storage.conversations,
         approvals=storage.approvals,
