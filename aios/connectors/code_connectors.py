@@ -6,14 +6,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from aios.agents.repo_agent_reader import RepoAgentReader
 from aios.connectors.code_connector_check import CodeConnectorCheck
 from aios.connectors.code_connector_launcher import BASE
 from aios.connectors.code_connector_library import CodeConnectorLibrary
 from aios.connectors.code_connector_manifest import CodeConnectorManifest
 from aios.connectors.code_connector_options import CodeConnectorOptions
 from aios.connectors.connector_variable_names import ConnectorVariableNames
-from aios.entities.agents.agent import Agent
 from aios.entities.connectors.connector import Connector
 from aios.storage.storage_name import StorageName
 from aios.variables.variable_field import VariableField
@@ -59,12 +57,6 @@ class CodeConnectors:
     @property
     def library(self) -> CodeConnectorLibrary:
         return self._library
-
-    @staticmethod
-    def agents_of(manifest: CodeConnectorManifest) -> list[Agent]:
-        """The agents that ship with a code connector, in its `agents/` folder, in
-        the same form as ai-os's own seeds. Offered when the connector is added."""
-        return RepoAgentReader(manifest.server_path.parent / "agents").read()
 
     @staticmethod
     def is_code(connector: Connector) -> bool:

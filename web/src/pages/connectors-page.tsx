@@ -494,15 +494,11 @@ function ConnectorForm({
         available_to: available && available.length ? available : null,
         variables: kind === "code" ? typed : {},
       };
-      type Saved = { moved_secrets?: string[]; added_agents?: string[] };
+      type Saved = { moved_secrets?: string[] };
       const saved = c
         ? await api<Saved>("PUT", `/api/connectors/${encodeURIComponent(c.id)}`, body)
         : await api<Saved>("POST", "/api/connectors", { ...body, name: name.trim() });
-      const added = saved?.added_agents ?? [];
-      toast.success(
-        c ? "Saved. Applies to the next turn." : added.length ? `Added, with its agents ${added.join(", ")}.` : "Added. Now grant it to an agent.",
-      );
-      if (added.length) void queryClient.invalidateQueries({ queryKey: ["agents"] });
+      toast.success(c ? "Saved. Applies to the next turn." : "Added. Now grant it to an agent.");
       const moved = saved?.moved_secrets ?? [];
       if (moved.length)
         toast.info(`Moved ${moved.length === 1 ? "a secret" : `${moved.length} secrets`} into encrypted variables: ${moved.join(", ")}.`);
@@ -729,9 +725,6 @@ function CodeFields({
         </Label>
       )}
       {(part?.description ?? offer?.description) ? <p className="text-sm text-muted-foreground">{part?.description ?? offer?.description}</p> : null}
-      {!c && offer?.agents.length ? (
-        <Hint>Adding it also adds its agents, where there is none of that name yet: {offer.agents.join(", ")}.</Hint>
-      ) : null}
       {part?.variables.length ? (
         <div className="space-y-3 rounded-md border p-3">
           <div className="text-sm font-medium">Variables</div>

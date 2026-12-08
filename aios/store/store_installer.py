@@ -1,10 +1,8 @@
 import asyncio
-from pathlib import Path
 from typing import Any
 
 from aios.agents.agent_catalog import AgentCatalog
 from aios.agents.catalog_error import CatalogError
-from aios.agents.repo_agent_reader import RepoAgentReader
 from aios.agents.skill_catalog import SkillCatalog
 from aios.common.clock import Clock
 from aios.common.id_generator import IdGenerator
@@ -172,9 +170,6 @@ class StoreInstaller:
                     each = each.model_copy(update={"id": self._ids.new_id(), "copy_of": each.id})
                 result.moved_secrets += await self._put(each, user)
                 recorded.append(each)
-            for each in plan.install:
-                if each.code_folder is not None:
-                    result.installed += await self._code_agents(each.code_folder)
             await self._installs.record(recorded, user)
         return result
 
@@ -323,15 +318,6 @@ class StoreInstaller:
         manifest = CodeConnectorLibrary.load(item.code_folder / MANIFEST)
         properties = (manifest.settings.get("properties") or {}) if manifest else None
         return set(properties) if properties is not None else None
-
-    async def _code_agents(self, folder: Path) -> list[str]:
-        """The agents a code connector brings, as adding it in the console does."""
-        added = []
-        for agent in await asyncio.to_thread(RepoAgentReader(folder / "agents").read):
-            if self._agents.get(agent.id) is None:
-                await self._agents.save(agent)
-                added.append(f"agent:{agent.id}")
-        return added
 
     async def _save_variables(self, plan: StorePlan, values: dict[str, str], user: User) -> None:
         fields = {f.variable: f for f in plan.variables}

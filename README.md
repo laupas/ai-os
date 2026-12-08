@@ -663,7 +663,7 @@ agents/<id>.md             one agent per file
 skills/<id>/SKILL.md       one skill per folder
 connectors/<id>.yaml       one connector per file
 triggers/<id>.yaml         one trigger per file
-code/<name>/               a code connector's folder (connector.yaml, server.py, agents/)
+code/<name>/               a code connector's folder (connector.yaml, server.py)
 ```
 
 Every folder is optional; the file name is the item's id.
@@ -741,11 +741,14 @@ configuration repository, holding
   human approves (`approval.always`; `approval.tools` and an agent's own setting
   override it);
 - `server.py`: the server, over stdio;
-- optionally `agents/*.md`, agents it brings (in the seed format), and `tests/`.
+- optionally `tests/`.
+
+A code connector brings no agents: an agent that uses it is an agent of its own,
+granted the connector (in a Store source, a separate item under `agents/`).
 
 Start from [`examples/code-connectors/hello-world`](examples/code-connectors/hello-world),
 a complete small one: copy it to `code/` in your configuration repository. Add one
-under Connectors → New → Code; its agents are added with it. ai-os runs it
+under Connectors → New → Code. ai-os runs it
 in a process of its own with ai-os's Python and **only** what the manifest declares,
 plus `AIOS_CONNECTOR_SETTINGS` (JSON), `AIOS_CONNECTOR_STATE` (a folder of its own in
 the data dir) and `AIOS_TIMEZONE`: nothing else from ai-os's environment reaches it.
@@ -1053,7 +1056,7 @@ triggers, groups, webhooks, code connectors) is one git repository at `<data>/co
 | `triggers/<id>.yaml` | the trigger; when it last fired is runtime state, outside git |
 | `groups/<id>.yaml` | a group's name, description and permissions |
 | `webhooks/<name>.yaml` | a webhook destination (`${VAR}` for secrets) |
-| `code/<name>/` | a code connector: `connector.yaml`, `server.py`, its agents |
+| `code/<name>/` | a code connector: `connector.yaml`, `server.py` |
 
 - Every save in the console is a commit, under the name of whoever saved it. Each
   item has a **History** with diffs and *Restore*. Settings → Repository browses

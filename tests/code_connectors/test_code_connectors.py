@@ -194,13 +194,6 @@ def test_the_old_trading_section_is_refused_rather_than_dropped() -> None:
         AppConfig.model_validate({"trading": {"max_chf_per_day": 100}})
 
 
-def test_a_code_connector_brings_its_agents(tmp_path) -> None:
-    manifest = _code(tmp_path).library.get("hello-world")
-    (agent,) = CodeConnectors.agents_of(manifest)  # type: ignore[arg-type]
-    assert agent.id == "hello-greeter"
-    assert agent.connectors == {"hello-world": ["hello", "shout", "status"]}
-
-
 def test_a_check_that_breaks_does_not_pass(tmp_path) -> None:
     script = tmp_path / "s.py"
     script.write_text("import sys; print('not json'); sys.exit(0)\n")

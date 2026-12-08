@@ -552,7 +552,6 @@ export interface CodeConnectorPart {
 export interface CodeConnectorOffer {
   name: string;
   description: string;
-  agents: string[];
 }
 
 export interface Connector {

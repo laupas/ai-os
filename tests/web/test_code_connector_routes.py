@@ -1,12 +1,12 @@
 from tests.web.console import ALICE, Console
 
 
-async def test_a_code_connector_is_added_with_its_agents_and_shows_its_locks(tmp_path) -> None:
+async def test_a_code_connector_is_added_without_agents_and_shows_its_locks(tmp_path) -> None:
     async with Console(tmp_path) as c:
         h = c.headers(ALICE, write=True)
         listing = await (await c.client.get("/api/connectors", headers=h)).json()
         (offer,) = listing["library"]
-        assert offer["name"] == "hello-world" and offer["agents"] == ["hello-greeter"]
+        assert offer == {"name": "hello-world", "description": offer["description"]}
 
         r = await c.client.post(
             "/api/connectors",
@@ -14,7 +14,9 @@ async def test_a_code_connector_is_added_with_its_agents_and_shows_its_locks(tmp
             headers=h,
         )
         row = await r.json()
-        assert r.status == 201 and row["added_agents"] == ["hello-greeter"]
+        assert r.status == 201 and "added_agents" not in row
+        agents = await (await c.client.get("/api/agents", headers=h)).json()
+        assert "hello-greeter" not in {a["name"] for a in agents["agents"]}
         assert row["code"]["locked"] == ["max_shout_length"]
         assert row["code"]["effective"] == {"greeting": "Hello", "max_shout_length": 20}
         assert row["missing_variables"] == []  # HELLO_TOKEN is not required

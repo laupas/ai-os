@@ -94,7 +94,8 @@ async def test_a_code_connector_needs_trust_and_lands_in_the_repository(tmp_path
         response = await _install(c, url, "connector", "hello", trust_code=True)
         assert response.status == 200, await response.text()
         installed = (await response.json())["installed"]
-        assert installed[0] == "connector:hello" and installed[1:]  # and its own agents
+        assert installed == ["connector:hello"]  # a connector brings no agents
+        assert not (c.repo_world.root / "agents" / "hello-greeter.md").exists()
         root = c.repo_world.root
         assert (root / "code" / "hello-world" / "server.py").is_file()
         assert (root / "code" / "hello-world" / "connector.yaml").is_file()

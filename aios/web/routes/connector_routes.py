@@ -139,8 +139,7 @@ class ConnectorRoutes(WebRoutes):
             raise web.HTTPBadRequest(text="there is no code connector of that name")
         await self._save_variables(connector, body.variables, caller)
         connector = await self._connectors.put(connector)
-        added = await self._add_agents(manifest) if manifest else []
-        row = {**self._row(connector, caller), "moved_secrets": moved, "added_agents": added}
+        row = {**self._row(connector, caller), "moved_secrets": moved}
         return web.json_response(row, status=201)
 
     async def _save(self, request: web.Request) -> web.Response:
@@ -265,24 +264,7 @@ class ConnectorRoutes(WebRoutes):
     def _library(self) -> list[dict]:
         if self._code is None:
             return []
-        return [
-            {
-                "name": m.name,
-                "description": m.description,
-                "agents": [a.id for a in CodeConnectors.agents_of(m)],
-            }
-            for m in self._code.library.all()
-        ]
-
-    async def _add_agents(self, manifest: CodeConnectorManifest) -> list[str]:
-        """The agents a code connector brings, those not there yet; an agent of the
-        same name is the administrator's and is left alone."""
-        added = []
-        for agent in CodeConnectors.agents_of(manifest):
-            if self._agents.get(agent.id) is None:
-                await self._agents.save(agent)
-                added.append(agent.id)
-        return added
+        return [{"name": m.name, "description": m.description} for m in self._code.library.all()]
 
     async def _save_variables(
         self, connector: Connector, given: dict[str, str], caller: WebCaller
