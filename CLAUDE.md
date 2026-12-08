@@ -123,6 +123,18 @@ Read `README.md` for what ai-os is. This file is the rules for changing it.
   keep that confirmation, it is third-party code running on the server. The
   scheduled check gives it only with `include_code`, never by default.
 
+- Embedded chats (`aios/web/embed/`): `/embed/<id>/…` is decided by `EmbedAuth`
+  from a bearer token only, never a cookie, and only for a session made for that
+  very embed (`WebSession.embed`); `SessionIdentity` refuses such sessions, so a
+  frame's token never opens the console. Every request checks `EmbedAccess` again
+  (the embed's and the agent's `available_to`). A token comes only from
+  `EmbedHandoffs`, confirmed by a signed-in console user; keep its secret, its
+  code and its short life. Only `EmbedPageRoutes` loosens `frame-ancestors`, to the
+  embed's `allowed_origins`; never widen the global CSP. The page's metadata goes
+  through `EmbedContextReader` (declared fields, schema, size) and reaches the agent
+  as data (`ContextPromptSection`). The orchestrator and the configurator are never
+  an embed's agent, and `embeds` stays `AgentAccess.NONE`.
+
 - The audit trail (`<data>/audit.jsonl`, `AuditedDocumentStore`) records field
   names, and old and new values only where `AuditPolicy.show_values` is set. Never
   set that on a collection that can hold a secret (variables, tokens, remotes).

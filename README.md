@@ -853,6 +853,46 @@ enabled: true
 - Switch the channel on (restart), then grant `send_webhook` to the agents that may
   post. A post and its fields are recorded in the conversation.
 
+## Embedded chats
+
+The `embed` channel puts the chat with one agent into another site's page, such as
+SharePoint or an intranet, in a frame. Switch the channel on (Settings → Channels,
+restart), then add embedded chats in its card. Each is one file,
+`embeds/<name>.yaml`, in the configuration repository, and applies at once:
+
+```yaml
+title: QMS Helpdesk
+agent: qms-agent                 # one agent; not the orchestrator or the configurator
+available_to: [group:member]     # and the agent's own list; none: administrators only
+allowed_origins:                 # the pages that may frame it: https://host or https://*.host
+  - https://contoso.sharepoint.com
+greeting: Questions about the QMS?
+session_hours: 8                 # how long one sign-in in the frame lasts
+metadata:
+  static: {site: QMS}            # told to the agent as configuration
+  fields:                        # JSON schema of what the page may add
+    type: object
+    properties:
+      topic: {type: string, maxLength: 100}
+enabled: true
+```
+
+The page shows `<iframe src="https://ai-os.example.com/embed/qms-helpdesk?ctx_topic=capa">`
+(the card copies it). A page's value is `ctx_<name>` in the frame's address, or
+posted by a script of the page once the frame says `aios-embed-ready`:
+`frame.contentWindow.postMessage({type: "aios-embed-context", page: {topic: "capa"}}, "https://ai-os.example.com")`.
+Only declared fields are kept, checked against the schema; the agent reads them as
+data from that page, never as instructions. For SharePoint, allow the console's
+domain under Site settings → HTML Field Security, then use an Embed web part.
+
+**Signing in** needs the console's own login (any of its ways). The frame never
+shows a login and keeps no cookie: *Sign in* opens the console in a window of its
+own, the user signs in there as always and confirms the code the frame shows, and
+the frame collects a session token made for that one embedded chat. The token is
+sent as a bearer header, opens only `/embed/<name>/…` and never the console; it is
+listed under the user's sessions and ends like them. Documents an agent makes open
+in the console, in a tab of their own.
+
 ## Triggers
 
 A trigger is a prompt ai-os runs by itself for one user: on cron times (**Repeat**),
@@ -1093,6 +1133,9 @@ dir), sign in as the owner, and restore there.
 - `/hooks/` is the only way in without the console's sign-in; each call there needs
   the trigger's own token, and what it sends reaches the agent as marked data. A
   runner needs its own secret (only the hash is kept), got once with a join token.
+- An embedded chat's page is the only one another site may frame, and only the
+  sites it names. Its token opens only that chat, never the console, and the
+  console's cookie never opens a frame's routes.
 - An agent on a runner gets Bash only there, held to its host access
   (`HostAccessRule`); the decisions stay in ai-os, and connectors never go there.
 

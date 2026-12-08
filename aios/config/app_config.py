@@ -24,9 +24,9 @@ class AppConfig(BaseModel):
     model_config = ConfigDict(use_attribute_docstrings=True)
 
     channels: dict[str, ChannelConfig] = {"web": ChannelConfig()}
-    """The channels ai-os uses, by name: `slack`, `teams`, `web`, `signal`, `mail`,
-    `webhook`. What each
-    can do (chat, send) is its own; its tokens and numbers are Variables."""
+    """The channels ai-os uses, by name: `slack`, `teams`, `web`, `embed`, `signal`,
+    `mail`, `webhook`. What each can do (chat, send) is its own; its tokens and
+    numbers are Variables."""
     timezone: str = "Europe/Zurich"
     """For triggers and dates in prompts: an IANA name such as `Europe/Zurich`."""
     owner: OwnerConfig | None = None

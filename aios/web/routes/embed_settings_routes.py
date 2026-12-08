@@ -21,9 +21,12 @@ class EmbedSettingsRoutes(WebRoutes):
     embed decides which sites may frame the chat and who reaches which agent there.
 
     An embed is a file in the configuration repository and applies at once. Its
-    agent must exist and may not be the orchestrator: a frame on another site gets
-    one agent, with that agent's grants, not everything.
+    agent must exist and may be neither the orchestrator nor the configurator: a
+    frame on another site gets one agent for one purpose, with its grants, and never
+    the one that changes ai-os itself.
     """
+
+    NOT_EMBEDDABLE = frozenset({AgentCatalog.ORCHESTRATOR, AgentCatalog.CONFIGURATOR})
 
     def __init__(
         self,
@@ -48,7 +51,9 @@ class EmbedSettingsRoutes(WebRoutes):
         return web.json_response(
             {
                 "own_login": self._own_login,
-                "agents": sorted(a.id for a in self._agents.delegates()),
+                "agents": sorted(
+                    a.id for a in self._agents.delegates() if a.id not in self.NOT_EMBEDDABLE
+                ),
                 "groups": [{"id": g.id, "name": g.name} for g in self._groups.all()],
                 "embeds": [self._row(e) for e in sorted(self._embeds.all(), key=lambda e: e.id)],
             }

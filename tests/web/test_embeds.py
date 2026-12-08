@@ -268,6 +268,7 @@ async def test_a_bad_embedded_chat_is_refused(tmp_path) -> None:
         admin = c.headers(ALICE, write=True)
         for bad in [
             {"agent": "orchestrator"},
+            {"agent": "ai-os-configurator"},
             {"agent": "nobody"},
             {"allowed_origins": ["*"]},
             {"name": "Bad Name"},
