@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { api, ApiError, type ConversationEvent } from "@/lib/api";
 import { href } from "@/lib/router";
+import { useFavicon } from "@/lib/use-favicon";
 import { cn } from "@/lib/utils";
 import { Markdown } from "@/pages/chat/markdown";
 import { AskCard } from "@/pages/chat/message-views";
@@ -81,6 +82,7 @@ async function transcribe(audio: Blob): Promise<string> {
  * question is read out and may be answered by voice; permission for a tool is read
  * out but waits for a tap. */
 export function VoicePage() {
+  useFavicon("/static/voice-icon.svg");
   const { data: status, error: statusError } = useQuery({
     queryKey: ["voice"],
     queryFn: () => api<{ available: boolean }>("GET", "/api/voice"),
