@@ -3,6 +3,7 @@ from datetime import datetime
 from pydantic import BaseModel
 
 from aios.entities.conversations.channel_binding import ChannelBinding
+from aios.entities.conversations.conversation_context import ConversationContext
 from aios.entities.conversations.conversation_status import ConversationStatus
 
 
@@ -17,6 +18,9 @@ class Conversation(BaseModel):
     agent: str | None = None
     """The agent that answers here instead of the orchestrator. Set when the
     conversation starts and kept, since its session belongs to that agent."""
+    context: ConversationContext | None = None
+    """Where it was started, as that place told (an embedded chat); set when it
+    starts and kept."""
     status: ConversationStatus = ConversationStatus.OPEN
     created_at: datetime
     updated_at: datetime

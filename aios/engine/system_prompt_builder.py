@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 from aios.agents.agent_catalog import AgentCatalog
 from aios.common.clock import Clock
 from aios.connectors.connector_catalog import ConnectorCatalog
+from aios.engine.context_prompt_section import ContextPromptSection
 from aios.engine.memory_prompt_section import MemoryPromptSection
 from aios.engine.turn_request import TurnRequest
 
@@ -12,7 +13,8 @@ class SystemPromptBuilder:
     """The main agent's prompt from the agent catalog (the orchestrator's, or that of
     the agent the conversation was started with), plus who is talking, where and when,
     the connectors this turn goes without because the user has not signed in to them,
-    and what `MemoryPromptSection` takes from the memories."""
+    where the conversation was started (`ContextPromptSection`), and what
+    `MemoryPromptSection` takes from the memories."""
 
     def __init__(
         self,
@@ -21,7 +23,9 @@ class SystemPromptBuilder:
         timezone: Callable[[], str],
         memories: MemoryPromptSection,
         connectors: ConnectorCatalog | None = None,
+        context: ContextPromptSection | None = None,
     ) -> None:
+        self._context = context or ContextPromptSection()
         self._connectors = connectors
         self._agents = agents
         self._clock = clock
@@ -54,5 +58,6 @@ class SystemPromptBuilder:
                 "say so and ask them to sign in under Connectors in the ai-os web console; "
                 "do not try another way."
             )
+        lines += self._context.lines(request.conversation)
         lines += self._memories.lines(request.user, request.text)
         return "\n".join(lines) + "\n"

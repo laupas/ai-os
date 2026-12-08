@@ -2,6 +2,7 @@ from aios.common.clock import Clock
 from aios.common.id_generator import IdGenerator
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.conversations.conversation import Conversation
+from aios.entities.conversations.conversation_context import ConversationContext
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
 
@@ -31,9 +32,13 @@ class ConversationResolver:
         return self._conversations.find(lambda c: c.is_bound_to(binding))
 
     async def resolve(
-        self, binding: ChannelBinding, user: User, agent: str | None = None
+        self,
+        binding: ChannelBinding,
+        user: User,
+        agent: str | None = None,
+        context: ConversationContext | None = None,
     ) -> Conversation:
-        """`agent` is used only when the conversation is new."""
+        """`agent` and `context` are used only when the conversation is new."""
         conversation = self.find(binding)
         if conversation is None:
             now = self._clock.now()
@@ -43,6 +48,7 @@ class ConversationResolver:
                     participants=[user.id],
                     bindings=[binding],
                     agent=agent,
+                    context=context,
                     created_at=now,
                     updated_at=now,
                 )

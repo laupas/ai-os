@@ -272,6 +272,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         storage.roles,
         storage.groups,
         storage.webhooks,
+        storage.embeds,
     )
     config_repo = providers.Container(
         ConfigRepoContainer,

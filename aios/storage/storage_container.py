@@ -12,6 +12,7 @@ from aios.entities.approvals.approval import Approval
 from aios.entities.connectors.connector import Connector
 from aios.entities.connectors.connector_token import ConnectorToken
 from aios.entities.conversations.conversation import Conversation
+from aios.entities.embeds.embed import Embed
 from aios.entities.git.git_remote import GitRemote
 from aios.entities.memories.memory import Memory
 from aios.entities.runners.remote_session import RemoteSession
@@ -40,8 +41,8 @@ class StorageContainer(containers.DeclarativeContainer):
     """Stores and collections. A new kind of stored data is one definition and one
     collection provider here, plus an entry in `registry`.
 
-    Configuration (agents, skills, connectors, triggers, roles, webhooks) is kept as files in
-    the git repository `config_dir`; everything else as JSON documents in `data_dir`.
+    Configuration (agents, skills, connectors, triggers, roles, webhooks, embeds) is kept as
+    files in the git repository `config_dir`; everything else as JSON documents in `data_dir`.
     """
 
     data_dir = providers.Dependency()
@@ -110,6 +111,7 @@ class StorageContainer(containers.DeclarativeContainer):
             groups=providers.Singleton(YamlLayout, "groups"),
             triggers=providers.Singleton(YamlLayout, "triggers"),
             webhooks=providers.Singleton(YamlLayout, "webhooks"),
+            embeds=providers.Singleton(YamlLayout, "embeds"),
         ),
         state=document_store,
         runtime_fields={"triggers": ["last_fired_at"]},
@@ -247,6 +249,12 @@ class StorageContainer(containers.DeclarativeContainer):
         agent_access=AgentAccess.NONE,
     )
 
+    # An agent that could write an embedded chat could let another site frame it,
+    # and choose who may use it with which agent.
+    embeds_definition = providers.Singleton(
+        CollectionDefinition, name="embeds", entity=Embed, agent_access=AgentAccess.NONE
+    )
+
     users = providers.Singleton(Collection, definition=users_definition, store=settings_store)
     memories = providers.Singleton(Collection, definition=memories_definition, store=document_store)
     triggers = providers.Singleton(Collection, definition=triggers_definition, store=config_store)
@@ -258,6 +266,7 @@ class StorageContainer(containers.DeclarativeContainer):
     roles = providers.Singleton(Collection, definition=roles_definition, store=config_store)
     groups = providers.Singleton(Collection, definition=groups_definition, store=config_store)
     webhooks = providers.Singleton(Collection, definition=webhooks_definition, store=config_store)
+    embeds = providers.Singleton(Collection, definition=embeds_definition, store=config_store)
     variables = providers.Singleton(
         Collection, definition=variables_definition, store=settings_store
     )
@@ -301,6 +310,7 @@ class StorageContainer(containers.DeclarativeContainer):
             skills,
             connectors,
             webhooks,
+            embeds,
             connector_tokens,
             variables,
             git_remotes,

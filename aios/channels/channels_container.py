@@ -4,6 +4,8 @@ from aios.channels.channel_capability import ChannelCapability
 from aios.channels.channel_catalog import ChannelCatalog
 from aios.channels.channel_directory import ChannelDirectory
 from aios.channels.channel_values import ChannelValues
+from aios.channels.embed.embed_channel import EmbedChannel
+from aios.channels.embed.embed_channel_type import EmbedChannelType
 from aios.channels.slack.slack_channel_type import SlackChannelType
 from aios.channels.teams.teams_channel_type import TeamsChannelType
 from aios.channels.web.web_channel import WebChannel
@@ -28,14 +30,16 @@ class ChannelsContainer(containers.DeclarativeContainer):
     voice_gate = providers.Dependency()
     ids = providers.Dependency()
 
-    # Both are used by the web server: the hub observes every conversation, and the
-    # server needs this very channel instance.
+    # All three are used by the web server: the hub observes every conversation, and the
+    # server needs these very channel instances.
     web_hub = providers.Singleton(WebEventHub)
     web = providers.Singleton(WebChannel, ids=ids)
+    embed = providers.Singleton(EmbedChannel, ids=ids)
 
     types = providers.List(
         providers.Singleton(SlackChannelType, transcriber=transcriber, voice_gate=voice_gate),
         providers.Singleton(WebChannelType, channel=web),
+        providers.Singleton(EmbedChannelType, channel=embed),
         providers.Singleton(SignalChannelType),
         providers.Singleton(MailChannelType),
         providers.Singleton(TeamsChannelType, transcriber=transcriber, voice_gate=voice_gate),
