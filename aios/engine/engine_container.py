@@ -32,6 +32,7 @@ class EngineContainer(containers.DeclarativeContainer):
     placement = providers.Dependency(default=None)
     permissions = providers.Dependency(default=None)
     registry = providers.Dependency(default=None)
+    sign_in_links = providers.Dependency(default=None)
 
     credentials = providers.Singleton(
         ClaudeCredentials,
@@ -49,6 +50,7 @@ class EngineContainer(containers.DeclarativeContainer):
         timezone=timezone,
         memories=providers.Singleton(MemoryPromptSection, memories=memories, teams=teams),
         connectors=connectors,
+        links=sign_in_links,
     )
     definitions = providers.Singleton(
         AgentDefinitionsBuilder,

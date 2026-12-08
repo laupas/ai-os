@@ -622,6 +622,8 @@ export type SignInMode = "shared" | "per_user";
 
 export interface SignInState {
   signed_in: boolean;
+  /** Was signed in, but renewing failed until it ran out: turns go without it. */
+  expired?: boolean;
   by: string | null;
   at: string | null;
   expires_at: string | null;

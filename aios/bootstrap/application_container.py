@@ -19,6 +19,7 @@ from aios.connectors.code_connector_library import CodeConnectorLibrary
 from aios.connectors.connector_settings_migration import ConnectorSettingsMigration
 from aios.connectors.connector_tokens import SECRET_FIELDS
 from aios.connectors.connectors_container import ConnectorsContainer
+from aios.connectors.sign_in_links import SignInLinks
 from aios.conversations.conversations_container import ConversationsContainer
 from aios.conversations.gateway_container import GatewayContainer
 from aios.engine.engine_container import EngineContainer
@@ -232,6 +233,9 @@ class ApplicationContainer(containers.DeclarativeContainer):
         placement=runners.placement,
         permissions=approvals.permissions,
         registry=storage.registry,
+        sign_in_links=providers.Singleton(
+            SignInLinks, public_url=app_config.provided.web.public_url
+        ),
     )
     usage = providers.Container(
         UsageContainer,
@@ -373,6 +377,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         connector_board=connectors.board,
         connector_authorizer=connectors.authorizer,
         connector_tokens=connectors.token_store,
+        conversation_continuer=gateway.gateway,
         variable_catalog=variables.catalog,
         variable_resolver=variables.resolver,
         connector_probe=engine.connector_probe,

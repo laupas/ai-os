@@ -30,18 +30,19 @@ async def _world(tmp_path: Path, **settings: str):  # type: ignore[no-untyped-de
     store: Collection[Connector] = Collection(
         CollectionDefinition(name="connectors", entity=Connector), InMemoryDocumentStore()
     )
+    clock = FakeClock()
     tokens = ConnectorTokens(
         Collection(
             CollectionDefinition(name="connector-tokens", entity=ConnectorToken),
             InMemoryDocumentStore(),
         ),
         SecretBox("a test key, long enough for one"),
+        clock,
     )
     code = CodeConnectors(CodeConnectorLibrary([FIXTURES]), tmp_path / "state", lambda: "UTC")
     config: dict = {"code": NAME, **({"settings": settings} if settings else {})}
     await store.put(Connector(id=NAME, config=config, sign_in=SignInMode.PER_USER))
     catalog = ConnectorCatalog(store, [], tokens=tokens, code=code)
-    clock = FakeClock()
     return catalog, tokens, clock, ConnectorAuthorizer(catalog, tokens, OAuthClient(), clock)
 
 
@@ -64,7 +65,7 @@ async def test_the_connector_names_where_to_sign_in_from_its_settings(tmp_path) 
 async def test_the_connector_redeems_the_code_and_renews_the_session(tmp_path) -> None:
     catalog, tokens, clock, authorizer = await _world(tmp_path)
     state = _query(await authorizer.start(NAME, "alice", REDIRECT, own_account=True))["state"]
-    assert await authorizer.finish(state, "good-code", "alice", "Alice") == NAME
+    assert (await authorizer.finish(state, "good-code", "alice", "Alice")).connector == NAME
     token = tokens.of_user(NAME, "alice")
     assert token is not None and token.by_connector and token.access_token == "session-1"
     assert token.account is not None and token.account.name == "Ada Lovelace"

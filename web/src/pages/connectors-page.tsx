@@ -41,7 +41,6 @@ export function ConnectorsPage() {
     queryFn: () => api<{ connectors: Connector[]; library?: CodeConnectorOffer[]; groups?: AudienceGroup[] }>("GET", "/api/connectors"),
   });
   const [editing, setEditing] = useState<Connector | "new" | null>(null);
-  useSignInResult();
   return (
     <Page className="max-w-3xl">
       <PageHeader
@@ -797,16 +796,18 @@ function CodeCheck({ id, settings, variables }: { id: string; settings: Values; 
   );
 }
 
-/** After an OAuth sign-in the server sends the browser back here with the outcome
- * in the query; say it once and take it off the address. */
-function useSignInResult() {
+/** After an OAuth sign-in the server sends the browser back with the outcome in the
+ * query (to the Connectors page, or to the chat that asked for it); say it once and
+ * take it off the address. Used by the app, whatever page that is. */
+export function useSignInResult() {
   const queryClient = useQueryClient();
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const done = params.get("signed_in");
     const failed = params.get("sign_in_error");
     if (!done && !failed) return;
-    if (done) toast.success(`${done} is signed in. Its agents can use it from the next turn.`);
+    const inChat = window.location.hash.startsWith("#/chat/");
+    if (done) toast.success(inChat ? `${done} is signed in. The conversation goes on.` : `${done} is signed in. Its agents can use it from the next turn.`);
     if (failed) toast.error(`Sign-in did not work: ${failed}`);
     window.history.replaceState(null, "", window.location.pathname + window.location.hash);
     void queryClient.invalidateQueries({ queryKey: ["connectors"] });
@@ -855,6 +856,7 @@ function Account({
   const [busy, setBusy] = useState(false);
   const path = `/api/connectors/${encodeURIComponent(c.id)}/sign-in?account=${account}`;
   const signedIn = Boolean(state?.signed_in);
+  const expired = Boolean(state?.expired);
   const start = async () => {
     setBusy(true);
     try {
@@ -879,7 +881,8 @@ function Account({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className="text-sm">{label}:</span>
-      <Badge variant={signedIn ? "success" : "warning"}>{signedIn ? "signed in" : "not signed in"}</Badge>
+      <Badge variant={signedIn ? "success" : "warning"}>{signedIn ? "signed in" : expired ? "expired" : "not signed in"}</Badge>
+      {expired ? <span className="text-xs text-muted-foreground">the service ended the session; sign in again</span> : null}
       {signedIn && state?.account ? (
         <span className="text-sm" title={Object.entries(state.account.details).map(([k, v]) => `${k}: ${v}`).join("\n")}>
           as <span className="font-medium">{state.account.name}</span>
@@ -903,9 +906,9 @@ function Account({
         <>
           <span className="flex-1" />
           <Button size="sm" variant={signedIn ? "outline" : "default"} onClick={start} disabled={busy}>
-            <KeyRound /> {signedIn ? "Sign in again" : "Sign in"}
+            <KeyRound /> {signedIn || expired ? "Sign in again" : "Sign in"}
           </Button>
-          {signedIn ? (
+          {signedIn || expired ? (
             <Button size="sm" variant="ghost" className="text-destructive" onClick={signOut}>
               <LogOut /> Sign out
             </Button>

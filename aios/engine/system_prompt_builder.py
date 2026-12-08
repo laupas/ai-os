@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 from aios.agents.agent_catalog import AgentCatalog
 from aios.common.clock import Clock
 from aios.connectors.connector_catalog import ConnectorCatalog
+from aios.connectors.sign_in_links import SignInLinks
 from aios.engine.context_prompt_section import ContextPromptSection
 from aios.engine.memory_prompt_section import MemoryPromptSection
 from aios.engine.turn_request import TurnRequest
@@ -24,7 +25,9 @@ class SystemPromptBuilder:
         memories: MemoryPromptSection,
         connectors: ConnectorCatalog | None = None,
         context: ContextPromptSection | None = None,
+        links: SignInLinks | None = None,
     ) -> None:
+        self._links = links or SignInLinks(None)
         self._context = context or ContextPromptSection()
         self._connectors = connectors
         self._agents = agents
@@ -52,12 +55,7 @@ class SystemPromptBuilder:
             )
         unavailable = self._connectors.unavailable_for(request.user) if self._connectors else []
         if unavailable:
-            lines.append(
-                f"- Not available in this turn, because {request.user.name} has not signed in "
-                f"with their own account: {', '.join(unavailable)}. If a request needs one, "
-                "say so and ask them to sign in under Connectors in the ai-os web console; "
-                "do not try another way."
-            )
+            lines += self._sign_in(request, unavailable)
         lines += self._context.lines(request.conversation)
         # An anonymous visitor is one of many as the same guest user: what the others
         # told it is not theirs to read.
@@ -65,3 +63,24 @@ class SystemPromptBuilder:
         if context is None or context.visitor is None:
             lines += self._memories.lines(request.user, request.text)
         return "\n".join(lines) + "\n"
+
+    def _sign_in(self, request: TurnRequest, unavailable: list[str]) -> list[str]:
+        """The connectors this turn goes without, and how the user signs in to them:
+        a link per connector, after which the conversation goes on by itself."""
+        name = request.user.name
+        links = {c: self._links.of(c, request.conversation.id) for c in unavailable}
+        if not all(links.values()):
+            return [
+                f"- Not available in this turn, because {name} has not signed in with their "
+                f"own account (or the sign-in expired): {', '.join(unavailable)}. If a request "
+                "needs one, say so and ask them to sign in under Connectors in the ai-os web "
+                "console; do not try another way."
+            ]
+        return [
+            f"- Not available in this turn, because {name} has not signed in with their own "
+            f"account (or the sign-in expired): {', '.join(unavailable)}. If a request needs "
+            "one, do not try another way: say so in a sentence and give them its sign-in "
+            "link as a link, then stop. Once they have signed in, this conversation goes "
+            "on by itself with the connector, and you continue with the request.",
+            *(f"  - {c}: {link}" for c, link in links.items()),
+        ]

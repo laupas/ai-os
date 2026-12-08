@@ -31,20 +31,22 @@ async def _world(tmp_path):  # type: ignore[no-untyped-def]
     oauth = FakeOAuthServer()
     await oauth.server.start_server()
     w = AgentWorld(tmp_path)
-    tokens = _tokens(tmp_path)
+    clock = FakeClock()
+    tokens = _tokens(tmp_path, clock=clock)
     w.connectors._tokens = tokens  # the catalog the agent world built, now with tokens
     await w.connector_store.put(Connector(id="homey", config={"type": "http", "url": oauth.url}))
-    clock = FakeClock()
     authorizer = _HttpAllowed(w.connectors, tokens, OAuthClient(), clock)
     return oauth, w, tokens, clock, authorizer
 
 
-def _tokens(tmp_path, store: InMemoryDocumentStore | None = None) -> ConnectorTokens:  # type: ignore[no-untyped-def]
+def _tokens(  # type: ignore[no-untyped-def]
+    tmp_path, store: InMemoryDocumentStore | None = None, clock: FakeClock | None = None
+) -> ConnectorTokens:
     collection: Collection[ConnectorToken] = Collection(
         CollectionDefinition(name="connector-tokens", entity=ConnectorToken),
         store or InMemoryDocumentStore(),
     )
-    return ConnectorTokens(collection, SecretBox("a test key, long enough for one"))
+    return ConnectorTokens(collection, SecretBox("a test key, long enough for one"), clock)
 
 
 def _code_for(oauth: FakeOAuthServer, url: str) -> tuple[str, str]:
@@ -59,7 +61,7 @@ async def test_a_connector_is_signed_in_and_its_token_sent_and_renewed(tmp_path)
         url = await authorizer.start("homey", "alice", REDIRECT)
         assert url.startswith(f"{oauth.url}/oauth2/authorise?")
         state, code = _code_for(oauth, url)
-        assert await authorizer.finish(state, code, "alice", "Alice") == "homey"
+        assert (await authorizer.finish(state, code, "alice", "Alice")).connector == "homey"
         token = tokens.shared("homey")
         assert token is not None and token.signed_in_by == "Alice"
         assert token.account is not None and token.account.name == "Alice A."
@@ -127,7 +129,7 @@ async def test_a_connector_with_its_own_client_skips_discovery_and_registration(
         assert query["client_id"] == "cid" and query["access_type"] == "offline"
         assert query["scope"] == "mail.read mail.compose" and "resource" not in query
         state, code = _code_for(oauth, url)
-        assert await authorizer.finish(state, code, "alice", "Alice") == "gmail"
+        assert (await authorizer.finish(state, code, "alice", "Alice")).connector == "gmail"
         token = tokens.shared("gmail")
         assert token is not None and token.client_id == "cid" and token.resource is None
         server = w.connectors.servers()["gmail"]

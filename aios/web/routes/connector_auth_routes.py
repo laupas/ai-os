@@ -1,10 +1,14 @@
+import asyncio
+import logging
 from urllib.parse import parse_qs, quote, urlsplit
 
 from aiohttp import web
 
 from aios.connectors.connector_authorizer import ConnectorAuthorizer
 from aios.connectors.connector_catalog import ConnectorCatalog
+from aios.connectors.finished_sign_in import FinishedSignIn
 from aios.connectors.oauth_error import OAuthError
+from aios.conversations.conversation_continuer import ConversationContinuer
 from aios.entities.connectors.sign_in_mode import SignInMode
 from aios.entities.users.permission import Permission
 from aios.users.audience import Audience
@@ -12,6 +16,8 @@ from aios.web.public_address import PublicAddress
 from aios.web.web_auth import WebAuth
 from aios.web.web_caller import WebCaller
 from aios.web.web_routes import WebRoutes
+
+log = logging.getLogger(__name__)
 
 CALLBACK = "/api/oauth/callback"
 STATE_COOKIE = "aios_oauth_state"
@@ -31,6 +37,11 @@ class ConnectorAuthRoutes(WebRoutes):
     site, so it cannot carry the console's CSRF header; `WebAuth` lets this one
     path through without it, and the single-use state stands in for it. Only the
     user who started a sign-in can finish it.
+
+    `?conversation=<id>` names the conversation that asked for the sign-in (its
+    agent gave a `SignInLinks` link): once signed in, the browser goes to that chat
+    and the conversation goes on by itself (`ConversationContinuer`, which checks
+    that the user takes part in it).
     """
 
     def __init__(
@@ -39,7 +50,10 @@ class ConnectorAuthRoutes(WebRoutes):
         catalog: ConnectorCatalog,
         public_url: str | None,
         audience: Audience,
+        continuer: ConversationContinuer | None = None,
     ) -> None:
+        self._continuer = continuer
+        self._running: set[asyncio.Task] = set()
         self._authorizer = authorizer
         self._catalog = catalog
         self._audience = audience
@@ -61,6 +75,7 @@ class ConnectorAuthRoutes(WebRoutes):
                 self._redirect_uri(request),
                 own,
                 caller.user.name,
+                request.query.get("conversation") or None,
             )
         except OAuthError as exc:
             raise web.HTTPBadRequest(text=str(exc)) from exc
@@ -117,7 +132,7 @@ class ConnectorAuthRoutes(WebRoutes):
         if caller is None and (not state or request.cookies.get(STATE_COOKIE) != state):
             return self._back("sign_in_error=" + quote("this sign-in was started elsewhere"))
         try:
-            name = await self._authorizer.finish(
+            done = await self._authorizer.finish(
                 state,
                 params.get("code", ""),
                 caller.user.id if caller else None,
@@ -125,11 +140,36 @@ class ConnectorAuthRoutes(WebRoutes):
             )
         except OAuthError as exc:
             return self._back(f"sign_in_error={quote(str(exc))}")
-        return self._back(f"signed_in={quote(name)}")
+        if done.conversation_id and self._continuer is not None:
+            self._go_on(done)
+            route = f"chat/{quote(done.conversation_id, safe='')}"
+            return self._back(f"signed_in={quote(done.connector)}", route)
+        return self._back(f"signed_in={quote(done.connector)}")
+
+    def _go_on(self, done: FinishedSignIn) -> None:
+        """Continues the conversation that asked, in the background: the browser
+        is sent on at once, and the answer arrives wherever the conversation lives."""
+        assert done.conversation_id is not None and self._continuer is not None
+        text = (
+            f"(ai-os: I have just signed in to {done.connector}. It is available now: "
+            "go on with what I asked for before.)"
+        )
+        task = asyncio.create_task(
+            self._continuer.continue_conversation(done.conversation_id, done.user_id, text)
+        )
+        self._running.add(task)
+        task.add_done_callback(self._finished)
+
+    def _finished(self, task: asyncio.Task) -> None:
+        self._running.discard(task)
+        if not task.cancelled() and task.exception() is not None:
+            log.error(
+                "could not continue a conversation after a sign-in", exc_info=task.exception()
+            )
 
     def _redirect_uri(self, request: web.Request) -> str:
         return PublicAddress(self._public_url).of(request, CALLBACK)
 
     @staticmethod
-    def _back(query: str) -> web.Response:
-        raise web.HTTPFound(f"/?{query}#/connectors")
+    def _back(query: str, route: str = "connectors") -> web.Response:
+        raise web.HTTPFound(f"/?{query}#/{route}")

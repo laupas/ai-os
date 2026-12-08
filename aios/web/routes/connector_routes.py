@@ -388,13 +388,15 @@ class ConnectorRoutes(WebRoutes):
             "users": tokens.users_signed_in(connector.id) if tokens and admin else None,
         }
 
-    @staticmethod
-    def _state(token: ConnectorToken | None, show_account: bool) -> dict:
+    def _state(self, token: ConnectorToken | None, show_account: bool) -> dict:
         """One sign-in's state. Who the account is goes to its own user, and for
-        the shared one to whoever manages connectors, never to anyone else."""
+        the shared one to whoever manages connectors, never to anyone else. An
+        expired one is not signed in: turns go without it."""
         account = token.account if token and show_account else None
+        expired = bool(token and self._tokens and self._tokens.expired(token))
         return {
-            "signed_in": token is not None,
+            "signed_in": token is not None and not expired,
+            "expired": expired,
             "by": token.signed_in_by if token else None,
             "at": token.signed_in_at.isoformat() if token and token.signed_in_at else None,
             "expires_at": token.expires_at.isoformat() if token and token.expires_at else None,

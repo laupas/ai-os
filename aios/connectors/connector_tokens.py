@@ -1,6 +1,7 @@
 import logging
 from typing import Any
 
+from aios.common.clock import Clock
 from aios.entities.connectors.connector import Connector
 from aios.entities.connectors.connector_token import ConnectorToken
 from aios.entities.connectors.sign_in_mode import SignInMode
@@ -18,12 +19,17 @@ class ConnectorTokens:
 
     Everything handed out is decrypted; everything stored is encrypted with the same
     key as the console's secret variables (`AIOS_SECRETS_KEY`). A token that cannot be
-    decrypted (the key changed) counts as not signed in.
+    decrypted (the key changed) counts as not signed in, and so, for a turn, does
+    one that has expired: its renewal failed (the service ended the session), and
+    the user is asked to sign in again instead.
     """
 
-    def __init__(self, tokens: Collection[ConnectorToken], box: SecretBox) -> None:
+    def __init__(
+        self, tokens: Collection[ConnectorToken], box: SecretBox, clock: Clock | None = None
+    ) -> None:
         self._tokens = tokens
         self._box = box
+        self._clock = clock or Clock()
 
     @staticmethod
     def key(connector: str, user_id: str | None) -> str:
@@ -38,13 +44,21 @@ class ConnectorTokens:
     def for_turn(self, connector: Connector, user: User | None) -> ConnectorToken | None:
         """The account a turn of `user` uses. A shared connector: the shared one. Per
         user: the user's own, the shared one only if the connector falls back to it.
-        A run without a user takes the shared one, if there is one."""
+        A run without a user takes the shared one, if there is one. An expired
+        sign-in counts as none."""
         if user is None or connector.sign_in is SignInMode.SHARED:
-            return self.shared(connector.id)
-        own = self.of_user(connector.id, user.id)
+            return self._live(self.shared(connector.id))
+        own = self._live(self.of_user(connector.id, user.id))
         if own is not None or not connector.shared_fallback:
             return own
-        return self.shared(connector.id)
+        return self._live(self.shared(connector.id))
+
+    def expired(self, token: ConnectorToken) -> bool:
+        """Whether its time is up: renewing it failed until it ran out."""
+        return token.expires_at is not None and token.expires_at <= self._clock.now()
+
+    def _live(self, token: ConnectorToken | None) -> ConnectorToken | None:
+        return None if token is None or self.expired(token) else token
 
     def users_signed_in(self, connector: str) -> int:
         return len(

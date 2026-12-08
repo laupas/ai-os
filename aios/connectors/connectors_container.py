@@ -36,7 +36,7 @@ class ConnectorsContainer(containers.DeclarativeContainer):
         resolver=expander,
     )
 
-    token_store = providers.Singleton(ConnectorTokens, tokens=tokens, box=box)
+    token_store = providers.Singleton(ConnectorTokens, tokens=tokens, box=box, clock=clock)
     migration = providers.Singleton(ConnectorTokenMigration, tokens=token_store)
     catalog = providers.Singleton(
         ConnectorCatalog,

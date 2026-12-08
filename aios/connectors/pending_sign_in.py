@@ -23,3 +23,5 @@ class PendingSignIn(BaseModel):
     started_at: datetime
     by_connector: bool = False
     """The code connector redeems the code (`CodeConnectorSignIn`)."""
+    conversation_id: str | None = None
+    """The conversation that asked for the sign-in, to go on with once it is done."""

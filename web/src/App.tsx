@@ -11,7 +11,8 @@ import { ApprovalsPage } from "@/pages/approvals-page";
 import { AuditPage } from "@/pages/audit-page";
 import { ChatPage } from "@/pages/chat/chat-page";
 import { ConnectPage } from "@/pages/connect-page";
-import { ConnectorsPage } from "@/pages/connectors-page";
+import { ConnectorSignInPage } from "@/pages/connector-sign-in-page";
+import { ConnectorsPage, useSignInResult } from "@/pages/connectors-page";
 import { HealthPage } from "@/pages/health-page";
 import { LoginScreen } from "@/pages/login-page";
 import { LogsPage } from "@/pages/logs-page";
@@ -33,6 +34,7 @@ export function App() {
     restoreRoute();
   }, [email]);
   const [route = "chat", routeArg, routeRest] = useRoute();
+  useSignInResult();
   // Git moved into Settings; an old #/git link still lands there.
   const [page, arg] = route === "git" ? ["settings", "git"] : [route, routeArg];
   // Appearance is everyone's, reached from the account box rather than the menu.
@@ -53,6 +55,8 @@ export function App() {
   }
   // An embedded chat's sign-in, in a window of its own: no menu around it.
   if (page === "connect") return <ConnectPage embed={arg} handoff={routeRest} />;
+  // An agent's sign-in link: straight on to the connector's sign-in, no menu around it.
+  if (page === "sign-in") return <ConnectorSignInPage connector={arg} conversation={routeRest} />;
   const current = allowed.includes(page) ? page : "chat";
   const body = {
     chat: <ChatPage id={arg} />,

@@ -134,6 +134,7 @@ class WebContainer(containers.DeclarativeContainer):
     connector_board = providers.Dependency()
     connector_authorizer = providers.Dependency()
     connector_tokens = providers.Dependency()
+    conversation_continuer = providers.Dependency(default=None)
     variable_catalog = providers.Dependency()
     variable_resolver = providers.Dependency()
     connector_probe = providers.Dependency(default=None)
@@ -501,6 +502,7 @@ class WebContainer(containers.DeclarativeContainer):
             catalog=connector_catalog,
             public_url=app_config.provided.web.public_url,
             audience=audience,
+            continuer=conversation_continuer,
         ),
         providers.Singleton(
             SettingsRoutes,

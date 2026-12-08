@@ -3,6 +3,7 @@ import logging
 
 from aios.approvals.approval_service import ApprovalService
 from aios.channels.channel_directory import ChannelDirectory
+from aios.conversations.conversation_continuer import ConversationContinuer
 from aios.conversations.conversation_delivery import ConversationDelivery
 from aios.conversations.conversation_event import ConversationEvent
 from aios.conversations.conversation_lock_manager import ConversationLockManager
@@ -32,7 +33,7 @@ NOT_ALLOWED = "Sorry, you are not allowed to use ai-os."
 STOPPED = "Stopped."
 
 
-class Gateway(InboundHandler, TurnStarter):
+class Gateway(InboundHandler, TurnStarter, ConversationContinuer):
     """Inbound message -> who is it -> which conversation -> agent turn -> reply.
 
     A conversation may live in several places (a Slack thread and the web console):
@@ -102,6 +103,21 @@ class Gateway(InboundHandler, TurnStarter):
         if team_ids:
             await self._resolver.save(conversation.model_copy(update={"team_ids": team_ids}))
         await self._converse(user, bindings[0], text, mirror=False, trigger_id=trigger_id)
+
+    async def continue_conversation(self, conversation_id: str, user_id: str, text: str) -> bool:
+        user = self._users.get(user_id)
+        conversation = self._resolver.get(conversation_id)
+        if (
+            user is None
+            or not self._authorizer.has(user, Permission.CHAT)
+            or conversation is None
+            or not conversation.bindings
+            or not conversation.readable_by(user)
+        ):
+            log.warning("not continuing conversation %s for %s", conversation_id, user_id)
+            return False
+        await self._converse(user, conversation.bindings[0], text, mirror=False)
+        return True
 
     async def cancel(self, binding: ChannelBinding, sender: ChannelAccount) -> bool:
         if self._chat_user(sender) is None:

@@ -1002,8 +1002,15 @@ it. A connector does nothing until an agent is granted it.
   - `per_user`: every user who may chat signs in on the Connectors page with their
     own account, and a turn carries only the sign-in of the user it is for; a
     trigger runs as its user. A user who has not signed in does not get the
-    connector at all for that turn (the agent is told to ask them to sign in),
-    unless `shared_fallback: true` lets them use the shared account.
+    connector at all for that turn, unless `shared_fallback: true` lets them use
+    the shared account. Nor does one whose sign-in expired: some services end a
+    session after a fixed time however often it is renewed; the Connectors page
+    then says *expired*. Instead, the agent hands out a sign-in link
+    (`<web.public_url>/#/sign-in/<connector>/<conversation>`): it signs the user
+    in with their own account, takes the browser to that conversation, and the
+    conversation goes on by itself, wherever it lives (Slack, Teams, the console).
+    The link holds no secret; only a user who takes part in the conversation gets
+    it continued. Without `web.public_url`, the agent points to the Connectors page.
 
   ```yaml
   sign_in: per_user

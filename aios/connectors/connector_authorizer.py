@@ -12,6 +12,7 @@ from aios.connectors.code_connectors import CodeConnectors
 from aios.connectors.connector_account_reader import ConnectorAccountReader
 from aios.connectors.connector_catalog import ConnectorCatalog
 from aios.connectors.connector_tokens import ConnectorTokens
+from aios.connectors.finished_sign_in import FinishedSignIn
 from aios.connectors.oauth_client import OAuthClient
 from aios.connectors.oauth_error import OAuthError
 from aios.connectors.oauth_metadata import OAuthMetadata
@@ -79,9 +80,11 @@ class ConnectorAuthorizer:
         redirect_uri: str,
         own_account: bool = False,
         user_name: str = "",
+        conversation_id: str | None = None,
     ) -> str:
         """Where to send the browser. `own_account`: the sign-in is `user_id`'s own,
-        otherwise the shared one."""
+        otherwise the shared one. `conversation_id`: the conversation that asked for
+        it, handed back by `finish`."""
         url = self.url_of(name)
         if not self.can_sign_in(name):
             raise OAuthError(
@@ -131,6 +134,7 @@ class ConnectorAuthorizer:
             auth_method=method,
             started_at=self._clock.now(),
             by_connector=by_connector,
+            conversation_id=conversation_id,
         )
         query: dict[str, str] = {
             "response_type": "code",
@@ -153,8 +157,8 @@ class ConnectorAuthorizer:
 
     async def finish(
         self, state: str, code: str, user_id: str | None, user_name: str | None = None
-    ) -> str:
-        """Returns the connector's name once its tokens are stored. `user_id` None:
+    ) -> FinishedSignIn:
+        """Says which sign-in it was, once its tokens are stored. `user_id` None:
         the caller proved by other means (a state cookie) that this browser started
         it, so whoever started it finishes it."""
         self._drop_stale()
@@ -189,7 +193,11 @@ class ConnectorAuthorizer:
         )
         account = "own account" if pending.for_user else "shared account"
         log.info("connector %s signed in by %s (%s)", pending.connector, user_name, account)
-        return pending.connector
+        return FinishedSignIn(
+            connector=pending.connector,
+            user_id=pending.user_id,
+            conversation_id=pending.conversation_id,
+        )
 
     async def _redeem(self, pending: PendingSignIn, code: str) -> dict[str, Any]:
         return await self._client.token(
@@ -211,17 +219,21 @@ class ConnectorAuthorizer:
         await self._tokens.delete(name, user_id)
 
     async def renew_due(self) -> None:
-        """Renews every token that expires soon. A failed renewal is logged; the
-        connector then answers needs-auth until somebody signs in again. Every
-        account's sign-in is renewed, shared and per user alike."""
+        """Renews every token that expires soon. A failed renewal is logged and
+        tried again; once the token has expired, turns go without it and the agent
+        offers a sign-in link instead (`SignInLinks`). Every account's sign-in is
+        renewed, shared and per user alike."""
         soon = self._clock.now() + RENEW_BEFORE
         for token in self._tokens.all():
             if not token.refresh_token or token.expires_at is None or token.expires_at > soon:
                 continue
             try:
                 data = await self._renew(token)
-            except OAuthError:
-                log.exception("could not renew the sign-in of connector %s", token.id)
+            except OAuthError as exc:
+                if self._tokens.expired(token):  # said once at length; now only that it waits
+                    log.warning("the sign-in of connector %s has expired: %s", token.id, exc)
+                else:
+                    log.exception("could not renew the sign-in of connector %s", token.id)
                 continue
             fields = self._token_fields(data)
             fields.setdefault("refresh_token", token.refresh_token)  # not every server rotates it
