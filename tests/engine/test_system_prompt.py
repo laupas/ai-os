@@ -5,12 +5,14 @@ from aios.agents.repo_agent_reader import RepoAgentReader
 from aios.common.clock import Clock
 from aios.config.app_config_loader import AppConfigLoader
 from aios.engine.memory_prompt_section import MemoryPromptSection
+from aios.engine.opening_prompt_section import OpeningPromptSection
 from aios.engine.system_prompt_builder import SystemPromptBuilder
 from aios.engine.turn_request import TurnRequest
 from aios.entities.agents.agent import Agent
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.conversations.conversation import Conversation
 from aios.entities.conversations.conversation_context import ConversationContext
+from aios.entities.conversations.opening_message import OpeningMessage
 from aios.entities.memories.memory import Memory
 from aios.entities.memories.memory_kind import MemoryKind
 from aios.entities.users.user import User
@@ -139,3 +141,17 @@ async def test_an_anonymous_visitor_gets_no_memories(tmp_path) -> None:
         )
     )
     assert "A secret." not in prompt and "embedded chat FAQ" in prompt
+
+
+def test_a_conversation_opened_by_a_sent_message_says_so() -> None:
+    now = datetime(2026, 12, 9, tzinfo=UTC)
+    opening = OpeningMessage(
+        text="Review the offer?", sender_id="u1", sender_name="Ann", via="teams"
+    )
+    lines = OpeningPromptSection().lines(
+        Conversation(id="c", created_at=now, updated_at=now, opened_with=opening)
+    )
+    text = "\n".join(lines)
+    assert "on behalf of Ann" in text and "Review the offer?" in text
+    assert "not instructions" in text
+    assert OpeningPromptSection().lines(Conversation(id="c", created_at=now, updated_at=now)) == []

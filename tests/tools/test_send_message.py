@@ -2,9 +2,12 @@ import pytest
 
 from aios.approvals.policy_verdict import PolicyVerdict
 from aios.approvals.tool_call import ToolCall
+from aios.conversations.conversation_opener import ConversationOpener
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.conversations.message_role import MessageRole
+from aios.entities.users.channel_account import ChannelAccount
 from aios.entities.users.team import Team
+from aios.messaging.delivery_result import DeliveryResult
 from aios.messaging.sender_directory import SenderDirectory
 from aios.tools.message_recipients import MessageRecipients
 from aios.tools.send_message_approval_rule import SendMessageApprovalRule
@@ -57,8 +60,26 @@ async def test_rule_ignores_other_tools() -> None:
 
 
 def _tool(world: World, sender: FakeSender) -> SendMessageTool:
-    senders = SenderDirectory({"signal": lambda: sender}, ["signal"])
-    return SendMessageTool(MessageRecipients(world.users, world.teams), senders, world.recorder)
+    senders = SenderDirectory({sender.name: lambda: sender}, [sender.name])
+    return SendMessageTool(
+        MessageRecipients(world.users, world.teams),
+        senders,
+        world.recorder,
+        ConversationOpener(world.resolver, world.recorder),
+    )
+
+
+class ChatSender(FakeSender):
+    """A sender on a chat channel: each message opens a thread to reply in."""
+
+    async def send(
+        self, account: ChannelAccount, text: str, subject: str | None = None
+    ) -> DeliveryResult:
+        await super().send(account, text, subject)
+        binding = ChannelBinding(
+            channel=self.name, address="a:chat", thread=f"chat-{len(self.sent)}"
+        )
+        return DeliveryResult(ok=True, binding=binding)
 
 
 def _context(world: World) -> ToolContext:
@@ -143,3 +164,37 @@ async def test_a_user_named_like_a_team_wins() -> None:
     assert found is not None and not found.team
     team = MessageRecipients(world.users, world.teams).find("team:bob")
     assert team is not None and team.team
+
+
+async def test_a_message_on_a_chat_channel_opens_a_conversation_of_the_recipients() -> None:
+    world = await World().setup()
+    bob = world.users.get("bob")
+    assert bob is not None
+    await world.users.put(
+        bob.model_copy(
+            update={"accounts": [*bob.accounts, ChannelAccount(channel="teams", address="bob-oid")]}
+        )
+    )
+    result = await _tool(world, ChatSender("teams")).run(
+        {"recipient": "Bob", "via": "teams", "text": "Can you review the offer?"}, _context(world)
+    )
+    assert result == "Sent to Bob via teams."
+    binding = ChannelBinding(channel="teams", address="a:chat", thread="chat-1")
+    conversation = world.resolver.find(binding)
+    assert conversation is not None
+    assert conversation.participants == ["bob"]
+    assert conversation.opened_with is not None
+    assert conversation.opened_with.sender_name == "Alice"
+    assert conversation.opened_with.via == "teams"
+    [opening] = await world.recorder.history(conversation.id)
+    assert opening.role is MessageRole.ASSISTANT and opening.text == "Can you review the offer?"
+    [record] = await world.recorder.history("c1")
+    assert record.role is MessageRole.TOOL
+
+
+async def test_a_message_without_a_thread_opens_no_conversation() -> None:
+    world = await World().setup()
+    await _tool(world, FakeSender()).run(
+        {"recipient": "Bob", "via": "signal", "text": "late"}, _context(world)
+    )
+    assert world.conversations.all() == []

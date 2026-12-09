@@ -77,7 +77,7 @@ class WebhookRoutes(WebRoutes):
         body = await RequestBody.parse(request, WebhookTestRequest)
         destination = self._destination(body.destination.name or "test", body.destination)
         result = await self._poster.post(destination, body.fields)
-        return web.json_response(result.model_dump())
+        return web.json_response(result.model_dump(include={"ok", "detail"}))
 
     async def _store(self, name: str, body: WebhookRequest, author: str) -> dict:
         destination = self._destination(name, body)

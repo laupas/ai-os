@@ -118,12 +118,19 @@ class TeamsChannel(
     async def start_thread(self, address: str, text: str) -> ChannelBinding:
         """`address` is a user's Entra object id: posts at the top of the personal chat
         with them, which needs the app installed for them, and starts a new
-        conversation there (in the post's thread, with threads in chats)."""
+        conversation there (in the post's thread, with threads in chats). A long text
+        goes on in further messages."""
         conversation_id = await self._bot.open_personal_chat(self._tenant_id, address.lower())
-        activity_id = await self._bot.send_text(
-            self._service_url_for(conversation_id), conversation_id, self._emoji.convert(text)
-        )
+        service_url = self._service_url_for(conversation_id)
+        first, *rest = self._chunker.split(self._emoji.convert(text))
+        activity_id = await self._bot.send_text(service_url, conversation_id, first)
         binding = self._threads.restart(conversation_id, activity_id)
+        self._threads.remember(activity_id, binding)
+        for chunk in rest:
+            sent = await self._bot.send_text(
+                service_url, conversation_id, chunk, self._threads.reply_chain(binding)
+            )
+            self._threads.remember(sent, binding)
         self._threads.quote_next(binding, activity_id)
         return binding
 

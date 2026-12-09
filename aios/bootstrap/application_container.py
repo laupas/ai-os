@@ -153,6 +153,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         webhooks=storage.webhooks,
         webhook_poster=channels.webhook_poster,
         recorder=conversations.recorder,
+        opener=conversations.opener,
         conversations=storage.conversations,
         approvals=approvals.service,
         registry=storage.registry,

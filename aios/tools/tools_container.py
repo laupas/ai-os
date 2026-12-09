@@ -41,6 +41,7 @@ class ToolsContainer(containers.DeclarativeContainer):
     webhooks = providers.Dependency()
     webhook_poster = providers.Dependency()
     recorder = providers.Dependency()
+    opener = providers.Dependency()
     conversations = providers.Dependency()
     approvals = providers.Dependency()
     registry = providers.Dependency()
@@ -59,7 +60,11 @@ class ToolsContainer(containers.DeclarativeContainer):
 
     recipients = providers.Singleton(MessageRecipients, users=users, teams=teams)
     send_message = providers.Singleton(
-        SendMessageTool, recipients=recipients, senders=senders, recorder=recorder
+        SendMessageTool,
+        recipients=recipients,
+        senders=senders,
+        recorder=recorder,
+        opener=opener,
     )
     send_webhook = providers.Singleton(
         SendWebhookTool, destinations=webhooks, poster=webhook_poster, recorder=recorder

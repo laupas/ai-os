@@ -1,7 +1,9 @@
 from typing import Any
 
+from aios.conversations.conversation_opener import ConversationOpener
 from aios.conversations.message_recorder import MessageRecorder
 from aios.entities.conversations.message_role import MessageRole
+from aios.entities.conversations.opening_message import OpeningMessage
 from aios.messaging.sender_directory import SenderDirectory
 from aios.tools.aios_tool import AiosTool
 from aios.tools.message_recipients import MessageRecipients
@@ -11,16 +13,24 @@ from aios.tools.tool_error import ToolError
 
 class SendMessageTool(AiosTool):
     """Sends a message to a known user, or to each member of a team. Whether that
-    needs approval is decided by `SendMessageApprovalRule` before this runs."""
+    needs approval is decided by `SendMessageApprovalRule` before this runs.
+
+    On a chat channel (Teams) the message opens a conversation of the recipient's
+    own, so their reply has it as context (`ConversationOpener`)."""
 
     NAME = "send_message"
 
     def __init__(
-        self, recipients: MessageRecipients, senders: SenderDirectory, recorder: MessageRecorder
+        self,
+        recipients: MessageRecipients,
+        senders: SenderDirectory,
+        recorder: MessageRecorder,
+        opener: ConversationOpener,
     ) -> None:
         self._recipients = recipients
         self._senders = senders
         self._recorder = recorder
+        self._opener = opener
 
     @property
     def name(self) -> str:
@@ -44,7 +54,10 @@ class SendMessageTool(AiosTool):
                 "recipient": {"type": "string", "description": "User name or alias, or team"},
                 "via": {"type": "string", "enum": self._senders.names() or ["none"]},
                 "text": {"type": "string"},
-                "subject": {"type": "string", "description": "Mail only"},
+                "subject": {
+                    "type": "string",
+                    "description": "Mail: the subject; elsewhere a line above the text",
+                },
             },
             "required": ["recipient", "via", "text"],
         }
@@ -71,6 +84,14 @@ class SendMessageTool(AiosTool):
             outcome = "sent" if result.ok else f"FAILED ({result.detail})"
             if result.ok:
                 sent.append(user.name)
+                if result.binding is not None:
+                    opening = OpeningMessage(
+                        text=str(args["text"]),
+                        sender_id=context.user.id,
+                        sender_name=context.user.name,
+                        via=via,
+                    )
+                    await self._opener.open(result.binding, user, opening)
             else:
                 failed.append(f"{user.name} ({result.detail})" if found.team else result.detail)
             await self._recorder.record(

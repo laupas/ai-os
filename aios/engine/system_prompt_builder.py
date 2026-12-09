@@ -7,6 +7,7 @@ from aios.connectors.connector_catalog import ConnectorCatalog
 from aios.connectors.sign_in_links import SignInLinks
 from aios.engine.context_prompt_section import ContextPromptSection
 from aios.engine.memory_prompt_section import MemoryPromptSection
+from aios.engine.opening_prompt_section import OpeningPromptSection
 from aios.engine.turn_request import TurnRequest
 
 
@@ -14,7 +15,8 @@ class SystemPromptBuilder:
     """The main agent's prompt from the agent catalog (the orchestrator's, or that of
     the agent the conversation was started with), plus who is talking, where and when,
     the connectors this turn goes without because the user has not signed in to them,
-    where the conversation was started (`ContextPromptSection`), and what
+    where the conversation was started (`ContextPromptSection`), the message it
+    began with if ai-os sent one on someone's behalf (`OpeningPromptSection`), and what
     `MemoryPromptSection` takes from the memories."""
 
     def __init__(
@@ -26,7 +28,9 @@ class SystemPromptBuilder:
         connectors: ConnectorCatalog | None = None,
         context: ContextPromptSection | None = None,
         links: SignInLinks | None = None,
+        opening: OpeningPromptSection | None = None,
     ) -> None:
+        self._opening = opening or OpeningPromptSection()
         self._links = links or SignInLinks(None)
         self._context = context or ContextPromptSection()
         self._connectors = connectors
@@ -57,6 +61,7 @@ class SystemPromptBuilder:
         if unavailable:
             lines += self._sign_in(request, unavailable)
         lines += self._context.lines(request.conversation)
+        lines += self._opening.lines(request.conversation)
         # An anonymous visitor is one of many as the same guest user: what the others
         # told it is not theirs to read.
         context = request.conversation.context

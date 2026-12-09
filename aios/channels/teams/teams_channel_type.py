@@ -11,8 +11,10 @@ from aios.channels.teams.teams_cards import TeamsCards
 from aios.channels.teams.teams_channel import TeamsChannel
 from aios.channels.teams.teams_emoji import TeamsEmoji
 from aios.channels.teams.teams_file_auth import TeamsFileAuth
+from aios.channels.teams.teams_sender import TeamsSender
 from aios.channels.teams.teams_threads import TeamsThreads
 from aios.channels.teams.teams_voice_notes import TeamsVoiceNotes
+from aios.messaging.message_sender import MessageSender
 from aios.transcription.transcriber import Transcriber
 from aios.users.voice_gate import VoiceGate
 from aios.variables.variable_field import VariableField
@@ -26,7 +28,10 @@ ON = {"on", "true", "yes", "1"}
 
 class TeamsChannelType(ChannelType):
     """Microsoft Teams in Socket Mode: a bot from the Teams Developer Portal with
-    its client id, a client secret, and the tenant it lives in."""
+    its client id, a client secret, and the tenant it lives in.
+
+    It chats and sends; both use one `TeamsChannel`, made once, since a second bot
+    connection would split the incoming messages."""
 
     def __init__(
         self, transcriber: Transcriber, voice_gate: VoiceGate, chunk_size: int = 12000
@@ -34,6 +39,7 @@ class TeamsChannelType(ChannelType):
         self._transcriber = transcriber
         self._voice_gate = voice_gate
         self._chunk_size = chunk_size
+        self._channel: TeamsChannel | None = None
 
     @property
     def name(self) -> str:
@@ -47,13 +53,14 @@ class TeamsChannelType(ChannelType):
     def description(self) -> str:
         return (
             "Chat in Teams chats and channel threads, with progress, a stop button and "
-            "approval buttons. Uses Socket Mode (a preview), so no public address is needed: "
-            "switch it on for the bot in the Teams Developer Portal."
+            "approval buttons, and agents send messages to users' personal chats. Uses Socket "
+            "Mode (a preview), so no public address is needed: switch it on for the bot in "
+            "the Teams Developer Portal."
         )
 
     @property
     def capabilities(self) -> set[ChannelCapability]:
-        return {ChannelCapability.CHAT}
+        return {ChannelCapability.CHAT, ChannelCapability.SEND}
 
     @property
     def fields(self) -> list[VariableField]:
@@ -215,6 +222,11 @@ class TeamsChannelType(ChannelType):
                     "messages; otherwise every message starts afresh.",
                     "Triggers reach a person in their personal chat with the bot, besides their "
                     "other channels, once the app is installed for them.",
+                    "Agents can send a person a message (send_message via teams) in their "
+                    "personal chat with the bot, subject to approvals. Each message starts a new "
+                    "conversation of theirs: when they reply, the agent knows what they are "
+                    "answering. It needs the app installed for them, and only reaches people "
+                    "in the bot's own tenant.",
                     "All Teams conversations also show in this console.",
                 ],
             ),
@@ -262,6 +274,14 @@ class TeamsChannelType(ChannelType):
                 ),
             ),
             SetupProblem(
+                symptom="send_message via teams fails for a person.",
+                fix=(
+                    "The app must be installed for them (step 7, or have an administrator "
+                    "install it with a setup policy), and their teams account must be their "
+                    "Entra object id in the bot's tenant."
+                ),
+            ),
+            SetupProblem(
                 symptom="The bot does not answer at all.",
                 fix=(
                     "Check that the channel is on and ai-os was restarted, and that the person "
@@ -271,6 +291,18 @@ class TeamsChannelType(ChannelType):
         ]
 
     def create_channel(self, values: dict[str, str | None]) -> MessageChannel:
+        return self._channel_for(values)
+
+    def create_sender(self, values: dict[str, str | None]) -> MessageSender:
+        """Made even without the values; sending then says what is missing."""
+        return TeamsSender(lambda: self._channel_for(values))
+
+    def _channel_for(self, values: dict[str, str | None]) -> TeamsChannel:
+        if self._channel is None:
+            self._channel = self._new_channel(values)
+        return self._channel
+
+    def _new_channel(self, values: dict[str, str | None]) -> TeamsChannel:
         app_id, password, tenant = values[APP_ID], values[PASSWORD], values[TENANT]
         if not app_id or not password or not tenant:
             raise RuntimeError(f"Teams needs {APP_ID}, {PASSWORD} and {TENANT}")

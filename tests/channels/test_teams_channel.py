@@ -208,6 +208,14 @@ async def test_a_scheduled_thread_opens_the_personal_chat_as_a_new_conversation(
     assert binding == ChannelBinding(channel="teams", address="a:new-chat", thread="chat-act1")
 
 
+async def test_a_long_scheduled_post_goes_on_in_further_messages() -> None:
+    bot = FakeBot()
+    text = "\n".join(["x" * 600] * 3)
+    binding = await _channel(bot).start_thread("USER-OID", text)
+    assert [t[2] for t in bot.texts] == ["x" * 600, "x" * 600, "x" * 600]
+    assert binding.thread == "chat-act1"
+
+
 def _in_thread(root: str, **overrides: object) -> dict[str, Any]:
     channel_data = {"replyChain": {"id": root}, "chat": {"id": "19:chat@unq.gbl.spaces"}}
     return _activity(channelData=channel_data, **overrides)

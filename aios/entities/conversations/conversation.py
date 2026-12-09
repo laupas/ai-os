@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.conversations.conversation_context import ConversationContext
 from aios.entities.conversations.conversation_status import ConversationStatus
+from aios.entities.conversations.opening_message import OpeningMessage
 from aios.entities.users.user import User
 
 
@@ -22,6 +23,9 @@ class Conversation(BaseModel):
     context: ConversationContext | None = None
     """Where it was started, as that place told (an embedded chat); set when it
     starts and kept."""
+    opened_with: OpeningMessage | None = None
+    """The message sent on someone's behalf that started it, if it began so; set
+    when it starts and kept."""
     team_ids: list[str] = []
     """Teams it is shared with: their members may read it and write in it, which
     makes them participants. Set by a participant, only to their own teams."""
