@@ -182,3 +182,8 @@ Read `README.md` for what ai-os is. This file is the rules for changing it.
 - `deploy/azure/main.bicep` is the source of the Deploy to Azure template; the
   button loads `azuredeploy.json`. After every change to `main.bicep`, run
   `deploy/azure/build.sh` and commit both together. CI fails when they differ.
+- Before every push, set a new version number: semver, patch for a fix, minor for
+  a feature, major for a breaking change. It lives in `pyproject.toml` and
+  `web/package.json`; then run `uv lock` and `npm install --package-lock-only`
+  in `web/` so `uv.lock` and `web/package-lock.json` follow, and commit all four
+  with the change. The console and every backup show it.
