@@ -1,11 +1,54 @@
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, ChevronDown, Download, ExternalLink, FileText, Loader2, ShieldQuestion, Square, Wrench } from "lucide-react";
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { api, type ArtifactRef, type Message } from "@/lib/api";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { api, type ArtifactRef, type ImageRef, type Message } from "@/lib/api";
 import { cn, when } from "@/lib/utils";
 import { Markdown } from "./markdown";
+
+/** Where a message's images are read: the console by its cookie, an embedded chat
+ * with its token (as a blob). None: images are not shown. */
+export const ImageSource = createContext<((imageId: string) => Promise<string>) | null>(null);
+
+function MessageImages({ images }: { images: ImageRef[] }) {
+  return (
+    <div className="flex max-w-[85%] flex-wrap justify-end gap-2 md:max-w-[70%]">
+      {images.map((image) => (
+        <MessageImage key={image.id} image={image} />
+      ))}
+    </div>
+  );
+}
+
+function MessageImage({ image }: { image: ImageRef }) {
+  const source = useContext(ImageSource);
+  const [open, setOpen] = useState(false);
+  const { data: url } = useQuery({
+    queryKey: ["chat-image", image.id],
+    queryFn: () => source!(image.id),
+    enabled: !!source,
+    staleTime: Infinity,
+    gcTime: 10 * 60_000,
+  });
+  const box = "max-h-48 max-w-full rounded-xl border bg-muted/40";
+  const ratio = { aspectRatio: `${image.width} / ${image.height}` };
+  if (!url) return <div className={cn(box, "h-32")} style={ratio} />;
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="cursor-zoom-in">
+        <img src={url} alt="Image sent with the message" className={cn(box, "object-contain")} style={ratio} />
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-[min(64rem,calc(100%-2rem))] p-2 sm:max-w-[min(64rem,calc(100%-2rem))] sm:p-2">
+          <DialogTitle className="sr-only">Image</DialogTitle>
+          <img src={url} alt="Image sent with the message" className="max-h-[80dvh] w-full rounded-lg object-contain" />
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
 
 export function MessageView({ message }: { message: Message }) {
   if (message.role === "activity") return <ActivityCard steps={message.text.split("\n")} running={false} />;
@@ -13,9 +56,12 @@ export function MessageView({ message }: { message: Message }) {
   if (message.role === "user") {
     return (
       <div className="flex flex-col items-end gap-1">
-        <div className="max-w-[85%] rounded-2xl rounded-br-md bg-bubble px-4 py-2.5 text-bubble-foreground md:max-w-[70%]">
-          <Markdown text={message.text} />
-        </div>
+        {message.images?.length ? <MessageImages images={message.images} /> : null}
+        {message.text ? (
+          <div className="max-w-[85%] rounded-2xl rounded-br-md bg-bubble px-4 py-2.5 text-bubble-foreground md:max-w-[70%]">
+            <Markdown text={message.text} />
+          </div>
+        ) : null}
         <span className="px-1 text-[11px] text-muted-foreground">
           {message.author ? `${message.author} · ` : ""}
           {message.channel ? `${message.channel} · ` : ""}

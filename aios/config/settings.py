@@ -21,8 +21,8 @@ class Settings(BaseSettings):
     # The channels' tokens and addresses (SLACK_BOT_TOKEN, SIGNAL_SENDER, …) are
     # not read here: each channel type reads its own, as Variables or from here.
 
-    # Voice notes (OPENAI_API_KEY, AIOS_TRANSCRIBE_LANGUAGE) are read by the
-    # transcriber itself, as Variables or from here.
+    # Transcription (AIOS_TRANSCRIBE_PROVIDER, OPENAI_API_KEY, AZURE_OPENAI_*, …) is
+    # read by the transcriber itself, as Variables (Settings → Voice) or from here.
 
     config_remote: str | None = Field(None, alias="AIOS_CONFIG_REMOTE")
     """The configuration repository to clone when the data dir has none: how a new

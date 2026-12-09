@@ -40,6 +40,11 @@ class Embed(BaseModel):
     guest_user: str | None = None
     """With anonymous access: the user every visitor chats as (its id). Only the
     chat right, nothing more (`EmbedAccess.guest_problem`)."""
+    allow_images: bool = False
+    """Whether visitors may send images (pasted, dropped or picked) to the agent."""
+    allow_voice: bool = False
+    """Whether the chat shows a microphone, for those with the `voice` right. The
+    page around it must let the frame use it (`allow="microphone"`)."""
     enabled: bool = True
 
     def allows(self, origin: str) -> bool:

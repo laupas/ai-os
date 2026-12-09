@@ -54,7 +54,8 @@ function fieldNames(e: EmbeddedChat): string[] {
 function frameSnippet(e: EmbeddedChat): string {
   const names = fieldNames(e);
   const query = names.length ? `?${names.map((n) => `ctx_${n}=…`).join("&")}` : "";
-  return `<iframe src="${location.origin}${e.path}${query}" title="${e.title.replace(/"/g, "&quot;")}" style="width:100%;height:640px;border:0"></iframe>`;
+  const allow = e.allow_voice ? ` allow="microphone ${location.origin}"` : "";
+  return `<iframe src="${location.origin}${e.path}${query}" title="${e.title.replace(/"/g, "&quot;")}"${allow} style="width:100%;height:640px;border:0"></iframe>`;
 }
 
 /** The script that puts a chat button on the page (or the chat into `data-target`),
@@ -171,6 +172,8 @@ function EmbedForm({ embed: e, listing, onDone }: { embed: EmbeddedChat | null; 
   const [statics, setStatics] = useState<[string, string][]>(Object.entries(e?.metadata.static ?? {}));
   const [fields, setFields] = useState(JSON.stringify(e?.metadata.fields ?? DEFAULT_FIELDS, null, 2));
   const [enabled, setEnabled] = useState(e?.enabled ?? true);
+  const [allowImages, setAllowImages] = useState(e?.allow_images ?? false);
+  const [allowVoice, setAllowVoice] = useState(e?.allow_voice ?? false);
   const [access, setAccess] = useState<EmbeddedChat["access"]>(e?.access ?? "signed_in");
   const [guest, setGuest] = useState(e?.guest_user ?? "");
   const [look, setLook] = useState<EmbedAppearanceSettings>({ ...DEFAULT_LOOK, ...e?.appearance });
@@ -203,6 +206,8 @@ function EmbedForm({ embed: e, listing, onDone }: { embed: EmbeddedChat | null; 
       access,
       guest_user: access === "anonymous" ? guest || null : null,
       appearance: look,
+      allow_images: allowImages,
+      allow_voice: allowVoice,
       enabled,
     };
     setBusy(true);
@@ -318,6 +323,19 @@ function EmbedForm({ embed: e, listing, onDone }: { embed: EmbeddedChat | null; 
           Greeting
           <Input value={greeting} onChange={(ev) => setGreeting(ev.target.value)} placeholder="Questions about the QMS?" />
         </Label>
+        <div className="space-y-2">
+          <div className="text-sm font-medium">What visitors may send</div>
+          <label className="flex items-center gap-2 text-sm">
+            <Switch checked={allowImages} onCheckedChange={setAllowImages} aria-label="Images" /> Images (paste, drop or pick; the agent sees them)
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <Switch checked={allowVoice} onCheckedChange={setAllowVoice} aria-label="Microphone" /> Microphone (dictation, for users with the voice right)
+          </label>
+          <Hint className="block">
+            Both cost tokens. The microphone needs transcription set up and a page that lets the frame use it: the script does, a frame needs
+            allow="microphone".
+          </Hint>
+        </div>
         <div className="space-y-1.5">
           <div className="text-sm font-medium">Fixed values for the agent</div>
           {statics.map(([k, v], i) => (

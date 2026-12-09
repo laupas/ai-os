@@ -1,13 +1,16 @@
 import asyncio
+import base64
 import contextlib
 
 from aiohttp import web
 
 from aios.channels.web.web_event_hub import WebEventHub
+from aios.conversations.image_store import ImageStore
 from aios.conversations.message_recorder import MessageRecorder
 from aios.entities.approvals.approval import Approval
 from aios.entities.approvals.approval_status import ApprovalStatus
 from aios.entities.conversations.conversation import Conversation
+from aios.entities.conversations.image_ref import ImageRef
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
 
@@ -27,11 +30,13 @@ class ConversationChat:
         recorder: MessageRecorder,
         hub: WebEventHub,
         approvals: Collection[Approval],
+        images: ImageStore | None = None,
     ) -> None:
         self._users = users
         self._recorder = recorder
         self._hub = hub
         self._approvals = approvals
+        self._images = images
 
     def summary(self, conversation: Conversation, writable: bool) -> dict[str, object]:
         names = [
@@ -54,7 +59,9 @@ class ConversationChat:
         rows = []
         for conversation in conversations:
             history = await self._recorder.history(conversation.id)
-            first = next((m.text for m in history if m.role == "user"), "")
+            first = next(
+                (m.text or self._pictured(m.images) for m in history if m.role == "user"), ""
+            )
             rows.append(
                 {
                     **self.summary(conversation, writable),
@@ -80,6 +87,7 @@ class ConversationChat:
                     "text": m.text,
                     "created_at": m.created_at.isoformat(),
                     "artifact": m.artifact.model_dump(mode="json") if m.artifact else None,
+                    "images": [i.model_dump(mode="json") for i in m.images],
                 }
                 for m in history
             ],
@@ -94,6 +102,22 @@ class ConversationChat:
                 for a in sorted(self.pending(conversation.id), key=lambda a: a.created_at)
             ],
         }
+
+    async def image(self, conversation: Conversation, image_id: str) -> web.Response:
+        """An image sent in `conversation`, which the caller may read. Only one that
+        belongs to it: an image's id alone opens nothing."""
+        image = await self._images.get(image_id) if self._images else None
+        if image is None or image.conversation_id != conversation.id:
+            raise web.HTTPNotFound(text="no such image")
+        return web.Response(
+            body=base64.b64decode(image.data),
+            content_type=image.mime_type,
+            headers={"Cache-Control": "private, max-age=31536000, immutable"},
+        )
+
+    @staticmethod
+    def _pictured(images: list[ImageRef]) -> str:
+        return ("🖼️ Image" if len(images) == 1 else f"🖼️ {len(images)} images") if images else ""
 
     def pending(self, conversation_id: str) -> list[Approval]:
         return self._approvals.filter(

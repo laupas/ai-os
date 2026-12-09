@@ -64,6 +64,8 @@ class EmbedSignInRoutes(WebRoutes):
                 "allowed_origins": embed.allowed_origins,
                 "access": embed.access,
                 "appearance": embed.appearance.model_dump(mode="json"),
+                "images": embed.allow_images,
+                "voice": embed.allow_voice,
             },
             headers=headers,
         )

@@ -10,6 +10,7 @@ from slack_sdk.web.async_client import AsyncWebClient
 from aios.approvals.approval_answer_handler import ApprovalAnswerHandler
 from aios.approvals.approval_presenter import ApprovalPresenter
 from aios.channels.authored_sender import AuthoredSender
+from aios.channels.image_downloader import ImageDownloader
 from aios.channels.message_channel import MessageChannel
 from aios.channels.message_chunker import MessageChunker
 from aios.channels.slack.markdown_to_mrkdwn import MarkdownToMrkdwn
@@ -66,6 +67,7 @@ class SlackChannel(
         converter: MarkdownToMrkdwn,
         chunker: MessageChunker,
         voice_notes: SlackVoiceNotes,
+        images: ImageDownloader | None = None,
     ) -> None:
         if not bot_token or not app_token:
             raise RuntimeError("Slack needs SLACK_BOT_TOKEN and SLACK_APP_TOKEN")
@@ -75,6 +77,7 @@ class SlackChannel(
         self._converter = converter
         self._chunker = chunker
         self._voice_notes = voice_notes
+        self._images = images
         self._status = SlackStatusTracker(self._client, blocks)
         self._tasks: set[asyncio.Task[None]] = set()
         self._can_customize: bool | None = None
@@ -199,7 +202,9 @@ class SlackChannel(
                     await self.send(message.binding, NO_VOICE_RIGHT)
             else:
                 message = await self._listen(message)
-        if message.text:
+        if self._images is not None and self._images.images_in(message):
+            message = await self._images.fetch(message)
+        if message.text or message.images:
             await inbound.handle(message)
 
     async def _listen(self, message: InboundMessage) -> InboundMessage:

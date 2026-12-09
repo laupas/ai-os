@@ -99,7 +99,11 @@ class ApplicationContainer(containers.DeclarativeContainer):
         clock=common.clock,
         audit_trail=storage.audit_trail,
     )
-    transcription = providers.Container(TranscriptionContainer, resolver=variables.resolver)
+    transcription = providers.Container(
+        TranscriptionContainer,
+        resolver=variables.resolver,
+        data_dir=config.settings.provided.data_dir,
+    )
     channels = providers.Container(
         ChannelsContainer,
         config=app_config.provided.channels,
@@ -269,6 +273,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         channels=channels.directory,
         approvals=approvals.service,
         observers=providers.List(channels.web_hub),
+        images=conversations.images,
     )
     triggers = providers.Container(
         TriggersContainer,
@@ -353,6 +358,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         embeds=storage.embeds,
         deleter=conversations.deleter,
         artifacts=conversations.artifacts,
+        images=conversations.images,
         senders=channels.senders,
         webhooks=storage.webhooks,
         webhook_poster=channels.webhook_poster,
@@ -394,6 +400,9 @@ class ApplicationContainer(containers.DeclarativeContainer):
         code_connectors=connectors.code,
         repository_files=config_repo.files,
         transcriber=transcription.transcriber,
+        transcription_settings=transcription.settings,
+        local_models=transcription.local_models,
+        local_transcriber=transcription.local,
         web_passwords=storage.web_passwords,
         web_sessions=storage.web_sessions,
         appearances=storage.appearances,

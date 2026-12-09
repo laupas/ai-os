@@ -17,6 +17,7 @@ from aios.storage.collection import Collection
 from aios.users.audience import Audience
 from aios.web.conversation_chat import ConversationChat
 from aios.web.conversation_teams_request import ConversationTeamsRequest
+from aios.web.image_upload import MAX_MESSAGE_BYTES
 from aios.web.message_request import MessageRequest
 from aios.web.prune_request import PruneRequest
 from aios.web.request_body import RequestBody
@@ -77,6 +78,7 @@ class ConversationRoutes(WebRoutes):
         app.router.add_post("/api/conversations/{id}/stop", self._stop)
         app.router.add_put("/api/conversations/{id}/teams", self._share)
         app.router.add_get("/api/conversations/{id}/events", self._events)
+        app.router.add_get("/api/conversations/{id}/images/{image}", self._image)
 
     async def _list(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request)
@@ -94,7 +96,7 @@ class ConversationRoutes(WebRoutes):
     async def _start(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request)
         self._require_chat()
-        body = await RequestBody.parse(request, StartConversationRequest)
+        body = await RequestBody.parse(request, StartConversationRequest, MAX_MESSAGE_BYTES)
         agent = None if body.agent in (None, AgentCatalog.ORCHESTRATOR) else body.agent
         try:
             main = self._agents.main(agent)
@@ -104,7 +106,8 @@ class ConversationRoutes(WebRoutes):
             raise web.HTTPForbidden(text=f"the agent {agent} is not available to you")
         binding = self._channel.new_binding(caller.account)
         conversation = await self._resolver.resolve(binding, caller.user, agent)
-        self._channel.submit(binding, caller.account, body.text, body.voice)
+        images = [i.inbound() for i in body.images]
+        self._channel.submit(binding, caller.account, body.text, body.voice, images)
         return web.json_response({"id": conversation.id}, status=201)
 
     async def _chat_agents(self, request: web.Request) -> web.Response:
@@ -127,8 +130,9 @@ class ConversationRoutes(WebRoutes):
         caller = WebAuth.caller(request)
         self._require_chat()
         binding = await self._web_binding(caller, self._visible(caller, request))
-        body = await RequestBody.parse(request, MessageRequest)
-        self._channel.submit(binding, caller.account, body.text, body.voice)
+        body = await RequestBody.parse(request, MessageRequest, MAX_MESSAGE_BYTES)
+        images = [i.inbound() for i in body.images]
+        self._channel.submit(binding, caller.account, body.text, body.voice, images)
         return web.json_response({"ok": True}, status=202)
 
     async def _stop(self, request: web.Request) -> web.Response:
@@ -185,6 +189,11 @@ class ConversationRoutes(WebRoutes):
     async def _events(self, request: web.Request) -> web.StreamResponse:
         caller = WebAuth.caller(request)
         return await self._chat.stream(request, self._visible(caller, request))
+
+    async def _image(self, request: web.Request) -> web.Response:
+        caller = WebAuth.caller(request)
+        conversation = self._visible(caller, request)
+        return await self._chat.image(conversation, request.match_info["image"])
 
     def _visible(self, caller: WebCaller, request: web.Request) -> Conversation:
         conversation = self._conversations.get(request.match_info["id"])

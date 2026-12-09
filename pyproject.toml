@@ -1,6 +1,6 @@
 [project]
 name = "aios"
-version = "2.1.0"
+version = "2.3.0"
 description = "Personal assistant core: pluggable chat channels and senders, human-in-the-loop approvals, Claude agents."
 requires-python = ">=3.12"
 dependencies = [
@@ -21,6 +21,11 @@ dependencies = [
     "jsonschema>=4.23",
     "pypdf>=6.1,<7.1",
     "pypdfium2>=5.15,<6",
+    # Images sent in a chat: checked, turned upright, scaled down and stripped of metadata.
+    "pillow>=11.3",
+    # Speech to text inside the container (Settings → Voice, Local). The models are
+    # not in the image: an administrator downloads one into the data dir.
+    "faster-whisper>=1.2",
 ]
 
 [dependency-groups]

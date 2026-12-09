@@ -36,9 +36,17 @@ channel (web, Slack, Teams) ──► Gateway ──► Engine (Claude Agent SDK
   turns alone see it, or is shared with every user; agents save shared ones only
   with an administrator's approval. Shared preferences and the user's own go into
   the system prompt.
-- **Voice**: voice notes on Slack and Teams, and the console's Voice page, are
-  transcribed (OpenAI) and handled like typed messages, for people with the `voice`
-  permission.
+- **Voice**: voice notes on Slack and Teams, the console's Voice page and the chat's
+  microphone (which dictates into the message box) are transcribed and handled like
+  typed messages, for people with the `voice` permission. Settings → Voice chooses who
+  transcribes: a Whisper model inside ai-os (default `small`; downloaded into the data
+  dir from that page, never part of the image), OpenAI, or Azure OpenAI.
+- **Images**: pictures sent in Slack, Teams or the web chat (pasted, dropped or
+  picked) go to the agent with the message. ai-os checks each one, turns it upright,
+  scales it to at most 1568 px and drops its metadata (GPS and the like) before the
+  agent sees it, keeps it with the conversation (`<data>/images`, deleted with it)
+  and shows it in the chat. At most 10 per message. Slack needs the `files:read`
+  scope, as for voice notes.
 - **Audit**: every settings change, and every commit to the configuration, in one
   feed; logs and a health page for the running instance.
 
@@ -149,7 +157,7 @@ update anything on its own.
 
 | Where | What |
 |---|---|
-| environment | secrets and paths: `ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN`, `AIOS_SECRETS_KEY` (required) and `AIOS_SECRETS_KEY_PREVIOUS` (while replacing it), `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, `TEAMS_APP_ID`, `TEAMS_APP_PASSWORD`, `TEAMS_TENANT_ID`, `RESEND_API_KEY`, `AIOS_MAIL_FROM`, `SIGNAL_API_URL`, `SIGNAL_SENDER`, `OPENAI_API_KEY` (voice notes), `AIOS_DATA_DIR`, `AIOS_VARIABLE_FILES_DIR` (best a tmpfs; never in the data dir), `AIOS_INITIAL_CONFIG` and `AIOS_OWNER_PASSWORD` (first start only), `AIOS_LOG_LEVEL`; see `.env.example` |
+| environment | secrets and paths: `ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN`, `AIOS_SECRETS_KEY` (required) and `AIOS_SECRETS_KEY_PREVIOUS` (while replacing it), `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, `TEAMS_APP_ID`, `TEAMS_APP_PASSWORD`, `TEAMS_TENANT_ID`, `RESEND_API_KEY`, `AIOS_MAIL_FROM`, `SIGNAL_API_URL`, `SIGNAL_SENDER`, `OPENAI_API_KEY` / `AZURE_OPENAI_ENDPOINT` / `AZURE_OPENAI_API_KEY` (transcription, better set under Settings → Voice), `AIOS_DATA_DIR`, `AIOS_VARIABLE_FILES_DIR` (best a tmpfs; never in the data dir), `AIOS_INITIAL_CONFIG` and `AIOS_OWNER_PASSWORD` (first start only), `AIOS_LOG_LEVEL`; see `.env.example` |
 | `<data>/config` | the configuration repository (git): `aios.yaml`, agents, skills, connectors, triggers, groups, webhooks |
 | `<data>/users` | who is who, with their accounts on each channel |
 | `<data>/variables` | values and secrets for connectors, set in the console; secrets encrypted |
@@ -236,7 +244,7 @@ by the Dockerfile. What each person sees depends on their permissions:
 
 | Page | What |
 |---|---|
-| Chat | conversations with ai-os, picking the agent to talk to; every conversation for administrators |
+| Chat | conversations with ai-os, picking the agent to talk to; images by paste, drop or the clip; dictation with the microphone (`voice`); every conversation for administrators |
 | Voice | hands-free talking: speech is transcribed, the reply read aloud, "stop" cuts it off; needs `voice` |
 | Approvals | open approval requests, answered here or on Slack and Teams |
 | Triggers | create, edit, switch off, run now; turn on a trigger's webhook and renew its token; one's own only without `administer` |
@@ -878,8 +886,14 @@ metadata:
     type: object
     properties:
       topic: {type: string, maxLength: 100}
+allow_images: false              # visitors may send images to the agent
+allow_voice: false               # a microphone for dictation, for users with `voice`
 enabled: true
 ```
+
+With `allow_voice`, the page must let the frame use the microphone: the script does
+that by itself; a frame needs `allow="microphone https://ai-os.example.com"` (the
+card's frame snippet has it). A SharePoint Embed web part does not allow it.
 
 The chat goes into a page in one of two ways (the card copies both):
 
@@ -1143,9 +1157,9 @@ removes the file. Nothing has to be encrypted again.
 **Settings → Backup** (administrators) downloads the data dir as one file: users and
 groups, conversations, memories, approvals, the configuration repository with its
 history, variables, connector sign-ins and the Claude CLI's sign-ins. Left out are the
-logs, the browsers signed in to the console, decrypted copies of secrets, and the
-Claude CLI's transcripts (past turns cannot be resumed from a backup; conversations
-stay). Every download is recorded in the audit trail.
+logs, the browsers signed in to the console, decrypted copies of secrets, downloaded
+transcription models (download them again under Settings → Voice), and the Claude
+CLI's transcripts (past turns cannot be resumed from a backup; conversations stay). Every download is recorded in the audit trail.
 
 The file is encrypted (AES-GCM) with a key derived from `AIOS_SECRETS_KEY`, so it opens
 only with that key: keep the key as long as you keep the backup, also after replacing

@@ -10,6 +10,7 @@ from aios.users.group_limits import GroupLimits
 from aios.web.agent_edit_scope import AgentEditScope
 from aios.web.aios_yaml_file import AiosYamlFile
 from aios.web.api_docs.openapi_builder import OpenApiBuilder
+from aios.web.audio_transcription import AudioTranscription
 from aios.web.audit_middleware import AuditMiddleware
 from aios.web.client_address import ClientAddress
 from aios.web.conversation_chat import ConversationChat
@@ -114,6 +115,7 @@ class WebContainer(containers.DeclarativeContainer):
     embeds = providers.Dependency()
     deleter = providers.Dependency()
     artifacts = providers.Dependency()
+    images = providers.Dependency(default=None)
     senders = providers.Dependency()
     webhooks = providers.Dependency()
     webhook_poster = providers.Dependency()
@@ -155,6 +157,9 @@ class WebContainer(containers.DeclarativeContainer):
     code_connectors = providers.Dependency(default=None)
     repository_files = providers.Dependency()
     transcriber = providers.Dependency()
+    transcription_settings = providers.Dependency()
+    local_models = providers.Dependency()
+    local_transcriber = providers.Dependency()
     web_passwords = providers.Dependency()
     web_sessions = providers.Dependency()
     appearances = providers.Dependency()
@@ -262,8 +267,14 @@ class WebContainer(containers.DeclarativeContainer):
         sessions,
         clock,
     )
+    audio_transcription = providers.Singleton(AudioTranscription, transcriber=transcriber)
     conversation_chat = providers.Singleton(
-        ConversationChat, users=users, recorder=recorder, hub=web_hub, approvals=approvals
+        ConversationChat,
+        users=users,
+        recorder=recorder,
+        hub=web_hub,
+        approvals=approvals,
+        images=images,
     )
     auth = providers.Singleton(
         WebAuth,
@@ -394,6 +405,7 @@ class WebContainer(containers.DeclarativeContainer):
             approvals=approvals,
             service=approval_service,
             context=providers.Singleton(EmbedContextReader),
+            transcription=audio_transcription,
         ),
         providers.Singleton(EmbedPageRoutes, access=embed_access, static_dir=STATIC_DIR),
         providers.Singleton(
@@ -408,7 +420,7 @@ class WebContainer(containers.DeclarativeContainer):
         ),
         providers.Singleton(ArtifactRoutes, artifacts=artifacts, conversations=conversations),
         providers.Singleton(ApprovalRoutes, approvals=approvals, service=approval_service),
-        providers.Singleton(VoiceRoutes, transcriber=transcriber),
+        providers.Singleton(VoiceRoutes, transcription=audio_transcription),
         providers.Singleton(
             StoreRoutes,
             sources=store_sources,
@@ -519,7 +531,13 @@ class WebContainer(containers.DeclarativeContainer):
             SettingsSectionRoutes, config=aios_yaml, collections=collection_overrides
         ),
         providers.Singleton(
-            VoiceSettingsRoutes, variables=variable_catalog, resolver=variable_resolver
+            VoiceSettingsRoutes,
+            variables=variable_catalog,
+            resolver=variable_resolver,
+            settings=transcription_settings,
+            transcriber=transcriber,
+            models=local_models,
+            local=local_transcriber,
         ),
         providers.Singleton(
             WebAuthSettingsRoutes,

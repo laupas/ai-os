@@ -21,4 +21,6 @@ class EmbedRequest(BaseModel):
     access: EmbedAccessMode = EmbedAccessMode.SIGNED_IN
     appearance: EmbedAppearance = EmbedAppearance()
     guest_user: str | None = None
+    allow_images: bool = False
+    allow_voice: bool = False
     enabled: bool = True

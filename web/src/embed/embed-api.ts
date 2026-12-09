@@ -58,6 +58,28 @@ export async function embedApi<T = unknown>(method: string, path: string, body?:
   return (await response.json()) as T;
 }
 
+/** A file of the embed (an image in a conversation) as an object URL, since an
+ * <img> cannot send the token. */
+export async function embedBlobUrl(path: string): Promise<string> {
+  const response = await fetch(`${BASE}${path}`, { headers: headers(), credentials: "omit" });
+  if (response.status === 401) setToken(null);
+  if (!response.ok) throw new ApiError((await response.text()) || response.statusText, response.status);
+  return URL.createObjectURL(await response.blob());
+}
+
+/** Speech into text, where the embed allows voice and the caller has the right. */
+export async function embedTranscribe(audio: Blob): Promise<string> {
+  const response = await fetch(`${BASE}/voice/transcriptions`, {
+    method: "POST",
+    headers: headers({ "Content-Type": audio.type }),
+    body: audio,
+    credentials: "omit",
+  });
+  if (response.status === 401) setToken(null);
+  if (!response.ok) throw new ApiError((await response.text()) || response.statusText, response.status);
+  return ((await response.json()) as { text: string }).text.trim();
+}
+
 /** Server-sent events read with fetch, since EventSource cannot send the token.
  * Reconnects after a pause until closed. */
 function events(path: string, onOpen: () => void, onEvent: (event: ConversationEvent) => void): () => void {
@@ -112,6 +134,10 @@ export interface EmbedInfo {
   /** "anonymous": the frame gets a guest session by itself, without a sign-in. */
   access: "signed_in" | "anonymous";
   appearance: EmbedAppearance;
+  /** Whether images may be sent. */
+  images: boolean;
+  /** Whether the chat offers the microphone (to those with the voice right). */
+  voice: boolean;
 }
 
 /** How the chat looks; the frame uses the colours, header and hint. */

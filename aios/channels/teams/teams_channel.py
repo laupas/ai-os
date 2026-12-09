@@ -5,6 +5,7 @@ from typing import Any
 from aios.approvals.approval_answer_handler import ApprovalAnswerHandler
 from aios.approvals.approval_presenter import ApprovalPresenter
 from aios.channels.authored_sender import AuthoredSender
+from aios.channels.image_downloader import ImageDownloader
 from aios.channels.message_channel import MessageChannel
 from aios.channels.message_chunker import MessageChunker
 from aios.channels.teams.teams_activity_reader import TeamsActivityReader
@@ -62,6 +63,7 @@ class TeamsChannel(
         emoji: TeamsEmoji,
         chunker: MessageChunker,
         voice_notes: TeamsVoiceNotes,
+        images: ImageDownloader | None = None,
     ) -> None:
         self._tenant_id = tenant_id
         self._bot = bot
@@ -70,6 +72,7 @@ class TeamsChannel(
         self._emoji = emoji
         self._chunker = chunker
         self._voice_notes = voice_notes
+        self._images = images
         self._status = TeamsStatusTracker(bot, cards, threads)
         self._service_urls: dict[str, str] = {}
         self._tasks: set[asyncio.Task[None]] = set()
@@ -204,7 +207,9 @@ class TeamsChannel(
                     await self.send(message.binding, NO_VOICE_RIGHT)
             else:
                 message = await self._listen(message)
-        if message.text:
+        if self._images is not None and self._images.images_in(message):
+            message = await self._images.fetch(message)
+        if message.text or message.images:
             await inbound.handle(message)
 
     async def _listen(self, message: InboundMessage) -> InboundMessage:

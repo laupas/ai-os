@@ -9,8 +9,11 @@ from aios.conversations.conversation_event import ConversationEvent
 from aios.conversations.conversation_lock_manager import ConversationLockManager
 from aios.conversations.conversation_observer import ConversationObserver
 from aios.conversations.conversation_resolver import ConversationResolver
+from aios.conversations.image_store import ImageStore
 from aios.conversations.inbound_handler import InboundHandler
+from aios.conversations.inbound_image import InboundImage
 from aios.conversations.inbound_message import InboundMessage
+from aios.conversations.invalid_image_error import InvalidImageError
 from aios.conversations.message_recorder import MessageRecorder
 from aios.conversations.turn_canceller import TurnCanceller
 from aios.conversations.turn_starter import TurnStarter
@@ -20,6 +23,7 @@ from aios.engine.turn_request import TurnRequest
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.conversations.conversation import Conversation
 from aios.entities.conversations.message_role import MessageRole
+from aios.entities.conversations.stored_image import StoredImage
 from aios.entities.users.channel_account import ChannelAccount
 from aios.entities.users.permission import Permission
 from aios.entities.users.user import User
@@ -31,6 +35,8 @@ log = logging.getLogger(__name__)
 
 NOT_ALLOWED = "Sorry, you are not allowed to use ai-os."
 STOPPED = "Stopped."
+NO_IMAGE = "I could not open that image."
+MAX_IMAGES = 10
 
 
 class Gateway(InboundHandler, TurnStarter, ConversationContinuer):
@@ -40,6 +46,10 @@ class Gateway(InboundHandler, TurnStarter, ConversationContinuer):
     the reply, progress and the user's own message go to all of them through
     `ConversationDelivery`. `observers` see each turn's progress, its streamed text
     and its end; the messages themselves reach them from the `MessageRecorder`.
+
+    Images sent with a message are kept in `images` (checked and scaled down
+    there), shown with the message and handed to the agent with its text; at most
+    `MAX_IMAGES` of them, and a message with images never answers an approval.
     """
 
     def __init__(
@@ -55,6 +65,7 @@ class Gateway(InboundHandler, TurnStarter, ConversationContinuer):
         approvals: ApprovalService,
         observers: list[ConversationObserver] | None = None,
         delivery: ConversationDelivery | None = None,
+        images: ImageStore | None = None,
     ) -> None:
         self._users = users
         self._authorizer = authorizer
@@ -67,6 +78,7 @@ class Gateway(InboundHandler, TurnStarter, ConversationContinuer):
         self._approvals = approvals
         self._observers = list(observers or [])
         self._delivery = delivery or ConversationDelivery(channels)
+        self._images = images
 
     async def handle(self, message: InboundMessage) -> None:
         user = self._chat_user(message.sender)
@@ -80,10 +92,13 @@ class Gateway(InboundHandler, TurnStarter, ConversationContinuer):
         if (
             known is not None
             and not message.voice
+            and not message.images
             and await self._approvals.answer_from_text(known.id, message.sender, message.text)
         ):
             return
-        await self._converse(user, message.binding, message.text, voice=message.voice)
+        await self._converse(
+            user, message.binding, message.text, voice=message.voice, images=message.images
+        )
 
     async def start_turn(
         self,
@@ -136,16 +151,28 @@ class Gateway(InboundHandler, TurnStarter, ConversationContinuer):
         mirror: bool = True,
         voice: bool = False,
         trigger_id: str | None = None,
+        images: list[InboundImage] | None = None,
     ) -> None:
         conversation = await self._resolver.resolve(binding, user)
+        kept, unreadable = await self._keep_images(conversation.id, images or [])
+        if unreadable and not kept and not text.strip():
+            await self._reply(conversation.id, NO_IMAGE, binding.channel)
+            return
         await self._recorder.record(
-            conversation.id, MessageRole.USER, text, binding.channel, user.id
+            conversation.id,
+            MessageRole.USER,
+            text,
+            binding.channel,
+            user.id,
+            images=[i.ref() for i in kept],
         )
         if mirror:
-            await self._delivery.mirror(conversation, binding, user, text)
+            await self._delivery.mirror(conversation, binding, user, self._mirrored(text, kept))
+        if unreadable:
+            text = f"{text}\n\n({unreadable} attached file(s) could not be opened as an image.)"
         async with self._locks.lock_for(conversation.id):
             task = asyncio.create_task(
-                self._run_turn(conversation.id, user, binding, text, voice, trigger_id)
+                self._run_turn(conversation.id, user, binding, text, voice, trigger_id, kept)
             )
             self._canceller.track(conversation.id, task)
             try:
@@ -157,6 +184,30 @@ class Gateway(InboundHandler, TurnStarter, ConversationContinuer):
                 await self._reply(conversation.id, STOPPED, binding.channel)
             finally:
                 self._canceller.forget(conversation.id)
+
+    async def _keep_images(
+        self, conversation_id: str, images: list[InboundImage]
+    ) -> tuple[list[StoredImage], int]:
+        """The images kept for the agent, and how many could not be opened."""
+        if self._images is None:
+            return [], len(images)
+        kept: list[StoredImage] = []
+        unreadable = 0
+        for image in images[:MAX_IMAGES]:
+            try:
+                kept.append(await self._images.add(conversation_id, image.data))
+            except InvalidImageError as exc:
+                log.warning("image %s not kept: %s", image.name, exc)
+                unreadable += 1
+        return kept, unreadable
+
+    @staticmethod
+    def _mirrored(text: str, images: list[StoredImage]) -> str:
+        """The message as other places of the conversation show it."""
+        if not images:
+            return text
+        note = "🖼️ 1 image" if len(images) == 1 else f"🖼️ {len(images)} images"
+        return f"{text}\n{note}".strip()
 
     def _chat_user(self, sender: ChannelAccount) -> User | None:
         user = self._users.find(lambda u: u.has_account(sender.channel, sender.address))
@@ -170,6 +221,7 @@ class Gateway(InboundHandler, TurnStarter, ConversationContinuer):
         text: str,
         voice: bool,
         trigger_id: str | None = None,
+        images: list[StoredImage] | None = None,
     ) -> None:
         # Re-read under the lock: the previous turn may have stored a new session id.
         conversation = self._resolver.find(binding)
@@ -195,6 +247,7 @@ class Gateway(InboundHandler, TurnStarter, ConversationContinuer):
                     binding=binding,
                     text=text,
                     voice=voice,
+                    images=list(images or []),
                     trigger_id=trigger_id,
                 ),
                 on_progress,

@@ -22,7 +22,7 @@ import { SecurityPanel } from "./settings-security";
 import { LoginPanel } from "./settings-login";
 import { FilesPanel } from "./settings-files";
 import { RunnersPanel } from "./settings-runners";
-import { AgentsSettingsPanel, GeneralPanel, PermissionsPanel } from "./settings-sections";
+import { AgentsSettingsPanel, GeneralPanel, PermissionsPanel, VoicePanel } from "./settings-sections";
 import { GroupsPanel, UsersPanel } from "./settings-people";
 import { TeamsPanel } from "./settings-teams";
 
@@ -30,7 +30,7 @@ import { TeamsPanel } from "./settings-teams";
 export const SECTIONS = [
   { group: "AI", items: [{ id: "claude", label: "Claude" }, { id: "agents", label: "Agents" }, { id: "permissions", label: "Permissions" }, { id: "runners", label: "Runners" }] },
   { group: "Access", items: [{ id: "login", label: "Login" }, { id: "users", label: "Users" }, { id: "groups", label: "Groups" }, { id: "teams", label: "Teams" }, { id: "security", label: "Security" }] },
-  { group: "System", items: [{ id: "general", label: "General" }, { id: "channels", label: "Channels" }, { id: "files", label: "Files" }, { id: "backup", label: "Backup" }] },
+  { group: "System", items: [{ id: "general", label: "General" }, { id: "channels", label: "Channels" }, { id: "voice", label: "Voice" }, { id: "files", label: "Files" }, { id: "backup", label: "Backup" }] },
   { group: "Configuration", items: [{ id: "repository", label: "Repository" }, { id: "git", label: "Branches" }, { id: "config", label: "aios.yaml" }] },
 ];
 const ALL = SECTIONS.flatMap((g) => g.items);
@@ -60,6 +60,7 @@ export function SettingsPage({ tab }: { tab?: string }) {
   const panel = {
     claude: <ClaudePanel />,
     channels: <ChannelsPanel />,
+    voice: <VoicePanel />,
     general: <GeneralPanel />,
     agents: <AgentsSettingsPanel />,
     permissions: <PermissionsPanel />,

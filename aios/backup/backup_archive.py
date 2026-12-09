@@ -3,10 +3,12 @@ import tarfile
 from pathlib import Path, PurePosixPath
 
 # Left out, relative to the data dir: what can be lost (logs), what must not travel
-# (signed-in browsers, decrypted files, an older ai-os's key file), and the Claude
-# CLI's transcripts, sessions and own backups (large, and only for resuming a turn).
+# (signed-in browsers, decrypted files, an older ai-os's key file), the Claude
+# CLI's transcripts, sessions and own backups (large, and only for resuming a turn),
+# and downloaded transcription models (large, downloaded again in a minute).
 LEFT_OUT = (
     "logs",
+    "models",
     "web-sessions",
     "variable-files",
     "secrets.key",

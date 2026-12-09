@@ -108,13 +108,51 @@ def test_voice_note_without_text_is_kept_with_its_file() -> None:
 
 def test_voice_notes_recognises_audio() -> None:
     from aios.channels.slack.slack_voice_notes import SlackVoiceNotes
-    from aios.transcription.whisper_transcriber import WhisperTranscriber
+    from aios.transcription.openai_transcriber import OpenAiTranscriber
+    from aios.transcription.transcription_settings import TranscriptionSettings
     from aios.users.voice_gate import VoiceGate
     from tests.fakes.world import World
 
     w = World()
-    notes = SlackVoiceNotes("xoxb", WhisperTranscriber(None), VoiceGate(w.users, w.authorizer))
+    notes = SlackVoiceNotes(
+        "xoxb", OpenAiTranscriber(TranscriptionSettings(None)), VoiceGate(w.users, w.authorizer)
+    )
     message = _reader().read(
         _event(channel_type="im", text="", files=[{"name": "a.ogg", "mimetype": ""}])
     )
     assert message is not None and notes.audio_in(message) is not None
+
+
+def test_an_image_from_a_phone_comes_as_slacks_thumbnail_and_a_png_as_it_is() -> None:
+    files = [
+        {
+            "name": "IMG_1.heic",
+            "mimetype": "image/heic",
+            "url_private_download": "https://files.slack.com/orig.heic",
+            "thumb_720": "https://files.slack.com/t720.jpg",
+            "thumb_1024": "https://files.slack.com/t1024.jpg",
+        },
+        {
+            "name": "shot.png",
+            "mimetype": "image/png",
+            "url_private_download": "https://files.slack.com/shot.png",
+            "thumb_1024": "https://files.slack.com/shot-t.png",
+        },
+    ]
+    message = _reader().read(_event(channel_type="im", text="", files=files))
+    assert message is not None
+    assert [a.url for a in message.attachments] == [
+        "https://files.slack.com/t1024.jpg",
+        "https://files.slack.com/shot.png",
+    ]
+
+
+async def test_the_bot_token_goes_only_to_slack() -> None:
+    from aios.channels.slack.slack_file_auth import SlackFileAuth
+    from aios.conversations.attachment import Attachment
+
+    auth = SlackFileAuth("xoxb-1")
+    slack = Attachment(name="a", mime_type="image/png", url="https://files.slack.com/a.png")
+    other = Attachment(name="a", mime_type="image/png", url="https://evil.example/files.slack.com")
+    assert await auth.headers(slack) == {"Authorization": "Bearer xoxb-1"}
+    assert await auth.headers(other) == {}

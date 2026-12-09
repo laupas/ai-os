@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, CheckCircle2, Loader2, PlugZap, Plus, RefreshCw, Save, X, XCircle } from "lucide-react";
+import { BookOpen, CheckCircle2, Download, Loader2, PlugZap, Plus, RefreshCw, Save, Trash2, X, XCircle } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { ErrorBox, Loading } from "@/components/page";
@@ -110,7 +110,6 @@ export function GeneralPanel() {
       <Loaded>{(s) => <GeneralForm key={JSON.stringify([s.timezone.value, s.triggers.value])} timezone={s.timezone} triggers={s.triggers} />}</Loaded>
       <Loaded>{(s) => <RateLimitsCard key={JSON.stringify(s.rate_limits.value)} section={s.rate_limits} />}</Loaded>
       <Loaded>{(s) => <ApiDocsCard section={s.api_docs} />}</Loaded>
-      <VoiceCard />
     </div>
   );
 }
@@ -631,7 +630,7 @@ function ToolSettings({
   );
 }
 
-// ─── Voice notes ────────────────────────────────────────────────────────────
+// ─── Voice ──────────────────────────────────────────────────────────────────
 
 interface VoiceField {
   variable: string;
@@ -639,30 +638,57 @@ interface VoiceField {
   source: "variable" | "environment" | null;
   value: string | null;
 }
+interface VoiceModel {
+  name: string;
+  size_mb: number;
+  note: string;
+  state: "missing" | "downloading" | "ready" | "failed";
+  downloaded_mb: number;
+  error: string | null;
+}
+interface VoiceState {
+  provider: "local" | "openai" | "azure";
+  available: boolean;
+  local_model: string;
+  fields: VoiceField[];
+  models: VoiceModel[];
+}
 
-function VoiceCard() {
+const PROVIDERS: Record<VoiceState["provider"], string> = {
+  local: "Local, inside ai-os",
+  openai: "OpenAI",
+  azure: "Azure OpenAI",
+};
+
+export function VoicePanel() {
   const queryClient = useQueryClient();
-  const { data } = useQuery({ queryKey: ["settings-voice"], queryFn: () => api<{ fields: VoiceField[] }>("GET", "/api/settings/voice") });
-  const [key, setKey] = useState("");
-  const [language, setLanguage] = useState<string | null>(null);
+  const { data } = useQuery({
+    queryKey: ["settings-voice"],
+    queryFn: () => api<VoiceState>("GET", "/api/settings/voice"),
+    refetchInterval: (q) => (q.state.data?.models.some((m) => m.state === "downloading") ? 2000 : false),
+  });
+  const [draft, setDraft] = useState<Record<string, string>>({});
   const [checked, setChecked] = useState<{ ok: boolean; detail: string } | null>(null);
   const [busy, setBusy] = useState(false);
   if (!data) return null;
   const field = (name: string) => data.fields.find((f) => f.variable === name)!;
-  const k = field("OPENAI_API_KEY");
-  const l = field("AIOS_TRANSCRIBE_LANGUAGE");
-  const shownLanguage = language ?? (l.source === "variable" ? (l.value ?? "") : "");
-  const values = { OPENAI_API_KEY: key.trim(), AIOS_TRANSCRIBE_LANGUAGE: language?.trim() ?? "" };
-  const dirty = Boolean(values.OPENAI_API_KEY || (language !== null && language.trim() !== (l.value ?? "")));
-  const source = (f: VoiceField) =>
-    f.source === "variable" ? <Badge variant="success">set</Badge> : f.source === "environment" ? <Badge variant="warning">from the environment</Badge> : <Badge variant="secondary">not set</Badge>;
+  const saved = (name: string) => (field(name).secret ? "" : (field(name).value ?? ""));
+  const current = (name: string) => draft[name] ?? saved(name);
+  const set = (name: string, value: string) => {
+    setDraft((d) => ({ ...d, [name]: value }));
+    setChecked(null);
+  };
+  const provider = (draft.AIOS_TRANSCRIBE_PROVIDER as VoiceState["provider"] | undefined) ?? data.provider;
+  const localModel = current("AIOS_TRANSCRIBE_LOCAL_MODEL") || data.local_model;
+  const changes = Object.fromEntries(Object.entries(draft).filter(([name, value]) => value.trim() && value.trim() !== saved(name)));
+  const dirty = Object.keys(changes).length > 0;
+  const replace = (state: VoiceState) => queryClient.setQueryData(["settings-voice"], state);
+
   const save = async () => {
     try {
-      const state = await api<{ fields: VoiceField[] }>("PUT", "/api/settings/voice", { values });
-      queryClient.setQueryData(["settings-voice"], state);
-      setKey("");
-      setLanguage(null);
-      toast.success("Saved. The next voice note uses it.");
+      replace(await api<VoiceState>("PUT", "/api/settings/voice", { values: changes }));
+      setDraft({});
+      toast.success("Saved. The next recording uses it.");
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -670,53 +696,142 @@ function VoiceCard() {
   const check = async () => {
     setBusy(true);
     try {
-      setChecked(await api<{ ok: boolean; detail: string }>("POST", "/api/settings/voice/check", { values }));
+      setChecked(await api<{ ok: boolean; detail: string }>("POST", "/api/settings/voice/check"));
     } catch (e) {
       setChecked({ ok: false, detail: (e as Error).message });
     } finally {
       setBusy(false);
     }
   };
+  const download = async (name: string) => {
+    try {
+      replace(await api<VoiceState>("POST", `/api/settings/voice/models/${name}`));
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+  const remove = async (name: string) => {
+    if (!confirm(`Delete the model ${name}? It can be downloaded again.`)) return;
+    try {
+      replace(await api<VoiceState>("DELETE", `/api/settings/voice/models/${name}`));
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
+  const source = (f: VoiceField) =>
+    f.source === "variable" ? <Badge variant="success">set</Badge> : f.source === "environment" ? <Badge variant="warning">from the environment</Badge> : <Badge variant="secondary">not set</Badge>;
+  const text = (name: string, label: string, placeholder: string, hint?: ReactNode, className = "font-mono") => {
+    const f = field(name);
+    return (
+      <Label>
+        <span className="flex items-center gap-2">
+          {label} <code className="text-xs font-normal text-muted-foreground">{name}</code> {source(f)}
+        </span>
+        <Input
+          type={f.secret ? "password" : "text"}
+          autoComplete="off"
+          className={className}
+          placeholder={f.secret ? (f.source === "variable" ? "Set. Leave empty to keep it; type to replace it." : f.source === "environment" ? "Taken from the environment. Type to set it here instead." : placeholder) : placeholder}
+          value={current(name)}
+          onChange={(e) => set(name, e.target.value)}
+        />
+        {hint ? <Hint>{hint}</Hint> : null}
+      </Label>
+    );
+  };
+
   return (
     <SectionCard
-      title="Voice notes"
-      description="Voice notes sent in Slack or recorded in the console are written out by OpenAI's Whisper. Applies to the next note, no restart needed."
+      title="Voice"
+      description="Speech to text, for voice notes in Slack and Teams, the microphone in the chats and the voice page. Applies to the next recording, no restart needed."
       dirty={dirty}
       onSave={() => void save()}
     >
       <Label>
         <span className="flex items-center gap-2">
-          OpenAI API key <code className="text-xs font-normal text-muted-foreground">OPENAI_API_KEY</code> {source(k)}
+          Service <code className="text-xs font-normal text-muted-foreground">AIOS_TRANSCRIBE_PROVIDER</code> {source(field("AIOS_TRANSCRIBE_PROVIDER"))}
         </span>
-        <Input
-          type="password"
-          autoComplete="off"
-          className="font-mono"
-          placeholder={k.source === "variable" ? "Set. Leave empty to keep it; type to replace it." : k.source === "environment" ? "Taken from the environment. Type to set it here instead." : "sk-…"}
-          value={key}
-          onChange={(e) => {
-            setKey(e.target.value);
-            setChecked(null);
-          }}
-        />
-        <Hint>Without one, voice notes are not understood. platform.openai.com → API keys.</Hint>
+        <NativeSelect className="w-64" value={provider} onChange={(e) => set("AIOS_TRANSCRIBE_PROVIDER", e.target.value)}>
+          {(Object.keys(PROVIDERS) as VoiceState["provider"][]).map((p) => (
+            <option key={p} value={p}>
+              {PROVIDERS[p]}
+            </option>
+          ))}
+        </NativeSelect>
+        <Hint>
+          {provider === "local"
+            ? "A Whisper model runs inside ai-os: no recording leaves it and nothing is billed, but it takes the CPU while it writes. The model is not part of ai-os: download it below."
+            : provider === "openai"
+              ? "Recordings go to OpenAI and are billed to the key's account."
+              : "Recordings go to a transcription model deployed in your own Azure account (whisper or gpt-4o-transcribe), billed on the Azure invoice."}
+        </Hint>
       </Label>
-      <Label>
-        <span className="flex items-center gap-2">
-          Language <code className="text-xs font-normal text-muted-foreground">AIOS_TRANSCRIBE_LANGUAGE</code> {source(l)}
-        </span>
-        <Input className="w-40 font-mono" placeholder={l.source === "environment" ? (l.value ?? "") : "e.g. de"} value={shownLanguage} onChange={(e) => setLanguage(e.target.value)} />
-        <Hint>Two letters (de, en, fr…). Empty: Whisper finds out itself, which sometimes guesses wrong on short notes.</Hint>
-      </Label>
+
+      {provider === "local" ? (
+        <div className="space-y-2">
+          <div className="text-sm font-medium">Model</div>
+          <div className="divide-y rounded-lg border">
+            {data.models.map((m) => (
+              <div key={m.name} className="flex flex-wrap items-center gap-3 px-3 py-2">
+                <input type="radio" name="voice-model" aria-label={`Use ${m.name}`} checked={localModel === m.name} onChange={() => set("AIOS_TRANSCRIBE_LOCAL_MODEL", m.name)} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 text-sm font-medium">
+                    <span className="font-mono">{m.name}</span>
+                    {m.state === "ready" ? <Badge variant="success">downloaded</Badge> : m.state === "failed" ? <Badge variant="destructive">failed</Badge> : null}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {m.note}, about {m.size_mb >= 1000 ? `${(m.size_mb / 1000).toFixed(1)} GB` : `${m.size_mb} MB`}
+                    {m.state === "downloading" ? ` · downloading, ${m.downloaded_mb} MB so far` : ""}
+                    {m.error ? ` · ${m.error}` : ""}
+                  </div>
+                </div>
+                {m.state === "downloading" ? (
+                  <Loader2 className="size-4 animate-spin text-muted-foreground" />
+                ) : m.state === "ready" ? (
+                  <Button size="sm" variant="outline" onClick={() => void remove(m.name)}>
+                    <Trash2 /> Delete
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="outline" onClick={() => void download(m.name)}>
+                    <Download /> Download
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+          <Hint>Kept in the data dir (models/whisper), left out of backups. Only the chosen one is used; the others can be deleted.</Hint>
+        </div>
+      ) : null}
+
+      {provider === "openai" ? (
+        <>
+          {text("OPENAI_API_KEY", "OpenAI API key", "sk-…", "platform.openai.com → API keys.")}
+          {text("AIOS_TRANSCRIBE_OPENAI_MODEL", "Model", "whisper-1", "whisper-1, gpt-4o-transcribe or gpt-4o-mini-transcribe. Empty: whisper-1.", "w-72 font-mono")}
+        </>
+      ) : null}
+
+      {provider === "azure" ? (
+        <>
+          {text("AZURE_OPENAI_ENDPOINT", "Endpoint", "https://<resource>.openai.azure.com", "The resource's endpoint, from the Azure portal (Keys and Endpoint).")}
+          {text("AZURE_OPENAI_API_KEY", "Key", "Key 1 or Key 2 of the resource")}
+          {text("AIOS_TRANSCRIBE_AZURE_DEPLOYMENT", "Deployment", "e.g. whisper", "The name you gave the deployment of whisper or gpt-4o-transcribe.", "w-72 font-mono")}
+        </>
+      ) : null}
+
+      {text("AIOS_TRANSCRIBE_LANGUAGE", "Language", "e.g. de", "Two letters (de, en, fr…). Empty: the model finds out itself, which sometimes guesses wrong on short notes.", "w-40 font-mono")}
+
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" onClick={check} disabled={busy}>
-          {busy ? <Loader2 className="animate-spin" /> : <PlugZap />} Test key
+        <Button variant="outline" onClick={check} disabled={busy || dirty} title={dirty ? "Save first" : undefined}>
+          {busy ? <Loader2 className="animate-spin" /> : <PlugZap />} Test
         </Button>
         {checked ? (
           <span className={cn("flex items-center gap-1.5 text-sm", checked.ok ? "text-success" : "text-destructive")}>
             {checked.ok ? <CheckCircle2 className="size-4" /> : <XCircle className="size-4" />} {checked.detail}
           </span>
-        ) : null}
+        ) : (
+          <span className="text-sm text-muted-foreground">{dirty ? "Save, then test." : data.available ? "Ready." : "Not ready yet."}</span>
+        )}
       </div>
     </SectionCard>
   );

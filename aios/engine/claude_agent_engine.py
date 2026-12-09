@@ -1,6 +1,7 @@
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from typing import Any
 
 from claude_agent_sdk import ClaudeSDKClient, ResultMessage, SystemMessage
 
@@ -93,7 +94,7 @@ class ClaudeAgentEngine(AgentEngine):
                 deadline.running(),
                 ClaudeSDKClient(options=options, transport=transport) as client,
             ):
-                await client.query(request.text)
+                await client.query(self._prompt(request))
                 async for message in client.receive_response():
                     if (
                         self._board
@@ -119,3 +120,28 @@ class ClaudeAgentEngine(AgentEngine):
         if result.is_error:
             raise TurnFailedError(result.result or result.subtype, metrics)
         return TurnResult(text=result.result or "", session_id=result.session_id, metrics=metrics)
+
+    @staticmethod
+    def _prompt(request: TurnRequest) -> str | AsyncIterator[dict[str, Any]]:
+        """The user's message: plain text, or with images one message of content
+        blocks, the images first as the API recommends."""
+        if not request.images:
+            return request.text
+        content: list[dict[str, Any]] = [
+            {
+                "type": "image",
+                "source": {"type": "base64", "media_type": i.mime_type, "data": i.data},
+            }
+            for i in request.images
+        ]
+        if request.text.strip():
+            content.append({"type": "text", "text": request.text})
+
+        async def messages() -> AsyncIterator[dict[str, Any]]:
+            yield {
+                "type": "user",
+                "message": {"role": "user", "content": content},
+                "parent_tool_use_id": None,
+            }
+
+        return messages()

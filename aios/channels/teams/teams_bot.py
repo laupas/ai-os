@@ -124,6 +124,11 @@ class TeamsBot:
         )
         return str(conversation.id)
 
+    async def app_token(self) -> str | None:
+        """The bot's own token, for what Teams keeps behind it (pasted images)."""
+        token = await self._app.token_provider.get_app_token()
+        return str(token) if token is not None else None
+
     async def check(self) -> str:
         """Signs in and asks Teams for a socket, without opening it. Raises when the
         bot cannot sign in or Socket Mode is not on for it."""

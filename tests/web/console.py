@@ -39,6 +39,8 @@ from aios.connectors.oauth_client import OAuthClient
 from aios.conversations.conversation_deleter import ConversationDeleter
 from aios.conversations.conversation_lock_manager import ConversationLockManager
 from aios.conversations.gateway import Gateway
+from aios.conversations.image_normalizer import ImageNormalizer
+from aios.conversations.image_store import ImageStore
 from aios.conversations.message_recorder import MessageRecorder
 from aios.conversations.turn_canceller import TurnCanceller
 from aios.engine.agent_engine import AgentEngine
@@ -75,6 +77,12 @@ from aios.store.store_update_check import StoreUpdateCheck
 from aios.store.store_update_state_file import StoreUpdateStateFile
 from aios.store.store_update_watch import StoreUpdateWatch
 from aios.store.store_updater import StoreUpdater
+from aios.transcription.azure_openai_transcriber import AzureOpenAiTranscriber
+from aios.transcription.local_models import LocalModels
+from aios.transcription.local_transcriber import LocalTranscriber
+from aios.transcription.openai_transcriber import OpenAiTranscriber
+from aios.transcription.selected_transcriber import SelectedTranscriber
+from aios.transcription.transcription_settings import TranscriptionSettings
 from aios.triggers.trigger_runner import TriggerRunner
 from aios.triggers.trigger_timing import TriggerTiming
 from aios.usage.usage_log import UsageLog
@@ -93,6 +101,7 @@ from aios.variables.variable_resolver import VariableResolver
 from aios.web.agent_edit_scope import AgentEditScope
 from aios.web.aios_yaml_file import AiosYamlFile
 from aios.web.api_docs.openapi_builder import OpenApiBuilder
+from aios.web.audio_transcription import MAX_AUDIO_BYTES, AudioTranscription
 from aios.web.client_address import ClientAddress
 from aios.web.conversation_chat import ConversationChat
 from aios.web.embed.embed_access import EmbedAccess
@@ -151,7 +160,7 @@ from aios.web.routes.trigger_hook_routes import TriggerHookRoutes
 from aios.web.routes.trigger_routes import TriggerRoutes
 from aios.web.routes.usage_routes import UsageRoutes
 from aios.web.routes.variable_routes import VariableRoutes
-from aios.web.routes.voice_routes import MAX_AUDIO_BYTES, VoiceRoutes
+from aios.web.routes.voice_routes import VoiceRoutes
 from aios.web.routes.voice_settings_routes import VoiceSettingsRoutes
 from aios.web.routes.web_auth_settings_routes import WebAuthSettingsRoutes
 from aios.web.routes.webhook_routes import WebhookRoutes
@@ -166,6 +175,7 @@ from tests.fakes.fake_channel import FakeChannel
 from tests.fakes.fake_channel_type import FakeChannelType
 from tests.fakes.fake_sender import FakeSender
 from tests.fakes.fake_transcriber import FakeTranscriber
+from tests.fakes.fake_whisper_engine import FakeWhisperEngine, fake_fetch
 from tests.fakes.recording_store_update_notifier import RecordingStoreUpdateNotifier
 from tests.fakes.world import World
 from tests.web.fake_claude_sign_in_check import FakeClaudeSignInCheck
@@ -207,7 +217,8 @@ class Console:
         """The rate limiter's clock, in seconds; tests move it."""
         """Behind the test proxy: (group, domains) for addresses nobody has yet."""
         self.transcriber = transcriber or FakeTranscriber()
-        self.voice = VoiceRoutes(self.transcriber, max_audio_bytes)
+        self.transcription = AudioTranscription(self.transcriber, max_audio_bytes)
+        self.voice = VoiceRoutes(self.transcription)
         self.world = World(engine=engine)
         self.hub = WebEventHub()
         self.channel = WebChannel(self.world.ids)
@@ -217,6 +228,7 @@ class Console:
         self.recorder = MessageRecorder(
             self.world.log, self.world.clock, self.world.ids, [self.hub]
         )
+        self.images = ImageStore(self.world.store, ImageNormalizer(), self.world.ids)
         self.restart = RestartRequest()
         self.sign_in_check = FakeClaudeSignInCheck({"sk-ant-good"})
         self.triggers_config = TriggersConfig()
@@ -267,8 +279,9 @@ class Console:
             channels,
             w.approval_service,
             [self.hub],
+            images=self.images,
         )
-        deleter = ConversationDeleter(w.conversations, self.recorder, canceller)
+        deleter = ConversationDeleter(w.conversations, self.recorder, canceller, images=self.images)
         self.triggers: Collection[Trigger] = Collection(
             CollectionDefinition(name="triggers", entity=Trigger), w.store
         )
@@ -330,6 +343,18 @@ class Console:
         )
         self.variables = VariableCatalog(variables, box, w.clock)
         self.variable_resolver = VariableResolver(variables, box, self.tmp_path / "variable-files")
+        self.voice_settings = TranscriptionSettings(self.variable_resolver)
+        self.voice_models = LocalModels(self.tmp_path / "models" / "whisper", fake_fetch)
+        self.whisper = FakeWhisperEngine()
+        self.local_transcriber = LocalTranscriber(
+            self.voice_settings, self.voice_models, self.whisper
+        )
+        self.voice_transcriber = SelectedTranscriber(
+            self.voice_settings,
+            self.local_transcriber,
+            OpenAiTranscriber(self.voice_settings),
+            AzureOpenAiTranscriber(self.voice_settings),
+        )
         self.webhooks: Collection[WebhookDestination] = Collection(
             CollectionDefinition(name="webhooks", entity=WebhookDestination), w.store
         )
@@ -442,7 +467,7 @@ class Console:
             ],
         )
         login = self.identities.login_for(self.auth)
-        chat = ConversationChat(w.users, self.recorder, self.hub, w.approvals)
+        chat = ConversationChat(w.users, self.recorder, self.hub, w.approvals, self.images)
         self.embeds: Collection[Embed] = Collection(
             CollectionDefinition(name="embeds", entity=Embed), w.store
         )
@@ -514,6 +539,7 @@ class Console:
                     w.approvals,
                     w.approval_service,
                     EmbedContextReader(),
+                    self.transcription,
                 ),
                 EmbedPageRoutes(self.embed_access, self.tmp_path / "static"),
                 EmbedSettingsRoutes(
@@ -580,7 +606,14 @@ class Console:
                     AiosYamlFile(self.config_file, live=self.live_config), self.collection_overrides
                 ),
                 ApiDocsRoutes(self.live_config.current, OpenApiBuilder()),
-                VoiceSettingsRoutes(self.variables, self.variable_resolver),
+                VoiceSettingsRoutes(
+                    self.variables,
+                    self.variable_resolver,
+                    self.voice_settings,
+                    self.voice_transcriber,
+                    self.voice_models,
+                    self.local_transcriber,
+                ),
                 WebAuthSettingsRoutes(
                     AiosYamlFile(self.config_file), self.identities, maker, self.group_values_seen
                 ),

@@ -7,6 +7,7 @@ from aios.channels.thread_starter import ThreadStarter
 from aios.common.id_generator import IdGenerator
 from aios.conversations.artifact_presenter import ArtifactPresenter
 from aios.conversations.inbound_handler import InboundHandler
+from aios.conversations.inbound_image import InboundImage
 from aios.conversations.inbound_message import InboundMessage
 from aios.entities.artifacts.artifact import Artifact
 from aios.entities.conversations.channel_binding import ChannelBinding
@@ -48,13 +49,20 @@ class WebChannel(MessageChannel, ThreadStarter, ArtifactPresenter):
         return ChannelBinding(channel=self.name, address=account.address, thread=self._ids.new_id())
 
     def submit(
-        self, binding: ChannelBinding, sender: ChannelAccount, text: str, voice: bool = False
+        self,
+        binding: ChannelBinding,
+        sender: ChannelAccount,
+        text: str,
+        voice: bool = False,
+        images: list[InboundImage] | None = None,
     ) -> None:
         """Not awaited by the caller: a turn can wait for an approval, which is
         answered by a later request. `voice` marks a transcript whose reply will be
         read aloud."""
         assert self._inbound is not None, "web channel not started"
-        message = InboundMessage(binding=binding, sender=sender, text=text, voice=voice)
+        message = InboundMessage(
+            binding=binding, sender=sender, text=text, voice=voice, images=list(images or [])
+        )
         self._spawn(self._inbound.handle(message))
 
     async def cancel(self, binding: ChannelBinding, sender: ChannelAccount) -> bool:

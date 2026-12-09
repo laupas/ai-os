@@ -183,3 +183,28 @@ def test_a_user_message_can_be_quoted_later() -> None:
     threads.restart("a:personal-chat", "200")
     message = reader.read(_quoting("110", id="210"))
     assert message is not None and message.binding.thread == "chat-100"
+
+
+def test_a_pasted_image_needs_the_bot_token_and_a_sent_one_is_signed() -> None:
+    attachments = [
+        {
+            "contentType": "image/*",
+            "contentUrl": "https://smba.trafficmanager.net/emea/v3/attachments/x/views/original",
+        },
+        {
+            "contentType": "image/png",
+            "contentUrl": "https://elsewhere.example/x.png",
+        },
+        {
+            "contentType": FILE,
+            "name": "chart.PNG",
+            "content": {"downloadUrl": "https://sharepoint.example/signed"},
+        },
+    ]
+    message = _reader().read(_activity(text="", attachments=attachments))
+    assert message is not None
+    assert [(a.mime_type, a.bot_auth) for a in message.attachments] == [
+        ("image/*", True),
+        ("image/png", False),
+        ("image/png", False),
+    ]

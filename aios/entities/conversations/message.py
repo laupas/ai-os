@@ -3,6 +3,7 @@ from datetime import datetime
 from pydantic import BaseModel
 
 from aios.entities.artifacts.artifact_ref import ArtifactRef
+from aios.entities.conversations.image_ref import ImageRef
 from aios.entities.conversations.message_role import MessageRole
 
 
@@ -18,3 +19,5 @@ class Message(BaseModel):
     created_at: datetime
     artifact: ArtifactRef | None = None
     """The artifact an `artifact` message presents; its `text` is the title."""
+    images: list[ImageRef] = []
+    """Images the user sent with it (`ImageStore`)."""

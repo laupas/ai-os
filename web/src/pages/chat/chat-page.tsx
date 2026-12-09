@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowLeft, Bot, ChevronDown, Eraser, MessageSquarePlus, Sparkles, Trash2, UsersRound } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ListView } from "@/components/list-view";
 import { ErrorBox, Loading } from "@/components/page";
@@ -15,8 +15,9 @@ import { go, href } from "@/lib/router";
 import { useMe } from "@/lib/use-me";
 import { useTeams } from "@/lib/use-teams";
 import { cn, when } from "@/lib/utils";
+import { transcribe, useVoiceAvailable } from "@/lib/transcribe";
 import { Composer } from "./composer";
-import { ActivityCard, AskCard, MessageView, StreamingView } from "./message-views";
+import { ActivityCard, ImageSource, AskCard, MessageView, StreamingView } from "./message-views";
 import { useLiveConversation } from "./use-live-conversation";
 
 /** List and thread side by side on a wide screen; one at a time on a phone.
@@ -175,9 +176,14 @@ function NewConversation() {
   const [agent, setAgent] = useState(ORCHESTRATOR);
   const chosen = agentList?.agents.find((a) => a.name === agent);
   const direct = agent !== ORCHESTRATOR;
-  const start = async (text: string) => {
+  const voice = useVoiceAvailable();
+  const start = async (text: string, images: string[]) => {
     try {
-      const { id } = await api<{ id: string }>("POST", "/api/conversations", { text, agent: direct ? agent : null });
+      const { id } = await api<{ id: string }>("POST", "/api/conversations", {
+        text,
+        agent: direct ? agent : null,
+        images: images.map((data) => ({ data })),
+      });
       void queryClient.invalidateQueries({ queryKey: ["conversations"] });
       go("chat", id);
     } catch (error) {
@@ -201,6 +207,8 @@ function NewConversation() {
       {me?.chat ? (
         <Composer
           onSend={start}
+          images
+          transcribe={voice ? transcribe : undefined}
           autoFocus
           placeholder={direct ? `Message ${agent}…` : undefined}
           toolbar={
@@ -242,6 +250,11 @@ function NewConversation() {
 
 function Thread({ id }: { id: string }) {
   const live = useLiveConversation(id);
+  const voice = useVoiceAvailable();
+  const imageSource = useCallback(
+    async (imageId: string) => `/api/conversations/${encodeURIComponent(id)}/images/${encodeURIComponent(imageId)}`,
+    [id],
+  );
   const confirm = useConfirm();
   const queryClient = useQueryClient();
   const scroller = useRef<HTMLDivElement>(null);
@@ -266,11 +279,14 @@ function Thread({ id }: { id: string }) {
     setAway(false);
     el?.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   };
-  const send = async (text: string) => {
+  const send = async (text: string, images: string[]) => {
     stuck.current = true;
     setAway(false);
     try {
-      await api("POST", `/api/conversations/${encodeURIComponent(id)}/messages`, { text });
+      await api("POST", `/api/conversations/${encodeURIComponent(id)}/messages`, {
+        text,
+        images: images.map((data) => ({ data })),
+      });
     } catch (error) {
       toast.error((error as Error).message);
     }
@@ -314,6 +330,7 @@ function Thread({ id }: { id: string }) {
           if (away === stuck.current) setAway(!stuck.current);
         }}
       >
+        <ImageSource.Provider value={imageSource}>
         <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6 md:px-6">
           {!c ? <Loading /> : null}
           {live.messages.map((m, i) => (
@@ -341,6 +358,7 @@ function Thread({ id }: { id: string }) {
             </div>
           ) : null}
         </div>
+        </ImageSource.Provider>
       </div>
       {away ? (
         <Button variant="outline" size="sm" className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full shadow-md" onClick={toBottom}>
@@ -348,7 +366,9 @@ function Thread({ id }: { id: string }) {
         </Button>
       ) : null}
       </div>
-      {c?.writable ? <Composer onSend={send} onStop={stop} busy={live.running} /> : null}
+      {c?.writable ? (
+        <Composer onSend={send} onStop={stop} busy={live.running} images transcribe={voice ? transcribe : undefined} />
+      ) : null}
       {c && !c.writable ? (
         <div className="border-t p-3 text-center text-xs text-muted-foreground">
           <Badge variant="outline">read-only</Badge> the web channel is not enabled in config.yaml

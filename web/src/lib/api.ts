@@ -94,6 +94,15 @@ export interface Message {
   text: string;
   created_at: string;
   artifact?: ArtifactRef | null;
+  images?: ImageRef[];
+}
+
+/** An image sent with a message; read from its conversation's `/images/<id>`. */
+export interface ImageRef {
+  id: string;
+  mime_type: string;
+  width: number;
+  height: number;
 }
 
 export interface Conversation extends Omit<ConversationSummary, "preview" | "messages" | "last_at"> {
@@ -315,6 +324,8 @@ export interface EmbeddedChat {
   access: "signed_in" | "anonymous";
   guest_user: string | null;
   appearance: EmbedAppearanceSettings;
+  allow_images: boolean;
+  allow_voice: boolean;
   enabled: boolean;
 }
 

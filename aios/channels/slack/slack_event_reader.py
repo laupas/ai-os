@@ -8,6 +8,9 @@ from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.users.channel_account import ChannelAccount
 
 _HANDLED_SUBTYPES = {None, "file_share", "thread_broadcast"}
+# Images the API takes as they are; others (HEIC from a phone) come as Slack's thumbnail.
+_PLAIN_IMAGES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
+_THUMBS = ("thumb_1024", "thumb_960", "thumb_800", "thumb_720", "thumb_480", "thumb_360")
 
 
 class SlackEventReader:
@@ -54,7 +57,15 @@ class SlackEventReader:
             Attachment(
                 name=str(f.get("name") or f.get("id") or "file"),
                 mime_type=str(f.get("mimetype") or ""),
-                url=f.get("url_private_download") or f.get("url_private"),
+                url=SlackEventReader._url(f),
             )
             for f in event.get("files") or []
         ]
+
+    @staticmethod
+    def _url(file: dict[str, Any]) -> str | None:
+        original = file.get("url_private_download") or file.get("url_private")
+        mime = str(file.get("mimetype") or "")
+        if not mime.startswith("image/") or mime in _PLAIN_IMAGES:
+            return original
+        return next((file[t] for t in _THUMBS if file.get(t)), original)

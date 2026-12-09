@@ -1,6 +1,7 @@
 from aios.channels.channel_capability import ChannelCapability
 from aios.channels.channel_check_result import ChannelCheckResult
 from aios.channels.channel_type import ChannelType
+from aios.channels.image_downloader import ImageDownloader
 from aios.channels.message_channel import MessageChannel
 from aios.channels.message_chunker import MessageChunker
 from aios.channels.setup_problem import SetupProblem
@@ -9,6 +10,7 @@ from aios.channels.teams.teams_bot import TeamsBot
 from aios.channels.teams.teams_cards import TeamsCards
 from aios.channels.teams.teams_channel import TeamsChannel
 from aios.channels.teams.teams_emoji import TeamsEmoji
+from aios.channels.teams.teams_file_auth import TeamsFileAuth
 from aios.channels.teams.teams_threads import TeamsThreads
 from aios.channels.teams.teams_voice_notes import TeamsVoiceNotes
 from aios.transcription.transcriber import Transcriber
@@ -272,14 +274,16 @@ class TeamsChannelType(ChannelType):
         app_id, password, tenant = values[APP_ID], values[PASSWORD], values[TENANT]
         if not app_id or not password or not tenant:
             raise RuntimeError(f"Teams needs {APP_ID}, {PASSWORD} and {TENANT}")
+        bot = TeamsBot(app_id=app_id, password=password, tenant_id=tenant)
         return TeamsChannel(
             tenant_id=tenant,
-            bot=TeamsBot(app_id=app_id, password=password, tenant_id=tenant),
+            bot=bot,
             threads=TeamsThreads(in_chats=(values.get(CHAT_THREADS) or "").strip().lower() in ON),
             cards=TeamsCards(),
             emoji=TeamsEmoji(),
             chunker=MessageChunker(size=self._chunk_size),
             voice_notes=TeamsVoiceNotes(transcriber=self._transcriber, gate=self._voice_gate),
+            images=ImageDownloader(TeamsFileAuth(bot).headers),
         )
 
     async def check(self, values: dict[str, str | None]) -> ChannelCheckResult:

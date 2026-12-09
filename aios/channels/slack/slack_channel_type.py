@@ -4,6 +4,7 @@ from slack_sdk.web.async_client import AsyncWebClient
 from aios.channels.channel_capability import ChannelCapability
 from aios.channels.channel_check_result import ChannelCheckResult
 from aios.channels.channel_type import ChannelType
+from aios.channels.image_downloader import ImageDownloader
 from aios.channels.message_channel import MessageChannel
 from aios.channels.message_chunker import MessageChunker
 from aios.channels.setup_problem import SetupProblem
@@ -11,6 +12,7 @@ from aios.channels.setup_step import SetupStep
 from aios.channels.slack.markdown_to_mrkdwn import MarkdownToMrkdwn
 from aios.channels.slack.slack_blocks import SlackBlocks
 from aios.channels.slack.slack_channel import SlackChannel
+from aios.channels.slack.slack_file_auth import SlackFileAuth
 from aios.channels.slack.slack_voice_notes import SlackVoiceNotes
 from aios.transcription.transcriber import Transcriber
 from aios.users.voice_gate import VoiceGate
@@ -204,6 +206,7 @@ class SlackChannelType(ChannelType):
             voice_notes=SlackVoiceNotes(
                 bot_token=bot, transcriber=self._transcriber, gate=self._voice_gate
             ),
+            images=ImageDownloader(SlackFileAuth(bot).headers),
         )
 
     async def check(self, values: dict[str, str | None]) -> ChannelCheckResult:

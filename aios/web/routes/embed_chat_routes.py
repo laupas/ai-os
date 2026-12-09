@@ -3,16 +3,20 @@ from aiohttp import web
 from aios.approvals.approval_service import ApprovalService
 from aios.channels.embed.embed_channel import EmbedChannel
 from aios.conversations.conversation_resolver import ConversationResolver
+from aios.conversations.inbound_image import InboundImage
 from aios.entities.approvals.approval import Approval
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.conversations.conversation import Conversation
 from aios.entities.embeds.embed import Embed
+from aios.entities.users.permission import Permission
 from aios.storage.collection import Collection
 from aios.web.answer_request import AnswerRequest
+from aios.web.audio_transcription import AudioTranscription
 from aios.web.conversation_chat import ConversationChat
 from aios.web.embed.embed_access import EmbedAccess
 from aios.web.embed.embed_context_reader import EmbedContextReader
 from aios.web.embed.embed_start_request import EmbedStartRequest
+from aios.web.image_upload import MAX_MESSAGE_BYTES, ImageUpload
 from aios.web.login.web_sessions import CURRENT, PUBLIC_ID
 from aios.web.message_request import MessageRequest
 from aios.web.request_body import RequestBody
@@ -32,6 +36,9 @@ class EmbedChatRoutes(WebRoutes):
     session's that started it (`ConversationContext.visitor`). Every new one goes to
     the embed's agent, with the context the page gave (`EmbedContextReader`). Only
     approvals of those conversations can be answered here.
+
+    Images and the microphone only where the embed allows them (`allow_images`,
+    `allow_voice`); the microphone also takes the caller's `voice` right.
     """
 
     def __init__(
@@ -44,6 +51,7 @@ class EmbedChatRoutes(WebRoutes):
         approvals: Collection[Approval],
         service: ApprovalService,
         context: EmbedContextReader,
+        transcription: AudioTranscription | None = None,
     ) -> None:
         self._access = access
         self._conversations = conversations
@@ -53,6 +61,7 @@ class EmbedChatRoutes(WebRoutes):
         self._approvals = approvals
         self._service = service
         self._context = context
+        self._transcription = transcription
 
     def register(self, app: web.Application) -> None:
         app.router.add_get("/embed/{id}/conversations", self._list)
@@ -61,7 +70,10 @@ class EmbedChatRoutes(WebRoutes):
         app.router.add_post("/embed/{id}/conversations/{cid}/messages", self._say)
         app.router.add_post("/embed/{id}/conversations/{cid}/stop", self._stop)
         app.router.add_get("/embed/{id}/conversations/{cid}/events", self._events)
+        app.router.add_get("/embed/{id}/conversations/{cid}/images/{image}", self._image)
         app.router.add_post("/embed/{id}/approvals/{aid}", self._answer)
+        app.router.add_get("/embed/{id}/voice", self._voice)
+        app.router.add_post("/embed/{id}/voice/transcriptions", self._transcribe)
 
     async def _list(self, request: web.Request) -> web.Response:
         caller, embed = self._caller(request)
@@ -73,11 +85,12 @@ class EmbedChatRoutes(WebRoutes):
     async def _start(self, request: web.Request) -> web.Response:
         caller, embed = self._caller(request)
         self._require_channel()
-        body = await RequestBody.parse(request, EmbedStartRequest)
+        body = await RequestBody.parse(request, EmbedStartRequest, MAX_MESSAGE_BYTES)
+        images = self._images(embed, body.images)
         context = self._context.read(embed, body.page, self._visitor(embed, request))
         binding = self._channel.binding_for(embed.id)
         conversation = await self._resolver.resolve(binding, caller.user, embed.agent, context)
-        self._channel.submit(binding, caller.account, body.text)
+        self._channel.submit(binding, caller.account, body.text, images=images)
         return web.json_response({"id": conversation.id}, status=201)
 
     async def _read(self, request: web.Request) -> web.Response:
@@ -89,8 +102,9 @@ class EmbedChatRoutes(WebRoutes):
         caller, embed = self._caller(request)
         self._require_channel()
         binding = self._binding(embed, self._visible(caller, embed, request))
-        body = await RequestBody.parse(request, MessageRequest)
-        self._channel.submit(binding, caller.account, body.text)
+        body = await RequestBody.parse(request, MessageRequest, MAX_MESSAGE_BYTES)
+        images = self._images(embed, body.images)
+        self._channel.submit(binding, caller.account, body.text, images=images)
         return web.json_response({"ok": True}, status=202)
 
     async def _stop(self, request: web.Request) -> web.Response:
@@ -102,6 +116,36 @@ class EmbedChatRoutes(WebRoutes):
     async def _events(self, request: web.Request) -> web.StreamResponse:
         caller, embed = self._caller(request)
         return await self._chat.stream(request, self._visible(caller, embed, request))
+
+    async def _image(self, request: web.Request) -> web.Response:
+        caller, embed = self._caller(request)
+        conversation = self._visible(caller, embed, request)
+        return await self._chat.image(conversation, request.match_info["image"])
+
+    async def _voice(self, request: web.Request) -> web.Response:
+        """Whether this caller gets the microphone here."""
+        caller, embed = self._caller(request)
+        available = (
+            embed.allow_voice
+            and caller.can(Permission.VOICE)
+            and self._transcription is not None
+            and self._transcription.available()
+        )
+        return web.json_response({"available": available})
+
+    async def _transcribe(self, request: web.Request) -> web.Response:
+        caller, embed = self._caller(request)
+        if not embed.allow_voice or self._transcription is None:
+            raise web.HTTPForbidden(text="this chat takes no voice")
+        if not caller.can(Permission.VOICE):
+            raise web.HTTPForbidden(text="you may not use voice")
+        return await self._transcription.respond(request)
+
+    @staticmethod
+    def _images(embed: Embed, uploads: list[ImageUpload]) -> list[InboundImage]:
+        if uploads and not embed.allow_images:
+            raise web.HTTPForbidden(text="this chat takes no images")
+        return [u.inbound() for u in uploads]
 
     async def _answer(self, request: web.Request) -> web.Response:
         caller, embed = self._caller(request)

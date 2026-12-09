@@ -5,6 +5,8 @@ from aios.conversations.artifact_store import ArtifactStore
 from aios.conversations.conversation_deleter import ConversationDeleter
 from aios.conversations.conversation_lock_manager import ConversationLockManager
 from aios.conversations.conversation_resolver import ConversationResolver
+from aios.conversations.image_normalizer import ImageNormalizer
+from aios.conversations.image_store import ImageStore
 from aios.conversations.message_recorder import MessageRecorder
 from aios.conversations.turn_canceller import TurnCanceller
 
@@ -29,6 +31,9 @@ class ConversationsContainer(containers.DeclarativeContainer):
         MessageRecorder, log=append_log, clock=clock, ids=ids, observers=observers
     )
     artifacts = providers.Singleton(ArtifactStore, store=document_store)
+    images = providers.Singleton(
+        ImageStore, store=document_store, normalizer=providers.Singleton(ImageNormalizer), ids=ids
+    )
     publisher = providers.Singleton(
         ArtifactPublisher,
         store=artifacts,
@@ -47,4 +52,5 @@ class ConversationsContainer(containers.DeclarativeContainer):
         recorder=recorder,
         canceller=canceller,
         artifacts=artifacts,
+        images=images,
     )

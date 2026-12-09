@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Loader2, Mic, MicOff, Plus, Settings2, Volume2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { api, ApiError, type ConversationEvent } from "@/lib/api";
+import { api, type ConversationEvent } from "@/lib/api";
+import { transcribe } from "@/lib/transcribe";
 import { href } from "@/lib/router";
 import { useFavicon } from "@/lib/use-favicon";
 import { cn } from "@/lib/utils";
@@ -64,16 +65,6 @@ function spokenQuestion(ask: Ask): string {
   if (named) return ask.question;
   const lang = de ? "de" : "en";
   return `${ask.question} ${de ? "Zur Wahl" : "Options"}: ${either(ask.options, lang)}.`;
-}
-
-async function transcribe(audio: Blob): Promise<string> {
-  const response = await fetch("/api/voice/transcriptions", {
-    method: "POST",
-    headers: { "X-Aios": "1", "Content-Type": audio.type },
-    body: audio,
-  });
-  if (!response.ok) throw new ApiError((await response.text()) || response.statusText, response.status);
-  return ((await response.json()) as { text: string }).text.trim();
 }
 
 /** Talking with ai-os hands-free: listen, transcribe, answer, read the answer aloud,
@@ -385,7 +376,7 @@ export function VoicePage() {
   const unavailable = !supported
     ? "This browser cannot record audio or speak."
     : status && !status.available
-      ? "Transcription is not set up on the server (OPENAI_API_KEY)."
+      ? "Transcription is not set up on the server (Settings → Voice)."
       : statusError
         ? (statusError as Error).message
         : null;

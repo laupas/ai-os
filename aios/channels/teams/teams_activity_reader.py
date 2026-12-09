@@ -11,6 +11,13 @@ from aios.entities.users.channel_account import ChannelAccount
 
 FILE = "application/vnd.microsoft.teams.file.download.info"
 _TAG = re.compile(r"<[^>]+>")
+_IMAGE_EXTENSIONS = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+}
 
 
 class TeamsActivityReader:
@@ -68,13 +75,31 @@ class TeamsActivityReader:
 
     @staticmethod
     def _attachments(activity: dict[str, Any]) -> list[Attachment]:
-        """Files sent in a personal chat, each with a download link that needs no token."""
-        return [
-            Attachment(
-                name=str(a.get("name") or "file"),
-                mime_type="",
-                url=(a.get("content") or {}).get("downloadUrl"),
-            )
-            for a in activity.get("attachments") or []
-            if a.get("contentType") == FILE
-        ]
+        """Files sent in a personal chat, each with a download link that needs no
+        token, and pasted images, which Teams keeps behind the bot's own token."""
+        service_url = str(activity.get("serviceUrl") or "")
+        attachments: list[Attachment] = []
+        for a in activity.get("attachments") or []:
+            content_type = str(a.get("contentType") or "")
+            name = str(a.get("name") or "file")
+            if content_type == FILE:
+                suffix = name[name.rfind(".") :].lower() if "." in name else ""
+                attachments.append(
+                    Attachment(
+                        name=name,
+                        mime_type=_IMAGE_EXTENSIONS.get(suffix, ""),
+                        url=(a.get("content") or {}).get("downloadUrl"),
+                    )
+                )
+            elif content_type.startswith("image/") and a.get("contentUrl"):
+                url = str(a["contentUrl"])
+                attachments.append(
+                    Attachment(
+                        name=name if name != "file" else "image",
+                        mime_type=content_type,
+                        url=url,
+                        bot_auth=bool(service_url)
+                        and url.startswith(service_url.rstrip("/") + "/"),
+                    )
+                )
+        return attachments

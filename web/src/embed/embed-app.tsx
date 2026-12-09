@@ -1,14 +1,25 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, FileText, History, Loader2, LogIn, LogOut, Plus, Sparkles } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ErrorBox } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import type { ArtifactRef, ConversationSummary } from "@/lib/api";
 import { Composer } from "@/pages/chat/composer";
-import { ActivityCard, AskCard, MessageView, StreamingView } from "@/pages/chat/message-views";
+import { ActivityCard, AskCard, ImageSource, MessageView, StreamingView } from "@/pages/chat/message-views";
 import { useLiveConversation } from "@/pages/chat/use-live-conversation";
-import { EMBED, embedApi, embedSource, type EmbedInfo, type Handoff, hasToken, onSignedOut, setToken } from "./embed-api";
+import {
+  EMBED,
+  embedApi,
+  embedBlobUrl,
+  embedSource,
+  embedTranscribe,
+  type EmbedInfo,
+  type Handoff,
+  hasToken,
+  onSignedOut,
+  setToken,
+} from "./embed-api";
 import { usePageContext } from "./page-context";
 
 const CURRENT_KEY = `aios-embed-conversation:${EMBED}`;
@@ -184,9 +195,21 @@ function Chat({ info, page, anonymous }: { info: EmbedInfo; page: Record<string,
     setCurrent(id);
     setListing(false);
   };
-  const start = async (text: string) => {
+  const voice = useQuery({
+    queryKey: ["embed-voice"],
+    queryFn: () => embedApi<{ available: boolean }>("GET", "/voice"),
+    enabled: info.voice,
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  const transcribe = info.voice && voice.data?.available ? embedTranscribe : undefined;
+  const start = async (text: string, images: string[]) => {
     try {
-      const { id } = await embedApi<{ id: string }>("POST", "/conversations", { text, page });
+      const { id } = await embedApi<{ id: string }>("POST", "/conversations", {
+        text,
+        page,
+        images: images.map((data) => ({ data })),
+      });
       choose(id);
       void queryClient.invalidateQueries({ queryKey: ["embed-conversations"] });
     } catch (error) {
@@ -227,7 +250,14 @@ function Chat({ info, page, anonymous }: { info: EmbedInfo; page: Record<string,
       {listing ? (
         <ConversationList current={current} onChoose={choose} />
       ) : current ? (
-        <Thread id={current} onGone={() => choose(null)} anonymous={anonymous} placeholder={info.appearance.placeholder || undefined} />
+        <Thread
+          id={current}
+          onGone={() => choose(null)}
+          anonymous={anonymous}
+          placeholder={info.appearance.placeholder || undefined}
+          images={info.images}
+          transcribe={transcribe}
+        />
       ) : (
         <>
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
@@ -236,7 +266,13 @@ function Chat({ info, page, anonymous }: { info: EmbedInfo; page: Record<string,
             </span>
             <p className="max-w-sm text-sm text-muted-foreground">{info.greeting || `Ask ${info.title}.`}</p>
           </div>
-          <Composer onSend={start} autoFocus placeholder={info.appearance.placeholder || undefined} />
+          <Composer
+            onSend={start}
+            autoFocus
+            placeholder={info.appearance.placeholder || undefined}
+            images={info.images}
+            transcribe={transcribe}
+          />
         </>
       )}
     </div>
@@ -273,13 +309,21 @@ function Thread({
   onGone,
   anonymous,
   placeholder,
+  images,
+  transcribe,
 }: {
   id: string;
   onGone: () => void;
   anonymous: boolean;
   placeholder?: string;
+  images: boolean;
+  transcribe?: (audio: Blob) => Promise<string>;
 }) {
   const live = useLiveConversation(id, embedSource);
+  const imageSource = useCallback(
+    (imageId: string) => embedBlobUrl(`/conversations/${encodeURIComponent(id)}/images/${encodeURIComponent(imageId)}`),
+    [id],
+  );
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = scroller.current;
@@ -297,9 +341,9 @@ function Thread({
       toast.error((error as Error).message);
     }
   };
-  const send = async (text: string) => {
+  const send = async (text: string, images: string[]) => {
     try {
-      await embedApi("POST", `${path}/messages`, { text });
+      await embedApi("POST", `${path}/messages`, { text, images: images.map((data) => ({ data })) });
     } catch (error) {
       toast.error((error as Error).message);
     }
@@ -323,6 +367,7 @@ function Thread({
   return (
     <>
       <div ref={scroller} className="flex-1 overflow-y-auto">
+        <ImageSource.Provider value={imageSource}>
         <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6">
           {!live.conversation ? <Loader2 className="size-5 animate-spin" /> : null}
           {live.messages.map((m, i) => (
@@ -342,8 +387,11 @@ function Thread({
             </div>
           ) : null}
         </div>
+        </ImageSource.Provider>
       </div>
-      {live.conversation?.writable ? <Composer onSend={send} onStop={stop} busy={live.running} placeholder={placeholder} /> : null}
+      {live.conversation?.writable ? (
+        <Composer onSend={send} onStop={stop} busy={live.running} placeholder={placeholder} images={images} transcribe={transcribe} />
+      ) : null}
     </>
   );
 }

@@ -61,7 +61,9 @@
     var frame = document.createElement("iframe");
     frame.src = frameAddress();
     frame.title = script.getAttribute("data-label") || "Chat";
-    frame.setAttribute("allow", "clipboard-write");
+    // The microphone only for the chat's own origin; it asks for it only where the
+    // embedded chat allows voice, and the browser still asks the visitor.
+    frame.setAttribute("allow", "clipboard-write; microphone " + origin);
     frame.style.cssText = "width:100%;height:100%;border:0;display:block;background:transparent";
     window.addEventListener("message", function (event) {
       if (event.source !== frame.contentWindow || event.origin !== origin) return;
