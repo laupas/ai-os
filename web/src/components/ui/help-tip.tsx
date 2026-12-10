@@ -3,7 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 
-const WIDTH = 320;
+const WIDTH = 380;
 const GAP = 6;
 const MARGIN = 8;
 
@@ -25,7 +25,9 @@ export function HelpTip({ children, label = "Help", className }: { children: Rea
       const left = Math.max(MARGIN, Math.min(r.left, window.innerWidth - width - MARGIN));
       const height = panel.current?.offsetHeight ?? 0;
       const below = r.bottom + GAP;
-      const top = below + height > window.innerHeight - MARGIN && r.top - GAP - height > MARGIN ? r.top - GAP - height : below;
+      const above = r.top - GAP - height;
+      const fitsBelow = below + height <= window.innerHeight - MARGIN;
+      const top = fitsBelow ? below : above >= MARGIN ? above : Math.max(MARGIN, window.innerHeight - height - MARGIN);
       setAt({ top, left, width });
     };
     place();
@@ -84,7 +86,7 @@ export function HelpTip({ children, label = "Help", className }: { children: Rea
               ref={panel}
               id={id}
               role="note"
-              className="fixed z-50 space-y-1.5 rounded-md border bg-popover px-3 py-2 text-xs leading-relaxed font-normal text-popover-foreground shadow-md [&_code]:rounded [&_code]:bg-muted [&_code]:px-1"
+              className="fixed z-50 max-h-[70vh] space-y-1.5 overflow-y-auto rounded-md border bg-popover px-3 py-2 text-xs leading-relaxed font-normal text-popover-foreground shadow-md [&_code]:rounded [&_code]:bg-muted [&_code]:px-1"
               style={{ top: at?.top ?? -9999, left: at?.left ?? 0, width: at?.width ?? WIDTH, visibility: at ? "visible" : "hidden" }}
             >
               {children}
