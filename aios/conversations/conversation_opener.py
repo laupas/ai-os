@@ -20,8 +20,8 @@ class ConversationOpener:
         self, binding: ChannelBinding, recipient: User, opening: OpeningMessage
     ) -> Conversation:
         conversation = await self._resolver.resolve(binding, recipient)
-        conversation = await self._resolver.save(
-            conversation.model_copy(update={"opened_with": opening})
+        conversation = (
+            await self._resolver.update(conversation.id, opened_with=opening) or conversation
         )
         await self._recorder.record(
             conversation.id, MessageRole.ASSISTANT, opening.text, binding.channel

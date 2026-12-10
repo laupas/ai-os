@@ -187,8 +187,10 @@ function NewConversation() {
       });
       void queryClient.invalidateQueries({ queryKey: ["conversations"] });
       go("chat", id);
+      return true;
     } catch (error) {
       toast.error((error as Error).message);
+      return false;
     }
   };
   return (
@@ -288,8 +290,10 @@ function Thread({ id }: { id: string }) {
         text,
         images: images.map((data) => ({ data })),
       });
+      return true;
     } catch (error) {
       toast.error((error as Error).message);
+      return false;
     }
   };
   const remove = async () => {

@@ -206,3 +206,25 @@ async def test_the_report_adds_up_per_user_day_agent_connector_and_trigger() -> 
     only_bob = await statistics.report(date(2026, 11, 1), date(2026, 11, 3), {"bob"})
     assert [u.user_id for u in only_bob.users] == ["bob"]
     assert only_bob.totals.turns == 2
+
+
+async def test_a_turn_just_after_local_midnight_counts_in_its_local_month() -> None:
+    world = await World().setup()
+    triggers: Collection[Trigger] = Collection(
+        CollectionDefinition(name="triggers", entity=Trigger), world.store
+    )
+    memories: Collection[Memory] = Collection(
+        CollectionDefinition(name="memories", entity=Memory), world.store
+    )
+    usage = UsageLog(InMemoryAppendLog())
+    # 23:30 UTC on 30 November is 00:30 on 1 December in Zurich.
+    late = _usage(30, "alice", 1.0).model_copy(
+        update={"at": datetime(2026, 11, 30, 23, 30, tzinfo=UTC)}
+    )
+    await usage.record(late)
+    statistics = UsageStatistics(
+        usage, world.users, world.conversations, triggers, memories, lambda: "Europe/Zurich"
+    )
+    december = await statistics.report(date(2026, 12, 1), date(2026, 12, 31))
+    november = await statistics.report(date(2026, 11, 1), date(2026, 11, 30))
+    assert (december.totals.turns, november.totals.turns) == (1, 0)

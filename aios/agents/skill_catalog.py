@@ -25,11 +25,15 @@ class SkillCatalog:
         return {s.id for s in self._skills.all()}
 
     async def save(self, skill: Skill) -> Skill:
+        self.check(skill)
+        return await self._skills.put(skill)
+
+    def check(self, skill: Skill) -> None:
+        """Raises `CatalogError` if `save` would refuse `skill`; writes nothing."""
         if not NAME.match(skill.id):
             raise CatalogError("a name is lower-case letters, digits and dashes")
         if not skill.description.strip() or not skill.content.strip():
             raise CatalogError("a skill needs a description and instructions")
-        return await self._skills.put(skill)
 
     async def delete(self, name: str) -> None:
         await self._skills.delete(name)

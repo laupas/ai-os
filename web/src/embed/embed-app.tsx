@@ -212,8 +212,10 @@ function Chat({ info, page, anonymous }: { info: EmbedInfo; page: Record<string,
       });
       choose(id);
       void queryClient.invalidateQueries({ queryKey: ["embed-conversations"] });
+      return true;
     } catch (error) {
       toast.error((error as Error).message);
+      return false;
     }
   };
   const signOut = async () => {
@@ -344,8 +346,10 @@ function Thread({
   const send = async (text: string, images: string[]) => {
     try {
       await embedApi("POST", `${path}/messages`, { text, images: images.map((data) => ({ data })) });
+      return true;
     } catch (error) {
       toast.error((error as Error).message);
+      return false;
     }
   };
   const ask = (a: { id: string; question: string; options: string[] }) =>

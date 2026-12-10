@@ -100,6 +100,8 @@ class SlackChannelType(ChannelType):
                 ),
                 details=[
                     "The Bot User OAuth Token (xoxb-) is the Bot token below.",
+                    "Optional: files:read, so voice notes are transcribed and pictures "
+                    "reach the agent.",
                     "Optional: chat:write.customize and users:read, so words a person typed "
                     "on another channel show with their name and picture rather than a "
                     "label.",

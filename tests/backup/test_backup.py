@@ -92,3 +92,15 @@ async def test_only_the_same_key_opens_a_backup_and_nothing_can_be_altered(tmp_p
         sealed.open(b"PK\x03\x04 a zip file")
     with pytest.raises(BackupUnreadable):
         sealed.open(blob[:60])
+
+
+def test_a_hard_linked_file_is_kept_whole_under_each_name(tmp_path) -> None:
+    data = tmp_path / "data"
+    (data / "claude").mkdir(parents=True)
+    (data / "claude" / "a.json").write_text("same")
+    os.link(data / "claude" / "a.json", data / "claude" / "b.json")
+    with tarfile.open(fileobj=io.BytesIO(BackupArchive(data).build()), mode="r:gz") as tar:
+        files = {m.name: m for m in tar.getmembers() if m.name.startswith("data/claude/")}
+        assert set(files) == {"data/claude/a.json", "data/claude/b.json"}
+        assert all(m.isfile() for m in files.values())
+        assert tar.extractfile(files["data/claude/b.json"]).read() == b"same"  # type: ignore[union-attr]

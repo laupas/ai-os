@@ -201,3 +201,20 @@ async def test_a_voice_note_is_fetched_with_the_token_only_from_slack_and_within
     _, transcript = await notes.transcribe(note("https://files.slack.com/a.ogg"))
     assert transcript == "heard"
     assert download.calls == [("https://files.slack.com/a.ogg", {"Authorization": "Bearer xoxb"})]
+
+
+async def test_slack_down_at_start_is_waited_out_not_fatal() -> None:
+    from aios.channels.slack.slack_channel import SlackChannel
+
+    channel = SlackChannel("xoxb", "xapp", None, None, None, None)  # type: ignore[arg-type]
+    channel.RETRY_SECONDS = (0,)  # type: ignore[misc]
+    answers = [RuntimeError("down"), RuntimeError("still down"), {"user_id": "UBOT"}]
+
+    async def auth_test():  # type: ignore[no-untyped-def]
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    channel._client.auth_test = auth_test  # type: ignore[method-assign]
+    assert await channel._bot_user_id() == "UBOT" and answers == []

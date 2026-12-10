@@ -25,6 +25,13 @@ RESTORE_ENTRIES = (".restore",)
 RESTORE_PREFIXES = (".before-restore-",)
 
 
+class _NoLinks(dict):
+    """An inode table that remembers nothing, so `tarfile` never writes a hard link."""
+
+    def __setitem__(self, key: object, value: object) -> None:
+        return None
+
+
 class BackupArchive:
     """The data dir as a gzip'd tar, without `LEFT_OUT`. Symbolic links are kept as
     links, never followed, so nothing outside the data dir comes along."""
@@ -35,6 +42,10 @@ class BackupArchive:
     def build(self) -> bytes:
         buffer = io.BytesIO()
         with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+            # Every file whole: tarfile would write a second name of one file (a hard
+            # link) as a link, which the filter below has to leave out, and a
+            # restore would lose it.
+            tar.inodes = _NoLinks()  # type: ignore[assignment]
             tar.add(self._root, arcname="data", recursive=True, filter=self._keep)
         return buffer.getvalue()
 

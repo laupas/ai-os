@@ -157,6 +157,14 @@ class StoreInstaller:
             for i in plan.install
             if i.code_folder is not None
         }
+        # Everything is checked before the first write, so a bad item leaves no half
+        # install behind: no Variables, no files, no commit. A trigger gets its own
+        # id here already.
+        prepared = []
+        for each in plan.install:
+            if each.kind is StoreKind.TRIGGER:
+                each = each.model_copy(update={"id": self._ids.new_id(), "copy_of": each.id})
+            prepared.append((each, self._prepare(each, user)))
         await self._save_variables(plan, values, user)
         result = StoreInstallResult(
             kept=[str(r) for r in plan.kept],
@@ -168,12 +176,9 @@ class StoreInstaller:
                 for path, text in folder.items():
                     await self._store.write_file(f"code/{name}/{path}", text, "")
             recorded = []
-            for each in plan.install:
-                result.installed.append(str(each.ref))
-                if each.kind is StoreKind.TRIGGER:
-                    # A trigger is added anew each time, under an id of its own.
-                    each = each.model_copy(update={"id": self._ids.new_id(), "copy_of": each.id})
-                result.moved_secrets += await self._put(each, user)
+            result.installed = [str(i.ref) for i in plan.install]
+            for each, entity in prepared:
+                result.moved_secrets += await self._put(each, user, entity)
                 recorded.append(each)
             await self._installs.record(recorded, user)
         return result
@@ -244,7 +249,9 @@ class StoreInstaller:
         """Whether another connector still runs this code."""
         return any(c.config.get(CODE_KEY) == name for c in self._connectors.all())
 
-    async def _put(self, item: StoreItem, user: User) -> list[str]:
+    def _prepare(self, item: StoreItem, user: User) -> Any:
+        """The entity `item` becomes, checked as its save would check it, without
+        writing anything: so an install that would fail does before its first write."""
         try:
             match item.kind:
                 case StoreKind.AGENT:
@@ -267,12 +274,14 @@ class StoreInstaller:
                     if existing is not None:
                         kept = {k: getattr(existing, k) for k in KEPT_AGENT}
                         agent = agent.model_copy(update=kept)
-                    await self._agents.save(agent)
+                    self._agents.check(agent)
+                    return agent
                 case StoreKind.SKILL:
-                    await self._skills.save(Skill.model_validate(item.document))
+                    skill = Skill.model_validate(item.document)
+                    self._skills.check(skill)
+                    return skill
                 case StoreKind.CONNECTOR:
-                    connector = Connector.model_validate(item.document)
-                    return await self._put_connector(connector, user, self._settings_of(item))
+                    return Connector.model_validate(item.document)
                 case StoreKind.TRIGGER:
                     trigger = {
                         **item.document,
@@ -280,7 +289,23 @@ class StoreInstaller:
                         "user_id": user.id,
                         "created_at": self._clock.now(),
                     }
-                    await self._triggers.put(Trigger.model_validate(trigger))
+                    return Trigger.model_validate(trigger)
+        except (CatalogError, ValueError) as exc:
+            raise StoreError(f"{item.kind.value} {item.copy_of or item.id}: {exc}") from exc
+        raise StoreError(f"{item.kind.value} {item.id}: not something the Store installs")
+
+    async def _put(self, item: StoreItem, user: User, entity: Any | None = None) -> list[str]:
+        entity = entity if entity is not None else self._prepare(item, user)
+        try:
+            match item.kind:
+                case StoreKind.AGENT:
+                    await self._agents.save(entity)
+                case StoreKind.SKILL:
+                    await self._skills.save(entity)
+                case StoreKind.CONNECTOR:
+                    return await self._put_connector(entity, user, self._settings_of(item))
+                case StoreKind.TRIGGER:
+                    await self._triggers.put(entity)
         except (CatalogError, ValueError) as exc:
             raise StoreError(f"{item.kind.value} {item.copy_of or item.id}: {exc}") from exc
         return []

@@ -87,9 +87,12 @@ class SlackChannel(
     def name(self) -> str:
         return "slack"
 
+    RETRY_SECONDS = (30, 60, 300, 900)
+    """How long to wait before asking Slack again who the bot is, after each failure."""
+
     async def start(self, inbound: InboundHandler, answers: ApprovalAnswerHandler) -> None:
         app = AsyncApp(client=self._client)
-        bot_user_id = str((await self._client.auth_test())["user_id"])
+        bot_user_id = await self._bot_user_id()
         reader = SlackEventReader(bot_user_id, inbound.is_known)
 
         @app.event("message")
@@ -117,6 +120,26 @@ class SlackChannel(
         finally:
             # start_async only ends by cancellation; close the client's aiohttp session.
             await handler.close_async()
+
+    async def _bot_user_id(self) -> str:
+        """Who the bot is. Until Slack answers (it is down, or the token was revoked)
+        this keeps asking, with longer waits, rather than failing: a channel that
+        ends stops ai-os, the console and the other channels with it."""
+        failures = 0
+        while True:
+            try:
+                return str((await self._client.auth_test())["user_id"])
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                wait = self.RETRY_SECONDS[min(failures, len(self.RETRY_SECONDS) - 1)]
+                failures += 1
+                log.error(
+                    "slack could not connect (%s); the other channels go on, trying again in %ss",
+                    exc,
+                    wait,
+                )
+                await asyncio.sleep(wait)
 
     async def send(self, binding: ChannelBinding, text: str) -> None:
         for chunk in self._chunker.split(self._converter.convert(text)):

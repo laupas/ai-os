@@ -139,3 +139,27 @@ async def test_stop_cancels_the_running_turn() -> None:
     assert await world.gateway.cancel(BINDING, ChannelAccount(channel="fake", address="alice"))
     await turn
     assert world.channel.texts() == [STOPPED]
+
+
+async def test_two_first_messages_at_once_make_one_conversation() -> None:
+    world = await World(engine=FakeEngine(reply="ok")).setup()
+    await asyncio.gather(
+        world.gateway.handle(_message("alice", "one")),
+        world.gateway.handle(_message("alice", "two")),
+    )
+    assert len(world.conversations.all()) == 1
+    assert world.channel.texts() == ["ok", "ok"]
+
+
+async def test_a_change_made_during_a_turn_survives_its_end() -> None:
+    world_box: list[World] = []
+
+    async def share_meanwhile(request: TurnRequest) -> None:
+        await world_box[0].resolver.update(request.conversation.id, team_ids=["sales"])
+
+    world = await World(engine=FakeEngine(reply="ok", behaviour=share_meanwhile)).setup()
+    world_box.append(world)
+    await world.gateway.handle(_message("alice", "hi"))
+    conversation = world.resolver.find(BINDING)
+    assert conversation is not None
+    assert conversation.team_ids == ["sales"] and conversation.agent_session_id == "session-1"

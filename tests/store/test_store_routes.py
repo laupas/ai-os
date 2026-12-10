@@ -474,3 +474,37 @@ async def test_an_item_made_here_that_a_source_offers_too_can_be_linked(tmp_path
         assert (
             await c.client.post("/api/store/link", json=body, headers=c.headers(BOB, write=True))
         ).status == 403
+
+
+async def test_an_install_that_fails_leaves_nothing_behind(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        (tmp_path / "source").mkdir()
+        url = make_source(tmp_path / "source")
+        commit_change(
+            tmp_path / "source", "agents/cal.md", "description: Calendar.", "description: ' '"
+        )
+        added = await c.client.post(
+            "/api/store/sources", json={"url": url}, headers=c.headers(ALICE, write=True)
+        )
+        assert added.status == 201
+        head = c.repo_world.repo.head()
+        values = {"GCAL_ID": "client-1", "GCAL_SECRET": "s3cret"}
+        refused = await _install(c, url, "agent", "cal", variables=values)
+        assert refused.status == 400 and "description" in await refused.text()
+        # Its connector, which comes first, was not written either, nor its Variables.
+        assert c.agent_world.connector_store.get("gcal") is None
+        assert c.variables.get("GCAL_SECRET") is None
+        assert c.repo_world.repo.head() == head
+
+
+async def test_one_record_that_does_not_read_costs_the_others_nothing(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        url = await _with_source(c, tmp_path)
+        values = {"GCAL_ID": "client-1", "GCAL_SECRET": "s3cret"}
+        assert (await _install(c, url, "connector", "gcal", variables=values)).status == 200
+        records = c.repo_world.root / ".aios-store.yaml"
+        records.write_text(records.read_text() + "skill:odd: {version: [not, a, record]}\n")
+        agent = await _install(c, url, "agent", "cal")  # its connector is there already
+        assert agent.status == 200, await agent.text()
+        text = records.read_text()
+        assert "connector:gcal" in text and "agent:cal" in text and "skill:odd" in text

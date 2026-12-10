@@ -72,13 +72,17 @@ class AgentCatalog:
         return agent.prompt.replace(AGENTS_PLACEHOLDER, listing)
 
     async def save(self, agent: Agent) -> Agent:
+        self.check(agent)
+        return await self._agents.put(agent)
+
+    def check(self, agent: Agent) -> None:
+        """Raises `CatalogError` if `save` would refuse `agent`; writes nothing."""
         if not NAME.match(agent.id):
             raise CatalogError("a name is lower-case letters, digits and dashes")
         if agent.id in self.FIXED and not agent.enabled:
             raise CatalogError(f"{agent.id} is fixed and cannot be switched off")
         if not agent.description.strip() or not agent.prompt.strip():
             raise CatalogError("an agent needs a description and a prompt")
-        return await self._agents.put(agent)
 
     async def delete(self, name: str) -> None:
         if name in self.FIXED:

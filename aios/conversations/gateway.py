@@ -116,7 +116,7 @@ class Gateway(InboundHandler, TurnStarter, ConversationContinuer):
         for binding in bindings[1:]:
             conversation = await self._resolver.attach(conversation, binding)
         if team_ids:
-            await self._resolver.save(conversation.model_copy(update={"team_ids": team_ids}))
+            await self._resolver.update(conversation.id, team_ids=team_ids)
         await self._converse(user, bindings[0], text, mirror=False, trigger_id=trigger_id)
 
     async def continue_conversation(self, conversation_id: str, user_id: str, text: str) -> bool:
@@ -224,8 +224,10 @@ class Gateway(InboundHandler, TurnStarter, ConversationContinuer):
         images: list[StoredImage] | None = None,
     ) -> None:
         # Re-read under the lock: the previous turn may have stored a new session id.
-        conversation = self._resolver.find(binding)
-        assert conversation is not None and conversation.id == conversation_id
+        conversation = self._resolver.get(conversation_id)
+        if conversation is None:
+            log.info("conversation %s is gone; its queued turn is dropped", conversation_id)
+            return
 
         steps: list[str] = []
 
@@ -276,9 +278,7 @@ class Gateway(InboundHandler, TurnStarter, ConversationContinuer):
 
     async def _remember_session(self, conversation: Conversation, session_id: str | None) -> None:
         if session_id and session_id != conversation.agent_session_id:
-            await self._resolver.save(
-                conversation.model_copy(update={"agent_session_id": session_id})
-            )
+            await self._resolver.update(conversation.id, agent_session_id=session_id)
 
     async def _reply(self, conversation_id: str, text: str, channel: str) -> None:
         """`channel` is where the turn was asked from; the reply goes everywhere."""

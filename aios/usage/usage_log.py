@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from aios.entities.usage.turn_usage import TurnUsage
 from aios.storage.append_log import AppendLog
@@ -19,9 +19,12 @@ class UsageLog:
         await self._log.append(self._name(usage.at.date()), usage.model_dump(mode="json"))
 
     async def read(self, start: date, end: date) -> list[TurnUsage]:
-        """The turns of the months from `start` to `end`; the caller narrows to the days."""
+        """The turns of the months from `start` to `end`; the caller narrows to the days.
+
+        A turn is filed by its UTC date, the caller's days are local: a day either
+        side is read too, so a turn just past midnight in another month is found."""
         turns: list[TurnUsage] = []
-        for month in self._months(start, end):
+        for month in self._months(start - timedelta(days=1), end + timedelta(days=1)):
             records = await self._log.read_all(self._name(month))
             turns.extend(TurnUsage.model_validate(r) for r in records)
         return turns

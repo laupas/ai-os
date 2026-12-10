@@ -24,7 +24,8 @@ export function Composer({
   images: imagesAllowed = false,
   transcribe,
 }: {
-  onSend: (text: string, images: string[]) => void | Promise<void>;
+  /** Resolves to false when the message did not go: the box gets it back. */
+  onSend: (text: string, images: string[]) => void | boolean | Promise<void | boolean>;
   onStop?: () => void;
   busy?: boolean;
   autoFocus?: boolean;
@@ -86,14 +87,24 @@ export function Composer({
       return current.filter((_, i) => i !== index);
     });
 
-  const send = () => {
+  const send = async () => {
     const value = text.trim();
     if ((!value && !images.length) || preparing) return;
-    const data = images.map((i) => i.data);
-    images.forEach((i) => URL.revokeObjectURL(i.preview));
+    const sent = images;
+    const data = sent.map((i) => i.data);
     setText("");
     setImages([]);
-    void onSend(value, data);
+    if ((await onSend(value, data)) === false) {
+      // Not sent: put it back, unless something new was typed or added meanwhile.
+      setText((current) => current || value);
+      setImages((current) => {
+        if (!current.length) return sent;
+        sent.forEach((i) => URL.revokeObjectURL(i.preview));
+        return current;
+      });
+      return;
+    }
+    sent.forEach((i) => URL.revokeObjectURL(i.preview));
   };
 
   const toggleRecording = async () => {
@@ -215,7 +226,7 @@ export function Composer({
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey && !coarse()) {
                 event.preventDefault();
-                send();
+                void send();
               }
             }}
             className="max-h-[200px] min-h-9 flex-1 resize-none bg-transparent px-2 py-1.5 outline-none placeholder:text-muted-foreground"
@@ -238,7 +249,7 @@ export function Composer({
               <Square className="size-3.5" />
             </Button>
           ) : null}
-          <Button size="icon" className="rounded-full" onClick={send} disabled={!canSend} aria-label="Send">
+          <Button size="icon" className="rounded-full" onClick={() => void send()} disabled={!canSend} aria-label="Send">
             <ArrowUp />
           </Button>
         </div>
