@@ -7,7 +7,9 @@ from aios.web.embed.embed_access import EmbedAccess
 from aios.web.embed.embed_auth import GUEST_MODE
 from aios.web.embed.embed_handoff import EmbedHandoff
 from aios.web.embed.embed_handoffs import EmbedHandoffs
+from aios.web.handoff_confirm_request import HandoffConfirmRequest
 from aios.web.login.web_sessions import WebSessions
+from aios.web.request_body import RequestBody
 from aios.web.web_auth import WebAuth
 from aios.web.web_routes import WebRoutes
 
@@ -120,14 +122,14 @@ class EmbedSignInRoutes(WebRoutes):
                 "title": embed.title,
                 "agent": embed.agent,
                 "allowed_origins": embed.allowed_origins,
-                "code": handoff.code,
             }
         )
 
     async def _confirm(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request)
         embed, handoff = self._pending(request)
-        await self._signing_in().confirm(handoff, embed, caller.user, request)
+        body = await RequestBody.parse(request, HandoffConfirmRequest)
+        await self._signing_in().confirm(handoff, embed, caller.user, body.code, request)
         await self._trail.record(
             "embed", embed.id, AuditAction.PERFORMED, detail="signed a frame in"
         )

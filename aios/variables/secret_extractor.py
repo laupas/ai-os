@@ -48,6 +48,22 @@ class SecretExtractor:
             config["oauth"] = oauth
         return config, moved
 
+    @classmethod
+    def literals(cls, config: dict[str, Any]) -> list[str]:
+        """Where `config` holds a literal secret that `extract` would move, without
+        moving it: for a place that cannot (the repository's file editor) and refuses."""
+        found = [
+            f"{section}.{key}"
+            for section in ("headers", "env")
+            if isinstance(config.get(section), dict)
+            for key, value in config[section].items()
+            if cls._is_literal(value) and SECRET_WORDS.search(str(key).upper())
+        ]
+        oauth = config.get("oauth")
+        if isinstance(oauth, dict) and cls._is_literal(oauth.get("client_secret")):
+            found.append("oauth.client_secret")
+        return found
+
     @staticmethod
     def _is_literal(value: Any) -> bool:
         return (

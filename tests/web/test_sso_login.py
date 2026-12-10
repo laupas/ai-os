@@ -7,6 +7,8 @@ from aios.config.sso_provider import SsoProvider
 from aios.config.web_auth_config import WebAuthConfig
 from aios.entities.users.group import Group
 from aios.entities.users.team import Team
+from aios.web.login.login_refused import LoginRefused
+from aios.web.login.sso.sso_login import SsoLogin
 from aios.web.routes.login_routes import STATE_COOKIE
 from tests.web.console import ALICE, BOB, Console
 from tests.web.fake_oidc_provider import CLIENT_ID, CLIENT_SECRET, FakeOidcProvider
@@ -346,3 +348,20 @@ async def test_a_new_person_gets_the_default_group_and_their_mapped_ones(tmp_pat
             assert await _sign_in(c, idp) == "/"
             [dana] = [u for u in c.world.users.all() if u.has_account("web", "dana@example.org")]
             assert dana.group_ids == ["member", "trusted_contact"]
+
+
+def test_microsoft_vouches_only_for_a_verified_or_own_tenant_address() -> None:
+    p = SsoProvider(
+        kind="microsoft", tenant="example.com", client_id="x", client_secret_variable="S"
+    )
+    iss = "https://login.microsoftonline.com/t1/v2.0"
+    # The tenant's own account: its sign-in name, which the tenant's admin sets.
+    own = {"iss": iss, "email": "boss@example.com", "preferred_username": "ann@example.com"}
+    assert SsoLogin._email(p, own) == "ann@example.com"
+    # With a verified domain, the email claim counts.
+    assert SsoLogin._email(p, {**own, "xms_edov": True}) == "boss@example.com"
+    # A guest's home tenant could claim any address: refused without xms_edov.
+    guest = {**own, "idp": "https://sts.windows.net/evil/"}
+    with pytest.raises(LoginRefused):
+        SsoLogin._email(p, guest)
+    assert SsoLogin._email(p, {**guest, "xms_edov": "true"}) == "boss@example.com"

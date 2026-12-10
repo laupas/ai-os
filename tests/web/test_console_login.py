@@ -1,6 +1,11 @@
+import asyncio
+
 import yaml
 
 from aios.config.web_auth_config import WebAuthConfig
+from aios.entities.users.group import Group
+from aios.entities.users.permission import Permission
+from aios.entities.users.user import User
 from aios.web.login.web_sessions import COOKIE
 from tests.web.console import ALICE, BOB, Console
 
@@ -106,6 +111,23 @@ async def test_repeated_wrong_passwords_block_the_name_for_a_while(tmp_path) -> 
         assert response.status == 401 and "too many" in await response.text()
 
 
+async def test_attempts_at_once_and_under_other_names_count_alike(tmp_path) -> None:
+    async with Console(tmp_path, auth=PASSWORD) as c:
+        await c.passwords.set("bob", "correct horse", ALICE)
+        names = ["bob", "edi", "Bob", BOB, "edi", "bob", "edi", "bob"]
+        answers = await asyncio.gather(
+            *(
+                c.client.post("/api/login", json={"username": n, "password": "x"}, headers=W)
+                for n in names
+            )
+        )
+        texts = [await a.text() for a in answers]
+        assert sum("too many" in t for t in texts) == len(names) - 5
+        right = {"username": "bob", "password": "correct horse"}
+        response = await c.client.post("/api/login", json=right, headers=W)
+        assert response.status == 401 and "too many" in await response.text()
+
+
 async def test_passwords_are_set_by_user_managers_and_by_each_user_for_themselves(
     tmp_path,
 ) -> None:
@@ -127,6 +149,25 @@ async def test_passwords_are_set_by_user_managers_and_by_each_user_for_themselve
         assert await c.passwords.verify("bob", "bobs own one")
         assert (await c.client.delete("/api/passwords/bob", headers=a)).status == 200
         assert not c.passwords.has("bob")
+
+
+async def test_a_user_manager_does_not_reset_a_powerful_users_password(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        await c.grant("member", Permission.MANAGE_USERS)
+        await c.world.groups.put(
+            Group(id="ops", name="Ops", permissions={Permission.CHAT, Permission.MANAGE_CONNECTORS})
+        )
+        await c.world.users.put(User(id="carol", name="Carol", group_ids=["ops"]))
+        await c.world.users.put(User(id="dave", name="Dave", group_ids=["member"]))
+        b = c.headers(BOB, write=True)
+        body = {"password": "x" * 12}
+        refused = await c.client.put("/api/passwords/carol", json=body, headers=b)
+        assert refused.status == 403 and "manage_connectors" in await refused.text()
+        assert (await c.client.delete("/api/passwords/carol", headers=b)).status == 403
+        # Another user manager holds a powerful right too.
+        assert (await c.client.put("/api/passwords/dave", json=body, headers=b)).status == 403
+        a = c.headers(ALICE, write=True)
+        assert (await c.client.put("/api/passwords/carol", json=body, headers=a)).status == 200
 
 
 async def test_password_login_is_saved_only_once_you_have_a_password(tmp_path) -> None:

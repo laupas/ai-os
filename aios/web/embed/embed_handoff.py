@@ -13,7 +13,9 @@ class EmbedHandoff(BaseModel):
     secret_sha256: str
     """Only the frame that started it knows the secret, so only it can collect."""
     code: str
-    """Shown in the frame and in the window that confirms, to be compared."""
+    """Shown in the frame only, and typed in the window that confirms."""
+    tries: int = 0
+    """Wrong codes typed so far."""
     expires_at: datetime
     user_id: str | None = None
     token: str | None = None

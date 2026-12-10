@@ -31,14 +31,17 @@ class PasswordLogin(WebLogin):
         name = (request.username or "").strip()
         if not name or not request.password:
             raise LoginRefused(WRONG)
-        if self._throttle.blocked(name):
-            raise LoginRefused("too many failed attempts; try again in a few minutes")
         user = self._users.named(name)
+        # Per user, however they are named (address, name, alias), else per name.
+        key = f"user:{user.id}" if user else name
+        if self._throttle.blocked(key):
+            raise LoginRefused("too many failed attempts; try again in a few minutes")
+        # Counted before the slow check, so attempts sent at once count each.
+        self._throttle.failed(key)
         ok = await self._passwords.verify(user.id if user else None, request.password)
         if user is None or not ok:
-            self._throttle.failed(name)
             raise LoginRefused(WRONG)
-        self._throttle.succeeded(name)
+        self._throttle.succeeded(key)
         return user
 
     def stamp(self, user: User) -> str:

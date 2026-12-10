@@ -14,6 +14,7 @@ from aios.web.login.web_sessions import WebSessions
 
 LIFETIME = timedelta(minutes=3)
 MAX_PENDING = 500
+MAX_TRIES = 3
 
 
 class EmbedHandoffs:
@@ -28,8 +29,9 @@ class EmbedHandoffs:
     frame (`Cross-Origin-Opener-Policy`).
 
     Someone could send a victim the link of a handoff they started. The window
-    therefore shows the embed and a code the frame shows too, a handoff lives only
-    minutes, and its token opens only that embed's chat.
+    therefore names the embed and asks for the code the frame shows (never showing
+    it itself, so a click is not enough), gives up after `MAX_TRIES` wrong codes, a
+    handoff lives only minutes, and its token opens only that embed's chat.
     """
 
     def __init__(self, sessions: WebSessions, login: WebLogin, clock: Clock) -> None:
@@ -63,8 +65,17 @@ class EmbedHandoffs:
         return handoff
 
     async def confirm(
-        self, handoff: EmbedHandoff, embed: Embed, user: User, request: web.Request
+        self, handoff: EmbedHandoff, embed: Embed, user: User, code: str, request: web.Request
     ) -> None:
+        """Signs the frame in for `user` if `code` is the one the frame shows;
+        `HTTPForbidden` otherwise, and the handoff is dropped after `MAX_TRIES`."""
+        if not hmac.compare_digest(code.strip().encode(), handoff.code.encode()):
+            tries = handoff.tries + 1
+            if tries >= MAX_TRIES:
+                self._pending.pop(handoff.id, None)
+                raise web.HTTPForbidden(text="wrong code too often; start the sign-in again")
+            self._pending[handoff.id] = handoff.model_copy(update={"tries": tries})
+            raise web.HTTPForbidden(text="that is not the code the chat shows")
         token = await self._sessions.issue(
             user.id,
             self._login.mode,

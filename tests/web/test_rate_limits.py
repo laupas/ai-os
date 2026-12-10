@@ -34,6 +34,19 @@ def test_the_client_address_comes_from_the_proxy_only() -> None:
     assert address.of(direct) == "203.0.113.9"  # a header from outside proves nothing
 
 
+def test_a_client_cannot_choose_its_address_through_a_proxy_that_appends() -> None:
+    address = ClientAddress(["172.16.0.0/12"])
+    # The client wrote the first two; the proxy appended whom it really saw.
+    spoofed = _request(
+        "172.19.0.8",
+        **{"X-Forwarded-For": "1.2.3.4, 5.6.7.8, 198.51.100.1", "CF-Connecting-IP": "9.9.9.9"},
+    )
+    assert address.of(spoofed) == "198.51.100.1"
+    # Through two proxies of one's own, the last outside address still wins.
+    chained = _request("172.19.0.8", **{"X-Forwarded-For": "198.51.100.1, 172.19.0.2"})
+    assert address.of(chained) == "198.51.100.1"
+
+
 async def test_the_login_routes_are_limited_per_address(tmp_path) -> None:
     limits = RateLimitConfig(login_per_minute=3)
     async with Console(tmp_path, auth=WebAuthConfig(mode="pick"), rate_limits=limits) as c:

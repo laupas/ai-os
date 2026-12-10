@@ -1,7 +1,6 @@
 import logging
 
-import aiohttp
-
+from aios.channels.voice_note_download import VoiceNoteDownload
 from aios.conversations.attachment import Attachment
 from aios.conversations.inbound_message import InboundMessage
 from aios.transcription.transcriber import Transcriber
@@ -17,9 +16,15 @@ class TeamsVoiceNotes:
     the bot a download link that is already signed, so no token goes with it. Only
     for senders the gate lets through."""
 
-    def __init__(self, transcriber: Transcriber, gate: VoiceGate) -> None:
+    def __init__(
+        self,
+        transcriber: Transcriber,
+        gate: VoiceGate,
+        download: VoiceNoteDownload | None = None,
+    ) -> None:
         self._transcriber = transcriber
         self._gate = gate
+        self._download = download or VoiceNoteDownload()
 
     def allowed(self, message: InboundMessage) -> bool:
         """Whether its sender may have a voice note transcribed (`VoiceGate`)."""
@@ -39,10 +44,7 @@ class TeamsVoiceNotes:
         audio = self.audio_in(message)
         if audio is None or audio.url is None or not self._transcriber.is_available():
             return message, None
-        async with aiohttp.ClientSession() as session:
-            async with session.get(audio.url) as response:
-                response.raise_for_status()
-                data = await response.read()
+        data = await self._download.fetch(audio.url)
         transcript = await self._transcriber.transcribe(data, audio.name)
         text = f"{message.text}\n{transcript}".strip()
         return message.model_copy(update={"text": text}), transcript

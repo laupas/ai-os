@@ -7,9 +7,11 @@ from pydantic import ValidationError
 from aios.config_repo.git_document_store import GitDocumentStore
 from aios.entities.users.permission import Permission
 from aios.storage.collection import Collection
+from aios.variables.secret_extractor import SecretExtractor
 from aios.web.request_body import RequestBody
 from aios.web.restore_request import RestoreRequest
 from aios.web.web_auth import WebAuth
+from aios.web.web_caller import WebCaller
 from aios.web.web_routes import WebRoutes
 
 READ = {
@@ -34,9 +36,15 @@ class HistoryRoutes(WebRoutes):
     validates is refused rather than written.
     """
 
-    def __init__(self, store: GitDocumentStore, collections: list[Collection[Any]]) -> None:
+    def __init__(
+        self,
+        store: GitDocumentStore,
+        collections: list[Collection[Any]],
+        secrets: SecretExtractor | None = None,
+    ) -> None:
         self._store = store
         self._collections = {c.name: c for c in collections}
+        self._secrets = secrets
 
     def register(self, app: web.Application) -> None:
         base = "/api/history/{collection}/{id}"
@@ -69,8 +77,24 @@ class HistoryRoutes(WebRoutes):
             item = collection.parse(layout.parse(text, doc_id))
         except (ValueError, ValidationError) as exc:
             raise web.HTTPBadRequest(text=f"that version no longer loads: {exc}") from exc
+        item = await self._without_secrets(collection.name, item, WebAuth.caller(request))
         await collection.put(item)
         return web.json_response({"ok": True})
+
+    async def _without_secrets(self, collection: str, item: Any, caller: WebCaller) -> Any:
+        """An older version may hold a secret written before saves moved them out:
+        restored, it goes through `SecretExtractor` like any save."""
+        if self._secrets is None:
+            return item
+        if collection == "connectors":
+            config, _ = await self._secrets.extract(item.id, item.config, caller.user.name)
+            return item.model_copy(update={"config": config})
+        if collection == "webhooks":
+            extracted, _ = await self._secrets.extract(
+                item.id, {"headers": item.headers}, caller.user.name, kind="webhook"
+            )
+            return item.model_copy(update={"headers": extracted["headers"]})
+        return item
 
     @staticmethod
     def _allow(request: web.Request, rights: dict[str, Permission]) -> None:

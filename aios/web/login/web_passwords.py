@@ -19,6 +19,7 @@ class WebPasswords:
         self._passwords = passwords
         self._hasher = hasher
         self._clock = clock
+        self._dummy: str | None = None
 
     def has(self, user_id: str) -> bool:
         return self._passwords.get(user_id) is not None
@@ -39,8 +40,11 @@ class WebPasswords:
 
     async def verify(self, user_id: str | None, password: str) -> bool:
         stored = self._passwords.get(user_id) if user_id else None
-        # Hashed even without a user, so the answer takes as long either way.
-        hashed = stored.hash if stored else self._hasher.hash("")
+        # Checked even without a user, against a hash made once, so the answer takes
+        # as long either way and nothing slow runs on the event loop.
+        if stored is None and self._dummy is None:
+            self._dummy = await asyncio.to_thread(self._hasher.hash, "")
+        hashed = stored.hash if stored else self._dummy
         ok = await asyncio.to_thread(self._hasher.verify, password, hashed)
         return ok and stored is not None
 

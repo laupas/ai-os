@@ -484,7 +484,12 @@ class WebContainer(containers.DeclarativeContainer):
             ),
         ),
         providers.Singleton(SkillRoutes, skills=skills, agents=agents),
-        providers.Singleton(HistoryRoutes, store=config_store, collections=config_collections),
+        providers.Singleton(
+            HistoryRoutes,
+            store=config_store,
+            collections=config_collections,
+            secrets=secret_extractor,
+        ),
         providers.Singleton(
             WebhookRoutes, destinations=webhooks, poster=webhook_poster, secrets=secret_extractor
         ),

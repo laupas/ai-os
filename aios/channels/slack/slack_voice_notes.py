@@ -1,7 +1,7 @@
 import logging
 
-import aiohttp
-
+from aios.channels.slack.slack_file_auth import SlackFileAuth
+from aios.channels.voice_note_download import VoiceNoteDownload
 from aios.conversations.attachment import Attachment
 from aios.conversations.inbound_message import InboundMessage
 from aios.transcription.transcriber import Transcriber
@@ -14,12 +14,20 @@ AUDIO_EXTENSIONS = (".m4a", ".mp3", ".mp4", ".ogg", ".oga", ".wav", ".webm", ".a
 
 class SlackVoiceNotes:
     """Replaces a voice note in a Slack message with its transcript, for senders
-    the gate lets through."""
+    the gate lets through. The bot token goes only to Slack itself (`SlackFileAuth`):
+    a file elsewhere is not downloaded at all."""
 
-    def __init__(self, bot_token: str, transcriber: Transcriber, gate: VoiceGate) -> None:
-        self._bot_token = bot_token
+    def __init__(
+        self,
+        bot_token: str,
+        transcriber: Transcriber,
+        gate: VoiceGate,
+        download: VoiceNoteDownload | None = None,
+    ) -> None:
+        self._auth = SlackFileAuth(bot_token)
         self._transcriber = transcriber
         self._gate = gate
+        self._download = download or VoiceNoteDownload()
 
     def allowed(self, message: InboundMessage) -> bool:
         """Whether its sender may have a voice note transcribed (`VoiceGate`)."""
@@ -37,11 +45,11 @@ class SlackVoiceNotes:
         audio = self.audio_in(message)
         if audio is None or audio.url is None or not self._transcriber.is_available():
             return message, None
-        headers = {"Authorization": f"Bearer {self._bot_token}"}
-        async with aiohttp.ClientSession(headers=headers) as session:
-            async with session.get(audio.url) as response:
-                response.raise_for_status()
-                data = await response.read()
+        headers = await self._auth.headers(audio)
+        if not headers:
+            log.warning("voice note %s is not on Slack; not downloaded", audio.name)
+            return message, None
+        data = await self._download.fetch(audio.url, headers)
         transcript = await self._transcriber.transcribe(data, audio.name)
         text = f"{message.text}\n{transcript}".strip()
         return message.model_copy(update={"text": text}), transcript

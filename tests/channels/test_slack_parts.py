@@ -156,3 +156,48 @@ async def test_the_bot_token_goes_only_to_slack() -> None:
     other = Attachment(name="a", mime_type="image/png", url="https://evil.example/files.slack.com")
     assert await auth.headers(slack) == {"Authorization": "Bearer xoxb-1"}
     assert await auth.headers(other) == {}
+
+
+async def test_a_voice_note_is_fetched_with_the_token_only_from_slack_and_within_a_limit() -> None:
+    from aios.channels.slack.slack_voice_notes import SlackVoiceNotes
+    from aios.channels.voice_note_download import VoiceNoteDownload
+    from aios.conversations.inbound_message import InboundMessage
+    from aios.users.voice_gate import VoiceGate
+    from tests.fakes.world import World
+
+    class Recording(VoiceNoteDownload):
+        def __init__(self) -> None:
+            super().__init__()
+            self.calls: list[tuple[str, dict[str, str] | None]] = []
+
+        async def fetch(self, url: str, headers: dict[str, str] | None = None) -> bytes:
+            self.calls.append((url, headers))
+            return b"audio"
+
+    class Echo:
+        def is_available(self) -> bool:
+            return True
+
+        async def transcribe(self, data: bytes, name: str) -> str:
+            return "heard"
+
+    w = World()
+    download = Recording()
+    notes = SlackVoiceNotes("xoxb", Echo(), VoiceGate(w.users, w.authorizer), download)  # type: ignore[arg-type]
+
+    def note(url: str) -> InboundMessage:
+        message = _reader().read(
+            _event(
+                channel_type="im",
+                text="",
+                files=[{"name": "a.ogg", "mimetype": "audio/ogg", "url_private_download": url}],
+            )
+        )
+        assert message is not None
+        return message
+
+    _, transcript = await notes.transcribe(note("https://evil.example/files.slack.com/a.ogg"))
+    assert transcript is None and download.calls == []
+    _, transcript = await notes.transcribe(note("https://files.slack.com/a.ogg"))
+    assert transcript == "heard"
+    assert download.calls == [("https://files.slack.com/a.ogg", {"Authorization": "Bearer xoxb"})]

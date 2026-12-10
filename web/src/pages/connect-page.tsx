@@ -1,8 +1,9 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Link2, Loader2 } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { ErrorBox } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
 
@@ -11,16 +12,17 @@ interface Handoff {
   title: string;
   agent: string;
   allowed_origins: string[];
-  code: string;
 }
 
 /** Signs an embedded chat's frame in: opened by the frame in a window of its own,
- * after the console's own sign-in. The user compares the code with the frame's and
- * confirms; the frame then gets a session for that one chat. */
+ * after the console's own sign-in. The user types the code the frame shows (this
+ * page never shows it, so a link someone sent is not enough); the frame then gets a
+ * session for that one chat. */
 export function ConnectPage({ embed = "", handoff = "" }: { embed?: string; handoff?: string }) {
   const path = `/api/embeds/${encodeURIComponent(embed)}/handoffs/${encodeURIComponent(handoff)}`;
   const info = useQuery({ queryKey: ["handoff", path], queryFn: () => api<Handoff>("GET", path), retry: false });
-  const confirm = useMutation({ mutationFn: () => api("POST", path) });
+  const [code, setCode] = useState("");
+  const confirm = useMutation({ mutationFn: () => api("POST", path, { code }) });
   useEffect(() => {
     if (!confirm.isSuccess) return;
     const timer = window.setTimeout(() => window.close(), 1500);
@@ -46,14 +48,30 @@ export function ConnectPage({ embed = "", handoff = "" }: { embed?: string; hand
                 <dt className="text-muted-foreground">Shown on</dt>
                 <dd className="break-all">{info.data.allowed_origins.join(", ")}</dd>
               </dl>
-              <div className="rounded-lg bg-muted px-3 py-2 text-center">
-                <div className="text-xs text-muted-foreground">The chat shows this code</div>
-                <div className="font-mono text-2xl tracking-[0.3em]">{info.data.code}</div>
-              </div>
-              {confirm.error ? <ErrorBox error={confirm.error} /> : null}
-              <Button className="w-full" onClick={() => confirm.mutate()} disabled={confirm.isPending}>
-                {confirm.isPending ? <Loader2 className="animate-spin" /> : null} The code matches, sign in
-              </Button>
+              <form
+                className="space-y-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  confirm.mutate();
+                }}
+              >
+                <label className="block space-y-1 text-sm">
+                  <span className="text-muted-foreground">The code the chat shows</span>
+                  <Input
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    autoFocus
+                    className="text-center font-mono text-2xl tracking-[0.3em]"
+                    aria-label="Code"
+                  />
+                </label>
+                {confirm.error ? <ErrorBox error={confirm.error} /> : null}
+                <Button type="submit" className="w-full" disabled={confirm.isPending || code.length !== 4}>
+                  {confirm.isPending ? <Loader2 className="animate-spin" /> : null} Sign in
+                </Button>
+              </form>
             </>
           ) : null}
           {confirm.isSuccess ? (

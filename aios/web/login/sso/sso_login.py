@@ -192,13 +192,11 @@ class SsoLogin(RedirectLogin):
             return [raw]
         return [str(v) for v in raw] if isinstance(raw, list) else []
 
-    @staticmethod
-    def _email(p: SsoProvider, claims: dict[str, Any]) -> str:
+    @classmethod
+    def _email(cls, p: SsoProvider, claims: dict[str, Any]) -> str:
         email = claims.get(p.email_claim)
-        if not email and p.kind == "microsoft":
-            # Work accounts often carry no `email`; the sign-in name is the address,
-            # and within one tenant its administrator sets it.
-            email = claims.get("preferred_username")
+        if p.kind == "microsoft" and (p.tenant or "").casefold() != "consumers":
+            email = cls._microsoft_address(p, claims)
         if not isinstance(email, str) or "@" not in email:
             raise LoginRefused(f"{p.name} did not say which address signed in")
         verified = claims.get("email_verified")
@@ -212,3 +210,21 @@ class SsoLogin(RedirectLogin):
         if p.domains and domain not in p.domains:
             raise LoginRefused(f"{email} is not in a domain this sign-in accepts")
         return email
+
+    @staticmethod
+    def _microsoft_address(p: SsoProvider, claims: dict[str, Any]) -> Any:
+        """The address an organisation's Entra token vouches for. Entra's `email` is
+        whatever the account's own directory says, so a guest's home tenant could
+        claim anyone's address: it counts only with `xms_edov` (the domain is one
+        the account's tenant verified). Otherwise the sign-in name counts, which the
+        tenant's administrator sets, and only for the tenant's own accounts: a guest
+        (`idp` other than the issuer) gets no address there."""
+        if str(claims.get("xms_edov")).casefold() in {"true", "1"}:
+            return claims.get(p.email_claim)
+        idp = claims.get("idp")
+        if idp and idp != claims.get("iss"):
+            raise LoginRefused(
+                f"{p.name}: a guest account signs in only with a verified address "
+                "(add the optional claims email and xms_edov to the app registration)"
+            )
+        return claims.get("preferred_username")

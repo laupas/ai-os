@@ -163,7 +163,7 @@ function SignIn({ info, onSignedIn }: { info: EmbedInfo; onSignedIn: () => void 
         {info.greeting ? <p className="text-sm text-muted-foreground">{info.greeting}</p> : null}
         {handoff ? (
           <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">Sign in in the window that opened and check that it shows this code:</p>
+            <p className="text-sm text-muted-foreground">Sign in in the window that opened and type this code there:</p>
             <div className="font-mono text-2xl tracking-[0.3em]">{handoff.code}</div>
             {blocked && link ? (
               <Button asChild variant="outline" size="sm">

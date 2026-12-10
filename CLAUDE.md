@@ -156,7 +156,7 @@ Read `README.md` for what ai-os is. This file is the rules for changing it.
   very embed (`WebSession.embed`); `SessionIdentity` refuses such sessions, so a
   frame's token never opens the console. Every request checks `EmbedAccess` again
   (the embed's and the agent's `available_to`). A token comes only from
-  `EmbedHandoffs`, confirmed by a signed-in console user; keep its secret, its
+  `EmbedHandoffs`, confirmed by a signed-in console user who types the frame's code (never shown by the console); keep its secret, its
   code and its short life. Only `EmbedPageRoutes` loosens `frame-ancestors`, to the
   embed's `allowed_origins`; never widen the global CSP. The page's metadata goes
   through `EmbedContextReader` (declared fields, schema, size) and reaches the agent

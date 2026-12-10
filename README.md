@@ -350,7 +350,9 @@ Behind a login proxy the proxy's sessions are the ones to end; ai-os keeps none.
 
 Passwords are hashed (scrypt) in `<data>/web-passwords`, never
 in git; a new password signs that user out everywhere, and five wrong attempts for
-one name block it for 15 minutes. Settings refuse to switch to `password` before the
+one user (by any of their names, even sent at once) block them for 15 minutes. A
+password is set by the user, by whoever may manage users, and for someone who
+administers, manages users or manages connectors only by an administrator. Settings refuse to switch to `password` before the
 administrator saving it has a password, and to `code` before ai-os can reach them.
 A code is valid for 10 minutes, works once, and a new one is sent at most once a
 minute; the login page answers the same whether or not a name is known.
@@ -383,9 +385,12 @@ Settings → General → Rate limits, or `rate_limits` in `aios.yaml` (`enabled:
 false` turns them off); they apply at once. The limit on messages, what costs
 tokens, can also be set per group (Settings → Groups, "Messages per minute"); a
 user in several groups gets the most generous one set, a user in none that sets
-one the general limit. The client's address is taken from `CF-Connecting-IP`, `X-Real-IP` or
-`X-Forwarded-For` only on a connection from `web.trusted_proxies` (private
-networks by default), so nobody can choose their own.
+one the general limit. The client's address is taken from a proxy's headers only on a
+connection from `web.trusted_proxies` (private networks by default): the last address
+in `X-Forwarded-For` that is not such a proxy, so what a client wrote there itself does
+not count; `CF-Connecting-IP` or `X-Real-IP` only without `X-Forwarded-For`. Narrow
+`trusted_proxies` to your proxies' addresses where other machines on those networks
+can reach ai-os.
 
 Every answer carries security headers: a Content-Security-Policy that allows only
 the console's own scripts, `X-Frame-Options: DENY` (no embedding in another site),
@@ -441,8 +446,12 @@ web:
      *Web*; then Certificates & secrets → New client secret. `tenant` is the
      directory (tenant) id or a domain of it, or `consumers` for personal Microsoft
      accounts. `common` and `organizations` are refused: they let in accounts of
-     any organisation, whose addresses nobody you trust has checked. Without an
-     `email` claim, the sign-in name (`preferred_username`) is the address.
+     any organisation, whose addresses nobody you trust has checked. The address
+     is the sign-in name (`preferred_username`), which your tenant's administrator
+     sets; Entra's `email` counts only with the optional claim `xms_edov` (the
+     domain is verified), so add the optional claims `email` and `xms_edov` under
+     Token configuration if people sign in with an address other than their
+     sign-in name. A guest from another tenant gets in only with `xms_edov`.
    - **Google**: Google Cloud → APIs & Services → Credentials → OAuth client id,
      type *Web application*. Only addresses Google has verified count; one entry
      in `domains` also limits Google's account picker to that Workspace domain.
@@ -1011,7 +1020,7 @@ sites across origins (never with credentials); its `data-label`, `data-color` an
 
 **Signing in** needs the console's own login (any of its ways). The frame never
 shows a login and keeps no cookie: *Sign in* opens the console in a window of its
-own, the user signs in there as always and confirms the code the frame shows, and
+own, the user signs in there as always and types the code the frame shows, and
 the frame collects a session token made for that one embedded chat. The token is
 sent as a bearer header, opens only `/embed/<name>/…` and never the console; it is
 listed under the user's sessions and ends like them. Documents an agent makes open

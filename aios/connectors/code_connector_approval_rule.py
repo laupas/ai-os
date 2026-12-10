@@ -22,6 +22,10 @@ class CodeConnectorApprovalRule(ApprovalRule):
 
     A preflight that fails still asks, with the failure in the question: refusing
     would lock the tool, and saying nothing would hide that its own check broke.
+
+    A preflight runs without any sign-in (`launch_config`): it judges the call from
+    its arguments and settings, never with an account, so it cannot use or show
+    the shared account's data where the call will run with the user's own.
     """
 
     def __init__(
@@ -50,7 +54,7 @@ class CodeConnectorApprovalRule(ApprovalRule):
         details = json.dumps(call.tool_input, ensure_ascii=False)[:500]
         question = f"Allow {name} {tool}?\n{details}"
         if checked:
-            config = self._catalog.server_config(name)
+            config = self._catalog.launch_config(name)
             try:
                 answer = self._code.preflight(config or {}, tool, call.tool_input)
             except Exception as exc:  # noqa: BLE001 - any failure is reported, then asked

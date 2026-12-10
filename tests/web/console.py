@@ -584,7 +584,11 @@ class Console:
                     DataReach(self.data_registry, self.permissions),
                 ),
                 SkillRoutes(self.skills, aw.agents),
-                HistoryRoutes(self.repo_world.store, self.repo_world.collections),
+                HistoryRoutes(
+                    self.repo_world.store,
+                    self.repo_world.collections,
+                    SecretExtractor(self.variables, self.variable_resolver),
+                ),
                 VariableRoutes(self.variables, self.variable_resolver, aw.connectors),
                 ConnectorAuthRoutes(authorizer, aw.connectors, None, self.audience),
                 ConnectorRoutes(

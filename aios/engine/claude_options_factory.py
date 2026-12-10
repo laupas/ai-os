@@ -117,8 +117,6 @@ class ClaudeOptionsFactory:
             if self._connectors.available_to(name, user, self._audience)
         }
         delegating = self._definitions.delegates_work(main)
-        tracker = AgentTracker(main.name)
-        permits = ToolPermits()
         config = self._config()
         tools = list(config.builtin_tools)
         if host is not None:
@@ -127,6 +125,9 @@ class ClaudeOptionsFactory:
             tools = [t for t in tools if t not in DELEGATE_TOOLS]
             if host.scope.shell:
                 tools += list(HOST_TOOLS)
+        agents = self._definitions.build(user) if delegating else {}
+        tracker = AgentTracker(main.name, offered=agents)
+        permits = ToolPermits()
         options = ClaudeAgentOptions(
             system_prompt=self._prompts.build(request),
             cwd=str(self._repo_dir),
@@ -136,7 +137,7 @@ class ClaudeOptionsFactory:
             # Only an agent that hands work on sees run_remote_agent; the grant rule
             # refuses it to the others anyway, and offered, it misleads them.
             disallowed_tools=[] if delegating else [REMOTE_DELEGATE_TOOL],
-            agents=self._definitions.build(user) if delegating else {},
+            agents=agents,
             skills=self._definitions.skills(main, delegating, user),
             mcp_servers={
                 **servers,  # type: ignore[dict-item]

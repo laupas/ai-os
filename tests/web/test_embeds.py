@@ -46,8 +46,9 @@ async def _connect(c: Console, user_id: str = "bob", embed: str = "qms") -> str:
     await _sign_in(c, user_id)
     path = f"/api/embeds/{embed}/handoffs/{started['id']}"
     shown = await (await c.client.get(path)).json()
-    assert shown["code"] == started["code"] and shown["allowed_origins"] == [SITE]
-    assert (await c.client.post(path, headers=W)).status == 200
+    assert "code" not in shown and shown["allowed_origins"] == [SITE]
+    body = {"code": started["code"]}
+    assert (await c.client.post(path, json=body, headers=W)).status == 200
     c.client.session.cookie_jar.clear()
     collected = await c.client.get(
         f"/embed/{embed}/handoffs/{started['id']}", headers={"X-Handoff-Secret": started["secret"]}
@@ -148,13 +149,11 @@ async def test_a_handoff_is_collected_once_and_only_with_its_secret(tmp_path) ->
         assert waiting.status == 202
         assert (await c.client.get(path, headers={"X-Handoff-Secret": "wrong"})).status == 404
         await _sign_in(c, "bob")
-        assert (
-            await c.client.post(f"/api{path.replace('/embed/', '/embeds/', 1)}", headers=W)
-        ).status == 200
+        confirm = f"/api{path.replace('/embed/', '/embeds/', 1)}"
+        body = {"code": started["code"]}
+        assert (await c.client.post(confirm, json=body, headers=W)).status == 200
         # Confirmed once: a second confirmation finds nothing to confirm.
-        assert (
-            await c.client.post(f"/api{path.replace('/embed/', '/embeds/', 1)}", headers=W)
-        ).status == 404
+        assert (await c.client.post(confirm, json=body, headers=W)).status == 404
         c.client.session.cookie_jar.clear()
         assert (
             await c.client.get(path, headers={"X-Handoff-Secret": started["secret"]})
@@ -164,12 +163,32 @@ async def test_a_handoff_is_collected_once_and_only_with_its_secret(tmp_path) ->
         ).status == 404
 
 
+async def test_a_handoff_needs_the_code_the_frame_shows(tmp_path) -> None:
+    async with Console(tmp_path, auth=PICK) as c:
+        await _setup(c)
+        started = await (await c.client.post("/embed/qms/handoffs")).json()
+        await _sign_in(c, "bob")
+        confirm = f"/api/embeds/qms/handoffs/{started['id']}"
+        wrong = "0000" if started["code"] != "0000" else "1111"
+        for _ in range(2):
+            refused = await c.client.post(confirm, json={"code": wrong}, headers=W)
+            assert refused.status == 403
+        # A third wrong code ends the handoff: even the right one is too late now.
+        assert (await c.client.post(confirm, json={"code": wrong}, headers=W)).status == 403
+        late = await c.client.post(confirm, json={"code": started["code"]}, headers=W)
+        assert late.status == 404
+
+
 async def test_only_users_the_embed_and_its_agent_are_available_to_may_use_it(tmp_path) -> None:
     async with Console(tmp_path, auth=PICK) as c:
         await _setup(c, available_to=None)  # administrators only
         started = await (await c.client.post("/embed/qms/handoffs")).json()
         await _sign_in(c, "bob")
-        refused = await c.client.post(f"/api/embeds/qms/handoffs/{started['id']}", headers=W)
+        refused = await c.client.post(
+            f"/api/embeds/qms/handoffs/{started['id']}",
+            json={"code": started["code"]},
+            headers=W,
+        )
         assert refused.status == 403
         token = await _connect(c, "alice")
         assert (

@@ -178,6 +178,26 @@ async def test_the_connector_s_settings_hold_in_the_preflight(tmp_path) -> None:
     assert rule.evaluate(_call("shout", "hi")).verdict is PolicyVerdict.DENY  # type: ignore[union-attr]
 
 
+async def test_a_preflight_runs_without_any_sign_in(tmp_path, monkeypatch) -> None:
+    code = _code(tmp_path)
+    catalog = await _catalog(code, {"code": "hello-world"})
+    seen: list[dict] = []
+    preflight = code.preflight
+    monkeypatch.setattr(
+        code,
+        "preflight",
+        lambda config, tool, args: seen.append(config) or preflight(config, tool, args),
+    )
+
+    def signed_in(*_args, **_kwargs):  # type: ignore[no-untyped-def]
+        raise AssertionError("a preflight must not get a turn's sign-in")
+
+    monkeypatch.setattr(catalog, "server_config", signed_in)
+    rule = CodeConnectorApprovalRule(catalog, code, _approvals())
+    assert rule.evaluate(_call("shout", "hi")).verdict is PolicyVerdict.ASK  # type: ignore[union-attr]
+    assert seen and "AIOS_ACCESS_TOKEN" not in seen[0]["env"]
+
+
 async def test_settings_override_the_manifest_but_not_its_refusal(tmp_path) -> None:
     code = _code(tmp_path)
     catalog = await _catalog(code, {"code": "hello-world"})
