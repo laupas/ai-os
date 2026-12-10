@@ -40,6 +40,10 @@ class PermissionSettings:
         own = self._tool_in(spec.permissions, tool) if spec else None
         return own or configured
 
+    def global_tool(self, tool: str) -> ToolApproval | None:
+        """What aios.yaml says for `tool`, whichever agent calls it."""
+        return self._tool_in(self._config(), tool)
+
     def configurable(self, definition: CollectionDefinition) -> bool:
         return self._collections.includes(definition.name)
 

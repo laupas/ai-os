@@ -705,6 +705,8 @@ export interface StoreItem {
   installed: boolean;
   /** A code connector: its server runs on this machine. */
   code: boolean;
+  /** It, or what it brings, starts a program on this machine: a code connector or a command. */
+  runs_program: boolean;
   requires: StoreRequirement[];
   /** The item's and those of the requirements installed with it. */
   variables: VariableFieldRow[];
@@ -749,6 +751,8 @@ export type InstalledVersions = Record<
     source_name?: string | null;
     /** Its source's version is a code connector. */
     code?: boolean;
+    /** Its source's version starts a program here: a code connector or a command. */
+    runs_program?: boolean;
     /** A newer version the source offered when last fetched. */
     latest: string | null;
   }

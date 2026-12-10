@@ -10,8 +10,9 @@ from aios.entities.agents.tool_approval import ToolApproval
 class ToolApprovalRule(ApprovalRule):
     """Asks before a tool set to `ask`, for the calling agent or for all of them.
 
-    Never allows anything itself, so the rules after it still apply to a tool set to
-    `allow`.
+    Never allows anything itself: `allow` only means this rule does not ask. It comes
+    after the rules ai-os keeps itself (`KeptRule`), so an `ask` here never takes the
+    place of their refusal or their own question.
     """
 
     def __init__(self, approvals: PermissionSettings) -> None:

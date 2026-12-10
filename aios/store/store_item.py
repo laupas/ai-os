@@ -41,6 +41,15 @@ class StoreItem(BaseModel):
         config = self.document.get("config") if self.kind is StoreKind.CONNECTOR else None
         return str(config[CODE_KEY]) if isinstance(config, dict) and CODE_KEY in config else None
 
+    @property
+    def runs_program(self) -> bool:
+        """Whether installing it starts a program from the source on this server: a
+        code connector, or a connector with a `command` (a stdio server)."""
+        if self.code_folder is not None:
+            return True
+        config = self.document.get("config") if self.kind is StoreKind.CONNECTOR else None
+        return isinstance(config, dict) and "command" in config
+
     def requires(self) -> list[StoreRef]:
         """What it needs besides itself: what its `store:` block names, an agent's
         connectors and skills, a trigger's agent. In that order, without repeats."""

@@ -19,3 +19,9 @@ class StorePlan(BaseModel):
     @property
     def code(self) -> bool:
         return any(i.code_folder is not None for i in self.install)
+
+    @property
+    def runs_program(self) -> bool:
+        """Whether it brings a program that runs on this server (`StoreItem.runs_program`),
+        which needs the administrator's trust in the source."""
+        return any(i.runs_program for i in self.install)

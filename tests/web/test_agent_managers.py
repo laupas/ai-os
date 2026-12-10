@@ -145,6 +145,58 @@ async def test_what_an_administrator_granted_stays_when_a_manager_edits(tmp_path
         assert r.status == 200
 
 
+async def test_a_manager_does_not_open_an_admins_agent_to_their_own_group(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        await _manager(c)
+        await c.agent_world.update(
+            "calendar", builtin_tools=["WebSearch"], available_to=["group:owner"]
+        )
+        h = c.headers(BOB, write=True)
+        opened = await c.client.put(
+            "/api/agents/calendar",
+            json={"available_to": ["group:owner", "group:member"]},
+            headers=h,
+        )
+        assert opened.status == 403, await opened.text()
+        assert "only an administrator opens this agent" in await opened.text()
+        # Once it holds nothing beyond the manager's reach, they may open it.
+        await c.agent_world.update("calendar", builtin_tools=[], connectors={"weather": None})
+        ok = await c.client.put(
+            "/api/agents/calendar", json={"available_to": ["group:member"]}, headers=h
+        )
+        assert ok.status == 200, await ok.text()
+
+
+async def test_a_manager_does_not_loosen_by_removing_a_setting(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        await _manager(c)
+        await c.agent_world.update(
+            "calendar",
+            connectors={"weather": None},
+            permissions={"mcp__weather__alert": "deny", "mcp__weather__read": "ask"},
+        )
+        h = c.headers(BOB, write=True)
+        removed = await c.client.put(
+            "/api/agents/calendar",
+            json={"permissions": {"mcp__weather__read": "ask"}},
+            headers=h,
+        )
+        assert removed.status == 403
+        assert "only an administrator loosens" in await removed.text()
+        softer = await c.client.put(
+            "/api/agents/calendar",
+            json={"permissions": {"mcp__weather__alert": "ask", "mcp__weather__read": "ask"}},
+            headers=h,
+        )
+        assert softer.status == 403
+        stricter = await c.client.put(
+            "/api/agents/calendar",
+            json={"permissions": {"mcp__weather__alert": "deny", "mcp__weather__read": "deny"}},
+            headers=h,
+        )
+        assert stricter.status == 200, await stricter.text()
+
+
 async def test_skill_managers_read_the_agents_but_do_not_change_them(tmp_path) -> None:
     async with Console(tmp_path) as c:
         await c.grant("member", Permission.MANAGE_SKILLS)

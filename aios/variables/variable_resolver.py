@@ -10,10 +10,35 @@ from aios.variables.secret_box import SecretBox
 
 REFERENCE = re.compile(r"\$\{(file:)?([A-Za-z_][A-Za-z0-9_]*)\}")
 
+# ai-os's own secrets: what signs it in to Claude and its channels, opens what it
+# stores, or reaches its configuration's remote. A connector's or webhook's
+# `${NAME}` never reads them, as a variable or from the environment: a config that
+# asks for one (from the Store, or the configurator) would carry it off.
+RESERVED = frozenset(
+    {
+        "AIOS_SECRETS_KEY",
+        "AIOS_SECRETS_KEY_PREVIOUS",
+        "AIOS_CONFIG_TOKEN",
+        "AIOS_CONFIG_SSH_KEY",
+        "AIOS_OWNER_PASSWORD",
+        "AIOS_INITIAL_CONFIG",
+        "ANTHROPIC_API_KEY",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "SLACK_BOT_TOKEN",
+        "SLACK_APP_TOKEN",
+        "TEAMS_APP_PASSWORD",
+        "RESEND_API_KEY",
+        "OPENAI_API_KEY",
+        "AZURE_OPENAI_API_KEY",
+    }
+)
+
 
 class VariableResolver:
     """Fills `${NAME}` and `${file:NAME}` into connector configs, from the
-    variables set in the console, else from the process environment.
+    variables set in the console, else from the process environment. ai-os's own
+    secrets (`RESERVED`) are never filled in: `value_of` is for ai-os itself,
+    `shared_value_of` for what it hands on.
 
     `${file:NAME}` becomes the path of a file holding the value, written (mode
     0600) only when the value changed since it was last written: an MCP server that
@@ -42,6 +67,10 @@ class VariableResolver:
             return os.environ.get(name)
         return self._box.decrypt(variable.value) if variable.secret else variable.value
 
+    def shared_value_of(self, name: str) -> str | None:
+        """The value a connector or webhook may get: None for ai-os's own secrets."""
+        return None if name in RESERVED else self.value_of(name)
+
     def source_of(self, name: str) -> str | None:
         """`variable`, `environment`, or None when `name` is set in neither."""
         if self._variables.get(name) is not None:
@@ -59,7 +88,7 @@ class VariableResolver:
         return set()
 
     def missing(self, value: Any) -> list[str]:
-        return sorted(n for n in self.references(value) if self.value_of(n) is None)
+        return sorted(n for n in self.references(value) if self.shared_value_of(n) is None)
 
     def forget(self, name: str) -> None:
         """Removes the file written for `name`, if any."""
@@ -68,7 +97,7 @@ class VariableResolver:
 
     def _replace(self, match: re.Match[str]) -> str:
         as_file, name = match.group(1), match.group(2)
-        value = self.value_of(name)
+        value = self.shared_value_of(name)
         if value is None:
             return match.group(0)  # left visible, so the failure names what is missing
         return str(self._file_for(name, value)) if as_file else value

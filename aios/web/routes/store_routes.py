@@ -100,6 +100,7 @@ class StoreRoutes(WebRoutes):
                 "copy_of": record.copy_of,
                 "latest": latest if StoreVersion.newer(latest, record.version) else None,
                 "code": bool(offered and offered.code_folder is not None),
+                "runs_program": bool(offered and offered.runs_program),
                 "linked": True,
             }
         for listing in listings.values():
@@ -117,6 +118,7 @@ class StoreRoutes(WebRoutes):
                     "latest": None,
                     "offered": item.meta.version,
                     "code": item.code_folder is not None,
+                    "runs_program": item.runs_program,
                     "linked": False,
                 }
         return web.json_response(rows)
@@ -282,6 +284,7 @@ class StoreRoutes(WebRoutes):
             # Its own, which a copy reads under names of its own (`StoreConnectorCopy`).
             "own_variables": [v.variable for v in item.meta.variables],
             "code": plan.code,
+            "runs_program": plan.runs_program,
             "requires": [
                 {
                     "kind": ref.kind.value,

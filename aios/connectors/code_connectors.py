@@ -126,7 +126,7 @@ class CodeConnectors:
             return env
         for field in manifest.variables:
             name = names.get(field.variable, field.variable)
-            unset = self._resolver.value_of(name) is None
+            unset = self._resolver.shared_value_of(name) is None
             if field.default is not None and unset and env.get(field.variable) == f"${{{name}}}":
                 env[field.variable] = field.default
         return env

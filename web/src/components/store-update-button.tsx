@@ -26,7 +26,7 @@ export function StoreUpdateButton({ kind, id, onDone }: { kind: StoreKind; id: s
   const { data } = useInstalledVersions();
   const row = data?.[`${kind}:${id}`];
   const update = useMutation({
-    mutationFn: () => api<StoreInstallResult>("POST", "/api/store/update", { kind, id, trust_code: Boolean(row?.code) }),
+    mutationFn: () => api<StoreInstallResult>("POST", "/api/store/update", { kind, id, trust_code: Boolean(row?.runs_program) }),
     onSuccess: async (result) => {
       toast.success(`${id} is ${result.version ? v(result.version) : "the template"} now.`);
       await Promise.all(["store", "connectors", "agents", "skills"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
@@ -65,7 +65,11 @@ export function StoreUpdateButton({ kind, id, onDone }: { kind: StoreKind; id: s
     const body = [
       `This replaces ${id} with ${from} from ${row.source.replace(/^https?:\/\//, "")}, and with it any change made to it here.`,
       KEPT[kind],
-      row.code ? "It is a code connector: its code is copied again from the source and runs on this server." : "",
+      row.code
+        ? "It is a code connector: its code is copied again from the source and runs on this server."
+        : row.runs_program
+          ? "It starts a program from its source on this server."
+          : "",
     ];
     if (await confirm({ title: `${verb.replace(/ to .*/, "")} ${id}?`, body: body.filter(Boolean).join(" "), action: verb, destructive: !row.latest }))
       update.mutate();

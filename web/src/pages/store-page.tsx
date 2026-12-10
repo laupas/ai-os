@@ -265,7 +265,7 @@ function ItemCard({ item, sources, onInstall, onCopy }: { item: StoreItem; sourc
                 Update to {v(item.version)}
               </Badge>
             ) : null}
-            {item.code ? (
+            {item.runs_program ? (
               <Badge variant="warning" className="gap-1">
                 <Code2 /> runs code
               </Badge>
@@ -512,15 +512,22 @@ function InstallForm({ item, copy, sources, onDone }: { item: StoreItem; copy: b
           })}
         </div>
       ) : null}
-      {item.code ? (
+      {item.runs_program ? (
         <div className="space-y-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm">
           <div className="flex items-center gap-2 font-medium text-destructive">
             <AlertTriangle className="size-4" /> This runs code on this server
           </div>
-          <p>
-            A code connector is a program from this source, copied into your configuration repository and started by ai-os. It sees only the variables
-            it declares, but it runs with ai-os's network access. Install it only from a source you trust, and read its code first.
-          </p>
+          {item.code ? (
+            <p>
+              A code connector is a program from this source, copied into your configuration repository and started by ai-os. It sees only the variables
+              it declares, but it runs with ai-os's network access. Install it only from a source you trust, and read its code first.
+            </p>
+          ) : (
+            <p>
+              This connector starts a program on this server, the command its source names. Install it only from a source you trust, and read its
+              configuration first.
+            </p>
+          )}
           <CheckRow label="I trust this source to run code on this server" checked={trusted} onChange={setTrusted} />
         </div>
       ) : null}
@@ -528,7 +535,7 @@ function InstallForm({ item, copy, sources, onDone }: { item: StoreItem; copy: b
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" variant={replacing && (copy || !item.update_available) ? "destructive" : "default"} disabled={install.isPending || (item.code && !trusted)}>
+        <Button type="submit" variant={replacing && (copy || !item.update_available) ? "destructive" : "default"} disabled={install.isPending || (item.runs_program && !trusted)}>
           <Download /> {install.isPending ? "Installing…" : verb}
         </Button>
       </div>

@@ -10,14 +10,15 @@ channel (web, Slack, Teams) ──► Gateway ──► Engine (Claude Agent SDK
         └─────┘                                    ├► skills
                                                    ├► connectors (MCP servers)
                                                    └► ai-os tools (in-process MCP server "aios")
-                                                        send_message ─► policy ─► approval ─► Signal / mail
+                                                        send_message ─► policy ─► approval ─► Signal / mail / Teams
                                                         send_webhook ─► policy ─► approval ─► webhook destinations
                                                         data_*       ─► policy ─► approval ─► storage
 ```
 
 - **Channels** are where people talk to ai-os: the web console (typed or spoken),
   Slack and Microsoft Teams. A conversation can live on several at once.
-- **Senders** deliver messages to people elsewhere: Signal, mail (through Resend).
+- **Senders** deliver messages to people elsewhere: Signal, mail (through Resend),
+  and Teams (into the person's own chat with the bot).
 - **Webhooks** post to named destinations (an n8n flow, Home Assistant, a chat's
   incoming webhook), each with its own URL, headers and body template.
 - **Agents** do the work: an orchestrator answers every turn and delegates to the
@@ -33,9 +34,12 @@ channel (web, Slack, Teams) ──► Gateway ──► Engine (Claude Agent SDK
   the trigger's webhook, as a user, opening the conversation wherever that user
   can be reached.
 - **Memories** keep what a user asked to remember. Each belongs to one user, whose
-  turns alone see it, or is shared with every user; agents save shared ones only
-  with an administrator's approval. Shared preferences and the user's own go into
-  the system prompt.
+  turns alone see it, to a [team](#teams), or is shared with every user; agents save
+  shared and team ones only with approval. Shared and team preferences and the
+  user's own go into the system prompt.
+- **Teams** are people who work together: they share memories, conversations,
+  trigger runs, and the agents and connectors made available to the team. A team
+  gives no right; rights come only from groups.
 - **Voice**: voice notes on Slack and Teams, the console's Voice page and the chat's
   microphone (which dictates into the message box) are transcribed and handled like
   typed messages, for people with the `voice` permission. Settings → Voice chooses who
@@ -139,7 +143,7 @@ interrupted, nothing else. Everything in `./data` stays as it is: an update neve
 changes your agents, skills, connectors, triggers, users or Variables. The agents
 that ship with ai-os only seed an empty installation, and a setting that was renamed
 is still read under its old name. Before a bigger jump, copy `./data` (with ai-os
-stopped), or push the configuration to a remote (Settings → Git) so it is off the
+stopped), or push the configuration to a remote (Settings → Branches) so it is off the
 machine anyway.
 
 The image is `ghcr.io/laupas/ai-os` (amd64 and arm64): `:latest` follows `main`, and
@@ -184,7 +188,7 @@ update anything on its own.
 
 | Key | What |
 |---|---|
-| `channels` | which channels are on: `web`, `slack`, `teams`, `signal`, `mail`, `webhook` (their tokens are Variables) |
+| `channels` | which channels are on: `web`, `slack`, `teams`, `embed`, `signal`, `mail`, `webhook` (their tokens are Variables) |
 | `timezone` | for triggers and dates in prompts (`Europe/Zurich`) |
 | `owner` | the first user, created once when there is none |
 | `web` | port, `auth` (the login, see below), `public_url` for OAuth redirects |
@@ -193,6 +197,11 @@ update anything on its own.
 | `permissions` | what every agent may do (see Permissions below): a tool, or `mcp__<connector>__*`, to `ask`, `allow` or `deny`; a collection as `data:<name>` to `none`, `read`, `ask` or `write`; one not named is `none`. Formerly `approval.tools` and `collection_access`, still read |
 | `files` | `read_roots` and `write_roots` for the built-in file tools |
 | `triggers` | `enabled` (off: no trigger runs, on time or by webhook), `tick_seconds`; until 2026-11-23 `scheduler`, still read |
+| `store`, `store_updates` | the Store's sources, and the scheduled check for newer versions (see [Store](#store)) |
+| `aios_updates` | the weekly check for a newer ai-os (see [Updating](#updating)) |
+| `rate_limits` | requests a minute per address and per user (see [Web console and login](#web-console-and-login)) |
+| `api_docs` | `enabled`: the Swagger page for administrators (see [API docs](#api-docs)) |
+| `mcp_servers`, `connectors` | older places for connectors and a code connector's fixed settings: moved into the configuration on the first start after, not read again |
 
 Every section can be edited on the console's Settings page. Start
 from `aios.example.yaml`: put it at `<data>/config.yaml` before the first start, which
@@ -228,7 +237,9 @@ connectors. A few are less separate than they look:
   available only to their own groups or `everyone`. Fixed agents (orchestrator,
   configurator, triggers, memory, messenger) stay with administrators, as does
   bringing back an earlier version of an agent. What an administrator granted
-  stays when such a person edits the agent.
+  stays when such a person edits the agent, but they open it to more people only
+  if it holds nothing they could not have granted, and removing an administrator's
+  "always ask" or "never" counts as loosening it.
 - **`manage_triggers`** without `administer` covers only triggers that run for
   oneself: a run acts with its user's rights.
 - **`manage_connectors`** is as good as `administer`: a connector can run a program
@@ -238,7 +249,7 @@ connectors. A few are less separate than they look:
 Default groups (created on the first start): `owner` (Administrators: everything),
 `member` (Members: may chat; where new people go), `trusted_contact` (Trusted
 contacts: may be messaged without approval). Edit them, or add your own, under
-Settings -> Groups, where you also pick the members. Groups live in the
+Settings → Groups, where you also pick the members. Groups live in the
 configuration repository (`groups/<id>.yaml`); who is in one is kept on each user
 (`group_ids`). A group is not deleted while it has members, and no change is
 accepted that would leave nobody able to administer ai-os. On every start the
@@ -250,6 +261,30 @@ With single sign-on, groups can also follow the provider's groups: see
 
 `everyone` is a built-in group everybody is in. It grants no permission; it is
 there for [who may use what](#who-may-use-what).
+
+### Teams
+
+A **team** is people who work together and share things; unlike a group it gives
+no right. Administrators manage teams under Settings → Teams (`teams/<id>.yaml` in the
+configuration repository; who is in one is kept on each user, `team_ids`). A team
+shares:
+
+- **memories**: a memory can belong to a team instead of a user; its members see
+  and write it, and its preferences go into their turns. An agent's write to one is
+  asked like a shared one.
+- **conversations**: a participant shares a conversation with their own teams;
+  members read it and its documents, and writing in it makes them participants.
+  Only participants share it further or delete it.
+- **trigger runs**: a trigger may name a team its user is in, and each run's
+  conversation is shared with it (checked on save and on every run).
+- **agents, connectors, runners and embedded chats**: `team:<id>` in their
+  **Available to** list.
+- **messages**: `send_message` takes a team (`team:<id>` or its name) and sends to
+  each member who has an account on the chosen channel, asked once unless every one
+  of them may receive messages without approval.
+
+With single sign-on, `team_map` fills teams from the provider's groups, like
+`group_map` (see [Single sign-on](#single-sign-on)).
 
 Earlier versions had roles instead; on the first start of this one each role
 becomes a group of the same id, with its permissions and holders (one commit).
@@ -265,14 +300,21 @@ by the Dockerfile. What each person sees depends on their permissions:
 | Voice | hands-free talking: speech is transcribed, the reply read aloud, "stop" cuts it off; needs `voice` |
 | Approvals | open approval requests, answered here or on Slack and Teams |
 | Triggers | create, edit, switch off, run now; turn on a trigger's webhook and renew its token; one's own only without `administer` |
-| Memories | what ai-os remembers: one's own and the shared ones; everyone's for administrators |
+| Memories | what ai-os remembers: one's own, their teams' and the shared ones; everyone's for administrators |
 | Agents, Skills | prompts, models and grants; instructions |
+| Store | installing and updating agents, skills, connectors and triggers from git sources; administrators |
 | Connectors | MCP servers and code connectors, starting and signing in; users without `manage_connectors` see only their own sign-ins |
 | Variables | values and secrets for connectors, channels and webhooks |
 | Usage | tokens, cost (Claude's estimate at API prices), turns, conversations, triggers and memories per user and day, by agent, connector, model, channel and trigger; one's own only without `administer`, and administrators may delete recorded usage by month (`<data>/usage/`, one file per month, no message text) |
 | Audit | who changed what when, settings and configuration commits together |
 | Logs, Health | the instance's log, and what is running (channels, connectors, Claude sign-in) |
-| Settings | Claude, Channels (with Webhooks), General, Agents, Approvals, Login, Files, Data access, Users, Groups, Repository (the configuration files, editable), Branches, aios.yaml |
+| Settings | AI: Claude, Agents, Permissions (tools, data and the approval timeout), Runners. Access: Login, Users, Groups, Teams, Security. System: General (time zone, triggers, rate limits, API docs), Channels (with Webhooks and Embedded chats), Voice, Files, Backup, Updates. Configuration: Repository (the configuration files, editable), Branches (with the remote), aios.yaml |
+| Appearance | light or dark and the colour theme, kept with one's account (in the menu under one's name) |
+
+Every list has a search box and, behind **Filters**, facets (several values each)
+and an order. Search, filters, order and page are kept in the address
+(`#/connectors?states=on`), so a reload, the back button or a shared link keeps them;
+`/` jumps to the search box.
 
 The console either signs people in itself, or trusts a **login proxy** in front of
 it and checks again who is asking, since anything on the same network may reach the
@@ -299,7 +341,7 @@ session can be ended:
   worth nothing afterwards;
 - **Browsers** (under your name in the menu) lists where you are signed in, with
   the browser, address and last use, and signs out one or all others;
-- an administrator sees a person's browsers on their page under Settings -> Users
+- an administrator sees a person's browsers on their page under Settings → Users
   and signs them out everywhere;
 - a new password ends that user's other sessions, and deleting a user ends all of
   theirs; someone who leaves every group that may chat is refused at once.
@@ -337,9 +379,9 @@ in memory: per client address for what anyone can reach without signing in (the
 login routes 20 a minute, webhooks 30, and an address is blocked for 15 minutes
 after 10 wrong webhook tokens), and per user after signing in (20 messages, voice
 notes or trigger runs a minute, 600 reads, 120 other changes). Change them under
-Settings -> General -> Rate limits, or `rate_limits` in `aios.yaml` (`enabled:
+Settings → General → Rate limits, or `rate_limits` in `aios.yaml` (`enabled:
 false` turns them off); they apply at once. The limit on messages, what costs
-tokens, can also be set per group (Settings -> Groups, "Messages per minute"); a
+tokens, can also be set per group (Settings → Groups, "Messages per minute"); a
 user in several groups gets the most generous one set, a user in none that sets
 one the general limit. The client's address is taken from `CF-Connecting-IP`, `X-Real-IP` or
 `X-Forwarded-For` only on a connection from `web.trusted_proxies` (private
@@ -410,7 +452,7 @@ web:
 2. Set the client secret as a Variable (Settings → Variables) under the name in
    `client_secret_variable`; it is never written into `aios.yaml`.
 3. Give everyone who should get in a `web` account with the address they sign in
-   with (Settings → People), then switch under Settings → Login. Saving is refused
+   with (Settings → Users), then switch under Settings → Login. Saving is refused
    while the secret is unset or the provider cannot be reached.
 
 **New people on their first sign-in**: with `create_users: true`, an address the
@@ -457,6 +499,10 @@ Login offers the values providers sent lately, so nothing has to be typed.
   `groups` with the group names.
 - **Google** sends no groups; set people's groups under Users.
 
+`team_map` does the same for [teams](#teams), with the same claim: a mapped team is
+added or taken away on every sign-in, teams given by hand stay. A team gives no
+right, so any team may be mapped.
+
 A group that administers ai-os, manages users or manages connectors is never filled from a token
 (Settings refuse such a mapping), or whoever controls the provider's groups would
 control ai-os. A mapped group that chats lets a known person sign in even if they
@@ -481,14 +527,22 @@ the host and restart.
 - On Teams, a personal or group chat is one conversation until `/new`; in a team,
   each post that mentions the bot is a thread. Quoting an earlier message goes back
   to its conversation.
-- Agents can search the user's earlier conversations (`conversation_search`).
+- Agents can search the user's earlier conversations, and those shared with their
+  teams (`conversation_search`).
+- A conversation can be shared with the participant's [teams](#teams) from the
+  chat; their members then read it and may write in it.
+- A message an agent sends on Teams (`send_message` via `teams`) opens a
+  conversation of the recipient's own in their chat with the bot, so their reply
+  has the message as context.
 - Agents can make documents (`create_artifact`), such as the report of a run: an
   HTML page or Markdown, kept with the conversation and deleted with it. The web
   console shows it as a card with a preview; Slack gets it as a file in the thread
   (needs `files:write`, else a link); Teams and other channels get a link to the
   conversation in the console (`web.public_url`). A page runs sandboxed in an origin
   of its own: it can load scripts from cdn.jsdelivr.net and cdnjs.cloudflare.com,
-  but reaches neither the console nor its session, and can send nothing anywhere.
+  but reaches neither the console nor its session, and cannot fetch or post
+  anything itself. It may open links and windows (a click on one can still carry
+  what is in its address elsewhere), so treat a page like any link an agent writes.
 
 ### ai-os tools
 
@@ -498,13 +552,14 @@ is its permissions on each collection. All pass the approval policy like any too
 
 | Tool | Does | Approval |
 |---|---|---|
-| `send_message` | sends a Signal or mail message to a known user | asked, unless the recipient has `receive_unapproved` |
+| `send_message` | sends a Signal, mail or Teams message to a known user, or to each member of a team | asked, unless the recipient (every member, for a team) has `receive_unapproved` |
 | `send_webhook` | posts to a webhook destination | per destination: ask, allow or deny |
 | `ask_human` | asks the user to choose between options and waits | none |
 | `data_list_collections`, `data_query`, `data_get` | read stored data (users, triggers, memories, …) | as the agent's `data:<collection>` permission allows |
 | `data_put`, `data_delete` | change stored data | asked, except a user's own memories with `write`; refused below `ask` |
 | `config_list`, `config_get`, `config_put`, `config_delete` | read and change agents, skills and connectors | only the `ai-os-configurator`, and every change is asked of an administrator |
-| `conversation_search` | the user's own earlier conversations | none |
+| `conversation_search` | the user's own earlier conversations and their teams' | none |
+| `run_remote_agent` | hands a task to an agent that runs on a [runner](#runners) | the runner's placement and the agent's grants |
 | `read_logs` | ai-os's own log lines | none |
 | `create_artifact` | an HTML or Markdown document in the conversation, e.g. a report | none |
 
@@ -524,15 +579,17 @@ Each granted tool, or a whole connector, can also be set on the agent to **alway
 ask** or **no approval**, overriding Settings → Permissions for that agent (but not a
 tool denied there). "No approval" skips only the questions that are configured; the
 ones ai-os always asks (configuration changes, messages to people who need one, data
-and webhooks set to ask) still come.
+and webhooks set to ask) still come. "Always ask" never replaces those: what ai-os
+refuses stays refused, and its own questions go to their own approvers.
 
 A conversation can skip the orchestrator: a new web chat has a **Talk to** picker,
 and a trigger an **Agent** field.
 
 ### Who may use what
 
-Every agent and connector has an **Available to** list (on its page): groups,
-written `group:<id>`, or `everyone`. Never single people: give them a group.
+Every agent and connector (and runner and embedded chat) has an **Available to**
+list (on its page): groups, written `group:<id>`, [teams](#teams), written
+`team:<id>`, or `everyone`. Never single people: give them a group or a team.
 Administrators may use everything. Without a list, or with an empty
 one, only administrators may: that is how a new agent or connector, or one installed
 from the Store, starts.
@@ -604,7 +661,8 @@ ai-os, as before. The orchestrator hands such an agent work with `run_remote_age
 instead of `Task`; a conversation started with it runs there whole.
 
 Only the Claude CLI runs on the runner. The SDK client stays in ai-os, so every tool
-call is decided here, approvals included, and ai-os's own tools run here. Connectors
+call is decided here, approvals included, and ai-os's own tools run here, each call
+only after ai-os allowed that very call. Connectors
 are not used on a runner: their secrets and sign-ins stay in ai-os. The Claude
 credentials travel sealed to the runner's key (X25519, ChaCha20-Poly1305) and live
 there only in the CLI's environment.
@@ -646,8 +704,9 @@ agent. What is there already is kept, never overwritten; the item itself is
 replaced only on **Reinstall**. The install asks for the values the item names
 (an OAuth client, a token) and saves them as Variables, and a connector's config
 goes through the same secret check as a save on the Connectors page. A trigger is
-added for whoever installs it. A code connector is copied into `code/` only after
-you confirm you trust the source: it is a program that runs on this server.
+added for whoever installs it. A code connector, or a connector that starts a
+command (`npx …`, `uvx …`), is installed only after you confirm you trust the
+source: it is a program that runs on this server.
 
 **Versions and updates**: ai-os records which source and version each item came
 from, in `.aios-store.yaml` in the configuration repository. When a source offers a
@@ -658,7 +717,8 @@ fetches the sources on a schedule (daily, weekly, every few hours, or any cron
 expression, in the `timezone`) and tells the owners on Slack or Teams about newer
 versions, each version once. With `mode: update` it installs them itself first,
 keeping what **Update** keeps, and says what it installed. It leaves two kinds for
-a person and says why: a code connector, unless `include_code` is set, and an item
+a person and says why: a code connector or one that starts a command, unless
+`include_code` is set, and an item
 whose new version asks for a Variable that has no value yet. A trigger is never
 updated. **Check now** runs it at once; the card shows the next run and what the
 last one found. State (last run, what was told) is in `<data>/store-updates.json`.
@@ -871,7 +931,8 @@ enabled: true
 - `{{field}}` is a value the agent gives; every field a template uses must be
   declared in `fields`, and the agent's values are checked against that schema
   before anyone is asked to approve.
-- `${NAME}` is a Variable. Both are filled in one pass, so a field holding
+- `${NAME}` is a Variable (never one of ai-os's own secrets, see
+  [Connectors and variables](#connectors-and-variables)). Both are filled in one pass, so a field holding
   `${SECRET}` stays literal text: an agent cannot pull a secret into a request.
 - In the URL a field is percent-encoded; in a header it loses its line breaks. A
   body that is a string is sent as written (a form, plain text); set `Content-Type`
@@ -961,6 +1022,7 @@ in the console, in a tab of their own.
 A trigger is a prompt ai-os runs by itself for one user: on cron times (**Repeat**),
 once (**Once**), or when a program calls its webhook. Each run is a new conversation
 for that user, opened wherever they can be reached, and runs with their permissions.
+With a **team** (one the user is in), each run's conversation is shared with it.
 Manage them on the Triggers page, or ask the `triggers` agent ("remind me tomorrow
 at 9 to …"). Until 2026-11-23 they were called schedules: the first start after the
 update moves `schedules/` to `triggers/` and the `scheduler` agent to `triggers` in
@@ -1058,7 +1120,13 @@ it. A connector does nothing until an agent is granted it.
 - **Variables** hold what connectors need: `${NAME}` in a connector's settings for a
   value, `${file:NAME}` for a server that wants the path of a file holding it (a JSON
   key file). Secrets are encrypted with `AIOS_SECRETS_KEY` and never shown again.
-  The process environment is the fallback.
+  The process environment is the fallback. ai-os's own secrets are never filled
+  in, as a Variable or from the environment: `AIOS_SECRETS_KEY` (and `_PREVIOUS`),
+  `AIOS_CONFIG_TOKEN`, `AIOS_CONFIG_SSH_KEY`, `AIOS_OWNER_PASSWORD`,
+  `AIOS_INITIAL_CONFIG`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`,
+  `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, `TEAMS_APP_PASSWORD`, `RESEND_API_KEY`,
+  `OPENAI_API_KEY` and `AZURE_OPENAI_API_KEY`. A connector that needs such a
+  service gets a key of its own under another name.
   - A `${file:…}` value is a decrypted copy on disk, outside the data dir (by default
     in the system's temporary folder; an older ai-os's `<data>/variable-files` is
     removed at start). Best point `AIOS_VARIABLE_FILES_DIR` at a tmpfs, as the
@@ -1113,6 +1181,8 @@ triggers, groups, webhooks, code connectors) is one git repository at `<data>/co
 | `connectors/<name>.yaml` | description, enabled, and the MCP config (`${VAR}` for secrets) |
 | `triggers/<id>.yaml` | the trigger; when it last fired is runtime state, outside git |
 | `groups/<id>.yaml` | a group's name, description and permissions |
+| `teams/<id>.yaml` | a team's name and description |
+| `embeds/<name>.yaml` | an embedded chat |
 | `webhooks/<name>.yaml` | a webhook destination (`${VAR}` for secrets) |
 | `code/<name>/` | a code connector: `connector.yaml`, `server.py` |
 
@@ -1121,7 +1191,7 @@ triggers, groups, webhooks, code connectors) is one git repository at `<data>/co
   and edits the files themselves, on any branch.
 - Commits made outside ai-os (an editor, a terminal) are picked up within seconds;
   a commit that does not load is ignored and logged.
-- **Branches** (Settings → Git): each is a whole version of the configuration. ai-os
+- **Branches** (Settings → Branches): each is a whole version of the configuration. ai-os
   runs the one checked out; switch, compare, merge, delete. A conflicting merge is
   undone and names its files.
 - **Remote**: push to a private repository, signed in with an SSH deploy key ai-os
@@ -1231,7 +1301,8 @@ dir), sign in as the owner, and restore there.
 ## Slack app
 
 Socket Mode, bot scopes `chat:write`, `im:history`, `channels:history`,
-`groups:history`, `mpim:history` (and optionally `chat:write.customize`, `users:read`,
+`groups:history`, `mpim:history` (and optionally `files:read` for voice notes and
+images, `chat:write.customize` and `users:read` to show a person's name and picture,
 and `files:write` for artifacts as files);
 events `message.im`, `message.channels`, `message.groups`, `message.mpim`;
 interactivity on. A Slack user can talk to ai-os once their Slack id is a `slack`
@@ -1257,6 +1328,10 @@ A Teams user can talk to ai-os once their Microsoft Entra object id is a `teams`
 account of a user with the `chat` permission. In a team, mention the bot to start a
 thread; a personal or group chat is one conversation until someone writes `/new`.
 Trigger runs reach a user in their personal chat with the bot.
+
+Teams is also a sender: with the channel on, agents can `send_message` via `teams`.
+The message goes to the recipient's personal chat with the bot (the app must be
+installed for them) and opens a conversation there, so a reply continues it.
 
 ## Signal and mail
 

@@ -4,6 +4,7 @@ from aios.approvals.deny_list_rule import DenyListRule
 from aios.approvals.file_access_rule import FileAccessRule
 from aios.approvals.file_root_guard import FileRootGuard
 from aios.approvals.host_access_rule import HostAccessRule
+from aios.approvals.kept_rule import KeptRule
 from aios.approvals.known_tools_rule import KnownToolsRule
 from aios.approvals.rule_based_approval_policy import RuleBasedApprovalPolicy
 from aios.approvals.tool_approval_rule import ToolApprovalRule
@@ -12,8 +13,11 @@ from aios.approvals.tool_approval_rule import ToolApprovalRule
 class ApprovalPolicyContainer(containers.DeclarativeContainer):
     """General rules first (unknown or denied tools refused, files kept in their
     folders), then the agent's grants and the code connectors' own approvals, then
-    the tools set to `ask`, then the rules other domains contribute. A turn on a
-    runner is held to its host scope after its grants, before the other questions.
+    the rules other domains contribute and ai-os keeps itself, then the tools set to
+    `ask`. A kept rule's refusal or question decides before an `ask` setting could
+    put the call to any approver (`KeptRule`); its yes still leaves the `ask`. A
+    turn on a runner is held to its host scope after its grants, before the other
+    questions.
 
     The grants come before any question, so a tool an agent was not granted is
     refused rather than put to a human."""
@@ -45,8 +49,8 @@ class ApprovalPolicyContainer(containers.DeclarativeContainer):
                 files,
                 *grants,
                 host,
+                *(KeptRule(rule) for rule in extra),
                 ask,
-                *extra,
             ],
             known_tools_rule,
             deny_list_rule,

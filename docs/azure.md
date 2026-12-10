@@ -213,7 +213,7 @@ console listening on 8080. Then open `$URL`, sign in with Microsoft, and look at
 the **Health** page: Claude's sign-in, the channels, the connectors.
 
 Turn on channels under Settings → Channels, set up the configuration remote under
-Settings → Git if you did not in step 5, and continue as in the
+Settings → Branches if you did not in step 5, and continue as in the
 [Quick start](../README.md#quick-start-docker).
 
 ## Your own domain

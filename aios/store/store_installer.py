@@ -150,8 +150,8 @@ class StoreInstaller:
         item = plan.item
         if self.installed(item) and not replace:
             raise StoreError(f"{item.kind.value} {item.id} is installed already", conflict=True)
-        if plan.code and not trust_code:
-            raise StoreError("this installs a code connector: a program that runs on this server")
+        if plan.runs_program and not trust_code:
+            raise StoreError("this installs a connector that runs a program on this server")
         files = {
             i.code_name: await asyncio.to_thread(self._code_files, i)
             for i in plan.install

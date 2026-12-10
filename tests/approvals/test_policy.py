@@ -1,3 +1,5 @@
+from aios.agents.agent_catalog import AgentCatalog
+from aios.approvals.approval_policy_container import ApprovalPolicyContainer
 from aios.approvals.deny_list_rule import DenyListRule
 from aios.approvals.known_tools_rule import KnownToolsRule
 from aios.approvals.permission_settings import PermissionSettings
@@ -6,14 +8,17 @@ from aios.approvals.rule_based_approval_policy import RuleBasedApprovalPolicy
 from aios.approvals.tool_approval_rule import ToolApprovalRule
 from aios.approvals.tool_call import ToolCall
 from aios.config.app_config import AppConfig
+from aios.config.files_config import FilesConfig
 from aios.entities.agents.agent import Agent
 from aios.entities.agents.data_access import DataAccess
 from aios.entities.agents.tool_approval import ToolApproval
+from aios.entities.users.permission import Permission
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
 from aios.storage.collection_definition import CollectionDefinition
 from aios.storage.configurable_collections import ConfigurableCollections
 from aios.storage.in_memory_document_store import InMemoryDocumentStore
+from aios.tools.config_change_approval_rule import ConfigChangeApprovalRule
 
 USER = User(id="u", name="U")
 ASK, ALLOW, DENY = PolicyVerdict.ASK, PolicyVerdict.ALLOW, PolicyVerdict.DENY
@@ -107,3 +112,44 @@ async def test_a_global_deny_holds_for_every_agent() -> None:
         {"tools": {"mcp__x__send": "deny"}}, trusted={"mcp__x__send": "allow"}
     )
     assert _policy(approvals).evaluate(_call("mcp__x__send", "trusted")).verdict is DENY
+
+
+async def _kept_policy(config: dict) -> RuleBasedApprovalPolicy:
+    """The container's own order, with the configurator's rule as the kept one."""
+    container = ApprovalPolicyContainer(
+        tool_approvals=await _approvals(config),
+        files_config=lambda: FilesConfig(),
+        builtin_tools=lambda: [],
+        tool_prefixes=lambda: ["mcp__aios__"],
+        extra_rules=[ConfigChangeApprovalRule()],
+    )
+    return container.policy()
+
+
+async def test_an_ask_setting_never_opens_what_a_kept_rule_refuses() -> None:
+    policy = await _kept_policy({"tools": {"mcp__aios__config_put": "ask"}})
+    call = ToolCall(
+        tool_name="mcp__aios__config_put",
+        tool_input={"kind": "agents", "document": {"id": "x"}},
+        user=USER,
+        conversation_id="c",
+        agent="orchestrator",
+    )
+    assert policy.evaluate(call).verdict is DENY
+    # The configurator's change is asked with the kept rule's own approver.
+    asked = policy.evaluate(call.model_copy(update={"agent": AgentCatalog.CONFIGURATOR}))
+    assert asked.verdict is ASK and asked.approver_permission is Permission.ADMINISTER
+
+
+async def test_a_kept_rule_s_yes_still_leaves_an_ask() -> None:
+    policy = await _kept_policy({"tools": {"mcp__aios__config_list": "ask"}})
+    call = ToolCall(
+        tool_name="mcp__aios__config_list",
+        tool_input={"kind": "agents"},
+        user=USER,
+        conversation_id="c",
+        agent=AgentCatalog.CONFIGURATOR,
+    )
+    assert policy.evaluate(call).verdict is ASK
+    unset = await _kept_policy({})
+    assert unset.evaluate(call).verdict is ALLOW

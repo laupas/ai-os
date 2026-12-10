@@ -26,7 +26,10 @@ class AgentEditScope:
     `deny`, never `allow`; a collection to no more than the global `permissions`
     give every agent. Where an agent runs (`runs_on`, `host_access`) is not theirs
     to change. What an administrator granted before stays as it is: only what a
-    save adds is checked. Administrators may do anything."""
+    save adds is checked, except that an agent they widen the audience of must be
+    one they could have made themselves (no built-in or ai-os tools, only their
+    connectors), and that removing a setting is checked like changing it.
+    Administrators may do anything."""
 
     def __init__(
         self,
@@ -91,7 +94,12 @@ class AgentEditScope:
         ]
         if foreign:
             return f"not available to you, so not yours to approve: {', '.join(sorted(foreign))}"
-        looser = [k for k in changed_keys if self._loosens(k, wanted.permissions.get(k))]
+        looser = [
+            k
+            for k in changed_keys
+            if self._loosens(k, wanted.permissions.get(k))
+            or self._rank(k, wanted.permissions) < self._rank(k, before.permissions)
+        ]
         if looser:
             return f"only an administrator loosens: {', '.join(sorted(looser))}"
         own = {
@@ -102,7 +110,46 @@ class AgentEditScope:
         added = set(wanted.available_to or []) - set(before.available_to or []) - own
         if added:
             return f"available only to your own groups and teams, not: {', '.join(sorted(added))}"
+        widened = set(wanted.available_to or []) - set(before.available_to or [])
+        if widened and current is not None:
+            # Opening an agent to more people hands them everything it holds, so it
+            # must be an agent the caller could have made: checked as a new one.
+            problem = self.refusal(caller, None, wanted)
+            if problem:
+                return f"only an administrator opens this agent to more people: {problem}"
         return None
+
+    _TOOL_RANK = {ToolApproval.ALLOW: 0, None: 1, ToolApproval.ASK: 2, ToolApproval.DENY: 3}
+
+    def _rank(self, key: str, own: dict) -> int:
+        """How strict `key` is for an agent with these `permissions`, the global ones
+        included; higher is stricter (a collection's access counts down)."""
+        if PermissionValues.is_data(key):
+            collection = self._registry.get(key[len(DATA_PREFIX) :]) if self._registry else None
+            if collection is None or self._permissions is None:
+                return 0
+            configured = self._permissions.global_data(collection.definition)
+            if configured is DataAccess.NONE or not self._permissions.configurable(
+                collection.definition
+            ):
+                return 0
+            value = self._as(DataAccess, own.get(key))
+            return -(value or configured).rank
+        configured = self._permissions.global_tool(key) if self._permissions else None
+        if configured is ToolApproval.DENY:
+            return self._TOOL_RANK[configured]
+        mine = self._as(ToolApproval, own.get(key))
+        if mine is None and key.startswith("mcp__") and not key.endswith("__*"):
+            mine = self._as(ToolApproval, own.get(f"mcp__{key[5:].partition('__')[0]}__*"))
+        return self._TOOL_RANK[mine or configured]
+
+    @staticmethod
+    def _as[T: (ToolApproval, DataAccess)](kind: type[T], value: object) -> T | None:
+        """`value` as a setting of that kind, whether stored as one or as its text."""
+        try:
+            return kind(value) if value is not None else None
+        except ValueError:
+            return None
 
     def _loosens(self, key: str, value: ToolApproval | DataAccess | None) -> bool:
         """Whether setting `key` to `value` gives more than the global `permissions`."""

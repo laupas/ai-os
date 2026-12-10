@@ -1,4 +1,5 @@
 from aios.agents.agent_grant_rule import AgentGrantRule
+from aios.approvals.kept_rule import KeptRule
 from aios.approvals.tool_approval_rule import ToolApprovalRule
 from aios.bootstrap.application import Application
 from aios.bootstrap.application_container import ApplicationContainer
@@ -33,10 +34,13 @@ def test_the_console_gets_the_collections_whose_access_can_change(tmp_path, monk
 def test_grants_are_checked_before_anyone_is_asked(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("AIOS_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("AIOS_SECRETS_KEY", "a test key, long enough for one")
-    rules = [type(r) for r in ApplicationContainer().approval_policy.policy()._rules]
+    policy = ApplicationContainer().approval_policy.policy()
+    rules = [type(r._rule) if isinstance(r, KeptRule) else type(r) for r in policy._rules]
     assert rules.index(AgentGrantRule) < rules.index(CodeConnectorApprovalRule)
-    assert rules.index(CodeConnectorApprovalRule) < rules.index(ToolApprovalRule)
-    assert rules.index(ToolApprovalRule) < rules.index(ConfigChangeApprovalRule)
+    assert rules.index(CodeConnectorApprovalRule) < rules.index(ConfigChangeApprovalRule)
+    # The rules ai-os keeps decide before a tool set to `ask` is put to anyone.
+    assert rules.index(ConfigChangeApprovalRule) < rules.index(ToolApprovalRule)
+    assert rules[-1] is ToolApprovalRule
 
 
 def test_the_permissions_migration_knows_a_new_installation(tmp_path, monkeypatch) -> None:

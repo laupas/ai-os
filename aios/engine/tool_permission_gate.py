@@ -16,7 +16,9 @@ from aios.approvals.host_paths import HostPaths
 from aios.approvals.policy_verdict import PolicyVerdict
 from aios.approvals.tool_call import ToolCall
 from aios.engine.turn_deadline import TurnDeadline
+from aios.tools.aios_tool_server import AiosToolServer
 from aios.tools.tool_context import ToolContext
+from aios.tools.tool_permits import ToolPermits
 
 YES, NO = "Yes", "No"
 
@@ -32,6 +34,9 @@ class ToolPermissionGate:
     there, and the call goes on with the resolved path, so a symlink cannot lead
     a tool somewhere the rules did not look. A search without a path gets the
     run's own folder.
+
+    Every ai-os tool call it allows gets a permit (`ToolPermits`), which the tool
+    server takes before running it.
     """
 
     def __init__(self, policy: ApprovalPolicy, approvals: ApprovalService) -> None:
@@ -42,9 +47,15 @@ class ToolPermissionGate:
         self,
         context: ToolContext,
         tracker: AgentTracker,
+        permits: ToolPermits,
         deadline: TurnDeadline | None = None,
         paths: HostPaths | None = None,
     ) -> CanUseTool:
+        def allow(tool_name: str, tool_input: dict[str, Any]) -> PermissionResultAllow:
+            if tool_name.startswith(AiosToolServer.TOOL_PREFIX):
+                permits.grant(tool_name, tool_input)
+            return PermissionResultAllow(updated_input=tool_input)
+
         async def check(
             tool_name: str, tool_input: dict[str, Any], permission: ToolPermissionContext
         ) -> PermissionResultAllow | PermissionResultDeny:
@@ -64,7 +75,7 @@ class ToolPermissionGate:
                 )
             )
             if decision.verdict is PolicyVerdict.ALLOW:
-                return PermissionResultAllow(updated_input=tool_input)
+                return allow(tool_name, tool_input)
             if decision.verdict is PolicyVerdict.DENY:
                 return PermissionResultDeny(message=decision.reason)
             async with deadline.waiting() if deadline is not None else nullcontext():
@@ -76,7 +87,7 @@ class ToolPermissionGate:
                     decision.approver_permission,
                 )
             if answer == YES:
-                return PermissionResultAllow(updated_input=tool_input)
+                return allow(tool_name, tool_input)
             reason = (
                 "The user declined." if answer else "Nobody approved in time, so it was not done."
             )

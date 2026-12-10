@@ -146,8 +146,9 @@ class StoreUpdateWatch(BackgroundService):
         key = str(update.ref)
         try:
             plan = await self._updater.plan(update.ref)
-            if plan.code and not config.include_code:
-                outcome.skipped[key] = "a code connector: update it on the Store page"
+            if plan.runs_program and not config.include_code:
+                what = "a code connector" if plan.code else "runs a program on this server"
+                outcome.skipped[key] = f"{what}: update it on the Store page"
                 return
             missing = self._fields.missing(plan.variables)
             if missing:

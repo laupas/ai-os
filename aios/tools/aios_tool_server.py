@@ -6,12 +6,19 @@ from claude_agent_sdk import McpSdkServerConfig, SdkMcpTool, create_sdk_mcp_serv
 from aios.tools.aios_tool import AiosTool
 from aios.tools.tool_context import ToolContext
 from aios.tools.tool_error import ToolError
+from aios.tools.tool_permits import ToolPermits
 
 log = logging.getLogger(__name__)
 
 
 class AiosToolServer:
-    """Exposes the ai-os tools to the agent as one in-process MCP server."""
+    """Exposes the ai-os tools to the agent as one in-process MCP server.
+
+    A call runs only with the permit `can_use_tool` granted for it (`ToolPermits`)
+    when the CLI runs on a runner: that CLI is not trusted, and could otherwise send
+    the call without asking. In ai-os itself the CLI is ours; a call without a
+    permit there is only logged, as it would mean the SDK changed underneath.
+    """
 
     SERVER_NAME = "aios"
     TOOL_PREFIX = f"mcp__{SERVER_NAME}__"
@@ -22,14 +29,22 @@ class AiosToolServer:
     def tool_names(self) -> list[str]:
         return [t.name for t in self._tools]
 
-    def build(self, context: ToolContext) -> McpSdkServerConfig:
+    def build(self, context: ToolContext, permits: ToolPermits) -> McpSdkServerConfig:
         return create_sdk_mcp_server(
-            name=self.SERVER_NAME, tools=[self._wrap(t, context) for t in self._tools]
+            name=self.SERVER_NAME, tools=[self._wrap(t, context, permits) for t in self._tools]
         )
 
-    @staticmethod
-    def _wrap(aios_tool: AiosTool, context: ToolContext) -> SdkMcpTool[Any]:
+    @classmethod
+    def _wrap(
+        cls, aios_tool: AiosTool, context: ToolContext, permits: ToolPermits
+    ) -> SdkMcpTool[Any]:
         async def handler(args: dict[str, Any]) -> dict[str, Any]:
+            if not permits.take(cls.TOOL_PREFIX + aios_tool.name, args):
+                if context.host is not None:
+                    log.warning("refused %s from a runner: not allowed first", aios_tool.name)
+                    refused = "Refused: this call was not allowed."
+                    return {"content": [{"type": "text", "text": refused}], "is_error": True}
+                log.warning("%s ran without a permit from can_use_tool", aios_tool.name)
             try:
                 text = await aios_tool.run(args, context)
                 return {"content": [{"type": "text", "text": text}]}

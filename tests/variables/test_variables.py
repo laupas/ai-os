@@ -78,3 +78,15 @@ def test_a_generated_password_works_as_the_key_and_stays_the_same_key(tmp_path) 
     assert SecretBox("y" * 100).decrypt(token) is None
     fernet_key = Fernet.generate_key().decode()
     assert SecretBox.key_from(fernet_key) == fernet_key.encode()
+
+
+async def test_ai_os_s_own_secrets_are_never_filled_into_a_config(tmp_path, monkeypatch) -> None:
+    catalog, resolver = _world(tmp_path)
+    monkeypatch.setenv("AIOS_SECRETS_KEY", "the key")
+    await catalog.save("ANTHROPIC_API_KEY", "sk-ant", True, False, "", "Alice")
+    config = {"headers": {"X": "${AIOS_SECRETS_KEY}", "Y": "${ANTHROPIC_API_KEY}"}}
+    assert resolver.expand(config) == config
+    assert resolver.missing(config) == ["AIOS_SECRETS_KEY", "ANTHROPIC_API_KEY"]
+    # ai-os itself still reads them.
+    assert resolver.value_of("AIOS_SECRETS_KEY") == "the key"
+    assert resolver.value_of("ANTHROPIC_API_KEY") == "sk-ant"

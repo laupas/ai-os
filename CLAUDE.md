@@ -37,7 +37,10 @@ Read `README.md` for what ai-os is. This file is the rules for changing it.
   that way: no decision is ever made on a runner. A turn there loses every connector
   and its subagents (`RunnerHostRun.adapt`), gets Bash only from `HostScope`, and its
   file paths are resolved on the runner before `HostAccessRule` checks them. The
-  Claude credentials go only sealed to the runner's key (`CredentialSealer`). Who
+  Claude credentials go only sealed to the runner's key (`CredentialSealer`). The
+  CLI there is untrusted: an ai-os tool call from it runs only with the permit
+  `can_use_tool` granted for that tool and input (`ToolPermits`), since the SDK
+  would otherwise run whatever `mcp_message` it sends. Who
   may use a runner is its owner or, if shared, `available_to` (none: administrators);
   `runs_on` and `host_access` are for administrators only (`AgentEditScope`).
 - The file tools reach only `files.read_roots` / `files.write_roots` (`FileAccessRule`
@@ -63,7 +66,9 @@ Read `README.md` for what ai-os is. This file is the rules for changing it.
   only skips the configurable questions (`ToolApprovalRule`, a code connector's
   manifest): the rules ai-os keeps itself
   (config changes, messages, webhooks, data access, a preflight's refusal) still
-  decide, so `ToolApprovalRule` never returns allow. Without `administer`, an
+  decide, so `ToolApprovalRule` never returns allow. It comes last: the kept rules
+  run before it (`KeptRule`), so an `ask` never replaces their refusal or their own
+  approver; their yes still leaves the `ask`. Without `administer`, an
   agent's permissions only tighten (a tool to `ask` or `deny`, a collection to no
   more than the global setting), and tool settings change only on connectors the
   caller may grant (`AgentEditScope`).
@@ -111,7 +116,9 @@ Read `README.md` for what ai-os is. This file is the rules for changing it.
 - A right that manages something must not reach further than its holder. Without
   `administer`: `manage_agents` goes through `AgentEditScope` (no fixed agents, no
   built-in or ai-os tools, only connectors available to the caller, only their own
-  groups, their own teams or `everyone`; only what a save adds is checked), and
+  groups, their own teams or `everyone`; only what a save adds is checked, but
+  widening an agent's audience checks the whole agent as if new, and removing a
+  permission counts like changing it), and
   restoring an agent's history stays with administrators since it would skip that
   check; `manage_triggers`
   covers only triggers whose `user_id` is the caller (a run acts with its user's
@@ -135,9 +142,14 @@ Read `README.md` for what ai-os is. This file is the rules for changing it.
   and never over an item that exists unless the administrator asked to replace it:
   Update, or `store_updates.mode: update` for the scheduled check
   (`StoreUpdateWatch`, through the same `StoreUpdater`).
-  A code connector from a source is copied into `code/` only with `trust_code`;
-  keep that confirmation, it is third-party code running on the server. The
-  scheduled check gives it only with `include_code`, never by default.
+  A code connector from a source, or a connector with a `command`
+  (`StorePlan.runs_program`), is installed only with `trust_code`; keep that
+  confirmation, it is a third-party program running on the server. The scheduled
+  check gives it only with `include_code`, never by default.
+- `${NAME}` in a connector or webhook never reads ai-os's own secrets
+  (`RESERVED` in `variable_resolver.py`: the secrets key, the config remote's
+  credentials, Claude's and the channels' tokens); `VariableResolver.value_of` is
+  for ai-os itself, `shared_value_of` for whatever it hands on.
 
 - Embedded chats (`aios/web/embed/`): `/embed/<id>/…` is decided by `EmbedAuth`
   from a bearer token only, never a cookie, and only for a session made for that

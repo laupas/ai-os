@@ -7,7 +7,7 @@ from urllib.parse import quote
 from aios.entities.webhooks.webhook_destination import WebhookDestination
 from aios.messaging.webhook.webhook_call import WebhookCall
 from aios.messaging.webhook.webhook_template_error import WebhookTemplateError
-from aios.variables.variable_resolver import VariableResolver
+from aios.variables.variable_resolver import RESERVED, VariableResolver
 
 # `${VAR}` and `{{field}}` in one pass, so a field's value is never read again for
 # a `${VAR}`: an agent cannot pull a secret into a request by writing one.
@@ -64,7 +64,9 @@ class WebhookTemplate:
         def replace(match: re.Match[str]) -> str:
             variable, field = match.group(1), match.group(2)
             if variable:
-                value = self._resolver.value_of(variable)
+                value = self._resolver.shared_value_of(variable)
+                if variable in RESERVED:
+                    raise WebhookTemplateError(f"{variable} is ai-os's own and never sent on")
                 if value is None:
                     raise WebhookTemplateError(f"the Variable {variable} is not set")
                 return value

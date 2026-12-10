@@ -108,6 +108,32 @@ async def test_a_code_connector_needs_trust_and_lands_in_the_repository(tmp_path
         assert [e["subject"] for e in log][:1] == ["Store: install connector hello"]
 
 
+async def test_a_connector_that_runs_a_command_needs_trust_too(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        (tmp_path / "source").mkdir()
+        url = make_source(tmp_path / "source")
+        commit_change(
+            tmp_path / "source",
+            "connectors/gcal.yaml",
+            "type: http, url: 'https://cal.example/mcp', ",
+            "command: npx, args: [some-server], ",
+        )
+        added = await c.client.post(
+            "/api/store/sources", json={"url": url}, headers=c.headers(ALICE, write=True)
+        )
+        assert added.status == 201, await added.text()
+        values = {"GCAL_ID": "client-1", "GCAL_SECRET": "s3cret"}
+        state = await (await c.client.get("/api/store", headers=c.headers(ALICE))).json()
+        assert _item(state, "connector", "gcal")["runs_program"]
+        refused = await _install(c, url, "connector", "gcal", variables=values)
+        assert refused.status == 400 and "program" in await refused.text()
+        # An agent that brings it is refused the same way.
+        assert (await _install(c, url, "agent", "cal", variables=values)).status == 400
+        assert c.agent_world.connector_store.get("gcal") is None
+        ok = await _install(c, url, "connector", "gcal", variables=values, trust_code=True)
+        assert ok.status == 200, await ok.text()
+
+
 async def test_an_update_keeps_what_the_installation_set_on_its_code_connector(tmp_path) -> None:
     async with Console(tmp_path) as c:
         url = await _with_source(c, tmp_path)

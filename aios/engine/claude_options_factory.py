@@ -19,6 +19,7 @@ from aios.engine.turn_deadline import TurnDeadline
 from aios.engine.turn_request import TurnRequest
 from aios.tools.aios_tool_server import AiosToolServer
 from aios.tools.tool_context import ToolContext
+from aios.tools.tool_permits import ToolPermits
 from aios.users.audience import Audience
 
 
@@ -117,6 +118,7 @@ class ClaudeOptionsFactory:
         }
         delegating = self._definitions.delegates_work(main)
         tracker = AgentTracker(main.name)
+        permits = ToolPermits()
         config = self._config()
         tools = list(config.builtin_tools)
         if host is not None:
@@ -138,13 +140,13 @@ class ClaudeOptionsFactory:
             skills=self._definitions.skills(main, delegating, user),
             mcp_servers={
                 **servers,  # type: ignore[dict-item]
-                AiosToolServer.SERVER_NAME: self._tool_server.build(context),
+                AiosToolServer.SERVER_NAME: self._tool_server.build(context, permits),
             },
             # Only our servers: never MCP connectors of whichever account runs this.
             strict_mcp_config=True,
             hooks=tracker.hooks(),  # type: ignore[arg-type]
             can_use_tool=self._gate.for_context(
-                context, tracker, deadline, host.paths if host else None
+                context, tracker, permits, deadline, host.paths if host else None
             ),
             permission_mode="default",
             env={**self.ENV, **self._credentials.env()},
