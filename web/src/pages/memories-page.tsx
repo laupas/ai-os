@@ -9,11 +9,13 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { HelpTip } from "@/components/ui/help-tip";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input";
 import { api, type Memory, type MemoryKind, type MemoryOwner } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { changedAt, groupMemories, KINDS, lookAlikes, type MemoryGroup } from "@/lib/memory-groups";
 import { href } from "@/lib/router";
+import { MEMORY_HELP } from "@/pages/memory-help";
 import { can, useMe } from "@/lib/use-me";
 import { cn, when } from "@/lib/utils";
 
@@ -81,8 +83,12 @@ export function MemoriesPage() {
   return (
     <Page className="max-w-3xl">
       <PageHeader
-        title="Memories"
-        description="What ai-os remembers. Preferences go into every turn of their owner (a team's into its members', shared ones into everyone's); the names of saved people and topics do too, and what is saved about one comes in full when a message names it. Notes are looked up when needed."
+        title={
+          <span className="inline-flex items-center gap-2">
+            Memories <HelpTip label="About memories">{MEMORY_HELP.page}</HelpTip>
+          </span>
+        }
+        description="What ai-os remembers. Preferences reach every turn, people and topics when a message names them, notes only when looked up."
         actions={
           <>
             <Button variant="outline" onClick={() => setPreview(true)}>
@@ -197,6 +203,7 @@ function GroupCard({
       <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2">
         <span className="font-medium">{group.subject || <span className="text-muted-foreground italic">no subject</span>}</span>
         <Badge variant="secondary">{group.kind}</Badge>
+        <HelpTip label="About kinds">{MEMORY_HELP.kind}</HelpTip>
         {group.kind === "preference" ? <Badge variant="success">in prompt</Badge> : null}
         {group.kind === "person" || group.kind === "topic" ? <Badge variant="outline">named in prompt</Badge> : null}
         <span className="flex-1" />
@@ -387,6 +394,7 @@ function MemoryFields({
             <option key={k}>{k}</option>
           ))}
         </NativeSelect>
+        <HelpTip label="About kinds">{MEMORY_HELP.kind}</HelpTip>
         <NativeSelect className="h-8 w-40" value={draft.owner} disabled={!editable} title="Whose memory this is" onChange={(e) => setDraft({ ...draft, owner: e.target.value })}>
           {mayShare || draft.owner === "" ? <option value="">{SHARED}</option> : null}
           {users.map((u) => (
@@ -396,7 +404,9 @@ function MemoryFields({
           ))}
           {draft.owner && !users.some((u) => u.id === draft.owner) ? <option value={draft.owner}>{draft.owner}</option> : null}
         </NativeSelect>
+        <HelpTip label="About owners">{MEMORY_HELP.owner}</HelpTip>
         <Input className="h-8 min-w-0 flex-1" placeholder="Subject" value={draft.subject} readOnly={!editable} onChange={(e) => setDraft({ ...draft, subject: e.target.value })} />
+        <HelpTip label="About the subject">{MEMORY_HELP.subject}</HelpTip>
       </div>
       <Textarea rows={rows} value={draft.text} readOnly={!editable} placeholder="Something to remember" onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
     </>

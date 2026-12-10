@@ -14,7 +14,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CheckRow } from "@/components/ui/checkbox";
+import { HelpTip } from "@/components/ui/help-tip";
 import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
+import { AGENT_HELP } from "@/pages/agent-help";
 import { Switch } from "@/components/ui/switch";
 import { AudiencePicker } from "@/components/audience-picker";
 import { AiosToolGroups } from "@/pages/aios-tool-groups";
@@ -62,7 +64,11 @@ export function AgentsPage({ name }: { name?: string }) {
   return (
     <Page>
       <PageHeader
-        title="Agents"
+        title={
+          <span className="inline-flex items-center gap-2">
+            Agents <HelpTip label="About agents">{AGENT_HELP.page}</HelpTip>
+          </span>
+        }
         description="The orchestrator answers every turn and delegates to the enabled agents. Each agent may use only what is granted here."
         actions={
           <Button asChild>
@@ -365,13 +371,17 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
               </Label>
             ) : null}
             <Label>
-              Description
+              <span className="inline-flex items-center gap-1.5">
+                Description <HelpTip label="About the description">{AGENT_HELP.description}</HelpTip>
+              </span>
               <Textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
               <Hint>How the orchestrator decides when to delegate to it.</Hint>
             </Label>
             <div className="flex flex-wrap items-end gap-4">
               <Label className="w-44">
-                Model
+                <span className="inline-flex items-center gap-1.5">
+                  Model <HelpTip label="About the model">{AGENT_HELP.model}</HelpTip>
+                </span>
                 <NativeSelect value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })}>
                   {[...new Set([...MODELS, a.model || ""])].map((m) => (
                     <option key={m} value={m}>
@@ -383,13 +393,16 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
               <label className="flex h-9 items-center gap-3 text-sm font-medium">
                 <Switch checked={a.fixed || form.enabled} disabled={a.fixed} onCheckedChange={(enabled) => setForm({ ...form, enabled })} />
                 Enabled{a.fixed ? " (fixed)" : ""}
+                <HelpTip label="About enabled">{AGENT_HELP.enabled}</HelpTip>
               </label>
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Built-in tools</CardTitle>
+            <CardTitle className="flex items-center gap-1.5">
+              Built-in tools <HelpTip label="About built-in tools">{AGENT_HELP.builtin}</HelpTip>
+            </CardTitle>
             <CardDescription>{APPROVAL_HINT}</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-x-8 sm:grid-cols-2">
@@ -402,7 +415,9 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Skills</CardTitle>
+            <CardTitle className="flex items-center gap-1.5">
+              Skills <HelpTip label="About skills">{AGENT_HELP.skills}</HelpTip>
+            </CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-x-4 sm:grid-cols-3">
             {data.skills.length ? null : <span className="text-sm text-muted-foreground">none</span>}
@@ -413,7 +428,9 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Connectors</CardTitle>
+            <CardTitle className="flex items-center gap-1.5">
+              Connectors <HelpTip label="About connectors">{AGENT_HELP.connectors}</HelpTip>
+            </CardTitle>
             <CardDescription>Every tool, or only the ones ticked. {APPROVAL_HINT}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -489,7 +506,9 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         <DataAccessCard rows={data.data_reach ?? []} values={form.data} admin={admin} onChange={setData} />
         <Card>
           <CardHeader>
-            <CardTitle>Available to</CardTitle>
+            <CardTitle className="flex items-center gap-1.5">
+              Available to <HelpTip label="About available to">{AGENT_HELP.available}</HelpTip>
+            </CardTitle>
             <CardDescription>
               {isOrchestrator ? "The orchestrator is everyone's: it answers every message. Limit the agents it hands work to instead." : "Who may talk to this agent, or have it work for them."}
             </CardDescription>
@@ -503,7 +522,9 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         {isOrchestrator ? null : (
           <Card>
             <CardHeader>
-              <CardTitle>Runs on</CardTitle>
+              <CardTitle className="flex items-center gap-1.5">
+              Runs on <HelpTip label="About runs on">{AGENT_HELP.runsOn}</HelpTip>
+            </CardTitle>
               <CardDescription>
                 Empty: in ai-os itself. With labels, it runs on a connected{" "}
                 <a className="underline" href={href("settings", "runners")}>
@@ -549,7 +570,9 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         )}
         <Card>
           <CardHeader>
-            <CardTitle>Prompt</CardTitle>
+            <CardTitle className="flex items-center gap-1.5">
+              Prompt <HelpTip label="About prompt">{AGENT_HELP.prompt}</HelpTip>
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <Textarea rows={16} className="font-mono text-xs md:text-xs" spellCheck={false} value={form.prompt} onChange={(e) => setForm({ ...form, prompt: e.target.value })} />
@@ -659,7 +682,9 @@ function DataAccessCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Data access</CardTitle>
+        <CardTitle className="flex items-center gap-1.5">
+          Data access <HelpTip label="About data access">{AGENT_HELP.data}</HelpTip>
+        </CardTitle>
         <CardDescription>
           What this agent may do with ai-os's stored data through its data tools. The default is what{" "}
           <a className="underline" href={href("settings", "permissions")}>
