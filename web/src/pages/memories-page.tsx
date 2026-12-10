@@ -82,7 +82,7 @@ export function MemoriesPage() {
     <Page className="max-w-3xl">
       <PageHeader
         title="Memories"
-        description="What ai-os remembers. Preferences go into every turn of their owner (a team's into its members', shared ones into everyone's); the names of saved people and projects do too, and what is saved about one comes in full when a message names it. Notes are looked up when needed."
+        description="What ai-os remembers. Preferences go into every turn of their owner (a team's into its members', shared ones into everyone's); the names of saved people and topics do too, and what is saved about one comes in full when a message names it. Notes are looked up when needed."
         actions={
           <>
             <Button variant="outline" onClick={() => setPreview(true)}>
@@ -198,7 +198,7 @@ function GroupCard({
         <span className="font-medium">{group.subject || <span className="text-muted-foreground italic">no subject</span>}</span>
         <Badge variant="secondary">{group.kind}</Badge>
         {group.kind === "preference" ? <Badge variant="success">in prompt</Badge> : null}
-        {group.kind === "person" || group.kind === "project" ? <Badge variant="outline">named in prompt</Badge> : null}
+        {group.kind === "person" || group.kind === "topic" ? <Badge variant="outline">named in prompt</Badge> : null}
         <span className="flex-1" />
         {group.memories.length > 1 ? (
           <>
@@ -463,7 +463,7 @@ function PromptDialog({ users, onClose }: { users: MemoryOwner[]; onClose: () =>
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-2xl">
         <DialogTitle>What a turn is told</DialogTitle>
-        <DialogDescription>The memory part of the system prompt. A message that names a saved person or project also gets what is saved about them.</DialogDescription>
+        <DialogDescription>The memory part of the system prompt. A message that names a saved person or topic also gets what is saved about them.</DialogDescription>
         {users.length > 1 ? (
           <NativeSelect value={userId} onChange={(e) => setUserId(e.target.value)} aria-label="User">
             <option value="">You</option>

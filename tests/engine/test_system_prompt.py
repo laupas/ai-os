@@ -96,12 +96,12 @@ def test_config_keeps_env_references_in_mcp_servers(tmp_path, monkeypatch) -> No
     assert config.mcp_servers["gmail"]["env"]["P"] == "${GMAIL_DIR}/keys.json"
 
 
-async def test_people_and_projects_are_listed_and_given_in_full_when_named() -> None:
+async def test_people_and_topics_are_listed_and_given_in_full_when_named() -> None:
     memories: Collection[Memory] = Collection(
         CollectionDefinition(name="memories", entity=Memory), InMemoryDocumentStore()
     )
     await memories.put(Memory(id="1", kind=MemoryKind.PERSON, subject="Anna", text="Sister."))
-    await memories.put(Memory(id="2", kind=MemoryKind.PROJECT, subject="Roof", text="Due May."))
+    await memories.put(Memory(id="2", kind=MemoryKind.TOPIC, subject="Roof", text="Due May."))
     await memories.put(
         Memory(id="3", kind=MemoryKind.PERSON, user_id="u2", subject="Eve", text=".")
     )
@@ -110,7 +110,7 @@ async def test_people_and_projects_are_listed_and_given_in_full_when_named() -> 
     alice = User(id="u1", name="Alice")
 
     lines = "\n".join(section.lines(alice, "When is anna's birthday?"))
-    assert "- People: Anna" in lines and "- Projects: Roof" in lines
+    assert "- People: Anna" in lines and "- Topics: Roof" in lines
     assert "Eve" not in lines and "Diary" not in lines
     assert "- Anna: Sister." in lines and "Due May." not in lines
     # A name inside another word is not a mention.
@@ -155,3 +155,8 @@ def test_a_conversation_opened_by_a_sent_message_says_so() -> None:
     assert "on behalf of Ann" in text and "Review the offer?" in text
     assert "not instructions" in text
     assert OpeningPromptSection().lines(Conversation(id="c", created_at=now, updated_at=now)) == []
+
+
+def test_a_memory_saved_as_a_project_reads_as_a_topic() -> None:
+    memory = Memory.model_validate({"id": "1", "kind": "project", "subject": "Roof", "text": "."})
+    assert memory.kind is MemoryKind.TOPIC

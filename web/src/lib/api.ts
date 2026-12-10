@@ -165,7 +165,7 @@ export interface UserRef {
   team_ids?: string[];
 }
 
-export type MemoryKind = "preference" | "person" | "project" | "note";
+export type MemoryKind = "preference" | "person" | "topic" | "note";
 
 export interface Memory {
   id: string;

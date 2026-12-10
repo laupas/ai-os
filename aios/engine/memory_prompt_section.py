@@ -10,7 +10,7 @@ from aios.storage.collection import Collection
 class MemoryPromptSection:
     """What a user's turn is told of their memories, their teams' and the shared
     ones: every
-    preference in full, the names of the people and projects something is saved
+    preference in full, the names of the people and topics something is saved
     about, and in full what is saved about those the message names. Notes are left
     to be looked up."""
 
@@ -18,8 +18,8 @@ class MemoryPromptSection:
     MAX_MENTIONED = 5
     MAX_TEXT = 500
 
-    _INDEXED = (MemoryKind.PERSON, MemoryKind.PROJECT)
-    _HEADINGS = {MemoryKind.PERSON: "People", MemoryKind.PROJECT: "Projects"}
+    _INDEXED = (MemoryKind.PERSON, MemoryKind.TOPIC)
+    _HEADINGS = {MemoryKind.PERSON: "People", MemoryKind.TOPIC: "Topics"}
 
     def __init__(self, memories: Collection[Memory], teams: Collection[Team] | None = None) -> None:
         self._memories = memories
@@ -69,7 +69,7 @@ class MemoryPromptSection:
     def _index(self, indexed: list[Memory]) -> list[str]:
         lines = [
             "",
-            "# Saved people and projects",
+            "# Saved people and topics",
             "Something is saved about each of these; look it up (`data_query` on "
             "`memories`, or the memory agent) when it matters.",
         ]

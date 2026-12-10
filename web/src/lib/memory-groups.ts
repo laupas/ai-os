@@ -1,6 +1,6 @@
 import type { Memory, MemoryKind } from "@/lib/api";
 
-export const KINDS: MemoryKind[] = ["preference", "person", "project", "note"];
+export const KINDS: MemoryKind[] = ["preference", "person", "topic", "note"];
 
 /** The memories about one subject of one kind; a note without a subject stands alone. */
 export interface MemoryGroup {
