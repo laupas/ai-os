@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, KeyRound, Loader2, LogOut, Pencil, Play, Plug, PlugZap, Plus, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, KeyRound, Loader2, LogOut, Pencil, Play, Plug, PlugZap, Plus, XCircle } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { InstalledVersion } from "@/components/installed-version";
 import { StoreUpdateButton } from "@/components/store-update-button";
-import { ListView } from "@/components/list-view";
+import { byNewest, byText, ListView } from "@/components/list-view";
+import { AUDIENCE_KINDS, AudienceBadge, audienceKind } from "@/components/audience-badge";
 import { type Options, prune, SettingsFields, type Values } from "@/components/schema-form";
 import { VariableFieldInput } from "@/components/variable-field-input";
 import { ErrorBox, Loading, Page, PageHeader } from "@/components/page";
@@ -19,7 +20,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AudiencePicker } from "@/components/audience-picker";
 import { api, type AudienceGroup, type CodeConnectorOffer, type Connector, type ProbeResult, type SignInMode, type SignInState } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
-import { href } from "@/lib/router";
+import { href, setHashParams, useHashParams } from "@/lib/router";
 import { can, useMe } from "@/lib/use-me";
 import { cn, when } from "@/lib/utils";
 
@@ -41,6 +42,8 @@ export function ConnectorsPage() {
     queryFn: () => api<{ connectors: Connector[]; library?: CodeConnectorOffer[]; groups?: AudienceGroup[] }>("GET", "/api/connectors"),
   });
   const [editing, setEditing] = useState<Connector | "new" | null>(null);
+  const params = useHashParams();
+  const troubled = (data?.connectors ?? []).filter((c) => problems(c, admin).length);
   return (
     <Page className="max-w-3xl">
       <PageHeader
@@ -60,23 +63,47 @@ export function ConnectorsPage() {
       />
       {isLoading ? <Loading /> : null}
       {error ? <ErrorBox error={error} /> : null}
+      {troubled.length && !params.has("attention") ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-warning/50 bg-warning/10 px-3 py-2 text-sm">
+          <AlertTriangle className="size-4 shrink-0 text-warning" />
+          <span className="flex-1">
+            {troubled.length === 1 ? "1 connector needs" : `${troubled.length} connectors need`} attention:{" "}
+            {troubled.map((c, i) => (
+              <span key={c.id}>
+                {i ? "; " : ""}
+                <span className="font-medium">{c.id}</span> ({problems(c, admin).join(", ")})
+              </span>
+            ))}
+          </span>
+          <button className="underline underline-offset-2" onClick={() => setHashParams({ attention: "needs attention", page: null })}>
+            Show {troubled.length === 1 ? "it" : "them"}
+          </button>
+        </div>
+      ) : null}
       {data ? (
         <ListView
           items={data.connectors}
           keyOf={(c) => c.id}
           text={(c) => `${c.id} ${c.description} ${c.used_by.join(" ")}`}
+          sorts={[
+            { label: "Name", compare: byText((c: Connector) => c.id) },
+            ...(admin ? [{ label: "Recently seen", compare: byNewest((c: Connector) => c.seen_at) }] : []),
+          ]}
           facets={
             admin
               ? [
+                  { label: "attention", value: (c) => (problems(c, true).length ? "needs attention" : "fine"), options: ["needs attention", "fine"] },
                   { label: "states", value: (c) => (c.builtin ? "built in" : c.enabled ? "on" : "off"), options: ["on", "off", "built in"] },
                   { label: "sign-ins", value: (c) => c.sign_in_mode ?? "none" },
                   { label: "agents", value: (c) => (c.used_by.length ? c.used_by : "unused") },
+                  { label: "audiences", value: (c) => (c.builtin ? null : audienceKind(c.available_to)), options: AUDIENCE_KINDS },
                 ]
-              : []
+              : [{ label: "attention", value: (c) => (problems(c, false).length ? "needs attention" : "fine"), options: ["needs attention", "fine"] }]
           }
+          noun="connectors"
           empty={admin ? "No connectors yet." : "Nothing here needs you to sign in."}
         >
-          {(c) => (admin ? <ConnectorCard connector={c} onEdit={() => setEditing(c)} /> : <MemberCard connector={c} />)}
+          {(c) => (admin ? <ConnectorCard connector={c} groups={data.groups ?? []} onEdit={() => setEditing(c)} /> : <MemberCard connector={c} />)}
         </ListView>
       ) : null}
       <Sheet open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
@@ -98,6 +125,20 @@ function Status({ c }: { c: Connector }) {
   if (c.status === "needs-auth") return <Badge variant="warning">needs sign-in</Badge>;
   if (!c.status) return c.sign_in && !inUse(c) ? <Badge variant="warning">not signed in</Badge> : <Badge variant="secondary">not started yet</Badge>;
   return <Badge variant={c.status === "connected" ? "success" : "destructive"}>{c.status}</Badge>;
+}
+
+/** What is wrong with a connector, in a few words each; empty when nothing is. Somebody who is not an
+ * administrator hears only about their own sign-in. */
+function problems(c: Connector, admin: boolean): string[] {
+  const out: string[] = [];
+  const s = c.sign_in;
+  if (s?.mine?.expired) out.push("your sign-in expired");
+  if (!admin || c.builtin || !c.enabled) return out;
+  if (s?.shared?.expired) out.push("shared sign-in expired");
+  if (c.missing_variables?.length) out.push(`missing ${c.missing_variables.join(", ")}`);
+  if (c.status === "needs-auth") out.push("needs sign-in");
+  else if (c.status && c.status !== "connected") out.push(c.status);
+  return out;
 }
 
 /** Whether a turn of this viewer would carry a sign-in. */
@@ -140,7 +181,7 @@ function target(config: Config | null): string {
   return `${config.command ?? ""} ${args}`.trim();
 }
 
-function ConnectorCard({ connector: c, onEdit }: { connector: Connector; onEdit: () => void }) {
+function ConnectorCard({ connector: c, groups, onEdit }: { connector: Connector; groups: AudienceGroup[]; onEdit: () => void }) {
   const queryClient = useQueryClient();
   const [showTools, setShowTools] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -183,6 +224,7 @@ function ConnectorCard({ connector: c, onEdit }: { connector: Connector; onEdit:
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium">{c.id}</span>
             <Status c={c} />
+            {c.builtin ? null : <AudienceBadge value={c.available_to} groups={groups} />}
             <InstalledVersion kind="connector" id={c.id} />
           </div>
           {(c.description || c.code?.description) ? (

@@ -1,8 +1,47 @@
 import { useEffect, useState } from "react";
 
 // Hash routes (#/chat/abc): the server serves one page, and old links keep working.
+// What follows a "?" in the hash is a page's own state (a list's filters), not part of the route.
 function read(): string[] {
-  return location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+  return location.hash.replace(/^#\/?/, "").split("?")[0].split("/").filter(Boolean).map(decodeURIComponent);
+}
+
+const PARAMS_CHANGED = "aios-params";
+
+function readParams(): URLSearchParams {
+  const at = location.hash.indexOf("?");
+  return new URLSearchParams(at < 0 ? "" : location.hash.slice(at + 1));
+}
+
+/** The parameters after the route in the hash (`#/connectors?states=on`), live: a page keeps its
+ * filters there so they survive a reload and the back button, and a link can carry them. */
+export function useHashParams(): URLSearchParams {
+  const [params, setParams] = useState(readParams);
+  useEffect(() => {
+    const update = () => setParams(readParams());
+    window.addEventListener(PARAMS_CHANGED, update);
+    window.addEventListener("hashchange", update);
+    return () => {
+      window.removeEventListener(PARAMS_CHANGED, update);
+      window.removeEventListener("hashchange", update);
+    };
+  }, []);
+  return params;
+}
+
+/** Sets or clears (null, "", []) parameters of the current route without a new history entry or a
+ * route change; a list sets a parameter once per value. */
+export function setHashParams(changes: Record<string, string | string[] | null>) {
+  const params = readParams();
+  for (const [key, value] of Object.entries(changes)) {
+    params.delete(key);
+    for (const v of Array.isArray(value) ? value : [value]) if (v) params.append(key, v);
+  }
+  const route = location.hash.split("?")[0] || "#/";
+  const query = params.toString();
+  // replaceState fires no hashchange, so the route stays as it is; the event tells the lists.
+  history.replaceState(history.state, "", `${location.pathname}${location.search}${route}${query ? `?${query}` : ""}`);
+  window.dispatchEvent(new Event(PARAMS_CHANGED));
 }
 
 // Forms with changes not saved yet. While there is one, leaving the page asks first:

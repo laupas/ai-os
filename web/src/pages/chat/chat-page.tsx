@@ -66,6 +66,7 @@ function ConversationList({ current }: { current?: string }) {
         {data ? (
           <ListView
             items={data.conversations}
+            noun="conversations"
             keyOf={(c) => c.id}
             text={(c) => [c.title, c.preview, c.agent, ...c.participants].filter(Boolean).join(" ")}
             facets={[

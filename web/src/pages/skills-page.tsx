@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ListView } from "@/components/list-view";
+import { byText, ListView } from "@/components/list-view";
 import { ErrorBox, Loading, Page, PageHeader } from "@/components/page";
 import { HistoryButton } from "@/components/history-button";
 import { DuplicateButton } from "@/components/duplicate-button";
@@ -35,6 +35,8 @@ export function SkillsPage() {
       />
       <ListView
         items={data.skills}
+        noun="skills"
+        sorts={[{ label: "Name", compare: byText((s: Skill) => s.name) }]}
         keyOf={(s) => s.name}
         text={(s) => `${s.name} ${s.description}`}
         facets={[{ label: "agents", value: (s) => (s.agents.length ? s.agents : "unused") }]}

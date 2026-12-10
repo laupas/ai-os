@@ -1,11 +1,13 @@
-import { ChevronLeft, ChevronRight, Search } from "lucide-react";
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import * as Menu from "@radix-ui/react-dropdown-menu";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Search, SlidersHorizontal } from "lucide-react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Empty } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Input, NativeSelect } from "@/components/ui/input";
+import { setHashParams, useHashParams } from "@/lib/router";
 import { cn } from "@/lib/utils";
 
-/** A filter by one property: a select offering every value the items have. */
+/** A filter by one property: a menu offering every value the items have, several at once. */
 export interface Facet<T> {
   label: string;
   value: (item: T) => string | string[] | null | undefined;
@@ -13,12 +15,37 @@ export interface Facet<T> {
   options?: string[];
 }
 
+/** An order the list can be shown in, besides the one the page gave. */
+export interface Sort<T> {
+  label: string;
+  compare: (a: T, b: T) => number;
+}
+
 const PAGE_SIZES = [10, 20, 50, 100];
 
 const values = (v: string | string[] | null | undefined) => (v == null ? [] : Array.isArray(v) ? v : [v]);
 
-/** The list every page shares: a search box, a select per facet, how many match,
+/** Compares by a text, ignoring case, for `Sort.compare`. */
+export const byText =
+  <T,>(of: (item: T) => string | null | undefined) =>
+  (a: T, b: T) =>
+    (of(a) ?? "").localeCompare(of(b) ?? "", undefined, { sensitivity: "base", numeric: true });
+
+/** Compares by a time, newest first and missing ones last, for `Sort.compare`. */
+export const byNewest =
+  <T,>(of: (item: T) => string | null | undefined) =>
+  (a: T, b: T) =>
+    (of(b) ?? "").localeCompare(of(a) ?? "");
+
+const typing = (target: EventTarget | null) =>
+  target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+
+/** The list every page shares: a search box, a menu per facet, an order, how many match,
  * and pages. How an item looks stays the page's own (`children`).
+ *
+ * Search, filters, order and page live in the address (`#/connectors?states=on`), so they
+ * survive a reload and the back button and can be linked to; `param` keeps two lists on one
+ * page apart. `/` jumps to the search box.
  *
  * Filtering and paging happen here, on what the page loaded: every list in the
  * console is small enough to come in one request. */
@@ -27,8 +54,11 @@ export function ListView<T>({
   keyOf,
   text,
   facets = [],
+  sorts = [],
   pageSize = 20,
   empty = "Nothing yet.",
+  noun = "items",
+  param = "",
   className,
   children,
 }: {
@@ -37,73 +67,148 @@ export function ListView<T>({
   /** The text the search box looks in; no search box without it. */
   text?: (item: T) => string;
   facets?: Facet<T>[];
+  /** Orders to offer; the order of `items` is the first, "as listed". */
+  sorts?: Sort<T>[];
   pageSize?: number;
   /** Shown when there are no items at all, as opposed to none matching. */
   empty?: ReactNode;
+  /** What the count counts, in the plural ("connectors"). */
+  noun?: string;
+  /** Prefix of this list's parameters in the address, for a page with more than one list. */
+  param?: string;
   /** For the element holding the items, a grid with gaps by default. */
   className?: string;
   children: (item: T) => ReactNode;
 }) {
-  const [query, setQuery] = useState("");
-  const [chosen, setChosen] = useState<Record<string, string>>({});
-  const [page, setPage] = useState(0);
+  const params = useHashParams();
+  const key = (name: string) => `${param}${name}`;
+  const query = params.get(key("q")) ?? "";
+  const chosen = Object.fromEntries(facets.map((f) => [f.label, params.getAll(key(f.label))]));
+  const sort = sorts.find((s) => s.label === params.get(key("sort")));
+  const page = Math.max(0, Number(params.get(key("page")) ?? 1) - 1) || 0;
   const [size, setSize] = useState(pageSize);
+  const search = useRef<HTMLInputElement>(null);
+
+  // "/" focuses the search box of the list that is on screen, unless one is typing already.
+  useEffect(() => {
+    if (!text) return;
+    const jump = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || typing(event.target)) return;
+      const box = search.current;
+      if (!box || box.offsetParent === null) return;
+      event.preventDefault();
+      box.focus();
+    };
+    window.addEventListener("keydown", jump);
+    return () => window.removeEventListener("keydown", jump);
+  }, [text]);
+
   const options = useMemo(
     () => facets.map((f) => f.options ?? [...new Set(items.flatMap((i) => values(f.value(i))))].sort()),
     [facets, items],
   );
   const needle = query.trim().toLowerCase();
-  const shown = items.filter(
-    (item) =>
-      (!needle || !text || text(item).toLowerCase().includes(needle)) &&
-      facets.every((f) => !chosen[f.label] || values(f.value(item)).includes(chosen[f.label])),
-  );
+  const matchesText = (item: T) => !needle || !text || text(item).toLowerCase().includes(needle);
+  // Within a facet any chosen value will do; across facets all must hold.
+  const matchesFacet = (item: T, f: Facet<T>) => !chosen[f.label].length || values(f.value(item)).some((v) => chosen[f.label].includes(v));
+  const shown = items.filter((item) => matchesText(item) && facets.every((f) => matchesFacet(item, f)));
+  if (sort) shown.sort(sort.compare);
+  // How many an option would show, given the search and the other facets.
+  const counts = facets.map((f) => {
+    const n = new Map<string, number>();
+    for (const item of items) {
+      if (!matchesText(item) || !facets.every((g) => g === f || matchesFacet(item, g))) continue;
+      for (const v of new Set(values(f.value(item)))) n.set(v, (n.get(v) ?? 0) + 1);
+    }
+    return n;
+  });
   const pages = Math.max(1, Math.ceil(shown.length / size));
   // A list that shrank (a filter, a delete) must not strand the view past its end.
   const current = Math.min(page, pages - 1);
-  const filtering = Boolean(needle) || Object.values(chosen).some(Boolean);
-  const choose = (label: string, value: string) => {
-    setChosen({ ...chosen, [label]: value });
-    setPage(0);
-  };
+  const filtering = Boolean(needle) || facets.some((f) => chosen[f.label].length);
+  // A facet with one value has nothing to choose between; it shows again once chosen.
+  const shownFacets = facets.map((f, i) => ({ f, i })).filter(({ f, i }) => options[i].length > 1 || chosen[f.label].length);
+  // Facets and order fold away behind a button; open from the start while one is in use.
+  const active = facets.filter((f) => chosen[f.label].length).length + (sort ? 1 : 0);
+  const [open, setOpen] = useState(active > 0);
+  const setPage = (n: number) => setHashParams({ [key("page")]: n > 0 ? String(n + 1) : null });
+  const choose = (label: string, picked: string[]) => setHashParams({ [key(label)]: picked, [key("page")]: null });
+  const reset = () => setHashParams(Object.fromEntries([key("q"), key("page"), ...facets.map((f) => key(f.label))].map((k) => [k, null])));
+  const resetButton = (
+    <button className="text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground" onClick={reset}>
+      Reset filters
+    </button>
+  );
   return (
     <div className="space-y-3">
-      {text || facets.length ? (
-        <div className="flex flex-wrap items-center gap-2">
-          {text ? (
-            <div className="relative min-w-40 flex-1">
-              <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                className="pl-9"
-                placeholder="Filter"
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setPage(0);
-                }}
-              />
+      {text || shownFacets.length || sorts.length ? (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            {text ? (
+              <div className="relative min-w-0 flex-1">
+                <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  ref={search}
+                  className="pr-8 pl-9"
+                  placeholder="Filter"
+                  value={query}
+                  onChange={(e) => setHashParams({ [key("q")]: e.target.value, [key("page")]: null })}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape" && query) {
+                      e.preventDefault();
+                      setHashParams({ [key("q")]: null, [key("page")]: null });
+                    }
+                  }}
+                />
+                {query ? null : (
+                  <kbd className="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 rounded border px-1.5 text-[10px] text-muted-foreground sm:block">/</kbd>
+                )}
+              </div>
+            ) : null}
+            {shownFacets.length || sorts.length ? (
+              <Button variant="outline" className={cn("shrink-0", text ? null : "mr-auto")} onClick={() => setOpen(!open)} aria-expanded={open}>
+                <SlidersHorizontal />
+                <span className="hidden sm:inline">Filters</span>
+                {active ? <span className="rounded-full bg-primary px-1.5 text-xs leading-5 text-primary-foreground tabular-nums">{active}</span> : null}
+                <ChevronDown className={cn("transition-transform", open ? "rotate-180" : null)} />
+              </Button>
+            ) : null}
+            <span className="flex shrink-0 items-center gap-3 pl-1 text-sm whitespace-nowrap text-muted-foreground tabular-nums">
+              {filtering ? <span className="hidden sm:inline">{resetButton}</span> : null}
+              <span>
+                {filtering ? `${shown.length} of ${items.length}` : items.length} <span className="hidden sm:inline">{noun}</span>
+              </span>
+            </span>
+          </div>
+          {open && (shownFacets.length || sorts.length) ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {shownFacets.map(({ f, i }) => (
+                <FacetMenu key={f.label} label={f.label} options={options[i]} counts={counts[i]} chosen={chosen[f.label]} onChange={(v) => choose(f.label, v)} />
+              ))}
+              {sorts.length ? (
+                <NativeSelect className="w-auto min-w-32" value={sort?.label ?? ""} onChange={(e) => setHashParams({ [key("sort")]: e.target.value })} aria-label="Order">
+                  <option value="">As listed</option>
+                  {sorts.map((s) => (
+                    <option key={s.label} value={s.label}>
+                      {s.label}
+                    </option>
+                  ))}
+                </NativeSelect>
+              ) : null}
+              {filtering ? <span className="sm:hidden">{resetButton}</span> : null}
             </div>
           ) : null}
-          {/* A facet with one value has nothing to choose between; it shows again once chosen. */}
-          {facets.map((f, i) =>
-            options[i].length > 1 || chosen[f.label] ? (
-              <NativeSelect key={f.label} className="w-auto min-w-32" value={chosen[f.label] ?? ""} onChange={(e) => choose(f.label, e.target.value)} aria-label={f.label}>
-                <option value="">All {f.label}</option>
-                {options[i].map((o) => (
-                  <option key={o} value={o}>
-                    {o}
-                  </option>
-                ))}
-              </NativeSelect>
-            ) : null,
-          )}
-          <span className="text-xs text-muted-foreground tabular-nums">{filtering ? `${shown.length} of ${items.length}` : items.length}</span>
         </div>
       ) : null}
       {items.length === 0 ? (
         <Empty>{empty}</Empty>
       ) : shown.length === 0 ? (
-        <Empty>Nothing matches.</Empty>
+        <Empty>
+          <span className="flex flex-col items-center gap-2">
+            Nothing matches.
+            {filtering ? resetButton : null}
+          </span>
+        </Empty>
       ) : (
         <div className={cn("grid gap-3", className)}>
           {shown.slice(current * size, (current + 1) * size).map((item) => (
@@ -146,5 +251,74 @@ export function ListView<T>({
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** One facet's menu: a value or several, each with how many it would show. */
+function FacetMenu({
+  label,
+  options,
+  counts,
+  chosen,
+  onChange,
+}: {
+  label: string;
+  options: string[];
+  counts: Map<string, number>;
+  chosen: string[];
+  onChange: (picked: string[]) => void;
+}) {
+  const title = chosen.length === 0 ? `All ${label}` : chosen.length === 1 ? chosen[0] : `${chosen.length} ${label}`;
+  const toggle = (option: string, on: boolean) => onChange(on ? [...chosen, option] : chosen.filter((c) => c !== option));
+  return (
+    <Menu.Root modal={false}>
+      <Menu.Trigger
+        className={cn(
+          "flex h-9 max-w-56 min-w-32 items-center gap-2 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-11 dark:bg-input/30",
+          chosen.length ? "border-primary/60" : null,
+        )}
+        aria-label={label}
+      >
+        <span className="flex-1 truncate text-left">{title}</span>
+        <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Content
+          align="start"
+          sideOffset={4}
+          className="z-50 max-h-80 min-w-48 overflow-y-auto rounded-md border bg-popover p-1 text-sm text-popover-foreground shadow-md"
+        >
+          {options.map((o) => {
+            const on = chosen.includes(o);
+            const n = counts.get(o) ?? 0;
+            return (
+              <Menu.CheckboxItem
+                key={o}
+                checked={on}
+                // Stays open, so several can be picked in a row.
+                onSelect={(e) => e.preventDefault()}
+                onCheckedChange={(v) => toggle(o, v === true)}
+                className={cn(
+                  "flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 outline-none select-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground",
+                  !n && !on ? "text-muted-foreground" : null,
+                )}
+              >
+                <span className="flex size-4 items-center justify-center">{on ? <Check className="size-4" /> : null}</span>
+                <span className="flex-1 truncate">{o}</span>
+                <span className="text-xs text-muted-foreground tabular-nums">{n}</span>
+              </Menu.CheckboxItem>
+            );
+          })}
+          {chosen.length ? (
+            <>
+              <Menu.Separator className="my-1 h-px bg-border" />
+              <Menu.Item className="cursor-pointer rounded-sm px-2 py-1.5 text-muted-foreground outline-none data-[highlighted]:bg-accent" onSelect={() => onChange([])}>
+                Show all {label}
+              </Menu.Item>
+            </>
+          ) : null}
+        </Menu.Content>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }

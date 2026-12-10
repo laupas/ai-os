@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Bot, ChevronRight, Plus } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { ListView } from "@/components/list-view";
+import { byText, ListView } from "@/components/list-view";
+import { AUDIENCE_KINDS, AudienceBadge, audienceKind } from "@/components/audience-badge";
 import { ErrorBox, Loading, Page, PageHeader } from "@/components/page";
 import { HistoryButton } from "@/components/history-button";
 import { DuplicateButton } from "@/components/duplicate-button";
@@ -73,6 +74,7 @@ export function AgentsPage({ name }: { name?: string }) {
       />
       <ListView
         items={data.agents}
+        noun="agents"
         keyOf={(a) => a.name}
         text={(a) => `${a.name} ${a.description}`}
         facets={[
@@ -80,7 +82,10 @@ export function AgentsPage({ name }: { name?: string }) {
           { label: "models", value: (a) => a.model || "default" },
           { label: "skills", value: (a) => a.skills },
           { label: "connectors", value: (a) => Object.keys(a.connectors) },
+          // The orchestrator answers everyone, whatever its list says.
+          { label: "audiences", value: (a) => (a.name === data.orchestrator ? "everyone" : audienceKind(a.available_to)), options: AUDIENCE_KINDS },
         ]}
+        sorts={[{ label: "Name", compare: byText((a: Agent) => a.name) }]}
         className="md:grid-cols-2"
       >
         {(a) => (
@@ -94,6 +99,7 @@ export function AgentsPage({ name }: { name?: string }) {
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-medium">{a.name}</span>
                     <AgentBadges a={a} />
+                    <AudienceBadge value={a.name === data.orchestrator ? ["everyone"] : a.available_to} groups={data.groups} />
                   </div>
                   <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{a.description}</p>
                   <div className="mt-2 flex flex-wrap gap-1.5 text-xs text-muted-foreground">

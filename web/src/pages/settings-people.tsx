@@ -48,6 +48,7 @@ export function UsersPanel({ data }: { data: Settings }) {
       </div>
       <ListView
         items={data.users}
+        noun="people"
         keyOf={(u) => u.id}
         text={(u) => `${u.name} ${u.aliases.join(" ")} ${u.accounts.map((a) => a.address).join(" ")}`}
         facets={[
@@ -360,6 +361,8 @@ export function GroupsPanel({ data }: { data: Settings }) {
       </Card>
       <ListView
         items={data.groups}
+        noun="groups"
+        param="g."
         keyOf={(g) => g.id}
         text={(g) => `${g.name} ${g.id} ${g.description}`}
         facets={[{ label: "rights", value: (g) => (g.permissions.length ? g.permissions : "no rights") }]}

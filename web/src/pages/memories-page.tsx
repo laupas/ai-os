@@ -136,6 +136,7 @@ export function MemoriesPage() {
       {data ? (
         <ListView
           items={groups}
+          noun="memories"
           keyOf={(g) => g.key}
           text={(g) => g.memories.map((m) => `${m.subject ?? ""} ${m.text}`).join(" ")}
           facets={[

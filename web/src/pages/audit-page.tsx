@@ -42,6 +42,7 @@ export function AuditPage() {
       {data ? (
         <ListView
           items={data.entries}
+          noun="entries"
           keyOf={(e) => `${e.at}-${e.area}-${e.item}-${e.commit ?? ""}`}
           text={(e) => [e.actor, e.actor_email, e.item, e.detail ?? "", e.fields.join(" ")].join(" ")}
           facets={[

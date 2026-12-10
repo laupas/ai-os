@@ -20,6 +20,7 @@ export function ApprovalsPage() {
       {data ? (
         <ListView
           items={data.approvals}
+          noun="approvals"
           keyOf={(a) => a.id}
           text={(a) => a.question}
           facets={[{ label: "channels", value: (a) => a.channel }]}

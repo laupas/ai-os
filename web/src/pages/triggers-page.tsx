@@ -3,7 +3,7 @@ import { Bot, CalendarClock, Copy, CopyPlus, KeyRound, Pencil, Play, Plus, Trash
 import { useState } from "react";
 import { toast } from "sonner";
 import { InstalledVersion } from "@/components/installed-version";
-import { ListView } from "@/components/list-view";
+import { byNewest, byText, ListView } from "@/components/list-view";
 import { ErrorBox, Loading, Page, PageHeader } from "@/components/page";
 import { HistoryButton } from "@/components/history-button";
 import { Badge } from "@/components/ui/badge";
@@ -103,6 +103,13 @@ export function TriggersPage() {
       {data ? (
         <ListView
           items={data.triggers}
+          noun="triggers"
+          sorts={[
+            { label: "Name", compare: byText((s: Trigger) => s.name) },
+            // Soonest first; one that will not run goes last.
+            { label: "Next run", compare: (a: Trigger, b: Trigger) => (a.next_run ?? "~").localeCompare(b.next_run ?? "~") },
+            { label: "Last run", compare: byNewest((s: Trigger) => s.last_fired_at) },
+          ]}
           keyOf={(s) => s.id}
           text={(s) => `${s.name} ${s.prompt} ${s.cron.join(" ")}`}
           facets={[

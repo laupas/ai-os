@@ -31,7 +31,7 @@ export function TeamsPanel({ data }: { data: Settings }) {
           <Plus /> New team
         </Button>
       </div>
-      <ListView items={teams} keyOf={(t) => t.id} text={(t) => `${t.name} ${t.id} ${t.description} ${t.members.map((m) => m.name).join(" ")}`} empty="No teams yet.">
+      <ListView items={teams} noun="teams" keyOf={(t) => t.id} text={(t) => `${t.name} ${t.id} ${t.description} ${t.members.map((m) => m.name).join(" ")}`} empty="No teams yet.">
         {(t) => (
           <Card className="p-4">
             <div className="flex items-start gap-3">

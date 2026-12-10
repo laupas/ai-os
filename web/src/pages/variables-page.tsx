@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText, KeyRound, Pencil, Plus, Variable as VariableIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ListView } from "@/components/list-view";
+import { byText, ListView } from "@/components/list-view";
 import { ErrorBox, Loading, Page, PageHeader } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,6 +42,8 @@ export function VariablesPage() {
       {data ? (
         <ListView
           items={data.variables}
+          noun="variables"
+          sorts={[{ label: "Name", compare: byText((v: (typeof data.variables)[number]) => v.name) }]}
           keyOf={(v) => v.name}
           text={(v) => `${v.name} ${v.description} ${v.used_by.join(" ")}`}
           facets={[
