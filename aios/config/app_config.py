@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from aios.config.agent_config import AgentConfig
+from aios.config.aios_updates_config import AiosUpdatesConfig
 from aios.config.api_docs_config import ApiDocsConfig
 from aios.config.approval_config import ApprovalConfig
 from aios.config.channel_config import ChannelConfig
@@ -39,6 +40,7 @@ class AppConfig(BaseModel):
     web: WebConfig = WebConfig()
     store: StoreConfig = StoreConfig()
     store_updates: StoreUpdatesConfig = StoreUpdatesConfig()
+    aios_updates: AiosUpdatesConfig = AiosUpdatesConfig()
     api_docs: ApiDocsConfig = ApiDocsConfig()
     rate_limits: RateLimitConfig = RateLimitConfig()
     connectors: dict[str, ConnectorOverride] = {}

@@ -91,3 +91,7 @@ class Settings(BaseSettings):
     def store_updates_file(self) -> Path:
         """The scheduled Store check's state: when it last ran, what it told."""
         return self.data_dir / "store-updates.json"
+
+    def aios_updates_file(self) -> Path:
+        """The ai-os update check's state: when it last ran, which version it told."""
+        return self.data_dir / "aios-updates.json"

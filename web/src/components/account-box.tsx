@@ -6,11 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Hint, Input, Label } from "@/components/ui/input";
 import { SessionsList } from "@/components/sessions-list";
+import { useAiosUpdates } from "@/components/aios-updates-card";
 import { api, type Me, type PasswordState } from "@/lib/api";
 import { useTheme, type Theme } from "@/lib/theme";
 import { href } from "@/lib/router";
 import { useLogin } from "@/lib/use-login";
 import { cn } from "@/lib/utils";
+import { can } from "@/lib/use-me";
 
 /** Who is signed in; with the console's own login, also signing out and (password) changing one's password. */
 export function AccountBox({ me }: { me: Me }) {
@@ -18,6 +20,7 @@ export function AccountBox({ me }: { me: Me }) {
   const { data: login } = useLogin();
   const [changing, setChanging] = useState(false);
   const [browsers, setBrowsers] = useState(false);
+  const { data: updates } = useAiosUpdates(can(me, "administer"));
   const signOut = async () => {
     await api("POST", "/api/logout");
     await queryClient.resetQueries();
@@ -55,6 +58,11 @@ export function AccountBox({ me }: { me: Me }) {
       ) : null}
       <div className="text-[11px]" title="The ai-os version and the commit it was built from">
         ai-os {me.version}
+        {updates?.last?.newer ? (
+          <a href={href("settings", "updates")} className="ml-1.5 rounded bg-warning/20 px-1.5 py-0.5 font-medium text-foreground hover:bg-warning/30">
+            {updates.last.latest} available
+          </a>
+        ) : null}
       </div>
       <Dialog open={browsers} onOpenChange={setBrowsers}>
         <DialogContent>

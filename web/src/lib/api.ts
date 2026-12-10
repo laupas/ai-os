@@ -804,6 +804,35 @@ export interface StoreUpdateOutcome {
   source_errors: Record<string, string>;
 }
 
+/** `aios_updates` in aios.yaml. Unset keys take the defaults. */
+export interface AiosUpdatesSettings {
+  enabled?: boolean;
+  cron?: string[];
+  repo?: string;
+  hint?: string;
+}
+
+/** One run of the ai-os update check. */
+export interface AiosUpdateOutcome {
+  checked_at: string;
+  current: string;
+  latest: string | null;
+  newer: boolean;
+  notes: string | null;
+  url: string | null;
+  error: string | null;
+}
+
+export interface AiosUpdatesStatus {
+  enabled: boolean;
+  repo: string;
+  hint: string;
+  current: string;
+  last_run_at: string | null;
+  next_run_at: string | null;
+  last: AiosUpdateOutcome | null;
+}
+
 export interface StoreUpdatesStatus {
   enabled: boolean;
   mode: "notify" | "update";

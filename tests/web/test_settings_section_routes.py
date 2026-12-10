@@ -26,6 +26,7 @@ async def test_sections_come_with_their_schema_and_what_is_set(tmp_path) -> None
             "api_docs",
             "rate_limits",
             "store_updates",
+            "aios_updates",
         }
         assert data["collections"] == {"memories": "write"}
         assert sections["approval"]["value"] == {"always": ["mcp__gcal__update-event"]}

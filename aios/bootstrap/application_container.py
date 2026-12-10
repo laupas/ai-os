@@ -11,6 +11,7 @@ from aios.backup.backup_container import BackupContainer
 from aios.bootstrap.application import Application
 from aios.bootstrap.startup_notice import StartupNotice
 from aios.channels.channels_container import ChannelsContainer
+from aios.common.build_version import BuildVersion
 from aios.common.common_container import CommonContainer
 from aios.config.app_config_watcher import AppConfigWatcher
 from aios.config.config_container import ConfigContainer
@@ -33,6 +34,7 @@ from aios.tools.tools_container import ToolsContainer
 from aios.transcription.transcription_container import TranscriptionContainer
 from aios.triggers.triggers_container import TriggersContainer
 from aios.triggers.triggers_migration import TriggersMigration
+from aios.updates.updates_container import UpdatesContainer
 from aios.usage.usage_container import UsageContainer
 from aios.users.access_lists_migration import AccessListsMigration
 from aios.users.groups_migration import GroupsMigration
@@ -334,6 +336,16 @@ class ApplicationContainer(containers.DeclarativeContainer):
         ),
         timezone=config.timezone,
     )
+    updates = providers.Container(
+        UpdatesContainer,
+        users=storage.users,
+        channels=channels.directory,
+        clock=common.clock,
+        state_file=config.settings.provided.aios_updates_file.call(),
+        config=providers.Callable(lambda live: lambda: live.current().aios_updates, config.live),
+        timezone=config.timezone,
+        current=providers.Callable(lambda: BuildVersion().version),
+    )
     web = providers.Container(
         WebContainer,
         app_config=app_config,
@@ -420,6 +432,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         store_installer=store.installer,
         store_updater=store.updater,
         store_update_watch=store.watch,
+        aios_update_watch=updates.watch,
         runners=storage.runners,
         runner_registry=runners.registry,
         runner_join=runners.join,
@@ -433,12 +446,13 @@ class ApplicationContainer(containers.DeclarativeContainer):
     )
     # The triggers loop always runs: it reads `triggers.enabled` on every tick.
     background = providers.Callable(
-        lambda config, yaml_watcher, watcher, renewer, loop, store_updates, server: [
+        lambda config, yaml_watcher, watcher, renewer, loop, store_updates, aios_updates, server: [
             yaml_watcher,
             watcher,
             renewer,
             loop,
             store_updates,
+            aios_updates,
             *([server] if config.web.enabled else []),
         ],
         app_config,
@@ -447,6 +461,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         connectors.renewer,
         triggers.loop,
         store.watch,
+        updates.watch,
         web.server,
     )
     notice = providers.Singleton(

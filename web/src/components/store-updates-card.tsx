@@ -19,7 +19,7 @@ const DEFAULT_CRON = ["0 6 * * *"];
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 type Repeat = "daily" | "weekly" | "hours" | "custom";
-interface Schedule {
+export interface Schedule {
   repeat: Repeat;
   time: string; // HH:MM, daily and weekly
   day: number; // 0-6, weekly
@@ -30,7 +30,7 @@ interface Schedule {
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** A schedule the simple controls can show, or `custom` for anything else. */
-function parse(cron: string[]): Schedule {
+export function parseSchedule(cron: string[]): Schedule {
   const base: Schedule = { repeat: "custom", time: "06:00", day: 1, hours: 6, custom: cron.join("\n") };
   if (cron.length !== 1) return base;
   const [m, h, dom, mon, dow] = cron[0].trim().split(/\s+/);
@@ -46,7 +46,7 @@ function parse(cron: string[]): Schedule {
   return d !== null && d <= 6 ? { ...base, repeat: "weekly", time, day: d } : base;
 }
 
-function format(s: Schedule): string[] {
+export function formatSchedule(s: Schedule): string[] {
   const [hh, mm] = s.time.split(":").map(Number);
   switch (s.repeat) {
     case "daily":
@@ -71,10 +71,10 @@ export function StoreUpdatesCard() {
 function Form({ saved, status }: { saved: StoreUpdatesSettings; status: StoreUpdatesStatus }) {
   const queryClient = useQueryClient();
   const [enabled, setEnabled] = useState(saved.enabled ?? false);
-  const [schedule, setSchedule] = useState(() => parse(saved.cron ?? DEFAULT_CRON));
+  const [schedule, setSchedule] = useState(() => parseSchedule(saved.cron ?? DEFAULT_CRON));
   const [mode, setMode] = useState(saved.mode ?? "notify");
   const [includeCode, setIncludeCode] = useState(saved.include_code ?? false);
-  const cron = format(schedule);
+  const cron = formatSchedule(schedule);
   const value: StoreUpdatesSettings = { enabled, cron, mode, include_code: includeCode };
   const before: StoreUpdatesSettings = {
     enabled: saved.enabled ?? false,
@@ -105,7 +105,6 @@ function Form({ saved, status }: { saved: StoreUpdatesSettings; status: StoreUpd
     },
     onError: (e) => toast.error(e.message),
   });
-  const set = (patch: Partial<Schedule>) => setSchedule((s) => ({ ...s, ...patch }));
   return (
     <Card className="space-y-4 p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -127,6 +126,41 @@ function Form({ saved, status }: { saved: StoreUpdatesSettings; status: StoreUpd
         <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Check on a schedule" /> Check on a schedule
       </label>
 
+      <ScheduleFields schedule={schedule} onChange={setSchedule} />
+
+      <Label>
+        When there is a newer version
+        <NativeSelect className="max-w-sm" value={mode} onChange={(e) => setMode(e.target.value as "notify" | "update")}>
+          <option value="notify">Tell the owners</option>
+          <option value="update">Install it, then tell the owners</option>
+        </NativeSelect>
+        <Hint>An update keeps who has an item, whether it is on and its own settings, as Update does. One whose new version asks for a variable with no value yet is left for you.</Hint>
+      </Label>
+      {mode === "update" ? (
+        <CheckRow
+          label="Also install code connectors"
+          hint="They are programs that run on this server; without this they are only reported."
+          checked={includeCode}
+          onChange={setIncludeCode}
+        />
+      ) : null}
+
+      <div className="space-y-1 border-t pt-3 text-sm">
+        <div className="flex flex-wrap gap-2">
+          {status.enabled && status.next_run_at ? <Badge variant="secondary">next {when(status.next_run_at)}</Badge> : <Badge variant="outline">not scheduled</Badge>}
+          {status.last ? <Badge variant="outline">last checked {when(status.last.checked_at)}</Badge> : null}
+        </div>
+        {status.last ? <LastRun outcome={status.last} /> : null}
+      </div>
+    </Card>
+  );
+}
+
+/** How often a check runs: every day, week or few hours, or cron expressions. */
+export function ScheduleFields({ schedule, onChange }: { schedule: Schedule; onChange: (s: Schedule) => void }) {
+  const set = (patch: Partial<Schedule>) => onChange({ ...schedule, ...patch });
+  return (
+    <>
       <div className="grid gap-3 sm:grid-cols-2">
         <Label>
           How often
@@ -183,32 +217,7 @@ function Form({ saved, status }: { saved: StoreUpdatesSettings; status: StoreUpd
         ) : null}
       </div>
       <Hint>Times are in the time zone under Settings → General.</Hint>
-
-      <Label>
-        When there is a newer version
-        <NativeSelect className="max-w-sm" value={mode} onChange={(e) => setMode(e.target.value as "notify" | "update")}>
-          <option value="notify">Tell the owners</option>
-          <option value="update">Install it, then tell the owners</option>
-        </NativeSelect>
-        <Hint>An update keeps who has an item, whether it is on and its own settings, as Update does. One whose new version asks for a variable with no value yet is left for you.</Hint>
-      </Label>
-      {mode === "update" ? (
-        <CheckRow
-          label="Also install code connectors"
-          hint="They are programs that run on this server; without this they are only reported."
-          checked={includeCode}
-          onChange={setIncludeCode}
-        />
-      ) : null}
-
-      <div className="space-y-1 border-t pt-3 text-sm">
-        <div className="flex flex-wrap gap-2">
-          {status.enabled && status.next_run_at ? <Badge variant="secondary">next {when(status.next_run_at)}</Badge> : <Badge variant="outline">not scheduled</Badge>}
-          {status.last ? <Badge variant="outline">last checked {when(status.last.checked_at)}</Badge> : null}
-        </div>
-        {status.last ? <LastRun outcome={status.last} /> : null}
-      </div>
-    </Card>
+    </>
   );
 }
 

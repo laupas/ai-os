@@ -41,6 +41,7 @@ from aios.web.login.web_sessions import WebSessions
 from aios.web.rate.rate_limiter import RateLimiter
 from aios.web.restart_request import RestartRequest
 from aios.web.routes.agent_routes import AgentRoutes
+from aios.web.routes.aios_update_routes import AiosUpdateRoutes
 from aios.web.routes.api_docs_routes import ApiDocsRoutes
 from aios.web.routes.appearance_routes import AppearanceRoutes
 from aios.web.routes.approval_routes import ApprovalRoutes
@@ -176,6 +177,7 @@ class WebContainer(containers.DeclarativeContainer):
     store_installer = providers.Dependency()
     store_updater = providers.Dependency()
     store_update_watch = providers.Dependency()
+    aios_update_watch = providers.Dependency()
     runners = providers.Dependency()
     runner_registry = providers.Dependency()
     runner_join = providers.Dependency()
@@ -430,6 +432,7 @@ class WebContainer(containers.DeclarativeContainer):
             updater=store_updater,
             watch=store_update_watch,
         ),
+        providers.Singleton(AiosUpdateRoutes, watch=aios_update_watch),
         providers.Singleton(
             TriggerRoutes,
             triggers=triggers,

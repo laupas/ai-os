@@ -4,8 +4,13 @@
 # The image is scanned with Trivy before it is pushed: a critical vulnerability
 # that has a fix stops the push; everything from high up shows under Security.
 #
-#   main      -> :latest, :main, :sha-<commit>
+#   main      -> :latest, :main, :sha-<commit>, and the version in pyproject.toml
+#                (:2.5.0, :2.5)
 #   v2.1.0    -> :2.1.0, :2.1
+#
+# After a push to main has its image, the release job tags the commit with that version
+# (v2.5.0) and makes a GitHub release with notes from the commits since the last one,
+# once per version. ai-os's update check (`aios_updates`) reads that release.
 name: CI and image
 
 on:
@@ -54,6 +59,8 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v7
+      - id: version
+        run: echo "version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v3
@@ -72,6 +79,8 @@ jobs:
             type=sha
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{version}},value=v${{ steps.version.outputs.version }},enable=${{ github.ref == 'refs/heads/main' }}
+            type=semver,pattern={{major}}.{{minor}},value=v${{ steps.version.outputs.version }},enable=${{ github.ref == 'refs/heads/main' }}
       # One platform, loaded locally, to scan before anything is pushed; the
       # multi-platform build below reuses its cache.
       - uses: docker/build-push-action@v7
@@ -116,3 +125,23 @@ jobs:
           provenance: mode=max
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # One release per version, made only once its image is pushed. A tag made with the
+  # workflow's token starts no workflow, so the image for it is the one built above.
+  release:
+    needs: image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version is released already"
+          else
+            gh release create "v$version" --target "$GITHUB_SHA" --title "ai-os $version" --generate-notes
+          fi

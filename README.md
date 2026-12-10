@@ -143,10 +143,27 @@ stopped), or push the configuration to a remote (Settings → Git) so it is off 
 machine anyway.
 
 The image is `ghcr.io/laupas/ai-os` (amd64 and arm64): `:latest` follows `main`, and
-each release tag `vX.Y.Z` is also published as `:X.Y.Z` and `:X.Y`. To stay on one
+each version is also published as `:X.Y.Z` and `:X.Y`, with a GitHub release `vX.Y.Z`
+that says what changed. To stay on one
 version, set the tag in the compose file (`image: ghcr.io/laupas/ai-os:2.0`) and
 change it when you want to move on. A self-built image is updated with `git pull`
 in the clone, then `docker compose up -d --build`.
+
+**Knowing there is one**: ai-os asks GitHub for its newest release once a week
+(Mondays at 06:00, and once at the first start) and tells the owners on Slack or
+Teams, once per version, with the release notes. Administrators also see it beside
+the version in the sidebar, and under Settings → Updates, where **Check now** asks at
+once. It sends nothing about the installation: it reads the public release, or
+without releases the version in `pyproject.toml`. It never updates by itself, since
+ai-os cannot replace its own container; `hint` is told with the news.
+
+```yaml
+aios_updates:
+  enabled: true            # false: only Check now
+  cron: ["0 6 * * 1"]
+  repo: laupas/ai-os       # a fork names its own
+  hint: "docker compose pull && docker compose up -d"
+```
 
 **What you installed from the Store**: open the Store page and press **Refresh**.
 An item whose source has a newer version shows **Update**; updating replaces only

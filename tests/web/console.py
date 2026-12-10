@@ -85,6 +85,8 @@ from aios.transcription.selected_transcriber import SelectedTranscriber
 from aios.transcription.transcription_settings import TranscriptionSettings
 from aios.triggers.trigger_runner import TriggerRunner
 from aios.triggers.trigger_timing import TriggerTiming
+from aios.updates.aios_update_state_file import AiosUpdateStateFile
+from aios.updates.aios_update_watch import AiosUpdateWatch
 from aios.usage.usage_log import UsageLog
 from aios.usage.usage_statistics import UsageStatistics
 from aios.users.group_limits import GroupLimits
@@ -130,6 +132,7 @@ from aios.web.login.web_sessions import WebSessions
 from aios.web.rate.rate_limiter import RateLimiter
 from aios.web.restart_request import RestartRequest
 from aios.web.routes.agent_routes import AgentRoutes
+from aios.web.routes.aios_update_routes import AiosUpdateRoutes
 from aios.web.routes.api_docs_routes import ApiDocsRoutes
 from aios.web.routes.appearance_routes import AppearanceRoutes
 from aios.web.routes.approval_routes import ApprovalRoutes
@@ -173,6 +176,7 @@ from tests.config_repo.repo_world import RepoWorld
 from tests.connectors.fake_connector_probe import FakeConnectorProbe
 from tests.fakes.fake_channel import FakeChannel
 from tests.fakes.fake_channel_type import FakeChannelType
+from tests.fakes.fake_release_source import FakeReleases
 from tests.fakes.fake_sender import FakeSender
 from tests.fakes.fake_transcriber import FakeTranscriber
 from tests.fakes.fake_whisper_engine import FakeWhisperEngine, fake_fetch
@@ -427,6 +431,17 @@ class Console:
             lambda: self.live_config.current().store_updates,
             lambda: self.live_config.current().timezone,
         )
+        self.aios_releases = FakeReleases()
+        self.aios_notices = RecordingStoreUpdateNotifier()
+        self.aios_watch = AiosUpdateWatch(
+            self.aios_releases,
+            self.aios_notices,
+            AiosUpdateStateFile(self.tmp_path / "aios-updates.json"),
+            w.clock,
+            lambda: self.live_config.current().aios_updates,
+            lambda: self.live_config.current().timezone,
+            "2.4.0",
+        )
         console_users = ConsoleUsers(w.users, w.authorizer)
         self.audience = PermissionAudience(w.authorizer)
         self.passwords = WebPasswords(
@@ -659,6 +674,7 @@ class Console:
                     self.store_updater,
                     self.store_watch,
                 ),
+                AiosUpdateRoutes(self.aios_watch),
                 TriggerRoutes(
                     self.triggers,
                     TriggerTiming(),

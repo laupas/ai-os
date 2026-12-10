@@ -30,6 +30,4 @@ class OwnerStoreUpdateNotifier(StoreUpdateNotifier):
                 try:
                     await starter.start_thread(account.address, text)
                 except Exception:
-                    log.exception(
-                        "store updates: telling %s on %s failed", owner.name, channel.name
-                    )
+                    log.exception("update check: telling %s on %s failed", owner.name, channel.name)
