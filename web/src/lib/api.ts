@@ -200,6 +200,23 @@ export interface MemoryOwner {
   name: string;
 }
 
+/** One turn holding a slot or waiting for one (`/api/load`). */
+export interface AdmittedTurn {
+  conversation_id: string;
+  user_id: string;
+  user_name: string;
+  agent: string;
+  /** 0 resuming, 1 chat, 2 workflow step, 3 trigger. */
+  priority: number;
+  since: string;
+}
+
+export interface Load {
+  turns: { limit: number; max_queued: number; running: AdmittedTurn[]; lent: AdmittedTurn[]; waiting: AdmittedTurn[] };
+  runners: { id: string; connected: boolean; active: number; max_parallel: number }[];
+  resources: { memory_bytes: number | null; memory_limit_bytes: number | null; cli_processes: number | null; cpus: number | null };
+}
+
 export interface Health {
   version: string;
   started_at: string;
@@ -913,7 +930,16 @@ export interface UsageReport {
   everyone: boolean;
   totals: UsageTotals;
   users: UserUsage[];
-  days: { day: string; cost_usd: Record<string, number>; tokens: Record<string, number>; turns: Record<string, number> }[];
+  days: {
+    day: string;
+    cost_usd: Record<string, number>;
+    tokens: Record<string, number>;
+    turns: Record<string, number>;
+    /** Turns that waited a second or more for a free slot, and how long. */
+    queued_turns: number;
+    queued_seconds_total: number;
+    queued_seconds_max: number;
+  }[];
   triggers: { trigger_id: string; name: string; user_id: string; totals: UsageTotals }[];
   /** The agent steps of workflow runs, per workflow and user. */
   workflows?: { workflow: string; user_id: string; totals: UsageTotals }[];

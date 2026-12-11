@@ -65,6 +65,7 @@ from aios.web.routes.files_settings_routes import FilesSettingsRoutes
 from aios.web.routes.git_routes import GitRoutes
 from aios.web.routes.health_routes import HealthRoutes
 from aios.web.routes.history_routes import HistoryRoutes
+from aios.web.routes.load_routes import LoadRoutes
 from aios.web.routes.log_routes import LogRoutes
 from aios.web.routes.login_routes import LoginRoutes
 from aios.web.routes.memory_routes import MemoryRoutes
@@ -196,6 +197,8 @@ class WebContainer(containers.DeclarativeContainer):
     cleanup_job = providers.Dependency()
     runners = providers.Dependency()
     runner_registry = providers.Dependency()
+    admission = providers.Dependency(default=None)
+    load_board = providers.Dependency(default=None)
     runner_join = providers.Dependency()
     runner_dist = providers.Dependency()
 
@@ -497,12 +500,14 @@ class WebContainer(containers.DeclarativeContainer):
             tester=workflow_tester,
             clock=clock,
         ),
+        providers.Singleton(LoadRoutes, board=load_board),
         providers.Singleton(
             TriggerHookRoutes,
             triggers=triggers,
             runner=trigger_runner,
             clock=clock,
             config=triggers_config,
+            admission=admission,
         ),
         providers.Singleton(
             MemoryRoutes,

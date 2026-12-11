@@ -23,6 +23,9 @@ class TriggerLoop(BackgroundService):
 
     `triggers` in aios.yaml is read on every tick: switched off, nothing fires
     until it is switched on again, without a restart.
+
+    A trigger whose last run is still going (or still waiting for a slot) skips
+    its slot instead of piling up runs behind it.
     """
 
     def __init__(
@@ -38,7 +41,7 @@ class TriggerLoop(BackgroundService):
         self._runner = runner
         self._clock = clock
         self._config = config
-        self._tasks: set[asyncio.Task[None]] = set()
+        self._tasks: dict[str, asyncio.Task[None]] = {}
 
     async def run(self) -> None:
         log.info("triggers running, %d triggers", len(self._triggers.all()))
@@ -65,6 +68,11 @@ class TriggerLoop(BackgroundService):
                 await self._mark_fired(trigger, now)
                 continue
             await self._mark_fired(trigger, now)
+            if trigger.id in self._tasks:
+                log.warning(
+                    "trigger %s: its last run is still going; skipping this one", trigger.name
+                )
+                continue
             self._start(trigger)
 
     async def _mark_fired(self, trigger: Trigger, now) -> None:  # type: ignore[no-untyped-def]
@@ -76,5 +84,5 @@ class TriggerLoop(BackgroundService):
     def _start(self, trigger: Trigger) -> None:
         log.info("trigger %s firing", trigger.name)
         task = asyncio.create_task(self._runner.run(trigger))
-        self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
+        self._tasks[trigger.id] = task
+        task.add_done_callback(lambda _: self._tasks.pop(trigger.id, None))

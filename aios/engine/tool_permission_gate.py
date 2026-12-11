@@ -78,7 +78,12 @@ class ToolPermissionGate:
                 return allow(tool_name, tool_input)
             if decision.verdict is PolicyVerdict.DENY:
                 return PermissionResultDeny(message=decision.reason)
-            async with deadline.waiting() if deadline is not None else nullcontext():
+            # Waiting for a human: the clock stands still and the slot goes to
+            # another turn; it is taken back before the clock runs again.
+            async with (
+                deadline.waiting() if deadline is not None else nullcontext(),
+                context.slot.lend() if context.slot is not None else nullcontext(),
+            ):
                 answer = await self._approvals.request(
                     context.conversation_id,
                     context.binding,

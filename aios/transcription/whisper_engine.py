@@ -16,7 +16,8 @@ class WhisperEngine:
     def load(self, path: Path) -> Any:
         from faster_whisper import WhisperModel
 
-        threads = min(os.cpu_count() or 4, 8)
+        # Half the cores at most: the agents' CLIs run in the same container.
+        threads = max(1, min((os.cpu_count() or 4) // 2, 8))
         return WhisperModel(str(path), device="cpu", compute_type="int8", cpu_threads=threads)
 
     def run(self, model: Any, audio: bytes, language: str | None) -> str:

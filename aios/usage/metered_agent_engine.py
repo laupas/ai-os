@@ -62,6 +62,7 @@ class MeteredAgentEngine(AgentEngine):
                     agent=request.conversation.agent or AgentCatalog.ORCHESTRATOR,
                     outcome=outcome,
                     metrics=metrics,
+                    queued_seconds=request.queued_seconds,
                 )
             )
         except Exception:

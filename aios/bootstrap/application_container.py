@@ -2,6 +2,7 @@ from pathlib import Path
 
 from dependency_injector import containers, providers
 
+from aios.admission.admission_container import AdmissionContainer
 from aios.agents.agents_container import AgentsContainer
 from aios.agents.permissions_migration import PermissionsMigration
 from aios.approvals.approval_policy_container import ApprovalPolicyContainer
@@ -260,6 +261,16 @@ class ApplicationContainer(containers.DeclarativeContainer):
         memories=storage.memories,
         timezone=config.timezone,
     )
+    # Chats, triggers and workflow steps wait for a slot here; the CLI takes memory.
+    admission = providers.Container(
+        AdmissionContainer,
+        agent_config=config.agent,
+        engine=usage.metered_engine,
+        agents=agents.catalog,
+        clock=common.clock,
+        runners=storage.runners,
+        runner_registry=runners.registry,
+    )
     # Hands work to agents on runners as turns of their own, metered like any turn.
     runner_delegation = providers.Singleton(
         RunnerDelegation,
@@ -277,7 +288,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         recorder=conversations.recorder,
         locks=conversations.locks,
         canceller=conversations.canceller,
-        engine=usage.metered_engine,
+        engine=admission.engine_with_admission,
         channels=channels.directory,
         approvals=approvals.service,
         observers=providers.List(channels.web_hub),
@@ -496,6 +507,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         runners=storage.runners,
         runner_registry=runners.registry,
         runner_join=runners.join,
+        admission=admission.admission,
+        load_board=admission.load_board,
         runner_dist=providers.Callable(lambda s: s.repo_dir / "runner-dist", config.settings),
     )
 

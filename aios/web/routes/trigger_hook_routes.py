@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 
 from aiohttp import web
 
+from aios.admission.turn_admission import TurnAdmission
 from aios.common.clock import Clock
 from aios.config.triggers_config import TriggersConfig
 from aios.entities.triggers.trigger import Trigger
@@ -27,7 +28,8 @@ class TriggerHookRoutes(WebRoutes):
 
     A trigger starts at most once per `COOLDOWN`, so a sender stuck in a loop
     cannot start agent turns without end. `triggers` switched off in aios.yaml
-    stops these runs as it stops the timed ones.
+    stops these runs as it stops the timed ones. While every slot is taken and the
+    queue is full, it answers 503 rather than accepting a run it would drop.
     """
 
     COOLDOWN = timedelta(seconds=10)
@@ -38,7 +40,9 @@ class TriggerHookRoutes(WebRoutes):
         runner: TriggerRunner,
         clock: Clock,
         config: Callable[[], TriggersConfig],
+        admission: TurnAdmission | None = None,
     ) -> None:
+        self._admission = admission
         self._triggers = triggers
         self._runner = runner
         self._clock = clock
@@ -64,6 +68,8 @@ class TriggerHookRoutes(WebRoutes):
             raise web.HTTPConflict(text="the trigger is switched off")
         if not self._config().enabled:
             raise web.HTTPServiceUnavailable(text="the triggers is switched off")
+        if self._admission is not None and self._admission.is_full():
+            raise web.HTTPServiceUnavailable(text="ai-os is busy; try again shortly")
         now = self._clock.now()
         last = self._last.get(trigger.id)
         if last is not None and now - last < self.COOLDOWN:

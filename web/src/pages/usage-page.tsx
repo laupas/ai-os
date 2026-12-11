@@ -111,7 +111,7 @@ export function UsagePage() {
               </Button>
             </div>
           ) : null}
-          <Kpis totals={person?.totals ?? data.totals} triggered={person?.triggered} users={person ? [person] : data.users} />
+          <Kpis totals={person?.totals ?? data.totals} triggered={person?.triggered} users={person ? [person] : data.users} days={data.days} />
           <Card>
             <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
               <CardTitle>Per day</CardTitle>
@@ -149,7 +149,7 @@ export function UsagePage() {
   );
 }
 
-function Kpis({ totals, triggered, users }: { totals: UsageTotals; triggered?: UsageTotals; users: UserUsage[] }) {
+function Kpis({ totals, triggered, users, days }: { totals: UsageTotals; triggered?: UsageTotals; users: UserUsage[]; days: UsageReport["days"] }) {
   const sum = (f: (u: UserUsage) => number) => users.reduce((n, u) => n + f(u), 0);
   const triggerCost = triggered ? triggered.cost_usd : sum((u) => u.triggered.cost_usd);
   const tiles: [string, string, string?][] = [
@@ -160,8 +160,14 @@ function Kpis({ totals, triggered, users }: { totals: UsageTotals; triggered?: U
     ["Triggers", whole.format(sum((u) => u.triggers_enabled)), `on, of ${whole.format(sum((u) => u.triggers))}`],
     ["Memories", whole.format(sum((u) => u.memories)), "kept now"],
   ];
+  const queued = days.reduce((n, d) => n + (d.queued_turns ?? 0), 0);
+  if (queued) {
+    const waited = days.reduce((n, d) => n + (d.queued_seconds_total ?? 0), 0);
+    const longest = Math.max(...days.map((d) => d.queued_seconds_max ?? 0));
+    tiles.push(["Waited for a slot", whole.format(queued), `turns, ${(waited / queued).toFixed(0)} s on average, ${longest.toFixed(0)} s at most`]);
+  }
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+    <div className={cn("grid grid-cols-2 gap-3 md:grid-cols-3", tiles.length > 6 ? "xl:grid-cols-7" : "xl:grid-cols-6")}>
       {tiles.map(([label, value, note]) => (
         <Card key={label} className="p-4">
           <div className="text-xs font-medium text-muted-foreground">{label}</div>

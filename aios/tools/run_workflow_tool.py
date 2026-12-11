@@ -1,4 +1,5 @@
 import json
+from contextlib import nullcontext
 from typing import Any
 
 from aios.entities.users.user import User
@@ -71,7 +72,9 @@ class RunWorkflowTool(AiosTool):
             raise ToolError(str(exc)) from exc
         if args.get("wait") is False:
             return f"Started run {run.id} of {run.workflow}; it goes on by itself."
-        run = await self._starter.wait(run.id, WAIT_SECONDS)
+        # Its steps are turns of their own: the slot is theirs while this one waits.
+        async with context.slot.lend() if context.slot is not None else nullcontext():
+            run = await self._starter.wait(run.id, WAIT_SECONDS)
         if run.status is RunStatus.DONE:
             return (
                 json.dumps(run.output, ensure_ascii=False)

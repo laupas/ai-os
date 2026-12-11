@@ -23,3 +23,20 @@ async def test_delete_removes_from_index(tmp_path) -> None:
     await users.put(User(id="u1", name="Alice"))
     await users.delete("u1")
     assert users.get("u1") is None and users.is_empty()
+
+
+async def test_an_index_follows_every_write() -> None:
+    from aios.storage.in_memory_document_store import InMemoryDocumentStore
+
+    users = Collection(CollectionDefinition(name="users", entity=User), InMemoryDocumentStore())
+    await users.put(User(id="u1", name="Alice", aliases=["a"]))
+    users.index("alias", lambda u: list(u.aliases))
+    assert [u.id for u in users.lookup("alias", "a")] == ["u1"]
+    await users.put(User(id="u1", name="Alice", aliases=["b"]))
+    assert users.lookup("alias", "a") == [] and [u.id for u in users.lookup("alias", "b")] == ["u1"]
+    await users.put(User(id="u2", name="Bob", aliases=["b"]))
+    assert sorted(u.id for u in users.lookup("alias", "b")) == ["u1", "u2"]
+    await users.delete("u1")
+    assert [u.id for u in users.lookup("alias", "b")] == ["u2"]
+    await users.load()  # read again from the store: the index is rebuilt with it
+    assert [u.id for u in users.lookup("alias", "b")] == ["u2"]

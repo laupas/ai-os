@@ -12,6 +12,10 @@ class ChannelBinding(BaseModel):
     address: str
     thread: str
 
+    def place_key(self) -> str:
+        """The place as one string: equal exactly when `same_place` is true."""
+        return "\x1f".join((self.channel, self.address, self.thread))
+
     def same_place(self, other: "ChannelBinding") -> bool:
         return (self.channel, self.address, self.thread) == (
             other.channel,

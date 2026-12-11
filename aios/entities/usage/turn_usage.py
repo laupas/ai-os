@@ -22,3 +22,5 @@ class TurnUsage(BaseModel):
     outcome: TurnOutcome = TurnOutcome.OK
     metrics: TurnMetrics | None = None
     """None when the turn ended before Claude reported (a timeout, a Stop)."""
+    queued_seconds: float = 0.0
+    """How long it waited for a free slot before it started."""

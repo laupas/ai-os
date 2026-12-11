@@ -381,6 +381,27 @@ function AgentsForm({ section }: { section: Section }) {
         unit="minutes"
         onChange={(s) => set("turn_timeout_seconds", s)}
       />
+      <div className="grid gap-4 sm:grid-cols-2">
+        {(
+          [
+            ["max_parallel_turns", "Turns at once", 1, "Each turn starts a Claude CLI here, which takes memory. More wait for a slot: chats first, then workflow steps, then triggers. Turns on a runner do not count."],
+            ["max_queued_turns", "Turns that may wait", 0, "Beyond this a new turn is refused and a webhook answers 503."],
+          ] as [string, string, number, string][]
+        ).map(([key, label, min, hint]) => (
+          <Label key={key}>
+            {label}
+            <Input
+              type="number"
+              min={min}
+              className="w-32"
+              placeholder={String(schema.properties[key]?.default ?? "")}
+              value={values[key] === undefined ? "" : String(values[key])}
+              onChange={(e) => set(key, e.target.value === "" ? undefined : Number(e.target.value))}
+            />
+            <Hint>{hint}</Hint>
+          </Label>
+        ))}
+      </div>
     </SectionCard>
   );
 }

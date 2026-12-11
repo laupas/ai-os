@@ -104,6 +104,8 @@ agent:
   # The most any agent may get; each agent's own tools are set on the Agents page.
   builtin_tools: [Task, Skill, WebSearch, WebFetch, TodoWrite, Read, Grep, Glob, Edit, Write]
   turn_timeout_seconds: 600  # the agent's own work; time waiting for an approval does not count
+  max_parallel_turns: 3      # turns running here at once (each a Claude CLI); more wait, chats first
+  max_queued_turns: 50       # beyond this a new turn is refused, a webhook answers 503
 
 # Triggers: prompts run on a timer, once, or by webhook. Off, none of them runs.
 triggers:

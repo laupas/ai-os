@@ -9,6 +9,8 @@ from aios.entities.conversations.conversation_context import ConversationContext
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
 
+PLACES = "places"
+
 
 class ConversationResolver:
     """Finds the conversation a channel binding belongs to, creating it if new.
@@ -40,7 +42,10 @@ class ConversationResolver:
             )
 
     def find(self, binding: ChannelBinding) -> Conversation | None:
-        return self._conversations.find(lambda c: c.is_bound_to(binding))
+        if not self._conversations.has_index(PLACES):
+            self._conversations.index(PLACES, lambda c: [b.place_key() for b in c.bindings])
+        found = self._conversations.lookup(PLACES, binding.place_key())
+        return found[0] if found else None
 
     async def resolve(
         self,

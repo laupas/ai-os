@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class AgentConfig(BaseModel):
@@ -34,6 +34,16 @@ class AgentConfig(BaseModel):
     turn_timeout_seconds: int = 600
     """A turn still running after this long is stopped. Time spent waiting for an
     approval does not count."""
+
+    max_parallel_turns: int = Field(3, ge=1)
+    """Turns that run here at once; each starts a Claude CLI, which takes memory and
+    CPU. More wait for a slot: chats first, then workflow steps, then triggers. A
+    turn waiting for an approval or a workflow lends its slot meanwhile. Turns on a
+    runner do not count (the runner's own `max_parallel` does). Applies at once."""
+
+    max_queued_turns: int = Field(50, ge=0)
+    """Turns that may wait for a slot; beyond that a new turn is refused, and a
+    webhook answers 503. Applies at once."""
 
     @field_validator("builtin_tools")
     @classmethod

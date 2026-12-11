@@ -33,6 +33,7 @@ from aios.entities.users.permission import Permission
 from aios.entities.users.user import User
 from aios.progress.progress_event import ProgressEvent
 from aios.storage.collection import Collection
+from aios.users.account_index import AccountIndex
 from aios.users.authorizer import Authorizer
 
 log = logging.getLogger(__name__)
@@ -198,7 +199,7 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
             await self._delivery.mirror(conversation, binding, user, self._mirrored(text, kept))
         if unreadable:
             text = f"{text}\n\n({unreadable} attached file(s) could not be opened as an image.)"
-        async with self._locks.lock_for(conversation.id):
+        async with self._locks.hold(conversation.id):
             task = asyncio.create_task(
                 self._run_turn(
                     conversation.id, user, binding, text, voice, trigger_id, kept, workflow
@@ -241,7 +242,7 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
         return f"{text}\n{note}".strip()
 
     def _chat_user(self, sender: ChannelAccount) -> User | None:
-        user = self._users.find(lambda u: u.has_account(sender.channel, sender.address))
+        user = AccountIndex.user_of(self._users, sender.channel, sender.address)
         return user if self._authorizer.has(user, Permission.CHAT) else None
 
     async def _run_turn(

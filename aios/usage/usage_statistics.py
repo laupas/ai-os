@@ -101,6 +101,10 @@ class UsageStatistics:
                 )
             triggers[turn.trigger_id].totals.add(turn)
         self._count(day.turns, uid, 1)
+        if turn.queued_seconds >= 1:
+            day.queued_turns += 1
+            day.queued_seconds_total += turn.queued_seconds
+            day.queued_seconds_max = max(day.queued_seconds_max, turn.queued_seconds)
         metrics = turn.metrics
         if metrics is None:
             return

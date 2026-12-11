@@ -104,6 +104,7 @@ class ClaudeOptionsFactory:
             user=request.user,
             binding=request.binding,
             host=host.scope if host else None,
+            slot=request.slot,
         )
         main = self._agents.main(request.conversation.agent)
         user = request.user

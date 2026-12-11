@@ -224,3 +224,39 @@ async def test_a_team_trigger_shares_its_run_only_with_a_team_of_its_user() -> N
     first, second = world.engine.requests  # type: ignore[attr-defined]
     assert world.resolver.find(first.binding).team_ids == []  # type: ignore[union-attr]
     assert world.resolver.find(second.binding).team_ids == ["sales"]  # type: ignore[union-attr]
+
+
+async def test_a_trigger_still_running_skips_its_next_slot() -> None:
+    import asyncio
+
+    class _SlowRunner(TriggerRunner):
+        def __init__(self) -> None:
+            self.ran = 0
+            self.release = asyncio.Event()
+
+        async def run(self, trigger: Trigger) -> None:
+            self.ran += 1
+            await self.release.wait()
+
+    fired = datetime(2026, 7, 1, 5, 0, tzinfo=UTC)
+    triggers: Collection[Trigger] = Collection(
+        CollectionDefinition(name="triggers", entity=Trigger), InMemoryDocumentStore()
+    )
+    await triggers.put(_trigger(cron=["* * * * *"], last_fired_at=fired))
+    runner = _SlowRunner()
+    clock = _FixedClock(fired + timedelta(minutes=1, seconds=5))
+    loop = TriggerLoop(triggers, TriggerTiming(), runner, clock, TriggersConfig)
+    await loop.tick()
+    await _settle()
+    clock.current += timedelta(minutes=1)
+    await loop.tick()
+    await _settle()
+    assert runner.ran == 1  # the second slot was skipped
+    runner.release.set()
+    for _ in range(3):
+        await _settle()
+    clock.current += timedelta(minutes=1)
+    await loop.tick()
+    await _settle()
+    assert runner.ran == 2
+    runner.release.set()

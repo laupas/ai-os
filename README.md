@@ -211,7 +211,7 @@ update anything on its own.
 | `timezone` | for triggers and dates in prompts (`Europe/Zurich`) |
 | `owner` | the first user, created once when there is none |
 | `web` | port, `auth` (the login, see below), `public_url` for OAuth redirects |
-| `agent` | `model`, `auth` (subscription or API key), `builtin_tools` agents may be given, `turn_timeout_seconds` |
+| `agent` | `model`, `auth` (subscription or API key), `builtin_tools` agents may be given, `turn_timeout_seconds`, `max_parallel_turns` (3: turns running here at once, each a Claude CLI; more wait, chats first) and `max_queued_turns` (50) |
 | `approval` | `timeout_seconds` after which an unanswered approval is No |
 | `permissions` | what every agent may do (see Permissions below): a tool, or `mcp__<connector>__*`, to `ask`, `allow` or `deny`; a collection as `data:<name>` to `none`, `read`, `ask` or `write`; one not named is `none`. Formerly `approval.tools` and `collection_access`, still read |
 | `files` | `read_roots` and `write_roots` for the built-in file tools |

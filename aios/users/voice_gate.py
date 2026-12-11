@@ -2,6 +2,7 @@ from aios.entities.users.channel_account import ChannelAccount
 from aios.entities.users.permission import Permission
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
+from aios.users.account_index import AccountIndex
 from aios.users.authorizer import Authorizer
 
 
@@ -23,4 +24,4 @@ class VoiceGate:
         return self._authorizer.has(self._user(sender), Permission.CHAT)
 
     def _user(self, sender: ChannelAccount) -> User | None:
-        return self._users.find(lambda u: u.has_account(sender.channel, sender.address))
+        return AccountIndex.user_of(self._users, sender.channel, sender.address)
