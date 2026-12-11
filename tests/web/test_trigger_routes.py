@@ -105,3 +105,28 @@ async def test_without_administer_only_your_own_triggers(tmp_path) -> None:
             f"/api/triggers/{(await mine.json())['id']}", json=SCHEDULE, headers=h
         )
         assert handed.status == 403
+
+
+async def test_a_schedule_can_be_previewed(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        response = await c.client.post(
+            "/api/triggers/preview",
+            json={"cron": ["0 7 * * 1-5", "30 12 * * *"], "timezone": "Europe/Zurich"},
+            headers=c.headers(ALICE, write=True),
+        )
+        assert response.status == 200
+        times = (await response.json())["next"]
+        assert len(times) == 5 and times == sorted(times)
+        assert all(t.endswith(("+01:00", "+02:00")) for t in times)
+
+
+async def test_a_bad_schedule_preview_is_refused(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        for body in (
+            {"cron": ["every morning"]},
+            {"cron": ["0 7 * * *"], "timezone": "Mars/Olympus"},
+        ):
+            response = await c.client.post(
+                "/api/triggers/preview", json=body, headers=c.headers(ALICE, write=True)
+            )
+            assert response.status == 400

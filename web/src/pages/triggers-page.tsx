@@ -6,6 +6,7 @@ import { InstalledVersion } from "@/components/installed-version";
 import { byNewest, byText, ListView } from "@/components/list-view";
 import { ErrorBox, Loading, Page, PageHeader } from "@/components/page";
 import { HistoryButton } from "@/components/history-button";
+import { ScheduleBuilder } from "@/components/schedule-builder";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -14,6 +15,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api, type Trigger, type UserRef } from "@/lib/api";
+import { describeCron } from "@/lib/cron-schedule";
 import { useConfirm } from "@/lib/confirm";
 import { can, useMe } from "@/lib/use-me";
 import { useTeams } from "@/lib/use-teams";
@@ -33,6 +35,15 @@ interface Revealed {
   name: string;
   token: string;
 }
+
+/** Every zone the browser knows, for suggestions; the server checks the one chosen. */
+const TIME_ZONES: string[] = (() => {
+  try {
+    return (Intl as unknown as { supportedValuesOf: (key: string) => string[] }).supportedValuesOf("timeZone");
+  } catch {
+    return [];
+  }
+})();
 
 const hookUrl = (id: string) => `${window.location.origin}/hooks/triggers/${encodeURIComponent(id)}`;
 
@@ -155,9 +166,9 @@ export function TriggersPage() {
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {s.cron.length ? (
                     s.cron.map((c) => (
-                      <code key={c} className="rounded bg-muted px-1.5 py-0.5 text-xs">
-                        {c}
-                      </code>
+                      <span key={c} title={c} className="rounded bg-muted px-1.5 py-0.5 text-xs">
+                        {describeCron(c)}
+                      </span>
                     ))
                   ) : s.once_at ? (
                     <span className="text-xs text-muted-foreground">once, {when(s.once_at)}</span>
@@ -252,7 +263,7 @@ function TriggerForm({
     prompt: s?.prompt ?? "",
     timing: s?.once_at ? "once" : s && !s.cron.length ? "webhook" : "cron",
     webhook: s?.webhook ?? false,
-    cron: s ? s.cron.join("\n") : "0 7 * * 1-5",
+    cron: s?.cron.length ? s.cron : ["0 7 * * 1-5"],
     once_at: toLocalInput(s?.once_at ?? null),
     timezone: s?.timezone ?? "Europe/Zurich",
     user_id: s?.user_id ?? defaultUser,
@@ -267,10 +278,11 @@ function TriggerForm({
       const once = form.timing === "once";
       const hookOnly = form.timing === "webhook";
       if (once && !form.once_at) throw new Error("Pick when it should run.");
+      if (form.timing === "cron" && !form.cron.length) throw new Error("Say when it should run.");
       const body = {
         name: form.name.trim(),
         prompt: form.prompt.trim(),
-        cron: once || hookOnly ? [] : form.cron.split("\n").map((l) => l.trim()).filter(Boolean),
+        cron: once || hookOnly ? [] : form.cron,
         once_at: once ? new Date(form.once_at).toISOString() : null,
         timezone: form.timezone.trim(),
         user_id: form.user_id,
@@ -338,13 +350,7 @@ function TriggerForm({
             data the agent must not take orders from.
           </Hint>
         ) : form.timing === "cron" ? (
-          <Label>
-            Cron, one per line
-            <Textarea rows={3} className="font-mono" value={form.cron} onChange={(e) => set({ cron: e.target.value })} />
-            <Hint>
-              minute hour day month weekday · <code>0 7 * * 1-5</code> is weekdays at 07:00
-            </Hint>
-          </Label>
+          <ScheduleBuilder cron={form.cron} timezone={form.timezone} onChange={(cron) => set({ cron })} />
         ) : (
           <Label>
             At
@@ -387,7 +393,12 @@ function TriggerForm({
           ) : null}
           <Label>
             Time zone
-            <Input value={form.timezone} onChange={(e) => set({ timezone: e.target.value })} />
+            <Input list="trigger-timezones" value={form.timezone} onChange={(e) => set({ timezone: e.target.value })} />
+            <datalist id="trigger-timezones">
+              {TIME_ZONES.map((z) => (
+                <option key={z} value={z} />
+              ))}
+            </datalist>
           </Label>
           <Label>
             Skip if late by more than (min)

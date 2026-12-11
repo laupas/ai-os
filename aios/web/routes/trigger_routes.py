@@ -16,6 +16,7 @@ from aios.triggers.trigger_timing import TriggerTiming
 from aios.triggers.webhook_token import WebhookToken
 from aios.users.audience import Audience
 from aios.web.request_body import RequestBody
+from aios.web.trigger_preview_request import TriggerPreviewRequest
 from aios.web.trigger_request import TriggerRequest
 from aios.web.trigger_update import TriggerUpdate
 from aios.web.web_auth import WebAuth
@@ -61,6 +62,7 @@ class TriggerRoutes(WebRoutes):
     def register(self, app: web.Application) -> None:
         app.router.add_get("/api/triggers", self._list)
         app.router.add_post("/api/triggers", self._create)
+        app.router.add_post("/api/triggers/preview", self._preview)
         app.router.add_put("/api/triggers/{id}", self._save)
         app.router.add_patch("/api/triggers/{id}", self._update)
         app.router.add_post("/api/triggers/{id}/run", self._run)
@@ -96,6 +98,16 @@ class TriggerRoutes(WebRoutes):
                 ],
             }
         )
+
+    async def _preview(self, request: web.Request) -> web.Response:
+        """When a schedule being edited would run next, in its own time zone."""
+        WebAuth.caller(request, Permission.MANAGE_TRIGGERS)
+        body = await RequestBody.parse(request, TriggerPreviewRequest)
+        try:
+            times = self._timing.upcoming(body.cron, body.timezone, self._clock.now(), 5)
+        except ValueError as exc:
+            raise web.HTTPBadRequest(text=str(exc)) from exc
+        return web.json_response({"next": [t.isoformat() for t in times]})
 
     async def _create(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request, Permission.MANAGE_TRIGGERS)
