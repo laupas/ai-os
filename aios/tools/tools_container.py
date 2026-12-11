@@ -49,6 +49,7 @@ class ToolsContainer(containers.DeclarativeContainer):
     clock = providers.Dependency()
     log_reader = providers.Dependency()
     agents = providers.Dependency()
+    audience = providers.Dependency()
     skills = providers.Dependency()
     connectors = providers.Dependency()
     secret_extractor = providers.Dependency(default=None)
@@ -84,7 +85,7 @@ class ToolsContainer(containers.DeclarativeContainer):
     # names first, so it cannot hand its catalogs in here.
     config_editor = providers.Singleton(
         ConfigEditor,
-        agents=providers.Singleton(AgentCatalog, agents=agents),
+        agents=providers.Singleton(AgentCatalog, agents=agents, audience=audience),
         skills=providers.Singleton(SkillCatalog, skills=skills),
         connectors=connectors,
         secrets=secret_extractor,

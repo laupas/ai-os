@@ -126,7 +126,7 @@ async def test_every_agent_has_the_data_tools_without_a_grant() -> None:
         CollectionDefinition(name="connectors", entity=Connector), world.store
     )
     rule = AgentGrantRule(
-        AgentCatalog(world.agents),
+        AgentCatalog(world.agents, PermissionAudience(world.authorizer)),
         ConnectorCatalog(connectors, builtin_tools=["ask_human", "data_put", "send_message"]),
         PermissionAudience(world.authorizer),
     )

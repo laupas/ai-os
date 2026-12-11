@@ -9,7 +9,8 @@ from aios.tools.tool_error import ToolError
 class RunRemoteAgentTool(AiosTool):
     """Hands a task to an agent that runs on a runner, another computer, and waits
     for its answer. An agent that may delegate may use it (`AgentGrantRule`);
-    which agents it reaches is checked there and by the runner placement."""
+    which agents it reaches is checked there and by the runner placement. It names
+    only the agents available to the turn's user."""
 
     NAME = "run_remote_agent"
 
@@ -22,9 +23,16 @@ class RunRemoteAgentTool(AiosTool):
 
     @property
     def description(self) -> str:
-        agents = self._agents.all()
+        return "Hand a task to an agent on a runner."
+
+    @property
+    def input_schema(self) -> dict[str, Any]:
+        return self._schema([])
+
+    def description_for(self, context: ToolContext) -> str:
+        agents = self._agents.available_to(context.user)
         if not agents:
-            return "Hand a task to an agent on a runner. No agent runs on a runner."
+            return "Hand a task to an agent on a runner. No agent on a runner is available."
         lines = [f"- {a.id}: {a.description}" for a in agents]
         return (
             "Hand a task to an agent that runs on another computer (a runner) and get its "
@@ -33,12 +41,15 @@ class RunRemoteAgentTool(AiosTool):
             "again. Agents:\n" + "\n".join(lines)
         )
 
-    @property
-    def input_schema(self) -> dict[str, Any]:
+    def input_schema_for(self, context: ToolContext) -> dict[str, Any]:
+        return self._schema([a.id for a in self._agents.available_to(context.user)])
+
+    @staticmethod
+    def _schema(agents: list[str]) -> dict[str, Any]:
         return {
             "type": "object",
             "properties": {
-                "agent": {"type": "string", "enum": [a.id for a in self._agents.all()] or ["none"]},
+                "agent": {"type": "string", "enum": agents or ["none"]},
                 "task": {"type": "string", "description": "What the agent should do"},
             },
             "required": ["agent", "task"],

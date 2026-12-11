@@ -7,6 +7,7 @@ from aios.engine.turn_request import TurnRequest
 from aios.entities.agents.agent import Agent
 from aios.entities.conversations.conversation import Conversation
 from aios.entities.runners.remote_session import RemoteSession
+from aios.entities.users.user import User
 from aios.progress.progress_event import ProgressEvent
 from aios.storage.collection import Collection
 from aios.tools.remote_agents import RemoteAgents
@@ -40,8 +41,8 @@ class RunnerDelegation(RemoteAgents):
         self._sessions = sessions
         self._audience = audience
 
-    def all(self) -> list[Agent]:
-        return [a for a in self._agents.delegates() if a.remote]
+    def available_to(self, user: User) -> list[Agent]:
+        return [a for a in self._agents.delegates_for(user) if a.remote]
 
     async def run(self, agent: str, task: str, context: ToolContext) -> str:
         if context.host is not None:

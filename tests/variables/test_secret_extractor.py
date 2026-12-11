@@ -7,6 +7,7 @@ from aios.storage.in_memory_document_store import InMemoryDocumentStore
 from aios.tools.config_editor import ConfigEditor
 from aios.variables.secret_extractor import SecretExtractor
 from tests.agents.agent_world import AgentWorld
+from tests.fakes.open_audience import OpenAudience
 from tests.variables.test_variables import _world
 
 
@@ -65,7 +66,7 @@ async def test_the_configurator_cannot_commit_a_literal_secret(tmp_path) -> None
         CollectionDefinition(name="skills", entity=Skill), InMemoryDocumentStore()
     )
     editor = ConfigEditor(
-        AgentCatalog(w.store),
+        AgentCatalog(w.store, OpenAudience()),
         SkillCatalog(skills),
         w.connector_store,
         SecretExtractor(catalog, resolver),

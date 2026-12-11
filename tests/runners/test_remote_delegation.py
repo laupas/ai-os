@@ -1,7 +1,11 @@
 from aios.approvals.policy_verdict import PolicyVerdict
 from aios.approvals.tool_call import ToolCall
 from aios.entities.agents.agent import Agent
+from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.users.user import User
+from aios.runners.runner_delegation import RunnerDelegation
+from aios.tools.run_remote_agent_tool import RunRemoteAgentTool
+from aios.tools.tool_context import ToolContext
 from aios.web.agent_edit_scope import AgentEditScope
 from tests.agents.agent_world import AgentWorld
 
@@ -36,7 +40,7 @@ async def test_an_agent_that_delegates_hands_work_to_agents_on_runners(tmp_path)
 async def test_an_agent_on_a_runner_is_no_subagent(tmp_path) -> None:
     w = await _world(tmp_path)
     assert _denied(w, _call("orchestrator", "Task", subagent_type="local"))
-    listing = w.agents.prompt_of(Agent(id="o", description="d", prompt="Agents:\n{{agents}}"))
+    listing = w.agents.prompt_of(Agent(id="o", description="d", prompt="Agents:\n{{agents}}"), USER)
     assert "`local`: On the Mac. (runs on a runner" in listing
 
 
@@ -66,3 +70,28 @@ class _Caller:
 
     def can(self, permission: object) -> bool:
         return False
+
+
+class _EveryoneOnly:
+    def includes(self, user: object, available_to: list[str] | None) -> bool:
+        return "everyone" in (available_to or [])
+
+
+async def test_run_remote_agent_names_only_the_agents_available_to_the_user(tmp_path) -> None:
+    w = AgentWorld(tmp_path, _EveryoneOnly())  # type: ignore[arg-type]
+    await w.agents.save(
+        Agent(
+            id="open", description="Shared.", prompt="p", runs_on=["mac"], available_to=["everyone"]
+        )
+    )
+    await w.agents.save(
+        Agent(id="closed", description="Secret.", prompt="p", runs_on=["mac"], available_to=[])
+    )
+    delegation = RunnerDelegation(w.agents, None, None, None, _EveryoneOnly())  # type: ignore[arg-type]
+    tool = RunRemoteAgentTool(delegation)
+    binding = ChannelBinding(channel="web", address="a", thread="t")
+    context = ToolContext(conversation_id="c", user=USER, binding=binding)
+    assert tool.input_schema_for(context)["properties"]["agent"]["enum"] == ["open"]
+    described = tool.description_for(context)
+    assert "open: Shared." in described and "closed" not in described and "Secret" not in described
+    assert "closed" not in tool.description and "closed" not in str(tool.input_schema)

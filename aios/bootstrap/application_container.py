@@ -163,6 +163,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         clock=common.clock,
         log_reader=log_reader,
         agents=storage.agents,
+        audience=users.audience,
         skills=storage.skills,
         connectors=storage.connectors,
         secret_extractor=variables.extractor,

@@ -13,7 +13,7 @@ class AgentsContainer(containers.DeclarativeContainer):
     connectors = providers.Dependency()
     audience = providers.Dependency()
 
-    catalog = providers.Singleton(AgentCatalog, agents=agents)
+    catalog = providers.Singleton(AgentCatalog, agents=agents, audience=audience)
     skill_catalog = providers.Singleton(SkillCatalog, skills=skills)
     grant_rule = providers.Singleton(
         AgentGrantRule, agents=catalog, connectors=connectors, audience=audience

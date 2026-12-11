@@ -3,7 +3,9 @@ import re
 from aios.agents.agent_unavailable_error import AgentUnavailableError
 from aios.agents.catalog_error import CatalogError
 from aios.entities.agents.agent import Agent
+from aios.entities.users.user import User
 from aios.storage.collection import Collection
+from aios.users.audience import Audience
 
 NAME = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
 AGENTS_PLACEHOLDER = "{{agents}}"
@@ -22,8 +24,9 @@ class AgentCatalog:
     CONFIGURATOR = "ai-os-configurator"
     FIXED = frozenset({ORCHESTRATOR, CONFIGURATOR, "triggers", "memory", "messenger"})
 
-    def __init__(self, agents: Collection[Agent]) -> None:
+    def __init__(self, agents: Collection[Agent], audience: Audience) -> None:
         self._agents = agents
+        self._audience = audience
 
     def all(self) -> list[Agent]:
         return sorted(self._agents.all(), key=lambda a: (a.id != self.ORCHESTRATOR, a.id))
@@ -59,15 +62,20 @@ class AgentCatalog:
         """The enabled agents the orchestrator may hand work to."""
         return [a for a in self.all() if a.enabled and a.id != self.ORCHESTRATOR]
 
-    def prompt_of(self, agent: Agent) -> str:
-        """The agent's prompt, with `{{agents}}` replaced by the enabled agents (name
-        and description), so a prompt can name them without going stale."""
+    def delegates_for(self, user: User) -> list[Agent]:
+        """The delegates available to `user`: all a turn of theirs may hand work to."""
+        return [a for a in self.delegates() if self._audience.includes(user, a.available_to)]
+
+    def prompt_of(self, agent: Agent, user: User) -> str:
+        """The agent's prompt, with `{{agents}}` replaced by the enabled agents
+        available to `user` (name and description), so a prompt can name them
+        without going stale and never names one the user may not use."""
         if AGENTS_PLACEHOLDER not in agent.prompt:
             return agent.prompt
         listing = "\n".join(
             f"- `{a.id}`: {a.description}"
             + (" (runs on a runner: hand it work with run_remote_agent)" if a.remote else "")
-            for a in self.delegates()
+            for a in self.delegates_for(user)
         )
         return agent.prompt.replace(AGENTS_PLACEHOLDER, listing)
 

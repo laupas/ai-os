@@ -42,17 +42,13 @@ class AgentDefinitionsBuilder:
         self._registry = registry
 
     def delegates_for(self, user: User) -> list[Agent]:
-        return [
-            a
-            for a in self._agents.delegates()
-            if not a.remote and self._audience.includes(user, a.available_to)
-        ]
+        return [a for a in self._agents.delegates_for(user) if not a.remote]
 
     def build(self, user: User) -> dict[str, AgentDefinition]:
         return {
             spec.name: AgentDefinition(
                 description=spec.description,
-                prompt=self._agents.prompt_of(spec),
+                prompt=self._agents.prompt_of(spec, user),
                 tools=self._tools(spec, user),
                 skills=spec.skills or None,
                 model=spec.model,

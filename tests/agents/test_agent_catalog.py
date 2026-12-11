@@ -3,6 +3,7 @@ import pytest
 from aios.agents.agent_unavailable_error import AgentUnavailableError
 from aios.agents.catalog_error import CatalogError
 from aios.entities.agents.agent import Agent
+from aios.entities.users.user import User
 from tests.agents.agent_world import AgentWorld
 
 
@@ -73,6 +74,25 @@ async def test_a_prompt_can_list_the_enabled_agents(tmp_path) -> None:
         Agent(id="travel", description="Plans trips.", prompt="Pick one of:\n{{agents}}\n")
     )
     await w.update("calendar", enabled=False)
-    prompt = w.agents.prompt_of(travel)
+    prompt = w.agents.prompt_of(travel, User(id="u", name="Alice"))
     assert "- `travel`: Plans trips." in prompt and "- `messenger`: Sends messages." in prompt
     assert "calendar" not in prompt and "{{agents}}" not in prompt
+
+
+class _EveryoneOnly:
+    """Only what is available to `everyone` counts."""
+
+    def includes(self, user: object, available_to: list[str] | None) -> bool:
+        return "everyone" in (available_to or [])
+
+
+async def test_a_prompt_lists_only_the_agents_available_to_the_user(tmp_path) -> None:
+    w = AgentWorld(tmp_path, _EveryoneOnly())  # type: ignore[arg-type]
+    await w.update("messenger", available_to=["everyone"])
+    await w.update("calendar", available_to=["group:family"])
+    travel = await w.agents.save(
+        Agent(id="travel", description="Plans trips.", prompt="Pick one of:\n{{agents}}\n")
+    )
+    prompt = w.agents.prompt_of(travel, User(id="u", name="Alice"))
+    assert "- `messenger`: Sends messages." in prompt
+    assert "calendar" not in prompt and "travel" not in prompt

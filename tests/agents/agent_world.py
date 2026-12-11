@@ -9,6 +9,7 @@ from aios.entities.connectors.connector import Connector
 from aios.storage.collection import Collection
 from aios.storage.collection_definition import CollectionDefinition
 from aios.storage.in_memory_document_store import InMemoryDocumentStore
+from aios.users.audience import Audience
 from tests.fakes.open_audience import OpenAudience
 
 ORCHESTRATOR = """---
@@ -40,7 +41,7 @@ class AgentWorld:
     """An agent catalog holding three agents read from files the way the seed reads
     them, and a connector catalog where `gcal` can be added."""
 
-    def __init__(self, tmp_path: Path) -> None:
+    def __init__(self, tmp_path: Path, audience: Audience | None = None) -> None:
         agents_dir = tmp_path / "agents"
         agents_dir.mkdir()
         for name, text in [
@@ -58,11 +59,12 @@ class AgentWorld:
         self.connector_store: Collection[Connector] = Collection(
             CollectionDefinition(name="connectors", entity=Connector), store
         )
-        self.agents = AgentCatalog(self.store)
+        audience = audience or OpenAudience()
+        self.agents = AgentCatalog(self.store, audience)
         self.connectors = ConnectorCatalog(
             self.connector_store, ["ask_human", "send_message", "data_query"]
         )
-        self.rule = AgentGrantRule(self.agents, self.connectors, OpenAudience())
+        self.rule = AgentGrantRule(self.agents, self.connectors, audience)
 
     async def add_gcal(self, enabled: bool = True) -> None:
         await self.connector_store.put(

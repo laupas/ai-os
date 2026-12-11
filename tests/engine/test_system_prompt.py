@@ -19,6 +19,7 @@ from aios.entities.users.user import User
 from aios.storage.collection import Collection
 from aios.storage.collection_definition import CollectionDefinition
 from aios.storage.in_memory_document_store import InMemoryDocumentStore
+from tests.fakes.open_audience import OpenAudience
 
 
 class _Clock(Clock):
@@ -35,7 +36,7 @@ async def test_prompt_has_local_time_and_shared_and_own_preferences(tmp_path) ->
     stored: Collection[Agent] = Collection(CollectionDefinition(name="agents", entity=Agent), store)
     for agent in RepoAgentReader(tmp_path).read():
         await stored.put(agent)
-    agents = AgentCatalog(stored)
+    agents = AgentCatalog(stored, OpenAudience())
     await memories.put(Memory(id="1", kind=MemoryKind.PREFERENCE, subject="Signoff", text="P."))
     await memories.put(Memory(id="2", kind=MemoryKind.NOTE, text="secret journal"))
     await memories.put(Memory(id="3", kind=MemoryKind.PREFERENCE, user_id="u1", text="Mine."))
@@ -70,7 +71,10 @@ async def test_a_spoken_turn_asks_for_a_reply_written_for_listening(tmp_path) ->
         CollectionDefinition(name="memories", entity=Memory), store
     )
     builder = SystemPromptBuilder(
-        AgentCatalog(stored), _Clock(), lambda: "Europe/Zurich", MemoryPromptSection(memories)
+        AgentCatalog(stored, OpenAudience()),
+        _Clock(),
+        lambda: "Europe/Zurich",
+        MemoryPromptSection(memories),
     )
     now = datetime(2026, 10, 9, tzinfo=UTC)
     prompt = builder.build(
@@ -128,7 +132,7 @@ async def test_an_anonymous_visitor_gets_no_memories(tmp_path) -> None:
         await stored.put(agent)
     await memories.put(Memory(id="1", kind=MemoryKind.PREFERENCE, user_id="g", text="A secret."))
     builder = SystemPromptBuilder(
-        AgentCatalog(stored), _Clock(), lambda: "UTC", MemoryPromptSection(memories)
+        AgentCatalog(stored, OpenAudience()), _Clock(), lambda: "UTC", MemoryPromptSection(memories)
     )
     now = datetime(2026, 10, 9, tzinfo=UTC)
     context = ConversationContext(source="the embedded chat FAQ (faq)", visitor="abc")

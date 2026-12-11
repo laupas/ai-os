@@ -105,7 +105,7 @@ def _request(user: User, agent: str | None) -> TurnRequest:
 
 async def test_a_turn_holds_only_what_is_available_to_its_user(tmp_path) -> None:
     world, alice, bob, audience = await _world(tmp_path)
-    w = AgentWorld(tmp_path)
+    w = AgentWorld(tmp_path, audience)
     await w.connector_store.put(Connector(id="gcal", config={"command": "npx"}))
     await w.update("messenger", available_to=["group:family"])
     factory = _factory(tmp_path, w, world, audience)

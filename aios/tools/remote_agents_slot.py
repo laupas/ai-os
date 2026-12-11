@@ -1,4 +1,5 @@
 from aios.entities.agents.agent import Agent
+from aios.entities.users.user import User
 from aios.tools.remote_agents import RemoteAgents
 from aios.tools.tool_context import ToolContext
 from aios.tools.tool_error import ToolError
@@ -15,8 +16,8 @@ class RemoteAgentsSlot(RemoteAgents):
     def connect(self, target: RemoteAgents) -> None:
         self._target = target
 
-    def all(self) -> list[Agent]:
-        return self._target.all() if self._target else []
+    def available_to(self, user: User) -> list[Agent]:
+        return self._target.available_to(user) if self._target else []
 
     async def run(self, agent: str, task: str, context: ToolContext) -> str:
         if self._target is None:

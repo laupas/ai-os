@@ -18,6 +18,9 @@ class AiosToolServer:
     when the CLI runs on a runner: that CLI is not trusted, and could otherwise send
     the call without asking. In ai-os itself the CLI is ours; a call without a
     permit there is only logged, as it would mean the SDK changed underneath.
+
+    It is built per turn, so a tool's description and schema can be those of the
+    turn's user (`AiosTool.description_for`).
     """
 
     SERVER_NAME = "aios"
@@ -57,4 +60,8 @@ class AiosToolServer:
                     "is_error": True,
                 }
 
-        return tool(aios_tool.name, aios_tool.description, aios_tool.input_schema)(handler)
+        return tool(
+            aios_tool.name,
+            aios_tool.description_for(context),
+            aios_tool.input_schema_for(context),
+        )(handler)

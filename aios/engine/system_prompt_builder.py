@@ -43,7 +43,7 @@ class SystemPromptBuilder:
         zone = ZoneInfo(self._timezone())
         now = self._clock.now().astimezone(zone)
         lines = [
-            self._agents.prompt_of(self._agents.main(request.conversation.agent)),
+            self._agents.prompt_of(self._agents.main(request.conversation.agent), request.user),
             "",
             "# This turn",
             f"- You are talking with {request.user.name} (user id {request.user.id}).",
