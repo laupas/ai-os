@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.14'",
@@ -192,7 +192,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "aiohttp", specifier = ">=3.14.5" },
-    { name = "claude-agent-sdk", specifier = ">=0.2.187" },
+    { name = "claude-agent-sdk", specifier = ">=0.2.190" },
     { name = "croniter", specifier = ">=7.0.0" },
     { name = "cryptography", specifier = ">=44" },
     { name = "dependency-injector", specifier = ">=4.46" },
@@ -201,13 +201,13 @@ requires-dist = [
     { name = "microsoft-teams-apps", specifier = ">=2.2.1,<2.3" },
     { name = "pillow", specifier = ">=11.3" },
     { name = "pydantic", specifier = ">=2.14.4" },
-    { name = "pydantic-settings", specifier = ">=2.16.3" },
+    { name = "pydantic-settings", specifier = ">=2.16.4" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.15.1" },
-    { name = "pypdf", specifier = ">=6.1,<7.1" },
+    { name = "pypdf", specifier = ">=7.2.0,<7.3" },
     { name = "pypdfium2", specifier = ">=5.15,<6" },
     { name = "pyyaml", specifier = ">=6.0.4" },
     { name = "ruamel-yaml", specifier = ">=0.18" },
-    { name = "slack-bolt", specifier = ">=1.21" },
+    { name = "slack-bolt", specifier = ">=1.31.0" },
     { name = "tzdata", specifier = ">=2026.6" },
 ]
 
@@ -524,7 +524,7 @@ wheels = [
 
 [[package]]
 name = "claude-agent-sdk"
-version = "0.2.187"
+version = "0.2.190"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -532,13 +532,13 @@ dependencies = [
     { name = "mcp" },
     { name = "sniffio" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e1/fd/72c481967f99402b63c5c31b4ecc96cdfca2faab922ddff69a214985e6ed/claude_agent_sdk-0.2.187.tar.gz", hash = "sha256:40558f133cb57286989521d6b4e89afb1fb9a853268d009716d35d7a9580ae21", size = 409303, upload-time = "2026-11-20T23:27:15.869Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bf/e6/fc8a05b986429db2b503590fc86bf8595d662ba145ae58f9edb8f7fd407a/claude_agent_sdk-0.2.190.tar.gz", hash = "sha256:1e703ec21e9d2890115dc07a002daff5068800fa6a86582293497d2e02b501c4", size = 413424, upload-time = "2026-12-04T20:31:11.184Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9f/56/1646e0d59309303a04a22f9bca4552f6153f71a60132efba40daa3e9e2b5/claude_agent_sdk-0.2.187-py3-none-macosx_11_0_arm64.whl", hash = "sha256:83e3a0471f116e08f31dd2c60d5002ff3ea34943fb4cd72a0f57147d93cb97c2", size = 155918101, upload-time = "2026-11-20T23:27:21.574Z" },
-    { url = "https://files.pythonhosted.org/packages/25/c9/e2c60065b114ae9f5af428bbb752e1909a396db9dc072e0489410006295f/claude_agent_sdk-0.2.187-py3-none-macosx_11_0_x86_64.whl", hash = "sha256:dbae79ea1fc4d1ff83f7f5c9bd13ed4674b26ec60aa6ddb2bfc215887425a739", size = 163620243, upload-time = "2026-11-20T23:27:26.816Z" },
-    { url = "https://files.pythonhosted.org/packages/1b/c3/7246e569d7cedce306fb7690413995b3ce8a98c560a84fb80887c0db466f/claude_agent_sdk-0.2.187-py3-none-manylinux_2_17_aarch64.whl", hash = "sha256:3f9f9de8676779af46a0ae49a9dafb9934ea8bd9526a0cd60cc86cde787eee41", size = 166940434, upload-time = "2026-11-20T23:27:33.746Z" },
-    { url = "https://files.pythonhosted.org/packages/22/00/ae35893aecb9637fedab8568584ea7476f8363298a5dfc482f5759c14b2b/claude_agent_sdk-0.2.187-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:693132296d1ffca857b5d393e449fd138a89bd08024d9a3e519615ba4040d9c3", size = 167559200, upload-time = "2026-11-20T23:27:52.375Z" },
-    { url = "https://files.pythonhosted.org/packages/3f/ec/b966e8e5b80a52f522742a00333fbda08ce1180deec7ed05725fb873aba2/claude_agent_sdk-0.2.187-py3-none-win_amd64.whl", hash = "sha256:53e570a9b20849778cd5a8b8f53ca4881609e25e05a680da00bbc8eaf7e3ae55", size = 170064494, upload-time = "2026-11-20T23:27:57.889Z" },
+    { url = "https://files.pythonhosted.org/packages/13/f5/4799d4bb28d804244cdfe567f7d23270ce20a8991b9eb2eb4c891b19e01b/claude_agent_sdk-0.2.190-py3-none-macosx_11_0_arm64.whl", hash = "sha256:fc47be7d01732dbdd59cc97f9131c6fa211496e2038d6c8b6217fdc9cca48f7b", size = 176912553, upload-time = "2026-12-04T20:31:16.99Z" },
+    { url = "https://files.pythonhosted.org/packages/47/3e/55dcd97b1515cde4f9d3f6bb2cf9ab38b50cd270c97a16add62120f9d48e/claude_agent_sdk-0.2.190-py3-none-macosx_11_0_x86_64.whl", hash = "sha256:6ae114d35232564380539dcea381abe961f6fac511564a334f50faa0987bcdb9", size = 184037176, upload-time = "2026-12-04T20:31:22.308Z" },
+    { url = "https://files.pythonhosted.org/packages/44/9b/c2200c00fd1ec5ec5c202d40bfe67828e6844aa655acf5f406158c106046/claude_agent_sdk-0.2.190-py3-none-manylinux_2_17_aarch64.whl", hash = "sha256:fa0a6c908f6874a0712070877d3a4ed35b9813448f1ef0e8d5c6657e9e8288e0", size = 183934237, upload-time = "2026-12-04T20:31:27.708Z" },
+    { url = "https://files.pythonhosted.org/packages/03/65/d4dd5ed81d21b21dd9340b9d65e96d13f4b6348a1c7d38415c98ffd49061/claude_agent_sdk-0.2.190-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:dcc13d12fa9e6eebe830bef1e880174933141cd878e0f7da5d260bb7eab8ef94", size = 187390678, upload-time = "2026-12-04T20:31:33.11Z" },
+    { url = "https://files.pythonhosted.org/packages/53/25/480a0fd4e288391fff24b578a7d6986cef9af9fb7a52211620ef3c786e33/claude_agent_sdk-0.2.190-py3-none-win_amd64.whl", hash = "sha256:0d40e1bb81156e71863d0e1ac4ab430836d898948b7ec0e55875d9c6eede8a72", size = 164590411, upload-time = "2026-12-04T20:31:38.417Z" },
 ]
 
 [[package]]
@@ -1703,7 +1703,7 @@ wheels = [
 
 [[package]]
 name = "pydantic-settings"
-version = "2.16.3"
+version = "2.16.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
@@ -1711,9 +1711,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "typing-inspection" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/59/28/227c843eedd29bd78e132e5aafa420d83154b10465c312f9c21ff2eaf77d/pydantic_settings-2.16.3.tar.gz", hash = "sha256:10e36f616623ebb586c05ca3d3cd22927146869db413d4f14c20c514442a1337", size = 311716, upload-time = "2026-11-13T11:18:30.102Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/5b/4f/bc9ffaa137ad0f0b0391632531e089cb0a6cfc879d7ef3185cfc00af60ab/pydantic_settings-2.16.4.tar.gz", hash = "sha256:673acf91cd87e608bdebb9fe45796ba643714357299f9484642d5601b145b508", size = 318325, upload-time = "2026-12-03T10:49:00.357Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4c/26/3e68379ca313b6aa58e11fbd8b28d5c6f1b9f4428d70222ba021a76797ec/pydantic_settings-2.16.3-py3-none-any.whl", hash = "sha256:d1db16a2d34006323a1b42c0640898da58adfbad7ec30baaa9e2b18aafc08999", size = 82679, upload-time = "2026-11-13T11:18:28.73Z" },
+    { url = "https://files.pythonhosted.org/packages/d3/35/b4540541f66c9bd9508e44e1147af2032a43bed1f279a696c22dfa4e0e4e/pydantic_settings-2.16.4-py3-none-any.whl", hash = "sha256:4847e7bee4579e8cc3c74beb22e462807270811e6aaadb4d07271a481e9daa75", size = 85055, upload-time = "2026-12-03T10:48:59.138Z" },
 ]
 
 [[package]]
@@ -1741,11 +1741,11 @@ crypto = [
 
 [[package]]
 name = "pypdf"
-version = "7.0.1"
+version = "7.2.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/00/c2/4c34b3229abae3e2fcc7809e6cf80fdea159771a37142f475fbf1009c809/pypdf-7.0.1.tar.gz", hash = "sha256:0a78bb99efb41e9088260e9a8e5da134a5cbb9a322014744177bf29b5267ea6d", size = 7206748, upload-time = "2026-11-10T11:47:22.582Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/89/7b/5dff016bef001c3556c5fdd7645ec80251b78bb496b049d2ab9ec497b087/pypdf-7.2.0.tar.gz", hash = "sha256:b2c637b6f0be3def1f762fd8be20118736bafdffc75badab80db003d7a9ed110", size = 7253070, upload-time = "2026-11-26T15:38:53.825Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d5/a9/ae11deef21eaac5113f8c3848da1c42423b7abeca0abc349bfec7abf4c4e/pypdf-7.0.1-py3-none-any.whl", hash = "sha256:6131b764b046282357037309e7ef2a1b7679d4a5c53eed3db2bfbf7c673ddc2b", size = 416136, upload-time = "2026-11-10T11:47:20.716Z" },
+    { url = "https://files.pythonhosted.org/packages/9d/b5/36b52010264f40f35fcd469f62586c0d88753c16682f2e156c42347f884b/pypdf-7.2.0-py3-none-any.whl", hash = "sha256:5edb9b033dd55cecead9303370e6854c1a3b979669bde1c46024cde0228405b1", size = 428449, upload-time = "2026-11-26T15:38:52.262Z" },
 ]
 
 [[package]]
@@ -2102,14 +2102,14 @@ wheels = [
 
 [[package]]
 name = "slack-bolt"
-version = "1.30.0"
+version = "1.31.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "slack-sdk" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e3/4f/5ba15533d66da2e7174334cc0e2805142e5390c9f4c5f31633df78b17006/slack_bolt-1.30.0.tar.gz", hash = "sha256:af38258d41f801ad9c74503090e0f39accd66c49f667f7e55c97fcdb0e51b886", size = 131180, upload-time = "2026-07-15T20:47:33.679Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/36/1d/4a0b4b33445fc2d775be6129d9c14ccdedfc389c7e3b2eba2ea19a92330e/slack_bolt-1.31.0.tar.gz", hash = "sha256:96ed3ecaaf5b1ef7691374b2751740af0c78e8676e1999f0e3acd3b3fd90da19", size = 134824, upload-time = "2026-12-04T05:02:53.087Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2f/ee/1a7a286cf98fa3f4eeffaabc090e82f58f058ab4812aa1d7421d92c2637a/slack_bolt-1.30.0-py2.py3-none-any.whl", hash = "sha256:81f5bc46e79516d23d5e2a31dded6304dd1b8b6b72c0083f2f31d5d801e262c4", size = 235341, upload-time = "2026-07-15T20:47:32.113Z" },
+    { url = "https://files.pythonhosted.org/packages/e0/9e/360587a18a50e9d600044209a3d1c380ae39c0d0e45f0e12fb0983a1d762/slack_bolt-1.31.0-py2.py3-none-any.whl", hash = "sha256:9bfe1bd5891da51553e1cbadfb5737e85dec8d578566052949f8a120affc018a", size = 236156, upload-time = "2026-12-04T05:02:51.573Z" },
 ]
 
 [[package]]

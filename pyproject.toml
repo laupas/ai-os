@@ -4,13 +4,13 @@ version = "2.9.0"
 description = "Personal assistant core: pluggable chat channels and senders, human-in-the-loop approvals, Claude agents."
 requires-python = ">=3.12"
 dependencies = [
-    "claude-agent-sdk>=0.2.187",
+    "claude-agent-sdk>=0.2.190",
     "dependency-injector>=4.46",
     "pydantic>=2.14.4",
-    "pydantic-settings>=2.16.3",
+    "pydantic-settings>=2.16.4",
     "pyyaml>=6.0.4",
     "aiohttp>=3.14.5",
-    "slack-bolt>=1.21",
+    "slack-bolt>=1.31.0",
     # Teams Socket Mode is a preview whose API may change: kept to one minor version.
     "microsoft-teams-apps>=2.2.1,<2.3",
     "croniter>=7.0.0",
@@ -19,7 +19,7 @@ dependencies = [
     "tzdata>=2026.6",
     "ruamel-yaml>=0.18",
     "jsonschema>=4.23",
-    "pypdf>=6.1,<7.1",
+    "pypdf>=7.2.0,<7.3",
     "pypdfium2>=5.15,<6",
     # Images sent in a chat: checked, turned upright, scaled down and stripped of metadata.
     "pillow>=11.3",
