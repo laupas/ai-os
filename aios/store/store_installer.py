@@ -19,6 +19,7 @@ from aios.entities.skills.skill import Skill
 from aios.entities.store.store_install_record import StoreInstallRecord
 from aios.entities.triggers.trigger import Trigger
 from aios.entities.users.user import User
+from aios.entities.workflows.workflow import Workflow
 from aios.storage.collection import Collection
 from aios.storage.configurable_collections import ConfigurableCollections
 from aios.store.store_error import StoreError
@@ -42,6 +43,9 @@ A code connector of the same code also keeps its settings and variable names
 KEPT_AGENT = {"enabled", "available_to", "permissions"}
 """What an agent keeps of its own when it is installed again: who has it, whether it
 is on, and which tools it asks for. Its grants come from the template."""
+KEPT_WORKFLOW = {"enabled", "available_to", "approval"}
+"""What a workflow keeps of its own when it is installed again: who may run it,
+whether it is on, and whether agents start it unasked."""
 SKIPPED = {"__pycache__", ".git", ".venv", "node_modules"}
 
 
@@ -71,7 +75,9 @@ class StoreInstaller:
         installs: StoreInstalls,
         secrets: SecretExtractor | None = None,
         collections: ConfigurableCollections | None = None,
+        workflows: Collection[Workflow] | None = None,
     ) -> None:
+        self._workflows = workflows
         self._collections = collections
         self._installs = installs
         self._store = config_store
@@ -209,7 +215,17 @@ class StoreInstaller:
             case StoreKind.SKILL:
                 return [f"agent:{a.id}" for a in self._agents.all() if ref.id in a.skills]
             case StoreKind.AGENT:
-                return [f"trigger:{t.id}" for t in self._triggers.all() if t.agent == ref.id]
+                return [f"trigger:{t.id}" for t in self._triggers.all() if t.agent == ref.id] + [
+                    f"workflow:{w.id}"
+                    for w in (self._workflows.all() if self._workflows else [])
+                    if any(s.agent == ref.id for s in w.walk())
+                ]
+            case StoreKind.WORKFLOW:
+                return [f"trigger:{t.id}" for t in self._triggers.all() if t.workflow == ref.id] + [
+                    f"workflow:{w.id}"
+                    for w in (self._workflows.all() if self._workflows else [])
+                    if w.id != ref.id and any(s.workflow == ref.id for s in w.walk())
+                ]
             case _:
                 return []
 
@@ -236,6 +252,8 @@ class StoreInstaller:
                         connector = self._connectors.get(ref.id)
                         code = connector.config.get(CODE_KEY) if connector else None
                         await self._connectors.delete(ref.id)
+                    case StoreKind.WORKFLOW:
+                        await self._workflow_store().delete(ref.id)
             except CatalogError as exc:
                 raise StoreError(str(exc)) from exc
             result.removed.append(str(ref))
@@ -290,6 +308,13 @@ class StoreInstaller:
                         "created_at": self._clock.now(),
                     }
                     return Trigger.model_validate(trigger)
+                case StoreKind.WORKFLOW:
+                    workflow = Workflow.model_validate(item.document)
+                    existing = self._workflow_store().get(workflow.id)
+                    if existing is not None:
+                        kept = {k: getattr(existing, k) for k in KEPT_WORKFLOW}
+                        workflow = workflow.model_copy(update=kept)
+                    return workflow
         except (CatalogError, ValueError) as exc:
             raise StoreError(f"{item.kind.value} {item.copy_of or item.id}: {exc}") from exc
         raise StoreError(f"{item.kind.value} {item.id}: not something the Store installs")
@@ -306,6 +331,8 @@ class StoreInstaller:
                     return await self._put_connector(entity, user, self._settings_of(item))
                 case StoreKind.TRIGGER:
                     await self._triggers.put(entity)
+                case StoreKind.WORKFLOW:
+                    await self._workflow_store().put(entity)
         except (CatalogError, ValueError) as exc:
             raise StoreError(f"{item.kind.value} {item.copy_of or item.id}: {exc}") from exc
         return []
@@ -382,6 +409,13 @@ class StoreInstaller:
                 return self._connectors.get(item_id) is not None
             case StoreKind.TRIGGER:
                 return self._triggers.get(item_id) is not None  # by the id it got here
+            case StoreKind.WORKFLOW:
+                return self._workflows is not None and self._workflows.get(item_id) is not None
+
+    def _workflow_store(self) -> Collection[Workflow]:
+        if self._workflows is None:
+            raise StoreError("workflows are not available here")
+        return self._workflows
 
     @staticmethod
     def _code_files(item: StoreItem) -> dict[str, str]:

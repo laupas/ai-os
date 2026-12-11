@@ -16,6 +16,7 @@ from aios.config.store_config import StoreConfig
 from aios.config.store_updates_config import StoreUpdatesConfig
 from aios.config.triggers_config import TriggersConfig
 from aios.config.web_config import WebConfig
+from aios.config.workflows_config import WorkflowsConfig
 from aios.entities.agents.data_access import DataAccess
 from aios.entities.agents.permission_values import PermissionValues
 from aios.entities.agents.tool_approval import ToolApproval
@@ -36,6 +37,7 @@ class AppConfig(BaseModel):
     approval: ApprovalConfig = ApprovalConfig()
     agent: AgentConfig = AgentConfig()
     triggers: TriggersConfig = TriggersConfig()
+    workflows: WorkflowsConfig = WorkflowsConfig()
     files: FilesConfig = FilesConfig()
     web: WebConfig = WebConfig()
     store: StoreConfig = StoreConfig()

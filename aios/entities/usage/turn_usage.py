@@ -15,6 +15,8 @@ class TurnUsage(BaseModel):
     channel: str
     trigger_id: str | None = None
     """Set when a trigger (a schedule or a webhook) started the turn."""
+    workflow: str | None = None
+    """Set when the turn is a step of a workflow."""
     agent: str
     """The main agent: the orchestrator, or the one the conversation was started with."""
     outcome: TurnOutcome = TurnOutcome.OK

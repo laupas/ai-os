@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   Sparkles,
   Store,
+  Workflow,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -50,6 +51,8 @@ export const NAV: NavItem[] = [
   { id: "approvals", label: "Approvals", icon: ShieldCheck, group: "Work", shows: (me) => !!me?.approves },
   // Everyone keeps their own memories; shared and other people's need more.
   { id: "memories", label: "Memories", icon: Brain, group: "Work", needs: "chat" },
+  // Everyone runs the workflows available to them; manage_workflows writes them.
+  { id: "workflows", label: "Workflows", icon: Workflow, group: "Build", needs: "chat" },
   { id: "agents", label: "Agents", icon: Bot, group: "Build", needs: "manage_agents" },
   { id: "skills", label: "Skills", icon: Sparkles, group: "Build", needs: "manage_skills" },
   // Everyone who may chat signs in to per-user connectors here; the rest is for manage_connectors.

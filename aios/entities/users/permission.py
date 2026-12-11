@@ -36,6 +36,10 @@ class Permission(StrEnum):
     MANAGE_TRIGGERS = "manage_triggers"
     """May create and change triggers that run for themselves."""
 
+    MANAGE_WORKFLOWS = "manage_workflows"
+    """May create, change and delete workflows, only for their own groups or
+    everyone. A run acts with the rights of whoever starts it."""
+
     MANAGE_SHARED_MEMORIES = "manage_shared_memories"
     """May write memories shared with every user: in the console, and by approving an
     agent's request to write one from a chat."""
@@ -74,6 +78,9 @@ class Permission(StrEnum):
             ),
             Permission.MANAGE_VARIABLES: "May set variables and secrets (never read one back).",
             Permission.MANAGE_TRIGGERS: "May create and change their own triggers.",
+            Permission.MANAGE_WORKFLOWS: (
+                "May create and change workflows, for their own groups or everyone."
+            ),
             Permission.MANAGE_SHARED_MEMORIES: (
                 "May write memories shared with every user, in the console and by "
                 "approving an agent's request to."
@@ -99,6 +106,7 @@ class Permission(StrEnum):
                     Permission.MANAGE_CONNECTORS,
                     Permission.MANAGE_VARIABLES,
                     Permission.MANAGE_TRIGGERS,
+                    Permission.MANAGE_WORKFLOWS,
                     Permission.MANAGE_SHARED_MEMORIES,
                     Permission.VIEW_LOGS,
                 }

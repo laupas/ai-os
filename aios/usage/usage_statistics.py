@@ -14,6 +14,7 @@ from aios.usage.trigger_usage import TriggerUsage
 from aios.usage.usage_log import UsageLog
 from aios.usage.usage_report import UsageReport
 from aios.usage.user_usage import UserUsage
+from aios.usage.workflow_usage import WorkflowUsage
 
 
 class UsageStatistics:
@@ -56,15 +57,22 @@ class UsageStatistics:
             for i in range((end - start).days + 1)
         }
         triggers: dict[str, TriggerUsage] = {}
+        workflows: dict[tuple[str, str], WorkflowUsage] = {}
         for turn in turns:
             person = people.setdefault(
                 turn.user_id, UserUsage(user_id=turn.user_id, name=turn.user_id)
             )
             self._add(report, person, days[self._day(turn.at, zone)], triggers, turn)
+            if turn.workflow is not None:
+                key = (turn.workflow, turn.user_id)
+                workflows.setdefault(
+                    key, WorkflowUsage(workflow=turn.workflow, user_id=turn.user_id)
+                ).totals.add(turn)
         self._add_holdings(people, start, end, zone)
         report.users = sorted(people.values(), key=lambda u: (-u.totals.cost_usd, u.name.lower()))
         report.days = list(days.values())
         report.triggers = sorted(triggers.values(), key=lambda t: -t.totals.cost_usd)
+        report.workflows = sorted(workflows.values(), key=lambda w: -w.totals.cost_usd)
         return report
 
     def _add(

@@ -142,6 +142,7 @@ export function UsagePage() {
             <Bars title="Channels" hint="turns" values={person?.channels ?? data.channels} show={(n) => whole.format(n)} />
           </div>
           <TriggerList report={data} only={person?.user_id} />
+          <WorkflowUsageList report={data} only={person?.user_id} />
         </>
       ) : null}
     </Page>
@@ -330,6 +331,34 @@ function TriggerList({ report, only }: { report: UsageReport; only?: string }) {
             ))}
           </div>
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function WorkflowUsageList({ report, only }: { report: UsageReport; only?: string }) {
+  const rows = (report.workflows ?? []).filter((w) => !only || w.user_id === only);
+  const names = new Map(report.users.map((u) => [u.user_id, u.name]));
+  if (!rows.length) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          Workflow runs <span className="text-xs font-normal text-muted-foreground">their agent steps</span>
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="divide-y text-sm">
+          {rows.map((w) => (
+            <div key={`${w.workflow} ${w.user_id}`} className="flex flex-wrap items-center gap-x-4 gap-y-0.5 py-2">
+              <span className="min-w-0 flex-1 truncate font-medium">{w.workflow}</span>
+              {report.everyone ? <span className="text-muted-foreground">{names.get(w.user_id) ?? w.user_id}</span> : null}
+              <span className="tabular-nums text-muted-foreground">{w.totals.turns} agent turns</span>
+              <span className="tabular-nums text-muted-foreground">{compact.format(tokensOf(w.totals))} tokens</span>
+              <span className="w-16 text-right tabular-nums">{dollars(w.totals.cost_usd)}</span>
+            </div>
+          ))}
+        </div>
       </CardContent>
     </Card>
   );

@@ -42,6 +42,8 @@ from aios.users.users_container import UsersContainer
 from aios.variables.encrypted_fields import EncryptedFields
 from aios.variables.variables_container import VariablesContainer
 from aios.web.web_container import WebContainer
+from aios.workflows.workflows_binding import WorkflowsBinding
+from aios.workflows.workflows_container import WorkflowsContainer
 
 
 class ApplicationContainer(containers.DeclarativeContainer):
@@ -170,6 +172,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         code_library=providers.Singleton(CodeConnectorLibrary, roots=code_roots),
         artifact_publisher=conversations.publisher,
         permissions=approvals.permissions,
+        workflows=storage.workflows,
     )
     connectors = providers.Container(
         ConnectorsContainer,
@@ -279,12 +282,37 @@ class ApplicationContainer(containers.DeclarativeContainer):
         observers=providers.List(channels.web_hub),
         images=conversations.images,
     )
+    workflows = providers.Container(
+        WorkflowsContainer,
+        workflows=storage.workflows,
+        runs=storage.workflow_runs,
+        users=storage.users,
+        webhooks=storage.webhooks,
+        agents=agents.catalog,
+        audience=users.audience,
+        authorizer=users.authorizer,
+        channels=channels.directory,
+        resolver=conversations.resolver,
+        recorder=conversations.recorder,
+        delivery=gateway.delivery,
+        approvals=approvals.service,
+        asker=gateway.gateway,
+        send_message=tools.send_message,
+        send_webhook=tools.send_webhook,
+        deny_list_rule=approval_policy.deny_list_rule,
+        kept_rules=tools.approval_rules,
+        tool_approval_rule=approval_policy.tool_approval_rule,
+        ids=common.ids,
+        clock=common.clock,
+        config=config.workflows,
+    )
     triggers = providers.Container(
         TriggersContainer,
         triggers=storage.triggers,
         users=storage.users,
         channels=channels.directory,
         turns=gateway.gateway,
+        workflows=workflows.runner,
         clock=common.clock,
         triggers_config=config.triggers,
     )
@@ -300,6 +328,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         storage.teams,
         storage.webhooks,
         storage.embeds,
+        storage.workflows,
     )
     config_repo = providers.Container(
         ConfigRepoContainer,
@@ -323,6 +352,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         skills=agents.skill_catalog,
         connectors=storage.connectors,
         triggers=storage.triggers,
+        workflows=storage.workflows,
         variables=variables.catalog,
         ids=common.ids,
         clock=common.clock,
@@ -387,6 +417,15 @@ class ApplicationContainer(containers.DeclarativeContainer):
         trigger_timing=triggers.timing,
         trigger_runner=triggers.runner,
         triggers_config=config.triggers,
+        workflows=storage.workflows,
+        workflow_runs=storage.workflow_runs,
+        workflow_runner=workflows.runner,
+        workflow_checker=workflows.checker,
+        workflow_samples=storage.workflow_samples,
+        agent_store=storage.agents,
+        skill_store=storage.skills,
+        store_installs=store.installs,
+        workflow_tester=workflows.tester,
         log_reader=log_reader,
         clock=common.clock,
         ids=common.ids,
@@ -447,12 +486,13 @@ class ApplicationContainer(containers.DeclarativeContainer):
     )
     # The triggers loop always runs: it reads `triggers.enabled` on every tick.
     background = providers.Callable(
-        lambda config, yaml_watcher, watcher, renewer, loop, store_updates, aios_updates, server: [
+        lambda config, yaml_watcher, watcher, renewer, loop, flows, store, aios_updates, server: [
             yaml_watcher,
             watcher,
             renewer,
             loop,
-            store_updates,
+            flows,
+            store,
             aios_updates,
             *([server] if config.web.enabled else []),
         ],
@@ -461,6 +501,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         config_repo.watcher,
         connectors.renewer,
         triggers.loop,
+        workflows.runner,
         store.watch,
         updates.watch,
         web.server,
@@ -525,6 +566,9 @@ class ApplicationContainer(containers.DeclarativeContainer):
             ),
             providers.Singleton(
                 RemoteAgentsBinding, slot=tools.remote_agents, delegation=runner_delegation
+            ),
+            providers.Singleton(
+                WorkflowsBinding, slot=tools.workflow_starter, runner=workflows.runner
             ),
         ),
         approvals=approvals.service,

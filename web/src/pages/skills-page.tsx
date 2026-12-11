@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Sparkles } from "lucide-react";
+import { RenameButton } from "@/components/rename-button";
 import { useState } from "react";
 import { toast } from "sonner";
 import { byText, ListView } from "@/components/list-view";
@@ -147,6 +148,7 @@ function SkillForm({ skill: s, onDone }: { skill: Skill | null; onDone: () => vo
         <SheetTitle className="flex flex-wrap items-center gap-2">
           {s ? s.name : "New skill"}
           {s ? <InstalledVersion kind="skill" id={s.name} /> : null}
+          {s ? <RenameButton kind="skill" name={s.name} size="icon" onRenamed={() => onDone()} /> : null}
         </SheetTitle>
         <SheetDescription>
           Applies to the next turn.

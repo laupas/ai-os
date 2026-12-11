@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Bot, CalendarClock, Code2, Copy, Download, ExternalLink, GitBranch, Plug, Plus, RefreshCw, Sparkles, Trash2, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Bot, CalendarClock, Code2, Copy, Download, ExternalLink, GitBranch, Plug, Plus, RefreshCw, Sparkles, Trash2, Workflow, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ListView } from "@/components/list-view";
@@ -31,12 +31,13 @@ const KINDS: Record<StoreKind, { label: string; plural: string; icon: LucideIcon
   connector: { label: "connector", plural: "Connectors", icon: Plug },
   skill: { label: "skill", plural: "Skills", icon: Sparkles },
   trigger: { label: "trigger", plural: "Triggers", icon: CalendarClock },
+  workflow: { label: "workflow", plural: "Workflows", icon: Workflow },
 };
 
 const ref = (r: { kind: StoreKind; id: string }) => `${KINDS[r.kind].label} ${r.id}`;
 /** `kind:id` from an install result, as words. */
 const named = (key: string) => key.replace(":", " ");
-const QUERIES = ["store", "agents", "connectors", "skills", "triggers", "variables"];
+const QUERIES = ["store", "agents", "connectors", "skills", "triggers", "workflows", "variables"];
 
 const v = (version: string) => (/^\d/.test(version) ? `v${version}` : version);
 
@@ -82,7 +83,7 @@ export function StorePage() {
     <Page>
       <PageHeader
         title="Store"
-        description="Agents, connectors, skills and triggers from template repositories. Each one is installed on its own, with what it needs from the same source; then it is yours to change like anything else."
+        description="Agents, connectors, skills, triggers and workflows from template repositories. Each one is installed on its own, with what it needs from the same source; then it is yours to change like anything else."
         actions={
           <Button variant="outline" onClick={() => refresh.mutate()} disabled={refresh.isPending}>
             <RefreshCw className={refresh.isPending ? "animate-spin" : undefined} /> Refresh

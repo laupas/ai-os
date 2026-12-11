@@ -6,6 +6,7 @@ from aios.usage.day_usage import DayUsage
 from aios.usage.trigger_usage import TriggerUsage
 from aios.usage.usage_totals import UsageTotals
 from aios.usage.user_usage import UserUsage
+from aios.usage.workflow_usage import WorkflowUsage
 
 
 class UsageReport(BaseModel):
@@ -17,6 +18,7 @@ class UsageReport(BaseModel):
     users: list[UserUsage] = []
     days: list[DayUsage] = []
     triggers: list[TriggerUsage] = []
+    workflows: list[WorkflowUsage] = []
     agents: dict[str, int] = {}
     connectors: dict[str, int] = {}
     models: dict[str, float] = {}

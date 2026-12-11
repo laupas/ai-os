@@ -28,6 +28,11 @@ FILES = {
         "name: Morning brief\nprompt: Brief me.\ncron: ['0 7 * * 1-5']\n"
         "timezone: Europe/Zurich\nagent: cal\n"
     ),
+    "workflows/digest.yaml": (
+        "description: A digest of the calendar.\navailable_to: [everyone]\n"
+        "steps:\n  - id: look\n    agent: cal\n    prompt: What is on today?\n"
+        "store: {title: Digest, version: '1.0.0'}\n"
+    ),
 }
 
 

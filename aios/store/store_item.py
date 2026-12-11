@@ -11,7 +11,7 @@ from aios.store.store_ref import StoreRef
 
 
 class StoreItem(BaseModel):
-    """One agent, skill, connector or trigger a source offers: its document as the
+    """One agent, skill, connector, trigger or workflow a source offers: its document as the
     configuration repository holds it, and its `store:` block."""
 
     source: str
@@ -52,7 +52,8 @@ class StoreItem(BaseModel):
 
     def requires(self) -> list[StoreRef]:
         """What it needs besides itself: what its `store:` block names, an agent's
-        connectors and skills, a trigger's agent. In that order, without repeats."""
+        connectors and skills, a trigger's agent or workflow, a workflow's agents and
+        the workflows it calls. In that order, without repeats."""
         refs = [StoreRef.parse(r) for r in self.meta.requires]
         if self.kind is StoreKind.AGENT:
             refs += [
@@ -64,4 +65,22 @@ class StoreItem(BaseModel):
             refs += [StoreRef(kind=StoreKind.SKILL, id=s) for s in skills]
         if self.kind is StoreKind.TRIGGER and self.document.get("agent"):
             refs.append(StoreRef(kind=StoreKind.AGENT, id=str(self.document["agent"])))
+        if self.kind is StoreKind.TRIGGER and self.document.get("workflow"):
+            refs.append(StoreRef(kind=StoreKind.WORKFLOW, id=str(self.document["workflow"])))
+        if self.kind is StoreKind.WORKFLOW:
+            refs += self._workflow_needs(self.document.get("steps") or [])
         return list(dict.fromkeys(r for r in refs if r != self.ref))
+
+    @classmethod
+    def _workflow_needs(cls, steps: list[Any]) -> list[StoreRef]:
+        refs: list[StoreRef] = []
+        for step in steps:
+            if not isinstance(step, dict):
+                continue
+            if step.get("agent") and step["agent"] != "orchestrator":
+                refs.append(StoreRef(kind=StoreKind.AGENT, id=str(step["agent"])))
+            if step.get("workflow"):
+                refs.append(StoreRef(kind=StoreKind.WORKFLOW, id=str(step["workflow"])))
+            for branch in ("then", "else", "do"):
+                refs += cls._workflow_needs(step.get(branch) or [])
+        return refs

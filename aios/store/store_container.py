@@ -22,6 +22,7 @@ class StoreContainer(containers.DeclarativeContainer):
     skills = providers.Dependency()
     connectors = providers.Dependency()
     triggers = providers.Dependency()
+    workflows = providers.Dependency(default=None)
     variables = providers.Dependency()
     ids = providers.Dependency()
     clock = providers.Dependency()
@@ -37,6 +38,7 @@ class StoreContainer(containers.DeclarativeContainer):
     catalog = providers.Singleton(
         StoreSources, root=root, sources=sources, reader=providers.Singleton(StoreSourceReader)
     )
+    installs = providers.Singleton(StoreInstalls, config_store=config_store, clock=clock)
     installer = providers.Singleton(
         StoreInstaller,
         config_store=config_store,
@@ -47,9 +49,10 @@ class StoreContainer(containers.DeclarativeContainer):
         variables=variables,
         ids=ids,
         clock=clock,
-        installs=providers.Singleton(StoreInstalls, config_store=config_store, clock=clock),
+        installs=installs,
         secrets=secrets,
         collections=collections,
+        workflows=workflows,
     )
     updater = providers.Singleton(StoreUpdater, sources=catalog, installer=installer)
     watch = providers.Singleton(

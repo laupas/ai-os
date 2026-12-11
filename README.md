@@ -197,6 +197,7 @@ update anything on its own.
 | `permissions` | what every agent may do (see Permissions below): a tool, or `mcp__<connector>__*`, to `ask`, `allow` or `deny`; a collection as `data:<name>` to `none`, `read`, `ask` or `write`; one not named is `none`. Formerly `approval.tools` and `collection_access`, still read |
 | `files` | `read_roots` and `write_roots` for the built-in file tools |
 | `triggers` | `enabled` (off: no trigger runs, on time or by webhook), `tick_seconds`; until 2026-11-23 `scheduler`, still read |
+| `workflows` | limits for [workflow](#workflows) runs: `max_steps` (500), `max_depth` (5), `max_running` (10), `max_items` per `foreach` (100), `keep_days` for finished runs (90) |
 | `store`, `store_updates` | the Store's sources, and the scheduled check for newer versions (see [Store](#store)) |
 | `aios_updates` | the weekly check for a newer ai-os (see [Updating](#updating)) |
 | `rate_limits` | requests a minute per address and per user (see [Web console and login](#web-console-and-login)) |
@@ -223,6 +224,7 @@ way to give rights: a group has permissions, and every member has them.
 | `manage_connectors` | adding and changing connectors, signing in their shared accounts |
 | `manage_variables` | setting variables and secrets (a secret is never shown back) |
 | `manage_triggers` | creating and changing triggers that run for oneself |
+| `manage_workflows` | creating and changing workflows, for one's own groups and teams or everyone |
 | `manage_shared_memories` | writing memories shared with every user |
 | `view_logs` | reading the logs, the audit trail and Health |
 | `manage_users` | approving an agent's changes to users and groups |
@@ -300,6 +302,7 @@ by the Dockerfile. What each person sees depends on their permissions:
 | Voice | hands-free talking: speech is transcribed, the reply read aloud, "stop" cuts it off; needs `voice` |
 | Approvals | open approval requests, answered here or on Slack and Teams |
 | Triggers | create, edit, switch off, run now; turn on a trigger's webhook and renew its token; one's own only without `administer` |
+| Workflows | the workflows available to one, to run; with `manage_workflows` a canvas and YAML editor; each run's steps, live, with what they were given and answered; one's own runs only without `administer` |
 | Memories | what ai-os remembers: one's own, their teams' and the shared ones; everyone's for administrators |
 | Agents, Skills | prompts, models and grants; instructions |
 | Store | installing and updating agents, skills, connectors and triggers from git sources; administrators |
@@ -569,6 +572,7 @@ is its permissions on each collection. All pass the approval policy like any too
 | `config_list`, `config_get`, `config_put`, `config_delete` | read and change agents, skills and connectors | only the `ai-os-configurator`, and every change is asked of an administrator |
 | `conversation_search` | the user's own earlier conversations and their teams' | none |
 | `run_remote_agent` | hands a task to an agent that runs on a [runner](#runners) | the runner's placement and the agent's grants |
+| `run_workflow` | starts a [workflow](#workflows) as the user and waits for its result (up to ten minutes) | per workflow: ask, allow or deny |
 | `read_logs` | ai-os's own log lines | none |
 | `create_artifact` | an HTML or Markdown document in the conversation, e.g. a report | none |
 
@@ -758,6 +762,7 @@ agents/<id>.md             one agent per file
 skills/<id>/SKILL.md       one skill per folder
 connectors/<id>.yaml       one connector per file
 triggers/<id>.yaml         one trigger per file
+workflows/<id>.yaml        one workflow per file
 code/<name>/               a code connector's folder (connector.yaml, server.py)
 ```
 
@@ -787,7 +792,11 @@ so the easiest start is to build it in the console and copy the file from
   folder at `code/<name>/` (see [Code connectors](#code-connectors)).
 - **Trigger** (`triggers/<id>.yaml`): `name`, `prompt`, `cron` (a list) or
   `once_at`, `timezone`, `agent` (`null` for the orchestrator), `enabled`,
-  `max_lateness_minutes`. No `user_id`: it is added for whoever installs it.
+  `max_lateness_minutes`. No `user_id`: it is added for whoever installs it. Or
+  `workflow` and `inputs` instead of `prompt`.
+- **Workflow** (`workflows/<id>.yaml`): as the console's YAML tab shows it. The
+  agents its steps use and the workflows it calls are installed with it; installed
+  again, it keeps its `available_to`, `enabled` and `approval`.
 
 Each item may carry a `store:` block, a top-level key of a YAML file or in the front
 matter of an agent or skill. It is shown on the Store page and never written into
@@ -1064,6 +1073,96 @@ curl -X POST https://ai-os.example.com/hooks/triggers/<id> \
   the proof. Behind Cloudflare Access (or another login proxy) give `/hooks/*` a
   bypass or service-token rule, or call ai-os from inside its network
   (`http://ai-os:8080/hooks/...`).
+
+### Renaming
+
+Agents, skills, connectors, webhook destinations and workflows are named by their
+file, and other things refer to them by that name. **Rename** (next to the name in
+each editor; it takes the right that edits that kind) changes the file and every
+reference in one commit: triggers, workflow steps, agents' skills, connector grants
+and `mcp__<connector>__…` permissions (in the agents and in aios.yaml), embedded
+chats, conversations with that agent, Store records, and a connector's sign-ins and
+stored state. It first lists what changes, and which prompts or skills only mention
+the old name in their text: those are left for you. The fixed agents and `aios`
+keep their names.
+
+## Workflows
+
+A workflow is a list of steps that runs the same way every time. An agent is used
+only for the steps that need one; the rest (posting a webhook, sending a message,
+asking a person, branching, looping) is done by ai-os itself. Build them on the
+Workflows page, on a canvas or as YAML (two views of the same file,
+`workflows/<id>.yaml` in the configuration repository):
+
+```yaml
+description: Reads an invoice from a mail and files it
+available_to: [everyone]
+inputs:
+  type: object
+  properties: {text: {type: string}}
+  required: [text]
+steps:
+  - id: extract
+    agent: inbox-triage
+    prompt: Read the vendor, the amount and the due date.
+    data: "{{ inputs.text }}"
+    output_schema:
+      type: object
+      properties: {vendor: {type: string}, amount: {type: number}}
+  - id: big
+    if: steps.extract.output.amount > 1000
+    then:
+      - id: ok
+        approve: "Pay {{ steps.extract.output.vendor }} {{ steps.extract.output.amount }}?"
+  - id: file
+    webhook: accounting
+    fields: {invoice: "{{ steps.extract.output }}"}
+  - id: tell
+    send_message: {to: Ann, via: signal, text: "Filed {{ steps.extract.output.vendor }}"}
+output: "{{ steps.extract.output }}"
+```
+
+| Step | Does |
+|---|---|
+| `agent` + `prompt` | one turn of that agent, in a conversation of its own (in the console only). `data` is handed to it fenced, as data it must not take orders from; with `output_schema` it answers JSON of that schema, sent back once when it does not fit |
+| `webhook` + `fields` | posts to a webhook destination; its `approval` applies |
+| `send_message` | `to`, `via`, `text` (and `subject`): as the `send_message` tool, asked unless the recipient has `receive_unapproved` |
+| `approve` | asks the run's user and waits; without `options` No ends the run, with `options` the answer is the output |
+| `if` + `then` / `else` | an expression decides which steps run |
+| `foreach` + `do` | the steps in `do` once per item of a list, the item named by `item` |
+| `workflow` + `inputs` | another workflow, as a run of its own, waited for |
+
+Every step may say `retry` (further attempts), `timeout_seconds` and
+`on_error: continue` (the run goes on, the output is empty). Strings are Jinja
+templates in a sandbox over `inputs`, `steps.<id>.output` and `run`; `if` and
+`foreach` are expressions. A name that is not there fails the step rather than
+sending nothing.
+
+- **Who and with what rights.** A run acts as whoever starts it: only the agents,
+  destinations and recipients they could use in a chat, every approval as there.
+  Who may start it is `available_to` (no list: administrators). Writing workflows
+  takes `manage_workflows`; without `administer` only for one's own groups and
+  teams or everyone. Agents cannot write workflows.
+- **Starting.** **Run** in the console, `POST /api/workflows/<id>/runs`, a trigger
+  that names the `workflow` (its webhook's JSON fields become inputs), or an agent
+  with the `run_workflow` tool (per workflow `approval`: ask, allow or deny).
+- **Runs.** Each run is kept in `<data>/workflow-runs` (not in git), written after
+  every step, with what each step was given and answered, its cost and a link to
+  each agent's turn. It has a conversation of its own in the console, opened on
+  the user's chat channels when there is a question or a failure to tell. A
+  restart of ai-os goes on where a run stopped (a step that was under way runs
+  again). A failed run can be retried from its failed steps or from any step;
+  what came before is kept. Finished runs are deleted after `workflows.keep_days`.
+- The usage statistics count a workflow's agent steps under the workflow.
+- **Editing on examples.** In the editor each step can be tested on its own, on
+  the example answers of the steps before it and the example inputs (Settings);
+  what it answers becomes its example, kept in `<data>/workflow-samples` (not in
+  git), and so does what the editing user's last run answered. Values are then
+  picked from those examples instead of typed, an agent's answer can be "one of"
+  a few choices (an `output_schema` with `enum`, answered in plain words) with an
+  If made for it, and an If's condition is clicked together. A test of a message
+  or webhook step really sends it, with the usual approvals; a question is not
+  asked.
 
 ## Connectors and variables
 

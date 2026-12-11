@@ -29,6 +29,9 @@ from aios.entities.users.web_password import WebPassword
 from aios.entities.users.web_session import WebSession
 from aios.entities.variables.variable import Variable
 from aios.entities.webhooks.webhook_destination import WebhookDestination
+from aios.entities.workflows.workflow import Workflow
+from aios.entities.workflows.workflow_run import WorkflowRun
+from aios.entities.workflows.workflow_samples import WorkflowSamples
 from aios.storage.agent_access import AgentAccess
 from aios.storage.collection import Collection
 from aios.storage.collection_definition import CollectionDefinition
@@ -113,6 +116,7 @@ class StorageContainer(containers.DeclarativeContainer):
             triggers=providers.Singleton(YamlLayout, "triggers"),
             webhooks=providers.Singleton(YamlLayout, "webhooks"),
             embeds=providers.Singleton(YamlLayout, "embeds"),
+            workflows=providers.Singleton(YamlLayout, "workflows"),
         ),
         state=document_store,
         runtime_fields={"triggers": ["last_fired_at"]},
@@ -263,6 +267,27 @@ class StorageContainer(containers.DeclarativeContainer):
         agent_access=AgentAccess.NONE,
     )
 
+    # A workflow runs agents and posts webhooks with the rights of whoever starts
+    # it: an agent that could write one could make others' runs do its bidding.
+    workflows_definition = providers.Singleton(
+        CollectionDefinition, name="workflows", entity=Workflow, agent_access=AgentAccess.NONE
+    )
+    # Runs hold what their steps were given and answered: data, not configuration.
+    workflow_runs_definition = providers.Singleton(
+        CollectionDefinition,
+        name="workflow-runs",
+        entity=WorkflowRun,
+        agent_access=AgentAccess.NONE,
+    )
+
+    # Example data for the editor: real answers, so in the data dir.
+    workflow_samples_definition = providers.Singleton(
+        CollectionDefinition,
+        name="workflow-samples",
+        entity=WorkflowSamples,
+        agent_access=AgentAccess.NONE,
+    )
+
     # An agent that could write an embedded chat could let another site frame it,
     # and choose who may use it with which agent.
     embeds_definition = providers.Singleton(
@@ -282,6 +307,13 @@ class StorageContainer(containers.DeclarativeContainer):
     teams = providers.Singleton(Collection, definition=teams_definition, store=config_store)
     webhooks = providers.Singleton(Collection, definition=webhooks_definition, store=config_store)
     embeds = providers.Singleton(Collection, definition=embeds_definition, store=config_store)
+    workflows = providers.Singleton(Collection, definition=workflows_definition, store=config_store)
+    workflow_runs = providers.Singleton(
+        Collection, definition=workflow_runs_definition, store=document_store
+    )
+    workflow_samples = providers.Singleton(
+        Collection, definition=workflow_samples_definition, store=document_store
+    )
     variables = providers.Singleton(
         Collection, definition=variables_definition, store=settings_store
     )
@@ -327,6 +359,9 @@ class StorageContainer(containers.DeclarativeContainer):
             connectors,
             webhooks,
             embeds,
+            workflows,
+            workflow_runs,
+            workflow_samples,
             connector_tokens,
             variables,
             git_remotes,

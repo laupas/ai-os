@@ -58,6 +58,7 @@ class MeteredAgentEngine(AgentEngine):
                     conversation_id=request.conversation.id,
                     channel=request.binding.channel,
                     trigger_id=request.trigger_id,
+                    workflow=request.workflow,
                     agent=request.conversation.agent or AgentCatalog.ORCHESTRATOR,
                     outcome=outcome,
                     metrics=metrics,

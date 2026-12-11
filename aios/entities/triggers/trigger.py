@@ -7,18 +7,25 @@ from pydantic import BaseModel, model_validator
 
 
 class Trigger(BaseModel):
-    """A prompt ai-os runs by itself, on cron times, once, or when a webhook
-    calls it, for one user.
+    """A prompt (or a workflow) ai-os runs by itself, on cron times, once, or when
+    a webhook calls it, for one user.
 
     Each run is a new conversation that runs as `user_id` and is opened wherever
     that user can be reached (their Slack DM, the web console, ...), like any other
     conversation. Where exactly is the user's accounts' business, not the trigger's.
     With `team_id` the conversation is also shared with that team.
+
+    With `workflow` instead of `prompt`, each firing starts a run of that workflow
+    as the user, with `inputs`; what a webhook sent is added to them.
     """
 
     id: str
     name: str
-    prompt: str
+    prompt: str = ""
+    workflow: str | None = None
+    """The workflow each firing starts instead of a prompt."""
+    inputs: dict[str, Any] = {}
+    """The workflow's inputs."""
     cron: list[str] = []
     """Five-field cron expressions in `timezone`; the earliest next one fires."""
     once_at: datetime | None = None
@@ -53,6 +60,10 @@ class Trigger(BaseModel):
 
     @model_validator(mode="after")
     def _check_timing(self) -> "Trigger":
+        if bool(self.prompt.strip()) == (self.workflow is not None):
+            raise ValueError("set either a `prompt` or a `workflow`")
+        if self.workflow is not None and self.agent is not None:
+            raise ValueError("a trigger that starts a workflow names no agent")
         if self.cron and self.once_at is not None:
             raise ValueError("set either `cron` or `once_at`, not both")
         if not self.cron and self.once_at is None and self.webhook_token_sha256 is None:

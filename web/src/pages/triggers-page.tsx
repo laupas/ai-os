@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, CalendarClock, Copy, CopyPlus, KeyRound, Pencil, Play, Plus, Trash2, UsersRound, X, Zap } from "lucide-react";
+import { Bot, CalendarClock, Copy, CopyPlus, KeyRound, Pencil, Play, Plus, Trash2, UsersRound, Workflow, X, Zap } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { InstalledVersion } from "@/components/installed-version";
@@ -7,6 +7,7 @@ import { byNewest, byText, ListView } from "@/components/list-view";
 import { ErrorBox, Loading, Page, PageHeader } from "@/components/page";
 import { HistoryButton } from "@/components/history-button";
 import { ScheduleBuilder } from "@/components/schedule-builder";
+import { prune, SettingsFields } from "@/components/schema-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -26,6 +27,8 @@ interface TriggersData {
   users: UserRef[];
   /** Agents a run can go to directly, besides the orchestrator. */
   agents: string[];
+  /** Workflows a trigger can start, with their inputs' schema. */
+  workflows?: { id: string; inputs: Record<string, any> }[];
 }
 
 // A datetime-local input holds local time without a zone; the API wants one.
@@ -73,6 +76,8 @@ export function TriggersPage() {
         return api("POST", "/api/triggers", {
           name: `${s.name} (copy)`,
           prompt: s.prompt,
+          workflow: s.workflow ?? null,
+          inputs: s.inputs ?? {},
           cron: s.cron,
           once_at: s.once_at,
           timezone: s.timezone,
@@ -108,7 +113,7 @@ export function TriggersPage() {
           </Button>
         }
       />
-      {revealed ? <TokenCard revealed={revealed} onClose={() => setRevealed(null)} /> : null}
+      {revealed ? <TokenCard revealed={revealed} body={exampleBody(revealed.id, data)} onClose={() => setRevealed(null)} /> : null}
       {isLoading ? <Loading /> : null}
       {error ? <ErrorBox error={error} /> : null}
       {data ? (
@@ -122,7 +127,7 @@ export function TriggersPage() {
             { label: "Last run", compare: byNewest((s: Trigger) => s.last_fired_at) },
           ]}
           keyOf={(s) => s.id}
-          text={(s) => `${s.name} ${s.prompt} ${s.cron.join(" ")}`}
+          text={(s) => `${s.name} ${s.prompt} ${s.workflow ?? ""} ${s.cron.join(" ")}`}
           facets={[
             { label: "states", value: (s) => (s.enabled ? "on" : "off"), options: ["on", "off"] },
             { label: "users", value: (s) => userName(s.user_id) },
@@ -161,8 +166,15 @@ export function TriggersPage() {
                       <Bot className="size-3" /> {s.agent}
                     </Badge>
                   ) : null}
+                  {s.workflow ? (
+                    <Badge variant="outline" className="gap-1">
+                      <Workflow className="size-3" /> {s.workflow}
+                    </Badge>
+                  ) : null}
                 </div>
-                <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{s.prompt}</p>
+                <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
+                  {s.workflow ? `Starts the workflow ${s.workflow}.` : s.prompt}
+                </p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {s.cron.length ? (
                     s.cron.map((c) => (
@@ -231,6 +243,7 @@ export function TriggersPage() {
               trigger={editing === "new" ? null : editing}
               users={data.users}
               agents={data.agents}
+              workflows={data.workflows ?? []}
               onDone={(made) => {
                 setEditing(null);
                 if (made) setRevealed(made);
@@ -248,11 +261,13 @@ function TriggerForm({
   trigger: s,
   users,
   agents,
+  workflows,
   onDone,
 }: {
   trigger: Trigger | null;
   users: UserRef[];
   agents: string[];
+  workflows: { id: string; inputs: Record<string, any> }[];
   onDone: (made?: Revealed) => void;
 }) {
   const { data: me } = useMe();
@@ -261,6 +276,9 @@ function TriggerForm({
   const [form, setForm] = useState({
     name: s?.name ?? "",
     prompt: s?.prompt ?? "",
+    does: s?.workflow ? "workflow" : "prompt",
+    workflow: s?.workflow ?? workflows[0]?.id ?? "",
+    inputs: (s?.inputs ?? {}) as Record<string, unknown>,
     timing: s?.once_at ? "once" : s && !s.cron.length ? "webhook" : "cron",
     webhook: s?.webhook ?? false,
     cron: s?.cron.length ? s.cron : ["0 7 * * 1-5"],
@@ -281,12 +299,14 @@ function TriggerForm({
       if (form.timing === "cron" && !form.cron.length) throw new Error("Say when it should run.");
       const body = {
         name: form.name.trim(),
-        prompt: form.prompt.trim(),
+        prompt: form.does === "prompt" ? form.prompt.trim() : "",
+        workflow: form.does === "workflow" ? form.workflow : null,
+        inputs: form.does === "workflow" ? prune(form.inputs) : {},
         cron: once || hookOnly ? [] : form.cron,
         once_at: once ? new Date(form.once_at).toISOString() : null,
         timezone: form.timezone.trim(),
         user_id: form.user_id,
-        agent: form.agent || null,
+        agent: form.does === "prompt" ? form.agent || null : null,
         team_id: form.team_id || null,
         enabled: form.enabled,
         max_lateness_minutes: Number(form.max_lateness_minutes),
@@ -320,6 +340,37 @@ function TriggerForm({
           Name
           <Input required value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="morning-brief" />
         </Label>
+        {workflows.length || form.does === "workflow" ? (
+          <Tabs value={form.does} onValueChange={(does) => set({ does })}>
+            <TabsList>
+              <TabsTrigger value="prompt">Prompt</TabsTrigger>
+              <TabsTrigger value="workflow">Workflow</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        ) : null}
+        {form.does === "workflow" ? (
+          <>
+            <Label>
+              Workflow
+              <NativeSelect value={form.workflow} onChange={(e) => set({ workflow: e.target.value, inputs: {} })}>
+                {[...new Set([...workflows.map((w) => w.id), form.workflow])].filter(Boolean).map((w) => (
+                  <option key={w} value={w}>
+                    {w}
+                  </option>
+                ))}
+              </NativeSelect>
+              <Hint>Each firing starts a run of it, as the user below. What a webhook sends is added to the inputs.</Hint>
+            </Label>
+            {Object.keys(workflows.find((w) => w.id === form.workflow)?.inputs?.properties ?? {}).length ? (
+              <SettingsFields
+                schema={workflows.find((w) => w.id === form.workflow)!.inputs}
+                values={form.inputs}
+                onChange={(inputs) => set({ inputs })}
+              />
+            ) : null}
+          </>
+        ) : (
+          <>
         <Label>
           Prompt
           <Textarea required rows={5} value={form.prompt} onChange={(e) => set({ prompt: e.target.value })} />
@@ -337,6 +388,8 @@ function TriggerForm({
           </NativeSelect>
           <Hint>A chosen agent answers the prompt itself, with only its own tools; leave it on any agent for a prompt that needs several.</Hint>
         </Label>
+          </>
+        )}
         <Tabs value={form.timing} onValueChange={(timing) => set({ timing })}>
           <TabsList>
             <TabsTrigger value="cron">Repeat</TabsTrigger>
@@ -423,9 +476,23 @@ function TriggerForm({
   );
 }
 
-function TokenCard({ revealed, onClose }: { revealed: Revealed; onClose: () => void }) {
+/** What a call may send: for a trigger that starts a workflow, each of its inputs
+ * (those the trigger sets marked as overriding its value), else some text. */
+function exampleBody(id: string, data: TriggersData | undefined): string {
+  const trigger = data?.triggers.find((t) => t.id === id);
+  const workflow = trigger?.workflow ? data?.workflows?.find((w) => w.id === trigger.workflow) : undefined;
+  if (!trigger?.workflow) return JSON.stringify({ text: "what happened" });
+  const names = Object.keys(workflow?.inputs?.properties ?? {});
+  const set = trigger.inputs ?? {};
+  const body = Object.fromEntries(
+    [...new Set([...names, ...Object.keys(set)])].map((name) => [name, name in set ? "<overwrite_default_if_wished>" : "<value>"]),
+  );
+  return JSON.stringify(body, null, 2).replace(/\n/g, "\n    ");
+}
+
+function TokenCard({ revealed, body, onClose }: { revealed: Revealed; body: string; onClose: () => void }) {
   const url = hookUrl(revealed.id);
-  const curl = `curl -X POST ${url} \\\n  -H "Authorization: Bearer ${revealed.token}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"text": "what happened"}'`;
+  const curl = `curl -X POST ${url} \\\n  -H "Authorization: Bearer ${revealed.token}" \\\n  -H "Content-Type: application/json" \\\n  -d '${body}'`;
   const copy = (text: string) => navigator.clipboard.writeText(text).then(() => toast.success("Copied."));
   return (
     <Card className="mb-4 space-y-3 border-amber-500/50 p-4">

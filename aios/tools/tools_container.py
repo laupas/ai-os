@@ -24,10 +24,13 @@ from aios.tools.message_recipients import MessageRecipients
 from aios.tools.read_logs_tool import ReadLogsTool
 from aios.tools.remote_agents_slot import RemoteAgentsSlot
 from aios.tools.run_remote_agent_tool import RunRemoteAgentTool
+from aios.tools.run_workflow_approval_rule import RunWorkflowApprovalRule
+from aios.tools.run_workflow_tool import RunWorkflowTool
 from aios.tools.send_message_approval_rule import SendMessageApprovalRule
 from aios.tools.send_message_tool import SendMessageTool
 from aios.tools.send_webhook_approval_rule import SendWebhookApprovalRule
 from aios.tools.send_webhook_tool import SendWebhookTool
+from aios.tools.workflows_slot import WorkflowsSlot
 
 
 class ToolsContainer(containers.DeclarativeContainer):
@@ -56,6 +59,7 @@ class ToolsContainer(containers.DeclarativeContainer):
     code_library = providers.Dependency(default=None)
     artifact_publisher = providers.Dependency()
     permissions = providers.Dependency()
+    workflows = providers.Dependency()
 
     guard = providers.Singleton(CollectionAccessGuard, registry=registry, permissions=permissions)
 
@@ -103,6 +107,11 @@ class ToolsContainer(containers.DeclarativeContainer):
     # Connected to the runners at start (`RemoteAgentsBinding`).
     remote_agents = providers.Singleton(RemoteAgentsSlot)
     run_remote_agent = providers.Singleton(RunRemoteAgentTool, agents=remote_agents)
+    # Connected to the workflow runner at start (`WorkflowsBinding`).
+    workflow_starter = providers.Singleton(WorkflowsSlot)
+    run_workflow = providers.Singleton(
+        RunWorkflowTool, workflows=workflows, starter=workflow_starter, audience=audience
+    )
 
     server = providers.Singleton(
         AiosToolServer,
@@ -123,6 +132,7 @@ class ToolsContainer(containers.DeclarativeContainer):
             conversation_search,
             create_artifact,
             run_remote_agent,
+            run_workflow,
         ),
     )
 
@@ -131,4 +141,5 @@ class ToolsContainer(containers.DeclarativeContainer):
         providers.Singleton(SendWebhookApprovalRule, destinations=webhooks),
         providers.Singleton(DataAccessApprovalRule, registry=registry, permissions=permissions),
         providers.Singleton(ConfigChangeApprovalRule),
+        providers.Singleton(RunWorkflowApprovalRule, workflows=workflows, audience=audience),
     )

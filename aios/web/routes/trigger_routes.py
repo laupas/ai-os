@@ -10,6 +10,7 @@ from aios.common.id_generator import IdGenerator
 from aios.entities.triggers.trigger import Trigger
 from aios.entities.users.permission import Permission
 from aios.entities.users.user import User
+from aios.entities.workflows.workflow import Workflow
 from aios.storage.collection import Collection
 from aios.triggers.trigger_runner import TriggerRunner
 from aios.triggers.trigger_timing import TriggerTiming
@@ -22,6 +23,7 @@ from aios.web.trigger_update import TriggerUpdate
 from aios.web.web_auth import WebAuth
 from aios.web.web_caller import WebCaller
 from aios.web.web_routes import WebRoutes
+from aios.workflows.run_factory import RunFactory
 
 
 class TriggerRoutes(WebRoutes):
@@ -48,7 +50,9 @@ class TriggerRoutes(WebRoutes):
         users: Collection[User],
         agents: AgentCatalog,
         audience: Audience,
+        workflows: Collection[Workflow] | None = None,
     ) -> None:
+        self._workflows = workflows
         self._triggers = triggers
         self._timing = timing
         self._runner = runner
@@ -95,6 +99,13 @@ class TriggerRoutes(WebRoutes):
                     a.name
                     for a in self._agents.delegates()
                     if admin or self._audience.includes(caller.user, a.available_to)
+                ],
+                "workflows": [
+                    {"id": w.id, "inputs": w.inputs}
+                    for w in sorted(
+                        self._workflows.all() if self._workflows else [], key=lambda w: w.id
+                    )
+                    if admin or self._audience.includes(caller.user, w.available_to)
                 ],
             }
         )
@@ -168,6 +179,14 @@ class TriggerRoutes(WebRoutes):
                 text=f"{user.name} is not in the team {data['team_id']}: a run is shared only "
                 "with a team of the user it runs for"
             )
+        if data.get("workflow"):
+            self._check_workflow(str(data["workflow"]), user, data.get("inputs") or {})  # type: ignore[arg-type]
+            data = {**data, "agent": None, "prompt": ""}
+            try:
+                return Trigger.model_validate(data)
+            except (ValueError, KeyError, ValidationError) as exc:
+                raise web.HTTPBadRequest(text=str(exc)) from exc
+        data = {**data, "workflow": None, "inputs": {}}
         if data.get("agent") == AgentCatalog.ORCHESTRATOR:
             data = {**data, "agent": None}
         try:
@@ -183,6 +202,19 @@ class TriggerRoutes(WebRoutes):
             return Trigger.model_validate(data)
         except (ValueError, KeyError, ValidationError) as exc:  # KeyError: unknown zone
             raise web.HTTPBadRequest(text=str(exc)) from exc
+
+    def _check_workflow(self, name: str, user: User, inputs: dict[str, object]) -> None:
+        workflow = self._workflows.get(name) if self._workflows else None
+        if workflow is None:
+            raise web.HTTPBadRequest(text=f"no workflow called {name!r}")
+        if not self._audience.includes(user, workflow.available_to):
+            raise web.HTTPBadRequest(
+                text=f"the workflow {name} is not available to {user.name}, "
+                "who the trigger runs for"
+            )
+        problems = RunFactory.problems(workflow, dict(inputs))
+        if problems:
+            raise web.HTTPBadRequest(text=f"the inputs do not fit {name}: {'; '.join(problems)}")
 
     async def _update(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request, Permission.MANAGE_TRIGGERS)

@@ -89,6 +89,24 @@ async def test_a_trigger_is_the_installing_users_under_a_new_id(tmp_path) -> Non
         assert {(t.user_id, t.agent) for t in triggers} == {("alice", "cal")}
 
 
+async def test_a_workflow_brings_the_agents_its_steps_use(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        url = await _with_source(c, tmp_path)
+        response = await _install(c, url, "workflow", "digest")
+        assert response.status == 200, await response.text()
+        assert (await response.json())["installed"] == [
+            "connector:gcal",
+            "agent:cal",
+            "workflow:digest",
+        ]
+        digest = c.workflows.get("digest")
+        assert digest is not None and digest.steps[0].agent == "cal"
+        # Installed again, who may run it stays the installation's.
+        await c.workflows.put(digest.model_copy(update={"available_to": ["group:member"]}))
+        assert (await _install(c, url, "workflow", "digest", replace=True)).status == 200
+        assert c.workflows.get("digest").available_to == ["group:member"]  # type: ignore[union-attr]
+
+
 async def test_a_code_connector_needs_trust_and_lands_in_the_repository(tmp_path) -> None:
     async with Console(tmp_path) as c:
         url = await _with_source(c, tmp_path)

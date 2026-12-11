@@ -34,6 +34,7 @@ export type Permission =
   | "manage_connectors"
   | "manage_variables"
   | "manage_triggers"
+  | "manage_workflows"
   | "manage_shared_memories"
   | "view_logs"
   | "manage_users"
@@ -135,7 +136,12 @@ export interface Approval {
 export interface Trigger {
   id: string;
   name: string;
+  /** Empty when the trigger starts a workflow instead. */
   prompt: string;
+  /** The workflow each firing starts instead of a prompt. */
+  workflow?: string | null;
+  /** The workflow's inputs. */
+  inputs?: Record<string, unknown>;
   cron: string[];
   once_at: string | null;
   timezone: string;
@@ -669,7 +675,7 @@ export interface PasswordState {
   users: string[] | null;
 }
 
-export type StoreKind = "agent" | "skill" | "connector" | "trigger";
+export type StoreKind = "agent" | "skill" | "connector" | "trigger" | "workflow";
 
 /** A git repository the Store offers items from (`store.sources` in aios.yaml). */
 export interface StoreSource {
@@ -889,8 +895,166 @@ export interface UsageReport {
   users: UserUsage[];
   days: { day: string; cost_usd: Record<string, number>; tokens: Record<string, number>; turns: Record<string, number> }[];
   triggers: { trigger_id: string; name: string; user_id: string; totals: UsageTotals }[];
+  /** The agent steps of workflow runs, per workflow and user. */
+  workflows?: { workflow: string; user_id: string; totals: UsageTotals }[];
   agents: Record<string, number>;
   connectors: Record<string, number>;
   models: Record<string, number>;
   channels: Record<string, number>;
+}
+
+/** A workflow step: exactly one of `agent`, `webhook`, `send_message`, `approve`,
+ * `if`, `foreach`, `workflow` says what it does (see `WorkflowStep` in Python). */
+export interface WorkflowStep {
+  id: string;
+  title?: string;
+  agent?: string;
+  prompt?: string;
+  data?: string;
+  output_schema?: Record<string, unknown>;
+  webhook?: string;
+  fields?: Record<string, unknown>;
+  send_message?: { to: string; via: string; text: string; subject?: string };
+  approve?: string;
+  options?: string[];
+  if?: string;
+  then?: WorkflowStep[];
+  else?: WorkflowStep[];
+  foreach?: string;
+  item?: string;
+  do?: WorkflowStep[];
+  workflow?: string;
+  inputs?: Record<string, unknown>;
+  retry?: number;
+  timeout_seconds?: number;
+  on_error?: "fail" | "continue";
+}
+
+export type StepKind = "agent" | "webhook" | "send_message" | "approve" | "if" | "foreach" | "workflow";
+
+export interface WorkflowDoc {
+  id: string;
+  description: string;
+  /** No list: administrators only. */
+  available_to: string[];
+  inputs: Record<string, any>;
+  steps: WorkflowStep[];
+  output: string | null;
+  approval: "ask" | "allow" | "deny";
+  enabled: boolean;
+  /** Steps on the canvas not connected to the flow: chains, never run. */
+  unconnected?: WorkflowStep[][];
+  /** Where the canvas shows each step, placed by hand: [x, y] by step id. */
+  layout?: Record<string, number[]>;
+}
+
+export type RunStatus = "running" | "waiting" | "done" | "failed" | "cancelled";
+export type StepStatus = "running" | "waiting" | "done" | "failed";
+
+export interface WorkflowRunSummary {
+  id: string;
+  workflow: string;
+  status: RunStatus;
+  user_id: string;
+  user: string;
+  started_by: string;
+  created_at: string;
+  finished_at: string | null;
+  cost_usd: number;
+  error: string | null;
+  steps: number;
+}
+
+export interface WorkflowRow {
+  id: string;
+  description: string;
+  enabled: boolean;
+  available_to: string[];
+  inputs: Record<string, any>;
+  steps: number;
+  may_run: boolean;
+  last_run: WorkflowRunSummary | null;
+}
+
+export interface WorkflowChoices {
+  agents: { id: string; description: string }[];
+  webhooks: { id: string; description: string; fields: Record<string, any> }[];
+  workflows: string[];
+  /** Channels a message can be sent on. */
+  channels: string[];
+  groups: AudienceGroup[];
+}
+
+export interface WorkflowsData {
+  workflows: WorkflowRow[];
+  may_edit: boolean;
+  choices?: WorkflowChoices;
+}
+
+export interface StepResultDoc {
+  key: string;
+  step_id: string;
+  kind: StepKind;
+  status: StepStatus;
+  started_at: string;
+  finished_at: string | null;
+  input: unknown;
+  output: unknown;
+  error: string | null;
+  attempts: number;
+  conversation_id: string | null;
+  run_id: string | null;
+  cost_usd: number;
+}
+
+export interface WorkflowRunDoc {
+  id: string;
+  workflow: string;
+  definition: WorkflowDoc;
+  user_id: string;
+  user: string;
+  inputs: Record<string, unknown>;
+  status: RunStatus;
+  started_by: string;
+  trigger_id: string | null;
+  parent_run_id: string | null;
+  depth: number;
+  steps: Record<string, StepResultDoc>;
+  output: unknown;
+  error: string | null;
+  conversation_id: string | null;
+  cost_usd: number;
+  created_at: string;
+  updated_at: string;
+  finished_at: string | null;
+  /** Whether it is going in this process right now. */
+  active: boolean;
+  /** Whether it runs as the signed-in user, who alone starts it again. */
+  mine: boolean;
+}
+
+export interface WorkflowIssue {
+  /** The step it is about; null: the workflow as a whole. */
+  step: string | null;
+  message: string;
+}
+
+export interface WorkflowCheck {
+  workflow?: WorkflowDoc;
+  yaml?: string;
+  issues: WorkflowIssue[];
+  problems: string[];
+}
+
+/** What a step answered once, in a test or a run. */
+export interface StepSample {
+  output: unknown;
+  at: string;
+  source: "test" | "run";
+}
+
+/** Example data for editing a workflow. */
+export interface WorkflowSamples {
+  inputs: Record<string, unknown>;
+  steps: Record<string, StepSample>;
 }

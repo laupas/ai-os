@@ -30,6 +30,7 @@ from aios.config.store_config import TEMPLATES
 from aios.config.triggers_config import TriggersConfig
 from aios.config.web_auth_config import WebAuthConfig
 from aios.config.web_config import WebConfig
+from aios.config.workflows_config import WorkflowsConfig
 from aios.connectors.code_connector_library import CodeConnectorLibrary
 from aios.connectors.code_connectors import CodeConnectors
 from aios.connectors.connector_authorizer import ConnectorAuthorizer
@@ -37,6 +38,7 @@ from aios.connectors.connector_status_board import ConnectorStatusBoard
 from aios.connectors.connector_tokens import ConnectorTokens
 from aios.connectors.oauth_client import OAuthClient
 from aios.conversations.conversation_deleter import ConversationDeleter
+from aios.conversations.conversation_delivery import ConversationDelivery
 from aios.conversations.conversation_lock_manager import ConversationLockManager
 from aios.conversations.gateway import Gateway
 from aios.conversations.image_normalizer import ImageNormalizer
@@ -57,6 +59,9 @@ from aios.entities.users.web_password import WebPassword
 from aios.entities.users.web_session import WebSession
 from aios.entities.variables.variable import Variable
 from aios.entities.webhooks.webhook_destination import WebhookDestination
+from aios.entities.workflows.workflow import Workflow
+from aios.entities.workflows.workflow_run import WorkflowRun
+from aios.entities.workflows.workflow_samples import WorkflowSamples
 from aios.logs.log_reader import LogReader
 from aios.messaging.mail.mail_channel_type import MailChannelType
 from aios.messaging.sender_directory import SenderDirectory
@@ -167,10 +172,21 @@ from aios.web.routes.voice_routes import VoiceRoutes
 from aios.web.routes.voice_settings_routes import VoiceSettingsRoutes
 from aios.web.routes.web_auth_settings_routes import WebAuthSettingsRoutes
 from aios.web.routes.webhook_routes import WebhookRoutes
+from aios.web.routes.workflow_routes import WorkflowRoutes
 from aios.web.web_auth import WebAuth
 from aios.web.web_identity import WebIdentity
 from aios.web.web_identity_factory import WebIdentityFactory
 from aios.web.web_server import HEADER_LIMITS, WebServer
+from aios.workflows.agent_step_runner import AgentStepRunner
+from aios.workflows.approve_step_runner import ApproveStepRunner
+from aios.workflows.run_conversation import RunConversation
+from aios.workflows.run_factory import RunFactory
+from aios.workflows.run_places import RunPlaces
+from aios.workflows.step_tester import StepTester
+from aios.workflows.workflow_checker import WorkflowChecker
+from aios.workflows.workflow_executor import WorkflowExecutor
+from aios.workflows.workflow_runner import WorkflowRunner
+from aios.workflows.workflow_templates import WorkflowTemplates
 from tests.agents.agent_world import AgentWorld
 from tests.config_repo.repo_world import RepoWorld
 from tests.connectors.fake_connector_probe import FakeConnectorProbe
@@ -288,6 +304,12 @@ class Console:
         deleter = ConversationDeleter(w.conversations, self.recorder, canceller, images=self.images)
         self.triggers: Collection[Trigger] = Collection(
             CollectionDefinition(name="triggers", entity=Trigger), w.store
+        )
+        self.workflows: Collection[Workflow] = Collection(
+            CollectionDefinition(name="workflows", entity=Workflow), w.store
+        )
+        self.workflow_runs: Collection[WorkflowRun] = Collection(
+            CollectionDefinition(name="workflow-runs", entity=WorkflowRun), w.store
         )
         self.memories: Collection[Memory] = Collection(
             CollectionDefinition(
@@ -417,6 +439,7 @@ class Console:
             StoreInstalls(self.repo_world.store, w.clock),
             SecretExtractor(self.variables, self.variable_resolver),
             self.collection_overrides,
+            self.workflows,
         )
         self.store_updater = StoreUpdater(self.store_sources, self.store_installer)
         self.store_notices = RecordingStoreUpdateNotifier()
@@ -444,6 +467,44 @@ class Console:
         )
         console_users = ConsoleUsers(w.users, w.authorizer)
         self.audience = PermissionAudience(w.authorizer)
+        self.workflows_config = WorkflowsConfig()
+        self.workflow_samples: Collection[WorkflowSamples] = Collection(
+            CollectionDefinition(name="workflow-samples", entity=WorkflowSamples), w.store
+        )
+        templates = WorkflowTemplates()
+        places = RunPlaces(channels)
+        run_conversation = RunConversation(
+            places, w.resolver, self.recorder, ConversationDelivery(channels)
+        )
+        factory = RunFactory(
+            self.workflows,
+            self.audience,
+            w.authorizer,
+            w.ids,
+            w.clock,
+            lambda: self.workflows_config,
+        )
+        step_runners = [
+            AgentStepRunner(gateway, aw.agents, self.audience, places, templates),
+            ApproveStepRunner(w.approval_service, run_conversation, templates),
+        ]
+        self.workflow_tester = StepTester(step_runners, templates, w.clock, w.ids)
+        self.workflow_runner = WorkflowRunner(
+            self.workflow_runs,
+            factory,
+            WorkflowExecutor(
+                self.workflow_runs,
+                w.users,
+                step_runners,
+                factory,
+                run_conversation,
+                templates,
+                w.clock,
+                lambda: self.workflows_config,
+            ),
+            w.clock,
+            lambda: self.workflows_config,
+        )
         self.passwords = WebPasswords(
             Collection(CollectionDefinition(name="web-passwords", entity=WebPassword), w.store),
             PasswordHasher(),
@@ -688,6 +749,22 @@ class Console:
                     w.users,
                     aw.agents,
                     self.audience,
+                    self.workflows,
+                ),
+                WorkflowRoutes(
+                    self.workflows,
+                    self.workflow_runs,
+                    self.workflow_runner,
+                    WorkflowChecker(aw.agents, self.webhooks, self.workflows, templates),
+                    w.users,
+                    aw.agents,
+                    self.webhooks,
+                    SenderDirectory({"signal": lambda: self.signal}, ["signal"]),
+                    self.audience,
+                    w.groups,
+                    self.workflow_samples,
+                    self.workflow_tester,
+                    w.clock,
                 ),
                 TriggerHookRoutes(
                     self.triggers,

@@ -82,6 +82,7 @@ class StoreRoutes(WebRoutes):
             Permission.MANAGE_SKILLS,
             Permission.MANAGE_CONNECTORS,
             Permission.MANAGE_TRIGGERS,
+            Permission.MANAGE_WORKFLOWS,
         )
         listings = {s.url: s for s in await self._sources.fetched()}
         rows = {}

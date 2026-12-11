@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from dependency_injector import containers, providers
 
 from aios.agents.data_reach import DataReach
@@ -6,6 +8,7 @@ from aios.audit.audit_feed import AuditFeed
 from aios.audit.config_history import ConfigHistory
 from aios.common.build_version import BuildVersion
 from aios.engine.memory_prompt_section import MemoryPromptSection
+from aios.renames.renames_container import RenamesContainer
 from aios.users.group_limits import GroupLimits
 from aios.web.agent_edit_scope import AgentEditScope
 from aios.web.aios_yaml_file import AiosYamlFile
@@ -65,6 +68,7 @@ from aios.web.routes.log_routes import LogRoutes
 from aios.web.routes.login_routes import LoginRoutes
 from aios.web.routes.memory_routes import MemoryRoutes
 from aios.web.routes.password_routes import PasswordRoutes
+from aios.web.routes.rename_routes import RenameRoutes
 from aios.web.routes.repository_routes import RepositoryRoutes
 from aios.web.routes.runner_hook_routes import RunnerHookRoutes
 from aios.web.routes.runner_routes import RunnerRoutes
@@ -83,6 +87,7 @@ from aios.web.routes.voice_routes import VoiceRoutes
 from aios.web.routes.voice_settings_routes import VoiceSettingsRoutes
 from aios.web.routes.web_auth_settings_routes import WebAuthSettingsRoutes
 from aios.web.routes.webhook_routes import WebhookRoutes
+from aios.web.routes.workflow_routes import WorkflowRoutes
 from aios.web.security_headers import SecurityHeaders
 from aios.web.web_auth import WebAuth
 from aios.web.web_identity_factory import WebIdentityFactory
@@ -127,6 +132,15 @@ class WebContainer(containers.DeclarativeContainer):
     trigger_timing = providers.Dependency()
     trigger_runner = providers.Dependency()
     triggers_config = providers.Dependency()  # a getter: `triggers` as it is now
+    workflows = providers.Dependency()
+    workflow_runs = providers.Dependency()
+    workflow_runner = providers.Dependency()
+    workflow_checker = providers.Dependency()
+    workflow_samples = providers.Dependency()
+    agent_store = providers.Dependency()
+    skill_store = providers.Dependency()
+    store_installs = providers.Dependency()
+    workflow_tester = providers.Dependency()
     log_reader = providers.Dependency()
     clock = providers.Dependency()
     ids = providers.Dependency()
@@ -295,6 +309,24 @@ class WebContainer(containers.DeclarativeContainer):
     aios_yaml = providers.Singleton(
         AiosYamlFile, config_file=config_file, store=config_store, live=live_config
     )
+    renames = providers.Container(
+        RenamesContainer,
+        store=config_store,
+        agents=agent_store,
+        skills=skill_store,
+        connectors=connectors,
+        webhooks=webhooks,
+        workflows=workflows,
+        workflow_samples=workflow_samples,
+        workflow_runs=workflow_runs,
+        triggers=triggers,
+        embeds=embeds,
+        conversations=conversations,
+        tokens=connector_tokens,
+        installs=store_installs,
+        aios_yaml=aios_yaml,
+        state_root=providers.Callable(lambda d: Path(d) / "connector-state", data_dir),
+    )
     audit = providers.Singleton(AuditMiddleware, trail=audit_trail)
     audit_feed = providers.Singleton(
         AuditFeed,
@@ -443,6 +475,24 @@ class WebContainer(containers.DeclarativeContainer):
             users=users,
             agents=agents,
             audience=audience,
+            workflows=workflows,
+        ),
+        providers.Singleton(RenameRoutes, service=renames.service),
+        providers.Singleton(
+            WorkflowRoutes,
+            workflows=workflows,
+            runs=workflow_runs,
+            runner=workflow_runner,
+            checker=workflow_checker,
+            users=users,
+            agents=agents,
+            webhooks=webhooks,
+            senders=senders,
+            audience=audience,
+            groups=groups,
+            samples=workflow_samples,
+            tester=workflow_tester,
+            clock=clock,
         ),
         providers.Singleton(
             TriggerHookRoutes,

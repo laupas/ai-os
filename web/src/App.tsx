@@ -1,6 +1,6 @@
 import { AppShell, useNav } from "@/components/app-shell";
 import { ErrorBox, Loading } from "@/components/page";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { restoreRoute, useRoute } from "@/lib/router";
 import { loadAccountAppearance } from "@/lib/theme";
 import { useLogin } from "@/lib/use-login";
@@ -24,6 +24,9 @@ import { StorePage } from "@/pages/store-page";
 import { VariablesPage } from "@/pages/variables-page";
 import { VoicePage } from "@/pages/voice/voice-page";
 import { SkillsPage } from "@/pages/skills-page";
+
+// The canvas (React Flow) is loaded only when the page is opened.
+const WorkflowsPage = lazy(() => import("@/pages/workflows/workflows-page").then((m) => ({ default: m.WorkflowsPage })));
 
 export function App() {
   const me = useMe();
@@ -63,6 +66,11 @@ export function App() {
     voice: <VoicePage />,
     approvals: <ApprovalsPage />,
     triggers: <TriggersPage />,
+    workflows: (
+      <Suspense fallback={<Loading />}>
+        <WorkflowsPage name={arg} run={routeRest} />
+      </Suspense>
+    ),
     memories: <MemoriesPage />,
     agents: <AgentsPage name={arg} />,
     skills: <SkillsPage />,

@@ -150,6 +150,27 @@ class GitDocumentStore(DocumentStore):
             await self._commit(paths, message)
         return paths
 
+    async def move_folder(self, source: str, target: str, message: str) -> list[str]:
+        """Moves a folder (a skill's, with whatever it holds) to a new place,
+        committed as one change. Returns the files moved, by their new paths."""
+        self._check_file(source)
+        self._check_file(target)
+        async with self._lock:
+            old = self._repo.root / source
+            new = self._repo.root / target
+            if new.exists():
+                raise ValueError(f"{target} exists already")
+            files = await asyncio.to_thread(self._files_in, old)
+            if not files:
+                return []
+            await asyncio.to_thread(shutil.move, old, new)
+            before = [f.relative_to(self._repo.root).as_posix() for f in files]
+            after = [
+                (new / f.relative_to(old)).relative_to(self._repo.root).as_posix() for f in files
+            ]
+            await self._commit([*before, *after], message)
+        return after
+
     def read_file(self, path: str) -> str | None:
         return self._read(self._repo.root / self._check_file(path))
 

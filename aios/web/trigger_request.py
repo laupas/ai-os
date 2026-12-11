@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -8,7 +9,10 @@ class TriggerRequest(BaseModel):
     when it was made) is ai-os's to keep."""
 
     name: str = Field(min_length=1)
-    prompt: str = Field(min_length=1)
+    prompt: str = ""
+    workflow: str | None = None
+    """Starts this workflow instead of running a prompt."""
+    inputs: dict[str, Any] = {}
     cron: list[str] = []
     once_at: datetime | None = None
     timezone: str = "Europe/Zurich"

@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, KeyRound, Loader2, LogOut, Pencil, Play, Plug, PlugZap, Plus, XCircle } from "lucide-react";
+import { RenameButton } from "@/components/rename-button";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { InstalledVersion } from "@/components/installed-version";
@@ -575,6 +576,7 @@ function ConnectorForm({
         <SheetTitle className="flex flex-wrap items-center gap-2">
           {c ? c.id : "New connector"}
           {c ? <InstalledVersion kind="connector" id={c.id} /> : null}
+          {c && c.id !== "aios" ? <RenameButton kind="connector" name={c.id} size="icon" onRenamed={() => onDone()} /> : null}
         </SheetTitle>
         <SheetDescription>
           Keep secrets out: write <code>{"${NAME}"}</code>, or <code>{"${file:NAME}"}</code> for a file, and set NAME under{" "}

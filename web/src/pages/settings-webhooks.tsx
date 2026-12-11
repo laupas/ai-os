@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Loader2, Pencil, Plus, Send, Trash2, TriangleAlert, XCircle } from "lucide-react";
+import { RenameButton } from "@/components/rename-button";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ErrorBox, Loading } from "@/components/page";
@@ -212,7 +213,10 @@ function DestinationForm({ destination: d, onDone }: { destination: WebhookDesti
       }}
     >
       <SheetHeader className="border-b">
-        <SheetTitle>{d ? d.name : "New destination"}</SheetTitle>
+        <SheetTitle className="flex items-center gap-2">
+          {d ? d.name : "New destination"}
+          {d ? <RenameButton kind="webhook" name={d.name} size="icon" onRenamed={() => onDone()} /> : null}
+        </SheetTitle>
         <SheetDescription>
           {"{{field}}"} is a value the agent gives, ${"{NAME}"} the Variable NAME. Applies to the next turn.
         </SheetDescription>

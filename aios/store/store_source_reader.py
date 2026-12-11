@@ -13,6 +13,7 @@ from aios.entities.agents.agent import Agent
 from aios.entities.connectors.connector import Connector
 from aios.entities.skills.skill import Skill
 from aios.entities.triggers.trigger import Trigger
+from aios.entities.workflows.workflow import Workflow
 from aios.store.store_item import StoreItem
 from aios.store.store_kind import StoreKind
 from aios.store.store_listing import StoreListing
@@ -37,12 +38,14 @@ class StoreSourceReader:
         StoreKind.SKILL: FrontMatterLayout("skills/{id}/SKILL.md", "content", name_in_head=True),
         StoreKind.CONNECTOR: YamlLayout("connectors"),
         StoreKind.TRIGGER: YamlLayout("triggers"),
+        StoreKind.WORKFLOW: YamlLayout("workflows"),
     }
     MODELS = {
         StoreKind.AGENT: Agent,
         StoreKind.SKILL: Skill,
         StoreKind.CONNECTOR: Connector,
         StoreKind.TRIGGER: Trigger,
+        StoreKind.WORKFLOW: Workflow,
     }
 
     def read(self, root: Path, listing: StoreListing) -> StoreListing:

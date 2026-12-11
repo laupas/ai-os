@@ -12,6 +12,7 @@ const KEPT: Record<StoreKind, string> = {
   agent: "Who has it and whether it is on stay as they are; its prompt, model, tools, skills and connectors come from the template.",
   skill: "Agents granted it keep it.",
   trigger: "",
+  workflow: "Who may run it, whether it is on and whether agents start it unasked stay as they are; its steps come from the template.",
 };
 
 const v = (version: string) => (/^\d/.test(version) ? `v${version}` : version);

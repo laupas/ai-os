@@ -15,11 +15,15 @@ from aios.conversations.inbound_image import InboundImage
 from aios.conversations.inbound_message import InboundMessage
 from aios.conversations.invalid_image_error import InvalidImageError
 from aios.conversations.message_recorder import MessageRecorder
+from aios.conversations.turn_answer import TurnAnswer
+from aios.conversations.turn_asker import TurnAsker
 from aios.conversations.turn_canceller import TurnCanceller
 from aios.conversations.turn_starter import TurnStarter
 from aios.engine.agent_engine import AgentEngine
 from aios.engine.text_delta import TextDelta
+from aios.engine.turn_failed_error import TurnFailedError
 from aios.engine.turn_request import TurnRequest
+from aios.engine.turn_result import TurnResult
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.conversations.conversation import Conversation
 from aios.entities.conversations.message_role import MessageRole
@@ -39,7 +43,7 @@ NO_IMAGE = "I could not open that image."
 MAX_IMAGES = 10
 
 
-class Gateway(InboundHandler, TurnStarter, ConversationContinuer):
+class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
     """Inbound message -> who is it -> which conversation -> agent turn -> reply.
 
     A conversation may live in several places (a Slack thread and the web console):
@@ -119,6 +123,28 @@ class Gateway(InboundHandler, TurnStarter, ConversationContinuer):
             await self._resolver.update(conversation.id, team_ids=team_ids)
         await self._converse(user, bindings[0], text, mirror=False, trigger_id=trigger_id)
 
+    async def ask(
+        self,
+        user: User,
+        binding: ChannelBinding,
+        text: str,
+        agent: str | None = None,
+        workflow: str | None = None,
+        title: str | None = None,
+    ) -> TurnAnswer:
+        if not self._authorizer.has(user, Permission.CHAT):
+            raise TurnFailedError(f"{user.name} may not chat with ai-os")
+        conversation = await self._resolver.resolve(binding, user, agent)
+        if title and conversation.title is None:
+            await self._resolver.update(conversation.id, title=title)
+        result = await self._converse(user, binding, text, mirror=False, workflow=workflow)
+        if result is None:
+            raise TurnFailedError(
+                "the agent's turn failed or was stopped; its conversation says why"
+            )
+        cost = result.metrics.cost_usd if result.metrics else 0.0
+        return TurnAnswer(conversation_id=conversation.id, text=result.text, cost_usd=cost)
+
     async def continue_conversation(self, conversation_id: str, user_id: str, text: str) -> bool:
         user = self._users.get(user_id)
         conversation = self._resolver.get(conversation_id)
@@ -152,12 +178,14 @@ class Gateway(InboundHandler, TurnStarter, ConversationContinuer):
         voice: bool = False,
         trigger_id: str | None = None,
         images: list[InboundImage] | None = None,
-    ) -> None:
+        workflow: str | None = None,
+    ) -> TurnResult | None:
+        """The turn's result; None when it failed or was stopped (and said so)."""
         conversation = await self._resolver.resolve(binding, user)
         kept, unreadable = await self._keep_images(conversation.id, images or [])
         if unreadable and not kept and not text.strip():
             await self._reply(conversation.id, NO_IMAGE, binding.channel)
-            return
+            return None
         await self._recorder.record(
             conversation.id,
             MessageRole.USER,
@@ -172,16 +200,19 @@ class Gateway(InboundHandler, TurnStarter, ConversationContinuer):
             text = f"{text}\n\n({unreadable} attached file(s) could not be opened as an image.)"
         async with self._locks.lock_for(conversation.id):
             task = asyncio.create_task(
-                self._run_turn(conversation.id, user, binding, text, voice, trigger_id, kept)
+                self._run_turn(
+                    conversation.id, user, binding, text, voice, trigger_id, kept, workflow
+                )
             )
             self._canceller.track(conversation.id, task)
             try:
-                await task
+                return await task
             except asyncio.CancelledError:
                 current = asyncio.current_task()
                 if current is not None and current.cancelling():
                     raise  # we are shutting down, not a Stop from the user
                 await self._reply(conversation.id, STOPPED, binding.channel)
+                return None
             finally:
                 self._canceller.forget(conversation.id)
 
@@ -222,12 +253,13 @@ class Gateway(InboundHandler, TurnStarter, ConversationContinuer):
         voice: bool,
         trigger_id: str | None = None,
         images: list[StoredImage] | None = None,
-    ) -> None:
+        workflow: str | None = None,
+    ) -> TurnResult | None:
         # Re-read under the lock: the previous turn may have stored a new session id.
         conversation = self._resolver.get(conversation_id)
         if conversation is None:
             log.info("conversation %s is gone; its queued turn is dropped", conversation_id)
-            return
+            return None
 
         steps: list[str] = []
 
@@ -251,6 +283,7 @@ class Gateway(InboundHandler, TurnStarter, ConversationContinuer):
                     voice=voice,
                     images=list(images or []),
                     trigger_id=trigger_id,
+                    workflow=workflow,
                 ),
                 on_progress,
                 on_text if self._observers else None,
@@ -267,9 +300,10 @@ class Gateway(InboundHandler, TurnStarter, ConversationContinuer):
                 )
         if failure is not None:
             await self._reply(conversation_id, f"Something went wrong: {failure}", binding.channel)
-            return
+            return None
         await self._remember_session(conversation, result.session_id)
         await self._reply(conversation_id, result.text, binding.channel)
+        return result
 
     def _notify(self, conversation_id: str, kind: str, **fields: object) -> None:
         event = ConversationEvent(conversation_id=conversation_id, kind=kind, **fields)  # type: ignore[arg-type]

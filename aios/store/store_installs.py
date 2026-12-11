@@ -79,6 +79,16 @@ class StoreInstalls:
             records.pop(str(ref), None)
         await self._write(records)
 
+    async def rename(self, old: StoreRef, new: StoreRef) -> None:
+        """The record of an item renamed here, under its new name; it still knows
+        the name its source offers it under (`copy_of`)."""
+        records = self._all()
+        record = records.pop(str(old), None)
+        if record is None:
+            return
+        records[str(new)] = record.model_copy(update={"copy_of": record.copy_of or old.id})
+        await self._write(records)
+
     def _raw(self) -> dict[str, Any] | None:
         """The file's entries as written; None when it is no mapping of YAML."""
         try:

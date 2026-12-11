@@ -8,6 +8,7 @@ class StoreKind(StrEnum):
     SKILL = "skill"
     CONNECTOR = "connector"
     TRIGGER = "trigger"
+    WORKFLOW = "workflow"
 
     @property
     def collection(self) -> str:

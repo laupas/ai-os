@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Bot, ChevronRight, Plus } from "lucide-react";
+import { RenameButton } from "@/components/rename-button";
 import { Fragment, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { byText, ListView } from "@/components/list-view";
@@ -322,6 +323,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
           </a>
         </Button>
         <h1 className="text-xl font-semibold">{isNew ? "New agent" : a.name}</h1>
+        {!isNew && !a.fixed ? <RenameButton kind="agent" name={a.name} size="icon" onRenamed={(name) => goSaved("agents", name)} /> : null}
         <AgentBadges a={a} />
         {isNew ? null : (
           <div className="ml-auto flex flex-wrap items-center gap-2">
