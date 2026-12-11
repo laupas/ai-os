@@ -59,6 +59,10 @@ class ConnectorAuthorizer:
         self._client = client
         self._clock = clock
         self._pending: dict[str, PendingSignIn] = {}
+        self._refused: dict[str, str] = {}
+        """Expired sign-ins whose renewal the server refused, by id: a fingerprint of
+        what was sent. Tried again only once that changes (a new sign-in, a new
+        client secret) or ai-os restarts."""
 
     def url_of(self, name: str) -> str | None:
         """The connector's server address, if it is one that can be signed in to."""
@@ -222,23 +226,60 @@ class ConnectorAuthorizer:
         """Renews every token that expires soon. A failed renewal is logged and
         tried again; once the token has expired, turns go without it and the agent
         offers a sign-in link instead (`SignInLinks`). Every account's sign-in is
-        renewed, shared and per user alike."""
+        renewed, shared and per user alike, but only of an enabled connector: one
+        switched off is left alone until it is switched on again. An expired one the
+        server refuses is not asked for again until its credentials change."""
         soon = self._clock.now() + RENEW_BEFORE
         for token in self._tokens.all():
             if not token.refresh_token or token.expires_at is None or token.expires_at > soon:
+                continue
+            if not self._connectors.is_enabled(token.connector):
+                continue
+            token = self._with_current_client(token)
+            attempt = self._fingerprint(token)
+            if self._refused.get(token.id) == attempt:
                 continue
             try:
                 data = await self._renew(token)
             except OAuthError as exc:
                 if self._tokens.expired(token):  # said once at length; now only that it waits
                     log.warning("the sign-in of connector %s has expired: %s", token.id, exc)
+                    if exc.refused:
+                        self._refused[token.id] = attempt
+                        log.warning(
+                            "not renewing %s again until it is signed in again or its "
+                            "client secret changes",
+                            token.id,
+                        )
                 else:
                     log.exception("could not renew the sign-in of connector %s", token.id)
                 continue
+            self._refused.pop(token.id, None)
             fields = self._token_fields(data)
             fields.setdefault("refresh_token", token.refresh_token)  # not every server rotates it
             await self._tokens.put(token.model_copy(update=fields))
             log.info("renewed the sign-in of connector %s", token.id)
+
+    def _with_current_client(self, token: ConnectorToken) -> ConnectorToken:
+        """The token with the secret its connector's `oauth:` client has now, so a new
+        client secret needs no new sign-in. Only for the same client: a refresh token
+        belongs to the client it was issued to."""
+        if token.by_connector:
+            return token
+        configured = self._connectors.oauth_of(token.connector)
+        if configured is None or configured.client_id != token.client_id:
+            return token
+        return token.model_copy(
+            update={
+                "client_secret": configured.client_secret,
+                "auth_method": configured.auth_method,
+            }
+        )
+
+    @staticmethod
+    def _fingerprint(token: ConnectorToken) -> str:
+        sent = "\0".join([token.client_id, token.client_secret or "", token.refresh_token or ""])
+        return hashlib.sha256(sent.encode()).hexdigest()
 
     async def _renew(self, token: ConnectorToken) -> dict[str, Any]:
         assert token.refresh_token is not None

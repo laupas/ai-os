@@ -1,3 +1,4 @@
+from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -136,5 +137,57 @@ async def test_a_connector_with_its_own_client_skips_discovery_and_registration(
         assert "oauth" not in server  # ai-os's key, never handed to Claude Code
         assert server["headers"]["Authorization"] == "Bearer access-1"
         assert "oauth" not in (w.connectors.server_config("gmail") or {})
+    finally:
+        await oauth.server.close()
+
+
+async def test_the_sign_in_of_a_disabled_connector_is_not_renewed(tmp_path) -> None:
+    oauth, w, tokens, _, authorizer = await _world(tmp_path)
+    try:
+        state, code = _code_for(oauth, await authorizer.start("homey", "alice", REDIRECT))
+        await authorizer.finish(state, code, "alice", "Alice")
+        homey = w.connector_store.get("homey")
+        assert homey is not None
+        await w.connector_store.put(homey.model_copy(update={"enabled": False}))
+        await authorizer.renew_due()  # due, but the connector is off
+        assert oauth.requests == 1  # only the sign-in
+        await w.connector_store.put(homey)
+        await authorizer.renew_due()  # on again: renewed
+        assert oauth.refreshes == 1
+    finally:
+        await oauth.server.close()
+
+
+async def test_a_renewal_takes_the_current_client_secret_and_a_refused_one_waits(
+    tmp_path, monkeypatch
+) -> None:
+    oauth, w, tokens, clock, authorizer = await _world(tmp_path)
+    try:
+        config = {
+            "type": "http",
+            "url": "https://mcp.example.com/mcp/v1",
+            "oauth": {
+                "authorization_endpoint": "https://accounts.example.com/auth",
+                "token_endpoint": f"{oauth.url}/oauth2/token",
+                "client_id": "cid",
+                "client_secret": "${CLIENT_SECRET}",
+                "auth_method": "client_secret_basic",
+            },
+        }
+        await w.connector_store.put(Connector(id="outlook", config=config))
+        monkeypatch.setenv("CLIENT_SECRET", "secret")
+        state, code = _code_for(oauth, await authorizer.start("outlook", "alice", REDIRECT))
+        await authorizer.finish(state, code, "alice", "Alice")
+        monkeypatch.setenv("CLIENT_SECRET", "wrong")  # the stored "secret" is not used
+        clock.advance(timedelta(minutes=5))  # the access token has run out
+        await authorizer.renew_due()
+        assert oauth.requests == 2 and oauth.refreshes == 0  # refused
+        await authorizer.renew_due()
+        assert oauth.requests == 2  # not asked again with the same secret
+        monkeypatch.setenv("CLIENT_SECRET", "secret")  # a new secret in the console
+        await authorizer.renew_due()
+        renewed = tokens.shared("outlook")
+        assert oauth.refreshes == 1 and renewed is not None
+        assert renewed.access_token == "access-r1" and renewed.client_secret == "secret"
     finally:
         await oauth.server.close()

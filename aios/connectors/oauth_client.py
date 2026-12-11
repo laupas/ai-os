@@ -137,7 +137,7 @@ class OAuthClient:
         text = await response.text()
         if response.status >= 400:
             log.warning("%s failed: %s %s", doing, response.status, text[:300])
-            raise OAuthError(f"{doing} failed ({response.status}): {text[:200]}")
+            raise OAuthError(f"{doing} failed ({response.status}): {text[:200]}", response.status)
         try:
             return json.loads(text)
         except ValueError as exc:

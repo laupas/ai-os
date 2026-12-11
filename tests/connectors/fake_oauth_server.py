@@ -23,6 +23,7 @@ class FakeOAuthServer:
     def __init__(self) -> None:
         self.codes: dict[str, str] = {}
         self.refreshes = 0
+        self.requests = 0
         app = web.Application()
         app.router.add_get("/.well-known/oauth-protected-resource", self._resource)
         app.router.add_get("/.well-known/oauth-authorization-server", self._metadata)
@@ -58,6 +59,7 @@ class FakeOAuthServer:
         return web.json_response({"client_id": "cid", "client_secret": "secret"}, status=201)
 
     async def _token(self, request: web.Request) -> web.Response:
+        self.requests += 1
         expected = "Basic " + base64.b64encode(b"cid:secret").decode()
         if request.headers.get("Authorization") != expected:
             return web.json_response({"error": "invalid_client"}, status=401)
