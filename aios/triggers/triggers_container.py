@@ -1,5 +1,6 @@
 from dependency_injector import containers, providers
 
+from aios.conversations.thread_opener import ThreadOpener
 from aios.triggers.trigger_loop import TriggerLoop
 from aios.triggers.trigger_runner import TriggerRunner
 from aios.triggers.trigger_timing import TriggerTiming
@@ -16,7 +17,11 @@ class TriggersContainer(containers.DeclarativeContainer):
 
     timing = providers.Singleton(TriggerTiming)
     runner = providers.Singleton(
-        TriggerRunner, users=users, channels=channels, turns=turns, workflows=workflows
+        TriggerRunner,
+        users=users,
+        threads=providers.Singleton(ThreadOpener, channels=channels),
+        turns=turns,
+        workflows=workflows,
     )
     loop = providers.Singleton(
         TriggerLoop,

@@ -2,6 +2,7 @@ from dependency_injector import containers, providers
 
 from aios.agents.agent_catalog import AgentCatalog
 from aios.agents.skill_catalog import SkillCatalog
+from aios.tools.agent_starter_slot import AgentStarterSlot
 from aios.tools.aios_tool_server import AiosToolServer
 from aios.tools.ask_human_tool import AskHumanTool
 from aios.tools.collection_access_guard import CollectionAccessGuard
@@ -23,6 +24,8 @@ from aios.tools.memory_stamp import MemoryStamp
 from aios.tools.message_recipients import MessageRecipients
 from aios.tools.read_logs_tool import ReadLogsTool
 from aios.tools.remote_agents_slot import RemoteAgentsSlot
+from aios.tools.run_agent_approval_rule import RunAgentApprovalRule
+from aios.tools.run_agent_tool import RunAgentTool
 from aios.tools.run_remote_agent_tool import RunRemoteAgentTool
 from aios.tools.run_workflow_approval_rule import RunWorkflowApprovalRule
 from aios.tools.run_workflow_tool import RunWorkflowTool
@@ -61,6 +64,7 @@ class ToolsContainer(containers.DeclarativeContainer):
     permissions = providers.Dependency()
     workflows = providers.Dependency()
 
+    agent_catalog = providers.Singleton(AgentCatalog, agents=agents, audience=audience)
     guard = providers.Singleton(CollectionAccessGuard, registry=registry, permissions=permissions)
 
     recipients = providers.Singleton(MessageRecipients, users=users, teams=teams)
@@ -89,7 +93,7 @@ class ToolsContainer(containers.DeclarativeContainer):
     # names first, so it cannot hand its catalogs in here.
     config_editor = providers.Singleton(
         ConfigEditor,
-        agents=providers.Singleton(AgentCatalog, agents=agents, audience=audience),
+        agents=agent_catalog,
         skills=providers.Singleton(SkillCatalog, skills=skills),
         connectors=connectors,
         secrets=secret_extractor,
@@ -112,6 +116,9 @@ class ToolsContainer(containers.DeclarativeContainer):
     run_workflow = providers.Singleton(
         RunWorkflowTool, workflows=workflows, starter=workflow_starter, audience=audience
     )
+    # Connected to the gateway at start (`AgentStarterBinding`).
+    agent_starter = providers.Singleton(AgentStarterSlot)
+    run_agent = providers.Singleton(RunAgentTool, agents=agent_catalog, starter=agent_starter)
 
     server = providers.Singleton(
         AiosToolServer,
@@ -133,6 +140,7 @@ class ToolsContainer(containers.DeclarativeContainer):
             create_artifact,
             run_remote_agent,
             run_workflow,
+            run_agent,
         ),
     )
 
@@ -142,4 +150,10 @@ class ToolsContainer(containers.DeclarativeContainer):
         providers.Singleton(DataAccessApprovalRule, registry=registry, permissions=permissions),
         providers.Singleton(ConfigChangeApprovalRule),
         providers.Singleton(RunWorkflowApprovalRule, workflows=workflows, audience=audience),
+        providers.Singleton(
+            RunAgentApprovalRule,
+            agents=agent_catalog,
+            conversations=conversations,
+            permissions=permissions,
+        ),
     )

@@ -26,6 +26,10 @@ class Conversation(BaseModel):
     opened_with: OpeningMessage | None = None
     """The message sent on someone's behalf that started it, if it began so; set
     when it starts and kept."""
+    started_from: str | None = None
+    """The conversation whose agent started this one with `run_agent`; set when it
+    starts and kept. Such a conversation may not start another agent, so agents
+    cannot start each other in a loop."""
     team_ids: list[str] = []
     """Teams it is shared with: their members may read it and write in it, which
     makes them participants. Set by a participant, only to their own teams."""

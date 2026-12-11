@@ -23,8 +23,11 @@ from aios.connectors.connector_settings_migration import ConnectorSettingsMigrat
 from aios.connectors.connector_tokens import SECRET_FIELDS
 from aios.connectors.connectors_container import ConnectorsContainer
 from aios.connectors.sign_in_links import SignInLinks
+from aios.conversations.agent_starter_binding import AgentStarterBinding
+from aios.conversations.background_agent_starter import BackgroundAgentStarter
 from aios.conversations.conversations_container import ConversationsContainer
 from aios.conversations.gateway_container import GatewayContainer
+from aios.conversations.thread_opener import ThreadOpener
 from aios.engine.engine_container import EngineContainer
 from aios.logs.log_reader import LogReader
 from aios.runners.remote_agents_binding import RemoteAgentsBinding
@@ -599,6 +602,16 @@ class ApplicationContainer(containers.DeclarativeContainer):
             ),
             providers.Singleton(
                 WorkflowsBinding, slot=tools.workflow_starter, runner=workflows.runner
+            ),
+            providers.Singleton(
+                AgentStarterBinding,
+                slot=tools.agent_starter,
+                starter=providers.Singleton(
+                    BackgroundAgentStarter,
+                    threads=providers.Singleton(ThreadOpener, channels=channels.directory),
+                    turns=gateway.gateway,
+                    conversations=storage.conversations,
+                ),
             ),
         ),
         approvals=approvals.service,

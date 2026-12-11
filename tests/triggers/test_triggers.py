@@ -5,6 +5,7 @@ from pydantic import ValidationError
 
 from aios.common.clock import Clock
 from aios.config.triggers_config import TriggersConfig
+from aios.conversations.thread_opener import ThreadOpener
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.triggers.trigger import Trigger
 from aios.entities.users.user import User
@@ -154,7 +155,7 @@ async def test_runner_opens_the_run_wherever_the_user_is() -> None:
     )
     world.gateway._channels = world.channels
     world.gateway._delivery = ConversationDelivery(world.channels)
-    runner = TriggerRunner(world.users, world.channels, world.gateway)
+    runner = TriggerRunner(world.users, ThreadOpener(world.channels), world.gateway)
 
     await runner.run(_trigger(user_id="alice", agent="calendar"))
 
@@ -213,7 +214,7 @@ async def test_a_team_trigger_shares_its_run_only_with_a_team_of_its_user() -> N
     world.channels = ChannelDirectory({"fake": lambda: fake}, ["fake"])
     world.gateway._channels = world.channels
     world.gateway._delivery = ConversationDelivery(world.channels)
-    runner = TriggerRunner(world.users, world.channels, world.gateway)
+    runner = TriggerRunner(world.users, ThreadOpener(world.channels), world.gateway)
 
     await runner.run(_trigger(user_id="alice", team_id="sales"))  # Alice is in no team
     alice = world.users.get("alice")

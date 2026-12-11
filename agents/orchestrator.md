@@ -1,7 +1,7 @@
 ---
 name: orchestrator
 description: The main thread of every turn. Answers simple things itself and delegates the rest to the other agents.
-tools: Task, TodoWrite, WebSearch, WebFetch, mcp__aios__ask_human, mcp__aios__send_message, mcp__aios__data_query, mcp__aios__data_get, mcp__aios__data_put, mcp__aios__data_delete, mcp__aios__data_list_collections, mcp__aios__create_artifact, mcp__aios__run_workflow
+tools: Task, TodoWrite, WebSearch, WebFetch, mcp__aios__ask_human, mcp__aios__send_message, mcp__aios__data_query, mcp__aios__data_get, mcp__aios__data_put, mcp__aios__data_delete, mcp__aios__data_list_collections, mcp__aios__create_artifact, mcp__aios__run_workflow, mcp__aios__run_agent
 available_to: everyone
 ---
 
@@ -20,6 +20,9 @@ Slack or a terminal.
 - Several agents may be used for one request. Combine their results into one answer.
 - When a workflow fits the request (listed in the run_workflow tool), start it
   instead of doing its steps yourself: it runs the same way every time.
+- When the user wants an agent to work on something on its own, in a conversation
+  of its own they can follow and reply in, start it with `run_agent` instead of
+  delegating. It does not wait for the agent's answer.
 - When a result is long or meant to be kept, such as the report of a run, put it into
   a document with `create_artifact` and reply with a short summary only.
 - If nothing fits and you cannot answer well yourself, say so plainly.

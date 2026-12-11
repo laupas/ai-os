@@ -3,7 +3,7 @@ import logging
 import re
 from typing import Any
 
-from aios.channels.channel_directory import ChannelDirectory
+from aios.conversations.thread_opener import ThreadOpener
 from aios.conversations.turn_starter import TurnStarter
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.triggers.trigger import Trigger
@@ -37,12 +37,12 @@ class TriggerRunner:
     def __init__(
         self,
         users: Collection[User],
-        channels: ChannelDirectory,
+        threads: ThreadOpener,
         turns: TurnStarter,
         workflows: WorkflowStarter | None = None,
     ) -> None:
         self._users = users
-        self._channels = channels
+        self._threads = threads
         self._turns = turns
         self._workflows = workflows
 
@@ -119,16 +119,4 @@ class TriggerRunner:
         self, trigger: Trigger, user: User, webhook: bool = False
     ) -> list[ChannelBinding]:
         title = f":zap: {trigger.name}" if webhook else f":alarm_clock: {trigger.name}"
-        bindings = []
-        for channel in self._channels.enabled():
-            starter = self._channels.thread_starter_for(channel.name)
-            account = user.account_for(channel.name)
-            if starter is None or account is None:
-                continue
-            try:
-                bindings.append(await starter.start_thread(account.address, title))
-            except Exception:
-                log.exception(
-                    "trigger %s: could not open a thread on %s", trigger.name, channel.name
-                )
-        return bindings
+        return await self._threads.open(user, title)

@@ -593,6 +593,7 @@ is its permissions on each collection. All pass the approval policy like any too
 | `conversation_search` | the user's own earlier conversations and their teams' | none |
 | `run_remote_agent` | hands a task to an agent that runs on a [runner](#runners) | the runner's placement and the agent's grants |
 | `run_workflow` | starts a [workflow](#workflows) as the user and waits for its result (up to ten minutes) | per workflow: ask, allow or deny |
+| `run_agent` | starts another agent in a new conversation of the user, in the background, like a trigger firing now (never the orchestrator or the configurator; a conversation started this way cannot start another) | ask, unless the calling agent's `permissions` set `mcp__aios__run_agent: allow` |
 | `read_logs` | ai-os's own log lines | none |
 | `create_artifact` | an HTML or Markdown document in the conversation, e.g. a report | none |
 

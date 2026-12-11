@@ -47,6 +47,7 @@ from aios.conversations.gateway import Gateway
 from aios.conversations.image_normalizer import ImageNormalizer
 from aios.conversations.image_store import ImageStore
 from aios.conversations.message_recorder import MessageRecorder
+from aios.conversations.thread_opener import ThreadOpener
 from aios.conversations.turn_canceller import TurnCanceller
 from aios.engine.agent_engine import AgentEngine
 from aios.engine.memory_prompt_section import MemoryPromptSection
@@ -757,7 +758,7 @@ class Console:
                 TriggerRoutes(
                     self.triggers,
                     TriggerTiming(),
-                    TriggerRunner(w.users, channels, gateway),
+                    TriggerRunner(w.users, ThreadOpener(channels), gateway),
                     w.clock,
                     w.ids,
                     w.users,
@@ -782,7 +783,7 @@ class Console:
                 ),
                 TriggerHookRoutes(
                     self.triggers,
-                    TriggerRunner(w.users, channels, gateway),
+                    TriggerRunner(w.users, ThreadOpener(channels), gateway),
                     w.clock,
                     lambda: self.triggers_config,
                 ),
