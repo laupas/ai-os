@@ -72,8 +72,12 @@ class RunWorkflowTool(AiosTool):
             raise ToolError(str(exc)) from exc
         if args.get("wait") is False:
             return f"Started run {run.id} of {run.workflow}; it goes on by itself."
-        # Its steps are turns of their own: the slot is theirs while this one waits.
-        async with context.slot.lend() if context.slot is not None else nullcontext():
+        # Its steps are turns of their own: the slot is theirs while this one waits,
+        # and the wait (at most WAIT_SECONDS) is not this turn's work time.
+        async with (
+            context.deadline.waiting() if context.deadline is not None else nullcontext(),
+            context.slot.lend() if context.slot is not None else nullcontext(),
+        ):
             run = await self._starter.wait(run.id, WAIT_SECONDS)
         if run.status is RunStatus.DONE:
             return (

@@ -1,4 +1,7 @@
 import logging
+import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from importlib.metadata import version
 
 from aios.agents.agent_catalog import AgentCatalog
@@ -6,6 +9,8 @@ from aios.approvals.host_scope import HOST_TOOLS, HostScope
 from aios.engine.host_placement import HostPlacement
 from aios.engine.host_run import HostRun
 from aios.engine.turn_request import TurnRequest
+from aios.entities.agents.agent import Agent
+from aios.entities.runners.runner import Runner
 from aios.runners.credential_sealer import CredentialSealer
 from aios.runners.runner_host_run import RunnerHostRun
 from aios.runners.runner_link import RunnerLink
@@ -36,11 +41,24 @@ class RunnerPlacement(HostPlacement):
         self._skills = skills
         self._sdk_version = version("claude-agent-sdk")
 
-    def place(self, request: TurnRequest) -> HostRun | None:
+    @asynccontextmanager
+    async def placed(
+        self, request: TurnRequest, on_wait: Callable[[str], Awaitable[None]] | None = None
+    ) -> AsyncIterator[HostRun | None]:
         main = self._agents.main(request.conversation.agent)
         if not main.remote:
-            return None
-        runner, link = self._selector.select(main, request.user)
+            yield None
+            return
+        run_id = uuid.uuid4().hex
+        runner, link = await self._selector.acquire(main, request.user, run_id, on_wait)
+        try:
+            yield self._run(request, main, runner, link, run_id)
+        finally:
+            link.release(run_id)
+
+    def _run(
+        self, request: TurnRequest, main: Agent, runner: Runner, link: RunnerLink, run_id: str
+    ) -> HostRun:
         access = main.host_access.at_most(runner.max_host_access)
         key = RunnerLink.key_of(request.conversation.id, main.id)
         granted_shell = any(t in main.builtin_tools for t in HOST_TOOLS)
@@ -61,5 +79,5 @@ class RunnerPlacement(HostPlacement):
             ", Bash" if scope.shell else "",
         )
         return RunnerHostRun(
-            runner, link, scope, key, self._sealer, self._skills, self._sdk_version
+            runner, link, scope, key, self._sealer, self._skills, self._sdk_version, run_id
         )

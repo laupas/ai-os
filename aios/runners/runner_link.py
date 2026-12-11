@@ -36,13 +36,23 @@ class RunnerLink:
         self.sandbox = bool(hello.get("sandbox", False))
         self.work_root = str(hello.get("work_root", ""))
         self._runs: dict[str, asyncio.Queue[dict[str, Any]]] = {}
+        self._reserved: set[str] = set()
         self._questions: dict[str, asyncio.Future[dict[str, Any]]] = {}
         self._ids = itertools.count(1)
         self._closed = False
 
     @property
     def active(self) -> int:
-        return len(self._runs)
+        """Runs going on, and those a turn has taken a place for but not opened yet."""
+        return len(self._reserved | set(self._runs))
+
+    def reserve(self, run_id: str) -> None:
+        """Takes a place for a run as soon as it is chosen, so two turns choosing at
+        once do not both take the last one."""
+        self._reserved.add(run_id)
+
+    def release(self, run_id: str) -> None:
+        self._reserved.discard(run_id)
 
     @property
     def closed(self) -> bool:

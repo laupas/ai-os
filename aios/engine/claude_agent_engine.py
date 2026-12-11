@@ -11,6 +11,7 @@ from aios.connectors.connector_status_board import ConnectorStatusBoard
 from aios.engine.agent_engine import AgentEngine, ProgressCallback, TextCallback
 from aios.engine.claude_options_factory import ClaudeOptionsFactory
 from aios.engine.host_placement import HostPlacement
+from aios.engine.host_run import HostRun
 from aios.engine.progress_stream_mapper import ProgressStreamMapper
 from aios.engine.text_stream_mapper import TextStreamMapper
 from aios.engine.turn_deadline import TurnDeadline
@@ -18,6 +19,7 @@ from aios.engine.turn_failed_error import TurnFailedError
 from aios.engine.turn_request import TurnRequest
 from aios.engine.turn_result import TurnResult
 from aios.engine.usage_meter import UsageMeter
+from aios.progress.progress_event import ProgressEvent
 
 log = logging.getLogger(__name__)
 
@@ -60,7 +62,7 @@ class ClaudeAgentEngine(AgentEngine):
 
         async def tracking_progress(event):  # type: ignore[no-untyped-def]
             nonlocal acted
-            acted = True
+            acted = acted or not event.is_waiting
             await on_progress(event)
 
         try:
@@ -82,10 +84,27 @@ class ClaudeAgentEngine(AgentEngine):
         on_progress: ProgressCallback,
         on_text: TextCallback | None,
     ) -> TurnResult:
+        """Places the turn first: waiting for a runner is not part of its time."""
+        if self._placement is None:
+            return await self._run(request, resume, None, on_progress, on_text)
+
+        async def waiting(why: str) -> None:
+            await on_progress(ProgressEvent.waiting("Waiting for a free runner"))
+
+        async with self._placement.placed(request, waiting) as host:
+            return await self._run(request, resume, host, on_progress, on_text)
+
+    async def _run(
+        self,
+        request: TurnRequest,
+        resume: str | None,
+        host: HostRun | None,
+        on_progress: ProgressCallback,
+        on_text: TextCallback | None,
+    ) -> TurnResult:
         timeout = self._timeout()
         deadline = TurnDeadline(timeout)
-        host = self._placement.place(request) if self._placement else None
-        options = self._options.create(request, resume, deadline, host)
+        options = self._options.create(request, resume, deadline, host, on_progress)
         transport = host.transport(options) if host else None
         result: ResultMessage | None = None
         meter = UsageMeter(request.conversation.agent or AgentCatalog.ORCHESTRATOR)

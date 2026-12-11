@@ -94,3 +94,39 @@ async def test_a_switched_off_runner_is_not_used() -> None:
     )
     with pytest.raises(NoRunnerError):
         selector.select(_agent("mac"), ALICE)
+
+
+async def test_a_turn_waits_for_a_busy_runner_and_reserves_its_place() -> None:
+    import asyncio
+
+    store = Collection(CollectionDefinition(name="runners", entity=Runner), InMemoryDocumentStore())
+    await store.put(Runner(id="mac", labels=["mac"], available_to=["everyone"], max_parallel=1))
+    registry = RunnerRegistry()
+    registry.connect(FakeLink("mac").link)
+    selector = RunnerSelector(store, registry, GroupAudience(), wait_seconds=lambda: 30)
+    selector.POLL_SECONDS = 0.01  # type: ignore[misc]
+    _, link = await selector.acquire(_agent("mac"), ALICE, "r1")
+    assert link.active == 1  # reserved before the run is opened
+    told: list[str] = []
+
+    async def on_wait(why: str) -> None:
+        told.append(why)
+
+    second = asyncio.create_task(selector.acquire(_agent("mac"), ALICE, "r2", on_wait))
+    await asyncio.sleep(0.05)
+    assert not second.done() and selector.waiting() == 1 and len(told) == 1
+    link.release("r1")
+    await asyncio.wait_for(second, 1)
+    assert link.active == 1 and selector.waiting() == 0
+
+
+async def test_a_busy_runner_is_given_up_on_after_the_wait() -> None:
+    store = Collection(CollectionDefinition(name="runners", entity=Runner), InMemoryDocumentStore())
+    await store.put(Runner(id="mac", labels=["mac"], available_to=["everyone"], max_parallel=1))
+    registry = RunnerRegistry()
+    registry.connect(FakeLink("mac").link)
+    selector = RunnerSelector(store, registry, GroupAudience(), wait_seconds=lambda: 0.05)
+    selector.POLL_SECONDS = 0.01  # type: ignore[misc]
+    await selector.acquire(_agent("mac"), ALICE, "r1")
+    with pytest.raises(NoRunnerError, match="busy"):
+        await selector.acquire(_agent("mac"), ALICE, "r2")

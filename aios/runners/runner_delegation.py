@@ -1,4 +1,5 @@
 import logging
+from contextlib import nullcontext
 
 from aios.agents.agent_catalog import AgentCatalog
 from aios.agents.agent_unavailable_error import AgentUnavailableError
@@ -25,6 +26,10 @@ class RunnerDelegation(RemoteAgents):
 
     The session it leaves is kept per conversation and agent (`RemoteSession`),
     so the next task in this conversation continues it.
+
+    What the remote agent does shows in the delegating turn's progress. While it
+    works, the delegating turn only waits: its clock stands still (the remote turn
+    has a limit of its own) and its slot here goes to another turn.
     """
 
     def __init__(
@@ -65,8 +70,19 @@ class RunnerDelegation(RemoteAgents):
             binding=context.binding,
             text=task,
         )
+
+        async def forward(event: ProgressEvent) -> None:
+            if context.progress is not None:
+                await context.progress(
+                    event.model_copy(update={"label": f"{spec.name}: {event.label}"})
+                )
+
         try:
-            result = await self._engine.run_turn(request, self._ignore)
+            async with (
+                context.deadline.waiting() if context.deadline is not None else nullcontext(),
+                context.slot.lend() if context.slot is not None else nullcontext(),
+            ):
+                result = await self._engine.run_turn(request, forward)
         except AgentUnavailableError as exc:
             raise ToolError(str(exc)) from exc
         except TimeoutError as exc:
@@ -77,7 +93,3 @@ class RunnerDelegation(RemoteAgents):
         if result.session_id:
             await self._sessions.put(RemoteSession(id=key, session_id=result.session_id))
         return result.text or f"{agent} finished without an answer."
-
-    @staticmethod
-    async def _ignore(event: ProgressEvent) -> None:
-        return None

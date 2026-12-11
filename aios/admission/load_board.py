@@ -7,6 +7,7 @@ from aios.admission.runner_load import RunnerLoad
 from aios.admission.turn_admission import TurnAdmission
 from aios.entities.runners.runner import Runner
 from aios.runners.runner_registry import RunnerRegistry
+from aios.runners.runner_selector import RunnerSelector
 from aios.storage.collection import Collection
 
 
@@ -19,8 +20,10 @@ class LoadBoard:
         admission: TurnAdmission,
         runners: Collection[Runner],
         registry: RunnerRegistry,
+        selector: RunnerSelector | None = None,
         resources: Callable[[], ContainerResources] = ContainerResources.read,
     ) -> None:
+        self._selector = selector
         self._admission = admission
         self._runners = runners
         self._registry = registry
@@ -30,6 +33,7 @@ class LoadBoard:
         return LoadReport(
             turns=self._admission.snapshot(),
             runners=[self._runner(r) for r in sorted(self._runners.all(), key=lambda r: r.id)],
+            runner_waiting=self._selector.waiting() if self._selector is not None else 0,
             resources=await asyncio.to_thread(self._resources),
         )
 

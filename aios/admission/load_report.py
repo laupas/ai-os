@@ -10,4 +10,6 @@ class LoadReport(BaseModel):
 
     turns: AdmissionSnapshot
     runners: list[RunnerLoad]
+    runner_waiting: int = 0
+    """Turns waiting for a runner, every fitting one being busy."""
     resources: ContainerResources

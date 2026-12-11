@@ -402,6 +402,14 @@ function AgentsForm({ section }: { section: Section }) {
           </Label>
         ))}
       </div>
+      <DurationField
+        label="Wait for a busy runner"
+        hint="How long a turn for an agent on a runner waits while every fitting runner is busy. A runner that is not connected is not waited for."
+        seconds={values.runner_wait_seconds as number | undefined}
+        fallback={schema.properties.runner_wait_seconds.default}
+        unit="minutes"
+        onChange={(s) => set("runner_wait_seconds", s)}
+      />
     </SectionCard>
   );
 }

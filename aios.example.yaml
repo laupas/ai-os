@@ -106,6 +106,7 @@ agent:
   turn_timeout_seconds: 600  # the agent's own work; time waiting for an approval does not count
   max_parallel_turns: 3      # turns running here at once (each a Claude CLI); more wait, chats first
   max_queued_turns: 50       # beyond this a new turn is refused, a webhook answers 503
+  runner_wait_seconds: 300   # a turn for a runner waits this long while every fitting one is busy
 
 # Triggers: prompts run on a timer, once, or by webhook. Off, none of them runs.
 triggers:

@@ -95,3 +95,55 @@ async def test_run_remote_agent_names_only_the_agents_available_to_the_user(tmp_
     described = tool.description_for(context)
     assert "open: Shared." in described and "closed" not in described and "Secret" not in described
     assert "closed" not in tool.description and "closed" not in str(tool.input_schema)
+
+
+async def test_a_delegated_run_reports_progress_and_holds_the_outer_clock(tmp_path) -> None:
+    from datetime import UTC, datetime
+
+    from aios.engine.agent_engine import AgentEngine
+    from aios.engine.turn_deadline import TurnDeadline
+    from aios.engine.turn_result import TurnResult
+    from aios.entities.conversations.conversation import Conversation
+    from aios.entities.runners.remote_session import RemoteSession
+    from aios.progress.progress_event import ProgressEvent
+    from aios.storage.collection import Collection
+    from aios.storage.collection_definition import CollectionDefinition
+    from aios.storage.in_memory_document_store import InMemoryDocumentStore
+
+    w = AgentWorld(tmp_path, _EveryoneOnly())  # type: ignore[arg-type]
+    await w.agents.save(
+        Agent(id="mac", description="d", prompt="p", runs_on=["mac"], available_to=["everyone"])
+    )
+    deadline = TurnDeadline(60)
+    paused: list[bool] = []
+
+    class _Engine(AgentEngine):
+        async def run_turn(self, request, on_progress, on_text=None):  # type: ignore[no-untyped-def]
+            paused.append(deadline._waiting > 0)
+            await on_progress(ProgressEvent(label="Reading notes.md", tool_name="Read"))
+            return TurnResult(text="done", session_id="s1")
+
+    conversations: Collection[Conversation] = Collection(
+        CollectionDefinition(name="conversations", entity=Conversation), InMemoryDocumentStore()
+    )
+    at = datetime(2026, 12, 11, tzinfo=UTC)
+    await conversations.put(Conversation(id="c", created_at=at, updated_at=at))
+    sessions: Collection[RemoteSession] = Collection(
+        CollectionDefinition(name="remote-sessions", entity=RemoteSession),
+        InMemoryDocumentStore(),
+    )
+    delegation = RunnerDelegation(w.agents, _Engine(), conversations, sessions, _EveryoneOnly())  # type: ignore[arg-type]
+    seen: list[str] = []
+
+    async def progress(event: ProgressEvent) -> None:
+        seen.append(event.label)
+
+    binding = ChannelBinding(channel="web", address="a", thread="t")
+    context = ToolContext(
+        conversation_id="c", user=USER, binding=binding, deadline=deadline, progress=progress
+    )
+    async with deadline.running():
+        answer = await delegation.run("mac", "look", context)
+    assert answer == "done"
+    assert seen == ["mac: Reading notes.md"]
+    assert paused == [True]

@@ -2,6 +2,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from aios.admission.turn_slot import TurnSlot
 from aios.approvals.host_scope import HostScope
+from aios.engine.agent_engine import ProgressCallback
+from aios.engine.turn_deadline import TurnDeadline
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.users.user import User
 
@@ -18,3 +20,7 @@ class ToolContext(BaseModel):
     """Where the turn runs when on a runner; None in ai-os itself."""
     slot: TurnSlot | None = Field(default=None, exclude=True)
     """The turn's slot here, lent to another turn while this one only waits."""
+    deadline: TurnDeadline | None = Field(default=None, exclude=True)
+    """The turn's time limit, held while a tool only waits for other work."""
+    progress: ProgressCallback | None = Field(default=None, exclude=True)
+    """Reports to the turn's progress, e.g. what a delegated agent is doing."""

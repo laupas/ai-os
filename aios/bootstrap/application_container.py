@@ -221,6 +221,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         audience=users.audience,
         clock=common.clock,
         skills_dir=providers.Callable(lambda s: s.config_dir() / "skills", config.settings),
+        wait_seconds=providers.Callable(lambda c: lambda: c().runner_wait_seconds, config.agent),
     )
     engine = providers.Container(
         EngineContainer,
@@ -270,6 +271,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         clock=common.clock,
         runners=storage.runners,
         runner_registry=runners.registry,
+        runner_selector=runners.selector,
     )
     # Hands work to agents on runners as turns of their own, metered like any turn.
     runner_delegation = providers.Singleton(

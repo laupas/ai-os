@@ -11,8 +11,6 @@ from aios.engine.turn_request import TurnRequest
 from aios.engine.turn_result import TurnResult
 from aios.progress.progress_event import ProgressEvent
 
-QUEUE_TOOL = "aios:queue"
-
 
 class AdmittingAgentEngine(AgentEngine):
     """Runs a turn on another engine once `TurnAdmission` gives it a slot, and says
@@ -49,7 +47,7 @@ class AdmittingAgentEngine(AgentEngine):
                 if ahead == 0
                 else f"Waiting for a free slot ({ahead} ahead)"
             )
-            await on_progress(ProgressEvent(label=label, tool_name=QUEUE_TOOL))
+            await on_progress(ProgressEvent.waiting(label))
 
         loop = asyncio.get_running_loop()
         asked = loop.time()

@@ -56,6 +56,7 @@ class RunnerHostRun(HostRun):
         sealer: CredentialSealer,
         skills: SkillBundle,
         sdk_version: str,
+        run_id: str | None = None,
     ) -> None:
         self._runner = runner
         self._link = link
@@ -64,7 +65,7 @@ class RunnerHostRun(HostRun):
         self._sealer = sealer
         self._skills = skills
         self._sdk_version = sdk_version
-        self._run_id = uuid.uuid4().hex
+        self._run_id = run_id or uuid.uuid4().hex
         self._paths = RunnerPaths(link, self._run_id)
 
     @property

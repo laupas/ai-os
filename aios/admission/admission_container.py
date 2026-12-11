@@ -14,6 +14,7 @@ class AdmissionContainer(containers.DeclarativeContainer):
     clock = providers.Dependency()
     runners = providers.Dependency()
     runner_registry = providers.Dependency()
+    runner_selector = providers.Dependency(default=None)
 
     admission = providers.Singleton(
         TurnAdmission,
@@ -24,5 +25,9 @@ class AdmissionContainer(containers.DeclarativeContainer):
         AdmittingAgentEngine, inner=engine, admission=admission, agents=agents, clock=clock
     )
     load_board = providers.Singleton(
-        LoadBoard, admission=admission, runners=runners, registry=runner_registry
+        LoadBoard,
+        admission=admission,
+        runners=runners,
+        registry=runner_registry,
+        selector=runner_selector,
     )

@@ -11,6 +11,7 @@ from aios.approvals.host_scope import HOST_TOOLS
 from aios.config.agent_config import AgentConfig
 from aios.connectors.connector_catalog import ConnectorCatalog
 from aios.engine.agent_definitions_builder import AgentDefinitionsBuilder
+from aios.engine.agent_engine import ProgressCallback
 from aios.engine.claude_credentials import ClaudeCredentials
 from aios.engine.host_run import HostRun
 from aios.engine.system_prompt_builder import SystemPromptBuilder
@@ -98,6 +99,7 @@ class ClaudeOptionsFactory:
         resume: str | None,
         deadline: TurnDeadline | None = None,
         host: HostRun | None = None,
+        progress: ProgressCallback | None = None,
     ) -> ClaudeAgentOptions:
         context = ToolContext(
             conversation_id=request.conversation.id,
@@ -105,6 +107,8 @@ class ClaudeOptionsFactory:
             binding=request.binding,
             host=host.scope if host else None,
             slot=request.slot,
+            deadline=deadline,
+            progress=progress,
         )
         main = self._agents.main(request.conversation.agent)
         user = request.user

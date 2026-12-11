@@ -45,6 +45,10 @@ class AgentConfig(BaseModel):
     """Turns that may wait for a slot; beyond that a new turn is refused, and a
     webhook answers 503. Applies at once."""
 
+    runner_wait_seconds: int = Field(300, ge=0)
+    """How long a turn for an agent on a runner waits while every fitting runner is
+    busy before it gives up. A runner that is not connected is not waited for."""
+
     @field_validator("builtin_tools")
     @classmethod
     def _never_bash(cls, tools: list[str]) -> list[str]:

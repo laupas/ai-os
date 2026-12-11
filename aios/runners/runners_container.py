@@ -17,10 +17,15 @@ class RunnersContainer(containers.DeclarativeContainer):
     audience = providers.Dependency()
     clock = providers.Dependency()
     skills_dir = providers.Dependency()
+    wait_seconds = providers.Dependency(default=lambda: 0)  # a getter
 
     registry = providers.Singleton(RunnerRegistry)
     selector = providers.Singleton(
-        RunnerSelector, runners=runners, registry=registry, audience=audience
+        RunnerSelector,
+        runners=runners,
+        registry=registry,
+        audience=audience,
+        wait_seconds=wait_seconds,
     )
     sealer = providers.Singleton(CredentialSealer)
     join = providers.Singleton(RunnerJoin, runners=runners, registry=registry, clock=clock)

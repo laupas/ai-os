@@ -89,6 +89,7 @@ function LoadCard() {
                 {x.id} {x.connected ? `${x.active}/${x.max_parallel}` : "offline"}
               </Badge>
             ))}
+            {l.runner_waiting ? <span className="text-sm text-warning">{l.runner_waiting} waiting for a runner</span> : null}
           </div>
         ) : null}
       </CardContent>

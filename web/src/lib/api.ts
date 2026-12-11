@@ -214,6 +214,8 @@ export interface AdmittedTurn {
 export interface Load {
   turns: { limit: number; max_queued: number; running: AdmittedTurn[]; lent: AdmittedTurn[]; waiting: AdmittedTurn[] };
   runners: { id: string; connected: boolean; active: number; max_parallel: number }[];
+  /** Turns waiting for a runner, every fitting one being busy. */
+  runner_waiting: number;
   resources: { memory_bytes: number | null; memory_limit_bytes: number | null; cli_processes: number | null; cpus: number | null };
 }
 
