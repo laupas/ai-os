@@ -2,7 +2,6 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import Callable
-from datetime import timedelta
 from typing import Any
 
 from aios.bootstrap.background_service import BackgroundService
@@ -20,15 +19,13 @@ from aios.workflows.workflow_starter import WorkflowStarter
 
 log = logging.getLogger(__name__)
 
-CLEANUP_SECONDS = 3600
-
 
 class WorkflowRunner(WorkflowStarter, BackgroundService):
     """Starts runs, each in a task of its own, stops and restarts them.
 
     At start it resumes the runs a restart interrupted (those another run called
-    are resumed by that run), then deletes finished runs older than
-    `workflows.keep_days` every hour.
+    are resumed by that run). Old runs are deleted by the cleanup
+    (`cleanup.workflow_runs`), not here.
     """
 
     def __init__(
@@ -52,12 +49,7 @@ class WorkflowRunner(WorkflowStarter, BackgroundService):
             if run.parent_run_id is None and not run.status.finished:
                 log.info("resuming workflow run %s (%s)", run.id, run.workflow)
                 self._launch(run.id)
-        while True:
-            try:
-                await self.clean_up()
-            except Exception:
-                log.exception("could not delete old workflow runs")
-            await asyncio.sleep(CLEANUP_SECONDS)
+        await asyncio.Event().wait()  # resuming done; runs go on in their own tasks
 
     async def start(
         self,
@@ -134,12 +126,6 @@ class WorkflowRunner(WorkflowStarter, BackgroundService):
         await self._runs.put(restarted)
         self._launch(run_id)
         return restarted
-
-    async def clean_up(self) -> None:
-        cutoff = self._clock.now() - timedelta(days=self._config().keep_days)
-        for run in self._runs.all():
-            if run.status.finished and run.finished_at is not None and run.finished_at < cutoff:
-                await self._runs.delete(run.id)
 
     def _launch(self, run_id: str) -> None:
         task = asyncio.create_task(self._drive(run_id))

@@ -17,5 +17,3 @@ class WorkflowsConfig(BaseModel):
     is refused."""
     max_items: int = Field(100, ge=1)
     """Items one `foreach` may go through."""
-    keep_days: int = Field(90, ge=1)
-    """Finished runs are deleted after this many days."""

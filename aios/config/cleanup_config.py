@@ -22,8 +22,7 @@ class CleanupConfig(BaseModel):
     from conversations that are kept. The agent's own session is not touched."""
     workflow_runs: int | None = Field(None, ge=1)
     """Days after a workflow run finished (done, failed or cancelled) that it is
-    deleted. Running and waiting runs are kept.
-    them too, so the shorter of the two counts."""
+    deleted. Running and waiting runs are kept."""
     approvals: int | None = Field(None, ge=1)
     """Days after which answered or expired questions and approvals are deleted.
     Open ones are kept."""
