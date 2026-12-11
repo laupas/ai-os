@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from typing import Any
 
 
@@ -14,3 +15,10 @@ class AppendLog(ABC):
     @abstractmethod
     async def delete(self, log: str) -> None:
         """Removes the whole log; nothing happens if there is none."""
+
+    @abstractmethod
+    async def remove_where(
+        self, log: str, predicate: Callable[[dict[str, Any]], bool]
+    ) -> list[dict[str, Any]]:
+        """Removes the records `predicate` picks, keeping the rest in order, and returns
+        the removed ones. A log left empty is removed. Appends meanwhile are kept."""

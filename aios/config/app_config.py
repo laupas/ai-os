@@ -8,6 +8,7 @@ from aios.config.aios_updates_config import AiosUpdatesConfig
 from aios.config.api_docs_config import ApiDocsConfig
 from aios.config.approval_config import ApprovalConfig
 from aios.config.channel_config import ChannelConfig
+from aios.config.cleanup_config import CleanupConfig
 from aios.config.connector_override import ConnectorOverride
 from aios.config.files_config import FilesConfig
 from aios.config.owner_config import OwnerConfig
@@ -43,6 +44,7 @@ class AppConfig(BaseModel):
     store: StoreConfig = StoreConfig()
     store_updates: StoreUpdatesConfig = StoreUpdatesConfig()
     aios_updates: AiosUpdatesConfig = AiosUpdatesConfig()
+    cleanup: CleanupConfig = CleanupConfig()
     api_docs: ApiDocsConfig = ApiDocsConfig()
     rate_limits: RateLimitConfig = RateLimitConfig()
     connectors: dict[str, ConnectorOverride] = {}

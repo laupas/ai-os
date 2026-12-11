@@ -51,6 +51,10 @@ class Settings(BaseSettings):
     """The key before `secrets_key`, only while replacing it: ai-os moves every secret
     onto the new key at start, then this is removed."""
 
+    claude_config_dir: Path | None = Field(None, alias="CLAUDE_CONFIG_DIR")
+    """Where the Claude CLI keeps its sign-in and the agents' session transcripts; the
+    data cleanup deletes old transcripts only here, never in a home folder."""
+
     def resolved_config_file(self) -> Path:
         """`aios.yaml` in the configuration repository; before that exists, the
         data dir's `config.yaml`, which the first start moves into the repository."""
@@ -91,6 +95,10 @@ class Settings(BaseSettings):
     def store_updates_file(self) -> Path:
         """The scheduled Store check's state: when it last ran, what it told."""
         return self.data_dir / "store-updates.json"
+
+    def cleanup_file(self) -> Path:
+        """The data cleanup's state: when it last ran, what it deleted."""
+        return self.data_dir / "cleanup.json"
 
     def aios_updates_file(self) -> Path:
         """The ai-os update check's state: when it last ran, which version it told."""

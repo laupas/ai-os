@@ -169,6 +169,25 @@ aios_updates:
   hint: "docker compose pull && docker compose up -d"
 ```
 
+**Deleting old data**: Settings → Data cleanup (`cleanup` in aios.yaml) deletes
+old data on a schedule, each kind after its own number of days; a kind without one
+is kept for ever. Off by default; switched on, it waits for the next cron slot.
+**Run now** cleans at once with the saved settings. Every kind that lost something
+is recorded in the audit trail.
+
+```yaml
+cleanup:
+  enabled: true
+  cron: ["30 3 * * *"]
+  conversations: 180   # whole chats without a new message; not while a question or run waits in one
+  messages: 90         # single messages (and their artifacts, images) in chats that stay
+  workflow_runs: 30    # finished workflow runs
+  approvals: 30        # answered or expired questions
+  transcripts: 90      # the agents' session files under CLAUDE_CONFIG_DIR/projects (only if that is set)
+  usage: 400           # whole months of usage statistics
+  audit: 730           # entries of the audit trail
+```
+
 **What you installed from the Store**: open the Store page and press **Refresh**.
 An item whose source has a newer version shows **Update**; updating replaces only
 that item, never what it brought along or what you made yourself. ai-os does not
@@ -197,9 +216,10 @@ update anything on its own.
 | `permissions` | what every agent may do (see Permissions below): a tool, or `mcp__<connector>__*`, to `ask`, `allow` or `deny`; a collection as `data:<name>` to `none`, `read`, `ask` or `write`; one not named is `none`. Formerly `approval.tools` and `collection_access`, still read |
 | `files` | `read_roots` and `write_roots` for the built-in file tools |
 | `triggers` | `enabled` (off: no trigger runs, on time or by webhook), `tick_seconds`; until 2026-11-23 `scheduler`, still read |
-| `workflows` | limits for [workflow](#workflows) runs: `max_steps` (500), `max_depth` (5), `max_running` (10), `max_items` per `foreach` (100), `keep_days` for finished runs (90) |
+| `workflows` | limits for [workflow](#workflows) runs: `max_steps` (500), `max_depth` (5), `max_running` (10), `max_items` per `foreach` (100); old runs are deleted by `cleanup.workflow_runs` |
 | `store`, `store_updates` | the Store's sources, and the scheduled check for newer versions (see [Store](#store)) |
 | `aios_updates` | the weekly check for a newer ai-os (see [Updating](#updating)) |
+| `cleanup` | the scheduled deletion of old chats, messages, workflow runs, approvals, transcripts, usage and audit entries (see [Updating](#updating)) |
 | `rate_limits` | requests a minute per address and per user (see [Web console and login](#web-console-and-login)) |
 | `api_docs` | `enabled`: the Swagger page for administrators (see [API docs](#api-docs)) |
 | `mcp_servers`, `connectors` | older places for connectors and a code connector's fixed settings: moved into the configuration on the first start after, not read again |
@@ -1152,7 +1172,8 @@ sending nothing.
   the user's chat channels when there is a question or a failure to tell. A
   restart of ai-os goes on where a run stopped (a step that was under way runs
   again). A failed run can be retried from its failed steps or from any step;
-  what came before is kept. Finished runs are deleted after `workflows.keep_days`.
+  what came before is kept. Finished runs are deleted by the cleanup
+  (`cleanup.workflow_runs`), if it is set.
 - The usage statistics count a workflow's agent steps under the workflow.
 - **Editing on examples.** In the editor each step can be tested on its own, on
   the example answers of the steps before it and the example inputs (Settings);

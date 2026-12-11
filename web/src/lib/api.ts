@@ -843,6 +843,26 @@ export interface AiosUpdatesStatus {
   last: AiosUpdateOutcome | null;
 }
 
+export type CleanupKind = "conversations" | "messages" | "workflow_runs" | "approvals" | "transcripts" | "usage" | "audit";
+
+/** `cleanup` in aios.yaml: days to keep each kind; none means for ever. */
+export type CleanupSettings = { enabled?: boolean; cron?: string[] } & Partial<Record<CleanupKind, number | null>>;
+
+/** One run of the data cleanup: how many of each kind went (null: cleaned, not counted). */
+export interface CleanupOutcome {
+  ran_at: string;
+  removed: Partial<Record<CleanupKind, number | null>>;
+  errors: Partial<Record<CleanupKind, string>>;
+}
+
+export interface CleanupStatus {
+  enabled: boolean;
+  days: Record<CleanupKind, number | null>;
+  last_run_at: string | null;
+  next_run_at: string | null;
+  last: CleanupOutcome | null;
+}
+
 export interface StoreUpdatesStatus {
   enabled: boolean;
   mode: "notify" | "update";

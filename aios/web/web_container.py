@@ -53,6 +53,7 @@ from aios.web.routes.audit_routes import AuditRoutes
 from aios.web.routes.backup_routes import BackupRoutes
 from aios.web.routes.channel_settings_routes import ChannelSettingsRoutes
 from aios.web.routes.claude_settings_routes import ClaudeSettingsRoutes
+from aios.web.routes.cleanup_routes import CleanupRoutes
 from aios.web.routes.connector_auth_routes import ConnectorAuthRoutes
 from aios.web.routes.connector_routes import ConnectorRoutes
 from aios.web.routes.conversation_routes import ConversationRoutes
@@ -192,6 +193,7 @@ class WebContainer(containers.DeclarativeContainer):
     store_updater = providers.Dependency()
     store_update_watch = providers.Dependency()
     aios_update_watch = providers.Dependency()
+    cleanup_job = providers.Dependency()
     runners = providers.Dependency()
     runner_registry = providers.Dependency()
     runner_join = providers.Dependency()
@@ -465,6 +467,7 @@ class WebContainer(containers.DeclarativeContainer):
             watch=store_update_watch,
         ),
         providers.Singleton(AiosUpdateRoutes, watch=aios_update_watch),
+        providers.Singleton(CleanupRoutes, job=cleanup_job),
         providers.Singleton(
             TriggerRoutes,
             triggers=triggers,

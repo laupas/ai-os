@@ -22,6 +22,9 @@ from aios.channels.slack.slack_channel_type import SlackChannelType
 from aios.channels.web.web_channel import WebChannel
 from aios.channels.web.web_channel_type import WebChannelType
 from aios.channels.web.web_event_hub import WebEventHub
+from aios.cleanup.approval_cleanup import ApprovalCleanup
+from aios.cleanup.cleanup_job import CleanupJob
+from aios.cleanup.cleanup_state_file import CleanupStateFile
 from aios.config.app_config_loader import AppConfigLoader
 from aios.config.channel_config import ChannelConfig
 from aios.config.live_app_config import LiveAppConfig
@@ -144,6 +147,7 @@ from aios.web.routes.approval_routes import ApprovalRoutes
 from aios.web.routes.backup_routes import BackupRoutes
 from aios.web.routes.channel_settings_routes import ChannelSettingsRoutes
 from aios.web.routes.claude_settings_routes import ClaudeSettingsRoutes
+from aios.web.routes.cleanup_routes import CleanupRoutes
 from aios.web.routes.connector_auth_routes import ConnectorAuthRoutes
 from aios.web.routes.connector_routes import ConnectorRoutes
 from aios.web.routes.conversation_routes import ConversationRoutes
@@ -465,6 +469,15 @@ class Console:
             lambda: self.live_config.current().timezone,
             "2.4.0",
         )
+        self.cleanup_trail = AuditTrail(InMemoryAppendLog(), w.clock)
+        self.cleanup_job = CleanupJob(
+            [ApprovalCleanup(w.approvals)],
+            CleanupStateFile(self.tmp_path / "cleanup.json"),
+            self.cleanup_trail,
+            w.clock,
+            lambda: self.live_config.current().cleanup,
+            lambda: self.live_config.current().timezone,
+        )
         console_users = ConsoleUsers(w.users, w.authorizer)
         self.audience = PermissionAudience(w.authorizer)
         self.workflows_config = WorkflowsConfig()
@@ -740,6 +753,7 @@ class Console:
                     self.store_watch,
                 ),
                 AiosUpdateRoutes(self.aios_watch),
+                CleanupRoutes(self.cleanup_job),
                 TriggerRoutes(
                     self.triggers,
                     TriggerTiming(),

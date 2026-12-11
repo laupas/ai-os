@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from aios.common.clock import Clock
 from aios.common.id_generator import IdGenerator
 from aios.conversations.conversation_event import ConversationEvent
@@ -54,6 +56,18 @@ class MessageRecorder:
     async def history(self, conversation_id: str) -> list[Message]:
         records = await self._log.read_all(self._log_name(conversation_id))
         return [Message.model_validate(r) for r in records]
+
+    async def prune(self, conversation_id: str, before: datetime) -> list[Message]:
+        """Removes the messages written before `before` and returns them."""
+
+        def old(record: dict) -> bool:
+            try:
+                return datetime.fromisoformat(record["created_at"]) < before
+            except (KeyError, TypeError, ValueError):
+                return False
+
+        removed = await self._log.remove_where(self._log_name(conversation_id), old)
+        return [Message.model_validate(r) for r in removed]
 
     async def forget(self, conversation_id: str) -> None:
         await self._log.delete(self._log_name(conversation_id))

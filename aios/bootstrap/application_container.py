@@ -11,6 +11,7 @@ from aios.backup.backup_container import BackupContainer
 from aios.bootstrap.application import Application
 from aios.bootstrap.startup_notice import StartupNotice
 from aios.channels.channels_container import ChannelsContainer
+from aios.cleanup.cleanup_container import CleanupContainer
 from aios.common.build_version import BuildVersion
 from aios.common.common_container import CommonContainer
 from aios.config.app_config_watcher import AppConfigWatcher
@@ -377,6 +378,24 @@ class ApplicationContainer(containers.DeclarativeContainer):
         timezone=config.timezone,
         current=providers.Callable(lambda: BuildVersion().version),
     )
+    cleanup = providers.Container(
+        CleanupContainer,
+        conversations=storage.conversations,
+        deleter=conversations.deleter,
+        recorder=conversations.recorder,
+        artifacts=conversations.artifacts,
+        images=conversations.images,
+        approvals=storage.approvals,
+        workflow_runs=storage.workflow_runs,
+        usage_log=usage.log,
+        append_log=storage.append_log,
+        audit_trail=storage.audit_trail,
+        clock=common.clock,
+        claude_dir=config.settings.provided.claude_config_dir,
+        state_file=config.settings.provided.cleanup_file.call(),
+        config=providers.Callable(lambda live: lambda: live.current().cleanup, config.live),
+        timezone=config.timezone,
+    )
     web = providers.Container(
         WebContainer,
         app_config=app_config,
@@ -473,6 +492,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         store_updater=store.updater,
         store_update_watch=store.watch,
         aios_update_watch=updates.watch,
+        cleanup_job=cleanup.job,
         runners=storage.runners,
         runner_registry=runners.registry,
         runner_join=runners.join,
@@ -486,17 +506,12 @@ class ApplicationContainer(containers.DeclarativeContainer):
     )
     # The triggers loop always runs: it reads `triggers.enabled` on every tick.
     background = providers.Callable(
-        lambda config, yaml_watcher, watcher, renewer, loop, flows, store, aios_updates, server: [
-            yaml_watcher,
-            watcher,
-            renewer,
-            loop,
-            flows,
-            store,
-            aios_updates,
+        lambda config, server, *services: [
+            *services,
             *([server] if config.web.enabled else []),
         ],
         app_config,
+        web.server,
         app_config_watcher,
         config_repo.watcher,
         connectors.renewer,
@@ -504,7 +519,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         workflows.runner,
         store.watch,
         updates.watch,
-        web.server,
+        cleanup.job,
     )
     notice = providers.Singleton(
         StartupNotice,
