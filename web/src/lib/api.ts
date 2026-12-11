@@ -980,7 +980,6 @@ export interface WorkflowRunSummary {
   started_by: string;
   created_at: string;
   finished_at: string | null;
-  cost_usd: number;
   error: string | null;
   steps: number;
 }

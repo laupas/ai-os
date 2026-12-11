@@ -11,7 +11,7 @@ import { api, type WorkflowRow, type WorkflowRunSummary, type WorkflowsData } fr
 import { href } from "@/lib/router";
 import { when } from "@/lib/utils";
 import { RunDialog } from "./run-dialog";
-import { dollars, RunStatusBadge } from "./run-status-badge";
+import { RunStatusBadge, runSummary } from "./run-status-badge";
 import { RunView } from "./run-view";
 import { WorkflowEditor } from "./workflow-editor";
 
@@ -129,7 +129,7 @@ export function RunList({ workflow }: { workflow?: string }) {
             by {r.started_by}, as {r.user}
           </span>
           {r.error ? <span className="min-w-0 flex-1 truncate text-destructive">{r.error}</span> : <span className="flex-1" />}
-          <span className="tabular-nums text-muted-foreground">{dollars(r.cost_usd)}</span>
+          <span className="tabular-nums text-muted-foreground">{runSummary(r.steps, r.created_at, r.finished_at)}</span>
         </a>
       ))}
     </Card>

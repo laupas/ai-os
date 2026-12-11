@@ -457,7 +457,6 @@ class WorkflowRoutes(WebRoutes):
             "started_by": run.started_by,
             "created_at": run.created_at.isoformat(),
             "finished_at": run.finished_at.isoformat() if run.finished_at else None,
-            "cost_usd": run.cost_usd,
             "error": run.error,
             "steps": len(run.steps),
         }

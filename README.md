@@ -1167,7 +1167,7 @@ sending nothing.
   that names the `workflow` (its webhook's JSON fields become inputs), or an agent
   with the `run_workflow` tool (per workflow `approval`: ask, allow or deny).
 - **Runs.** Each run is kept in `<data>/workflow-runs` (not in git), written after
-  every step, with what each step was given and answered, its cost and a link to
+  every step, with what each step was given and answered, how long it took and a link to
   each agent's turn. It has a conversation of its own in the console, opened on
   the user's chat channels when there is a question or a failure to tell. A
   restart of ai-os goes on where a run stopped (a step that was under way runs

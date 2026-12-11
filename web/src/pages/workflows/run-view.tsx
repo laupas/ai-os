@@ -10,7 +10,7 @@ import { api, type StepResultDoc, type WorkflowRunDoc, type WorkflowRunSummary }
 import { useConfirm } from "@/lib/confirm";
 import { go, href } from "@/lib/router";
 import { when } from "@/lib/utils";
-import { dollars, RunStatusBadge } from "./run-status-badge";
+import { RunStatusBadge, runSummary, took } from "./run-status-badge";
 import { WorkflowCanvas, type StepState } from "./workflow-canvas";
 
 const shown = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value, null, 2));
@@ -74,7 +74,7 @@ export function RunView({ workflow, runId }: { workflow: string; runId: string }
             {workflow} <RunStatusBadge status={run.status} />
           </span>
         }
-        description={`Started ${when(run.created_at)} by ${run.started_by}, as ${run.user}${run.finished_at ? `, ended ${when(run.finished_at)}` : ""}. Cost ${dollars(run.cost_usd)}.`}
+        description={`Started ${when(run.created_at)} by ${run.started_by}, as ${run.user}. ${runSummary(Object.keys(run.steps).length, run.created_at, run.finished_at)}.`}
         actions={
           <div className="flex flex-wrap gap-2">
             {run.conversation_id ? (
@@ -160,7 +160,7 @@ function StepResultCard({ result: r, canRestart, onRestart }: { result: StepResu
         <code className="text-xs">{r.key}</code>
         <Badge variant={r.status === "done" ? "success" : r.status === "failed" ? "destructive" : "secondary"}>{r.status}</Badge>
         {r.attempts > 1 ? <Badge variant="outline">attempt {r.attempts}</Badge> : null}
-        {r.cost_usd ? <span className="text-xs text-muted-foreground">{dollars(r.cost_usd)}</span> : null}
+        <span className="text-xs text-muted-foreground">{took(r.started_at, r.finished_at)}</span>
         <span className="flex-1" />
         {canRestart ? (
           <Button size="sm" variant="ghost" onClick={onRestart}>
