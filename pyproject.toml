@@ -1,10 +1,13 @@
 [project]
 name = "aios"
-version = "2.14.0"
+version = "2.15.0"
 description = "Personal assistant core: pluggable chat channels and senders, human-in-the-loop approvals, Claude agents."
 requires-python = ">=3.12"
 dependencies = [
     "claude-agent-sdk>=0.2.187",
+    # Connectors relayed to a runner (`ConnectorRelay`): client and server.
+    "mcp>=2.3",
+    "httpx2>=2.13",
     "dependency-injector>=4.46",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.3",

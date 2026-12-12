@@ -696,8 +696,10 @@ instead of `Task`; a conversation started with it runs there whole.
 
 Only the Claude CLI runs on the runner. The SDK client stays in ai-os, so every tool
 call is decided here, approvals included, and ai-os's own tools run here, each call
-only after ai-os allowed that very call. Connectors
-are not used on a runner: their secrets and sign-ins stay in ai-os. The Claude
+only after ai-os allowed that very call. The agent's own connectors run in ai-os
+too and are relayed to the CLI the same way, so their secrets and sign-ins never
+leave ai-os; what they return does pass through the runner, and stays in the
+CLI's transcript there. The Claude
 credentials travel sealed to the runner's key (X25519, ChaCha20-Poly1305) and live
 there only in the CLI's environment.
 
@@ -1426,7 +1428,8 @@ dir), sign in as the owner, and restore there.
   sites it names. Its token opens only that chat, never the console, and the
   console's cookie never opens a frame's routes.
 - An agent on a runner gets Bash only there, held to its host access
-  (`HostAccessRule`); the decisions stay in ai-os, and connectors never go there.
+  (`HostAccessRule`); the decisions stay in ai-os, and connectors run in ai-os,
+  relayed to it, never there.
 
 ## Slack app
 

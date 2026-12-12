@@ -6,6 +6,8 @@ from aios.connectors.code_connector_sign_in import CodeConnectorSignIn
 from aios.connectors.code_connectors import CodeConnectors
 from aios.connectors.connector_authorizer import ConnectorAuthorizer
 from aios.connectors.connector_catalog import ConnectorCatalog
+from aios.connectors.connector_client_opener import ConnectorClientOpener
+from aios.connectors.connector_relay import ConnectorRelay
 from aios.connectors.connector_status_board import ConnectorStatusBoard
 from aios.connectors.connector_token_migration import ConnectorTokenMigration
 from aios.connectors.connector_token_renewer import ConnectorTokenRenewer
@@ -37,6 +39,7 @@ class ConnectorsContainer(containers.DeclarativeContainer):
     )
 
     token_store = providers.Singleton(ConnectorTokens, tokens=tokens, box=box, clock=clock)
+    relay = providers.Singleton(ConnectorRelay, opener=providers.Singleton(ConnectorClientOpener))
     migration = providers.Singleton(ConnectorTokenMigration, tokens=token_store)
     catalog = providers.Singleton(
         ConnectorCatalog,

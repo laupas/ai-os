@@ -39,9 +39,10 @@ SECRET_PLACES = [
 class RunnerHostRun(HostRun):
     """One turn on a runner.
 
-    The options lose what must not leave ai-os: every connector but ai-os's own
-    in-process tools (those run here), and the Claude credentials, which travel
-    sealed to the runner's key. Up to `files`, Bash runs in the CLI's sandbox
+    The options lose what must not leave ai-os: every connector that is not an
+    in-process server here (ai-os's own tools and the relayed connectors,
+    `ConnectorRelay`, run here), and the Claude credentials, which travel sealed
+    to the runner's key. Up to `files`, Bash runs in the CLI's sandbox
     and, like the file tools, may not read the home folder (`sandbox`) or the
     places that hold keys (`files`); `shell` still keeps the file tools out of
     those places.

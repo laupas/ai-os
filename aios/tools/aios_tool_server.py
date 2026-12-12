@@ -33,6 +33,7 @@ class AiosToolServer:
         return [t.name for t in self._tools]
 
     def build(self, context: ToolContext, permits: ToolPermits) -> McpSdkServerConfig:
+        permits.expect(self.TOOL_PREFIX)
         return create_sdk_mcp_server(
             name=self.SERVER_NAME, tools=[self._wrap(t, context, permits) for t in self._tools]
         )

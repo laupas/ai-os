@@ -16,7 +16,6 @@ from aios.approvals.host_paths import HostPaths
 from aios.approvals.policy_verdict import PolicyVerdict
 from aios.approvals.tool_call import ToolCall
 from aios.engine.turn_deadline import TurnDeadline
-from aios.tools.aios_tool_server import AiosToolServer
 from aios.tools.tool_context import ToolContext
 from aios.tools.tool_permits import ToolPermits
 
@@ -52,8 +51,7 @@ class ToolPermissionGate:
         paths: HostPaths | None = None,
     ) -> CanUseTool:
         def allow(tool_name: str, tool_input: dict[str, Any]) -> PermissionResultAllow:
-            if tool_name.startswith(AiosToolServer.TOOL_PREFIX):
-                permits.grant(tool_name, tool_input)
+            permits.grant(tool_name, tool_input)  # kept only where one is taken
             return PermissionResultAllow(updated_input=tool_input)
 
         async def check(

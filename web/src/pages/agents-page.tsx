@@ -563,7 +563,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
                       : fitting.length
                         ? `Runners with these labels: ${fitting.map((r) => `${r.name} (up to ${r.max_host_access})`).join(", ")}. On each, the lower of the two applies. `
                         : "No runner has all these labels yet, so nothing limits the choice here; the runner's own limit applies once there is one. "}
-                    Bash, ticked under Built-in tools, asks before each command unless set to No ask. Connectors stay in ai-os and are not used there.
+                    Bash, ticked under Built-in tools, asks before each command unless set to No ask. Its connectors run in ai-os and are relayed to it there; what they return passes through that computer.
                   </Hint>
                 </Label>
               ) : null}

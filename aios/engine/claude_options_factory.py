@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from claude_agent_sdk import ClaudeAgentOptions
 
@@ -10,6 +11,7 @@ from aios.agents.agent_unavailable_error import AgentUnavailableError
 from aios.approvals.host_scope import HOST_TOOLS
 from aios.config.agent_config import AgentConfig
 from aios.connectors.connector_catalog import ConnectorCatalog
+from aios.connectors.connector_relay import ConnectorRelay
 from aios.engine.agent_definitions_builder import AgentDefinitionsBuilder
 from aios.engine.agent_engine import ProgressCallback
 from aios.engine.claude_credentials import ClaudeCredentials
@@ -56,10 +58,11 @@ class ClaudeOptionsFactory:
     call without `subagent_type` got general-purpose and failed that way; now the CLI
     answers it with the agents that are there.
 
-    On a runner (`host`), the turn hands nothing on: subagents would run on that
-    computer under the same scope, and the connectors, with their secrets and
-    sign-ins, stay here. It keeps ai-os's own tools, which run in this process
-    whatever computer the CLI runs on, and gets Bash when its scope offers it.
+    On a runner (`host`), the turn hands no work on: subagents would run on that
+    computer under the same scope. The connectors, with their secrets and
+    sign-ins, stay here: the agent's own are relayed (`ConnectorRelay`), and run in
+    this process like ai-os's own tools, whatever computer the CLI runs on. It gets
+    Bash when its scope offers it.
     """
 
     ENV = {
@@ -81,7 +84,9 @@ class ClaudeOptionsFactory:
         definitions: AgentDefinitionsBuilder,
         credentials: ClaudeCredentials,
         audience: Audience,
+        relay: ConnectorRelay | None = None,
     ) -> None:
+        self._relay = relay
         self._config = agent_config
         self._repo_dir = Path(repo_dir)
         self._prompts = prompts
@@ -124,15 +129,15 @@ class ClaudeOptionsFactory:
         delegating = self._definitions.delegates_work(main)
         config = self._config()
         tools = list(config.builtin_tools)
+        permits = ToolPermits()
         if host is not None:
-            servers = {}
+            servers = self._relayed(main.connectors, servers, permits)
             delegating = False
             tools = [t for t in tools if t not in DELEGATE_TOOLS]
             if host.scope.shell:
                 tools += list(HOST_TOOLS)
         agents = self._definitions.build(user) if delegating else {}
         tracker = AgentTracker(main.name, offered=agents)
-        permits = ToolPermits()
         options = ClaudeAgentOptions(
             system_prompt=self._prompts.build(request),
             cwd=str(self._repo_dir),
@@ -163,3 +168,16 @@ class ClaudeOptionsFactory:
             max_buffer_size=self.MAX_MESSAGE_BYTES,
         )
         return host.adapt(options) if host is not None else options
+
+    def _relayed(
+        self, granted: dict[str, Any], servers: dict[str, Any], permits: ToolPermits
+    ) -> dict[str, Any]:
+        """The connectors granted to the agent on a runner, each as a relay; none
+        without one. No other agent runs there, so no other connector is needed."""
+        if self._relay is None:
+            return {}
+        return {
+            name: self._relay.server(name, config, permits)
+            for name, config in servers.items()
+            if name in granted
+        }

@@ -33,6 +33,7 @@ class EngineContainer(containers.DeclarativeContainer):
     permissions = providers.Dependency(default=None)
     registry = providers.Dependency(default=None)
     sign_in_links = providers.Dependency(default=None)
+    relay = providers.Dependency(default=None)  # connectors for turns on a runner
 
     credentials = providers.Singleton(
         ClaudeCredentials,
@@ -73,6 +74,7 @@ class EngineContainer(containers.DeclarativeContainer):
         definitions=definitions,
         credentials=credentials,
         audience=audience,
+        relay=relay,
     )
     connector_probe = providers.Singleton(
         ClaudeConnectorProbe,

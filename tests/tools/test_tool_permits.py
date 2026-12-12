@@ -1,6 +1,11 @@
 from typing import Any
 
-from claude_agent_sdk import PermissionResultAllow, PermissionResultDeny, ToolPermissionContext
+from claude_agent_sdk import (
+    ClaudeAgentOptions,
+    PermissionResultAllow,
+    PermissionResultDeny,
+    ToolPermissionContext,
+)
 
 from aios.agents.agent_tracker import AgentTracker
 from aios.approvals.approval_rule import ApprovalRule
@@ -12,6 +17,7 @@ from aios.engine.tool_permission_gate import ToolPermissionGate
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.runners.host_access import HostAccess
 from aios.entities.users.user import User
+from aios.runners.cli_command import CliCommand
 from aios.tools.aios_tool import AiosTool
 from aios.tools.aios_tool_server import AiosToolServer
 from aios.tools.tool_context import ToolContext
@@ -69,6 +75,7 @@ async def test_a_runner_cannot_run_a_tool_it_was_not_allowed() -> None:
 
 async def test_an_allowed_call_runs_once_and_only_as_allowed() -> None:
     tool, permits, context = NoteTool(), ToolPermits(), _context(on_runner=True)
+    permits.expect(AiosToolServer.TOOL_PREFIX)  # as the tool server does when built
     gate = ToolPermissionGate(RuleBasedApprovalPolicy([DenyNotes()]), approvals=None)  # type: ignore[arg-type]
     check = gate.for_context(context, AgentTracker(), permits)
     allowed = await check(NAME, {"text": "hi"}, ToolPermissionContext())
@@ -87,3 +94,22 @@ async def test_in_ai_os_itself_a_call_without_a_permit_still_runs() -> None:
     tool = NoteTool()
     result = await _handler(tool, _context(on_runner=False), ToolPermits())({"text": "hi"})
     assert not result.get("is_error") and tool.runs == [{"text": "hi"}]
+
+
+async def test_an_allowed_connector_call_gets_a_permit_for_its_relay() -> None:
+    permits = ToolPermits()
+    permits.expect("mcp__gcal__")  # as the relay does
+    gate = ToolPermissionGate(RuleBasedApprovalPolicy([]), approvals=None)  # type: ignore[arg-type]
+    check = gate.for_context(_context(on_runner=True), AgentTracker(), permits)
+    await check("mcp__gcal__list_events", {"day": "today"}, ToolPermissionContext())
+    await check("mcp__drive__search", {"q": "x"}, ToolPermissionContext())
+    assert permits.take("mcp__gcal__list_events", {"day": "today"})
+    assert not permits._open  # nothing kept for a server that takes no permits
+
+
+def test_the_cli_on_a_runner_asks_ai_os_before_each_tool() -> None:
+    async def can_use_tool(*_: object) -> PermissionResultAllow:
+        return PermissionResultAllow()
+
+    args = CliCommand.args(ClaudeAgentOptions(can_use_tool=can_use_tool))
+    assert args[args.index("--permission-prompt-tool") + 1] == "stdio"

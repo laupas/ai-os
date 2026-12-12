@@ -1,18 +1,29 @@
 from datetime import UTC, datetime
 
+from claude_agent_sdk import ClaudeAgentOptions
+from claude_agent_sdk._internal.transport import Transport
+
+from aios.approvals.host_paths import HostPaths
+from aios.approvals.host_scope import HostScope
 from aios.approvals.rule_based_approval_policy import RuleBasedApprovalPolicy
 from aios.config.agent_config import AgentConfig
+from aios.connectors.connector_client_opener import ConnectorClientOpener
+from aios.connectors.connector_relay import ConnectorRelay
 from aios.connectors.connector_status_board import ConnectorStatusBoard
 from aios.engine.agent_definitions_builder import AgentDefinitionsBuilder
 from aios.engine.claude_credentials import ClaudeCredentials
 from aios.engine.claude_options_factory import ClaudeOptionsFactory
+from aios.engine.host_run import HostRun
 from aios.engine.memory_prompt_section import MemoryPromptSection
 from aios.engine.system_prompt_builder import SystemPromptBuilder
 from aios.engine.tool_permission_gate import ToolPermissionGate
 from aios.engine.turn_request import TurnRequest
+from aios.entities.agents.agent import Agent
+from aios.entities.connectors.connector import Connector
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.conversations.conversation import Conversation
 from aios.entities.memories.memory import Memory
+from aios.entities.runners.host_access import HostAccess
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
 from aios.storage.collection_definition import CollectionDefinition
@@ -34,8 +45,19 @@ class FixedResolver:
         return self._values.get(name)
 
 
-async def _options(tmp_path, agent: str | None, auth: str = "subscription"):  # type: ignore[no-untyped-def]
+async def _options(  # type: ignore[no-untyped-def]
+    tmp_path,
+    agent: str | None,
+    auth: str = "subscription",
+    host: HostRun | None = None,
+    relay: ConnectorRelay | None = None,
+):
     w = AgentWorld(tmp_path)
+    await w.add_gcal()
+    await w.connector_store.put(Connector(id="drive", config={"type": "http", "url": "https://d"}))
+    await w.agents.save(
+        Agent(id="local", description="d", prompt="p", runs_on=["mac"], connectors={"gcal": None})
+    )
     world = await World().setup()
     memories: Collection[Memory] = Collection(
         CollectionDefinition(name="memories", entity=Memory), InMemoryDocumentStore()
@@ -58,6 +80,7 @@ async def _options(tmp_path, agent: str | None, auth: str = "subscription"):  # 
             FixedResolver({"CLAUDE_CODE_OAUTH_TOKEN": "oauth", "ANTHROPIC_API_KEY": "key"}),  # type: ignore[arg-type]
         ),
         OpenAudience(),
+        relay,
     )
     now = datetime.now(UTC)
     conversation = Conversation(id="c", agent=agent, created_at=now, updated_at=now)
@@ -69,7 +92,53 @@ async def _options(tmp_path, agent: str | None, auth: str = "subscription"):  # 
             text="hi",
         ),
         None,
+        host=host,
     )
+
+
+class _SamePaths(HostPaths):
+    async def resolve(self, paths: list[str]) -> list[str]:
+        return paths
+
+
+class _Host(HostRun):
+    """A runner that keeps the options as they are."""
+
+    @property
+    def scope(self) -> HostScope:
+        return HostScope(runner="mac", access=HostAccess.SANDBOX, workdir="/w")
+
+    @property
+    def paths(self) -> HostPaths:
+        return _SamePaths()
+
+    def adapt(self, options: ClaudeAgentOptions) -> ClaudeAgentOptions:
+        return options
+
+    def transport(self, options: ClaudeAgentOptions) -> Transport:
+        raise NotImplementedError
+
+
+async def test_on_a_runner_only_the_agents_own_connectors_are_relayed(tmp_path) -> None:
+    relay = ConnectorRelay(ConnectorClientOpener())
+    options = await _options(tmp_path, "local", host=_Host(), relay=relay)
+    servers = options.mcp_servers
+    assert isinstance(servers, dict) and set(servers) == {"gcal", "aios"}
+    assert servers["gcal"]["type"] == "sdk" and servers["gcal"]["name"] == "gcal"
+    assert options.agents == {}
+
+
+async def test_on_a_runner_without_a_relay_no_connector_goes_along(tmp_path) -> None:
+    options = await _options(tmp_path, "local", host=_Host())
+    assert set(options.mcp_servers) == {"aios"}  # type: ignore[arg-type]
+
+
+async def test_in_ai_os_the_connectors_run_as_they_are(tmp_path) -> None:
+    relay = ConnectorRelay(ConnectorClientOpener())
+    options = await _options(tmp_path, None, relay=relay)
+    servers = options.mcp_servers
+    assert isinstance(servers, dict) and servers["gcal"] == {"command": "npx"}
+    assert servers["drive"]["type"] == "http"
 
 
 async def test_the_orchestrator_runs_the_turn_and_offers_the_agents(tmp_path) -> None:

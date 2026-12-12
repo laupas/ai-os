@@ -159,7 +159,7 @@ wheels = [
 
 [[package]]
 name = "aios"
-version = "2.14.0"
+version = "2.15.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },
@@ -168,8 +168,10 @@ dependencies = [
     { name = "cryptography" },
     { name = "dependency-injector" },
     { name = "faster-whisper" },
+    { name = "httpx2" },
     { name = "jinja2" },
     { name = "jsonschema" },
+    { name = "mcp" },
     { name = "microsoft-teams-apps" },
     { name = "pillow" },
     { name = "pydantic" },
@@ -198,8 +200,10 @@ requires-dist = [
     { name = "cryptography", specifier = ">=44" },
     { name = "dependency-injector", specifier = ">=4.46" },
     { name = "faster-whisper", specifier = ">=1.2" },
+    { name = "httpx2", specifier = ">=2.13" },
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "jsonschema", specifier = ">=4.23" },
+    { name = "mcp", specifier = ">=2.3" },
     { name = "microsoft-teams-apps", specifier = ">=2.2.1,<2.3" },
     { name = "pillow", specifier = ">=11.3" },
     { name = "pydantic", specifier = ">=2.14.4" },

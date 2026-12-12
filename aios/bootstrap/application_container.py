@@ -248,6 +248,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         variable_resolver=variables.resolver,
         audience=users.audience,
         placement=runners.placement,
+        relay=connectors.relay,
         permissions=approvals.permissions,
         registry=storage.registry,
         sign_in_links=providers.Singleton(

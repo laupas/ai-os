@@ -347,6 +347,7 @@ function RunnerForm({ data, runner, onDone }: { data: RunnersData; runner: Runne
         <div className="space-y-1">
           <div className="text-sm font-medium">Available to</div>
           <AudiencePicker value={form.available} onChange={(v) => setForm((f) => ({ ...f, available: v }))} what="this runner" groups={data.groups} />
+          <Hint>What the connectors return for everyone whose turns run here passes through this computer and stays in the Claude CLI's files on it.</Hint>
         </div>
       )}
       <Label>
@@ -358,7 +359,12 @@ function RunnerForm({ data, runner, onDone }: { data: RunnersData; runner: Runne
             </option>
           ))}
         </NativeSelect>
-        <Hint>An agent gets the lower of this and its own access.</Hint>
+        <Hint>
+          An agent gets the lower of this and its own access.
+          {!onlyOne && (form.access === "shell" || form.access === "full")
+            ? " Bash there can read what other users' turns left on this computer, connector results included."
+            : null}
+        </Hint>
       </Label>
       <Label>
         Shared folders to read

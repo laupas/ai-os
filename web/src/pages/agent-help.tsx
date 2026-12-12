@@ -60,7 +60,7 @@ export const AGENT_HELP = {
   runsOn: (
     <>
       <p>A runner is a small program on another computer (e.g. your laptop) that connects to ai-os and runs agent turns there, with access to that computer.</p>
-      <p>The agent then has no connectors and no subagents; ai-os still decides and approves every tool call.</p>
+      <p>The agent then has no subagents. Its connectors keep running in ai-os and are relayed to it, so their secrets stay in ai-os; ai-os still decides and approves every tool call.</p>
     </>
   ),
   prompt: (

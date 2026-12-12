@@ -34,12 +34,14 @@ Read `README.md` for what ai-os is. This file is the rules for changing it.
   `agent.builtin_tools`, and never Bash: the process environment holds secrets.
 - A runner (`aios/runners/`, client in `runner/`) runs only the Claude CLI; the SDK
   client, `can_use_tool` and ai-os's tools stay here (`RemoteCliTransport`). Keep it
-  that way: no decision is ever made on a runner. A turn there loses every connector
-  and its subagents (`RunnerHostRun.adapt`), gets Bash only from `HostScope`, and its
+  that way: no decision is ever made on a runner. A turn there loses its subagents
+  and every connector config (`RunnerHostRun.adapt`); the agent's own connectors run
+  here and reach it only through `ConnectorRelay`, so no secret or sign-in leaves
+  ai-os. It gets Bash only from `HostScope`, and its
   file paths are resolved on the runner before `HostAccessRule` checks them. The
   Claude credentials go only sealed to the runner's key (`CredentialSealer`). The
-  CLI there is untrusted: an ai-os tool call from it runs only with the permit
-  `can_use_tool` granted for that tool and input (`ToolPermits`), since the SDK
+  CLI there is untrusted: an ai-os tool or relayed connector call from it runs only
+  with the permit `can_use_tool` granted for that tool and input (`ToolPermits`), since the SDK
   would otherwise run whatever `mcp_message` it sends. Who
   may use a runner is its owner or, if shared, `available_to` (none: administrators);
   `runs_on` and `host_access` are for administrators only (`AgentEditScope`).
