@@ -125,10 +125,14 @@ class ConnectorAuthRoutes(WebRoutes):
         params = dict(request.query)
         if request.method == "POST":  # response_mode=form_post
             params.update({k: str(v) for k, v in (await request.post()).items()})
-        if params.get("error"):
-            message = params.get("error_description") or params["error"]
-            return self._back(f"sign_in_error={quote(message)}")
         state = params.get("state", "")
+        if params.get("error"):
+            # The provider's words only for a sign-in this browser started: a link
+            # with any text in it would otherwise show that text in the console.
+            message = (params.get("error_description") or params["error"])[:300]
+            if not state or request.cookies.get(STATE_COOKIE) != state:
+                message = "the sign-in was not completed; start again"
+            return self._back(f"sign_in_error={quote(message)}")
         if caller is None and (not state or request.cookies.get(STATE_COOKIE) != state):
             return self._back("sign_in_error=" + quote("this sign-in was started elsewhere"))
         try:

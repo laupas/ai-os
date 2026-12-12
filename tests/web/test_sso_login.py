@@ -148,12 +148,21 @@ async def test_a_state_works_once(tmp_path) -> None:
 
 async def test_a_provider_error_is_shown_on_the_login_page(tmp_path) -> None:
     async with FakeOidcProvider() as idp, Console(tmp_path, auth=_auth(idp.issuer)) as c:
+        said = {"error": "access_denied", "error_description": "The user said no"}
         back = await c.client.get(
             "/api/login/sso/callback",
-            params={"error": "access_denied", "error_description": "The user said no"},
+            params={**said, "state": "s1"},
+            headers={"Cookie": f"{STATE_COOKIE}=s1"},
             allow_redirects=False,
         )
         assert _error(back.headers["Location"]) == "The user said no"
+        # A link nobody started here shows none of its own text.
+        forged = await c.client.get(
+            "/api/login/sso/callback",
+            params={"error": "x", "error_description": "Re-verify at https://evil.example"},
+            allow_redirects=False,
+        )
+        assert "evil" not in _error(forged.headers["Location"])
 
 
 async def test_a_wrong_client_secret_does_not_sign_in(tmp_path, monkeypatch) -> None:

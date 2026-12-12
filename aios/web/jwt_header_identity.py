@@ -55,6 +55,7 @@ class JwtHeaderIdentity(WebIdentity):
                 algorithms=self._algorithms,
                 audience=self._audience,
                 issuer=self._issuer,
+                options={"require": ["exp", "iss", "aud"]},  # a token that never ends is none
             )
         except jwt.PyJWTError as exc:
             log.warning("refused a login token: %s", exc)

@@ -59,13 +59,15 @@ class ChatCodeLogin(WebLogin):
         return user
 
     async def _send(self, user: User | None) -> None:
-        # The same answer whether or not the name is known, unless sending failed.
+        # The same answer whether or not the name is known, and whether or not a
+        # code could be sent: anything else tells a stranger which names exist.
         if user is None or not self._codes.may_send(user.id):
             return
         code = self._codes.new(user.id)
         via = await self._messenger.send(user, TEXT.format(code=code))
         if via is None:
-            raise LoginRefused("could not send a code: no chat account ai-os can reach")
+            log.warning("web: no chat account reaches %s for a sign-in code", user.name)
+            return
         log.info("web: sign-in code for %s sent on %s", user.name, via)
 
     def refusal(self, user: User) -> str | None:

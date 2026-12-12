@@ -15,6 +15,9 @@ from aios.web.web_routes import WebRoutes
 
 SECRET_HEADER = "X-Handoff-Secret"
 
+MAX_GUESTS = 2000
+"""Live visitor sessions an anonymous embed keeps at most."""
+
 
 class EmbedSignInRoutes(WebRoutes):
     """Signing an embedded chat's frame in (`EmbedHandoffs`).
@@ -80,6 +83,9 @@ class EmbedSignInRoutes(WebRoutes):
         guest = self._access.guest(embed)
         if guest is None:
             raise web.HTTPForbidden(text="this embedded chat needs a sign-in")
+        # Anyone may ask for one: past a limit per embed, the visitors seen longest
+        # ago make room, rather than the store growing with every request.
+        await self._sessions.keep_newest(embed.id, GUEST_MODE, MAX_GUESTS - 1)
         token = await self._sessions.issue(
             guest.id, GUEST_MODE, "", embed.session_hours / 24, request, embed=embed.id
         )

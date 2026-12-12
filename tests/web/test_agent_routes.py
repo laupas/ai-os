@@ -149,7 +149,15 @@ async def test_the_sign_in_callback_needs_no_csrf_header_but_a_known_state(tmp_p
             headers=c.headers(ALICE),
             allow_redirects=False,
         )
-        assert denied.headers["Location"] == "/?sign_in_error=access_denied#/connectors"
+        # Without the state this browser was given, the link's own words are not shown.
+        assert "access_denied" not in denied.headers["Location"]
+        assert denied.headers["Location"].endswith("#/connectors")
+        ours = await c.client.get(
+            "/api/oauth/callback?error=access_denied&state=s2",
+            headers={**c.headers(ALICE), "Cookie": "aios_oauth_state=s2"},
+            allow_redirects=False,
+        )
+        assert ours.headers["Location"] == "/?sign_in_error=access_denied#/connectors"
         other = await c.client.post("/api/connectors/gcal/sign-in", headers=c.headers(ALICE))
         assert other.status == 403  # everywhere else the header is still required
         stranger = c.headers("nobody@example.com")

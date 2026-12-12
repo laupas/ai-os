@@ -1,3 +1,6 @@
+import base64
+import hashlib
+
 from tests.web.console import ALICE, Console
 
 
@@ -29,5 +32,14 @@ async def test_the_api_docs_page_keeps_its_own_policy(tmp_path) -> None:
             headers=c.headers(ALICE, write=True),
         )
         page = await c.client.get("/api/docs", headers=c.headers(ALICE))
-        assert "https://cdn.jsdelivr.net" in page.headers["Content-Security-Policy"]
+        policy = page.headers["Content-Security-Policy"]
+        assert "https://cdn.jsdelivr.net" in policy
         assert page.headers["X-Frame-Options"] == "DENY"
+        # The CDN's files are pinned, and only this page's own script runs inline.
+        text = await page.text()
+        assert text.count('integrity="sha384-') == 2
+        script_src = policy.split("script-src ")[1].split(";")[0]
+        assert "unsafe-inline" not in script_src
+        inline = text.split("<script>")[1].split("</script>")[0]
+        digest = base64.b64encode(hashlib.sha256(inline.encode()).digest()).decode()
+        assert f"'sha256-{digest}'" in script_src

@@ -10,7 +10,10 @@ from aios.web.web_routes import WebRoutes
 
 # An agent wrote the page, maybe steered by what it read: it runs sandboxed, in an
 # origin of its own (no `allow-same-origin`), so it reaches neither the session nor
-# the API, and it can load scripts from two CDNs but send nothing anywhere.
+# the API, and it can load scripts from two CDNs but fetch, post or load nothing
+# else. In the console's frame it cannot leave either (the console's own CSP keeps
+# frames to itself), but a link it opens, or the page opened in a tab of its own,
+# can still carry what it shows to an address in a URL: links work, at that price.
 HTML_CSP = "; ".join(
     [
         "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals",

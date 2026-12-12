@@ -207,6 +207,14 @@ async def test_code_answers_the_same_for_an_unknown_name_and_does_not_flood(tmp_
     async with Console(tmp_path, auth=CODE) as c:
         unknown = await c.client.post("/api/login", json={"username": "mallory"}, headers=W)
         assert unknown.status == 202 and c.signal.sent == []
+        # Known but out of reach answers the same, or the page would tell who exists.
+        await c.world.users.put(
+            c.world.bob.model_copy(
+                update={"id": "carol", "name": "Carol", "aliases": [], "accounts": []}
+            )
+        )
+        unreachable = await c.client.post("/api/login", json={"username": "Carol"}, headers=W)
+        assert unreachable.status == 202 and c.signal.sent == []
         for _ in range(3):
             await c.client.post("/api/login", json={"username": "bob"}, headers=W)
         assert len(c.signal.sent) == 1

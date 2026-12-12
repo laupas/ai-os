@@ -84,7 +84,10 @@ class ConversationRoutes(WebRoutes):
         caller = WebAuth.caller(request)
         visible = [c for c in self._conversations.all() if self._may_read(caller, c)]
         visible.sort(key=lambda c: c.updated_at, reverse=True)
-        limit = min(int(request.query.get("limit", "100")), 500)
+        try:
+            limit = max(1, min(int(request.query.get("limit", "100")), 500))
+        except ValueError as exc:
+            raise web.HTTPBadRequest(text="limit is a number") from exc
         rows = await self._chat.rows(visible[:limit], self._channel.ready)
         return web.json_response({"conversations": rows})
 

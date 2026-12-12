@@ -1,4 +1,5 @@
 import asyncio
+from datetime import timedelta
 
 from aios.config.web_auth_config import WebAuthConfig
 from aios.entities.embeds.embed import Embed
@@ -419,3 +420,20 @@ async def test_the_info_carries_the_look_and_only_its_sites_may_read_it(tmp_path
         assert "Access-Control-Allow-Origin" not in other.headers
         console = await c.client.get("/api/login", headers={"Origin": SITE})
         assert "Access-Control-Allow-Origin" not in console.headers
+
+
+async def test_an_anonymous_embed_keeps_only_so_many_visitors(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr("aios.web.routes.embed_sign_in_routes.MAX_GUESTS", 2)
+    async with Console(tmp_path, engine=FakeEngine(reply="Hi"), auth=PICK) as c:
+        await _anonymous(c)
+        tokens = []
+        for _ in range(3):
+            tokens.append(await _visit(c))
+            c.world.clock.advance(timedelta(minutes=1))
+        first, second, third = tokens
+        assert len([s for s in c.web_sessions.all() if s.embed == "qms"]) == 2
+        listed = [
+            (await c.client.get("/embed/qms/conversations", headers=_bearer(t))).status
+            for t in (first, second, third)
+        ]
+        assert listed == [401, 200, 200]

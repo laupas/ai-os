@@ -61,3 +61,9 @@ async def test_an_expired_token_is_refused() -> None:
 
 async def test_a_token_signed_with_another_key_is_refused() -> None:
     assert await _identity().email_of(_request(_token(key=OTHER_KEY))) is None
+
+
+async def test_a_token_without_an_expiry_is_refused() -> None:
+    claims = {"email": "alice@example.com", "aud": [AUD], "iss": f"https://{TEAM}"}
+    forever = jwt.encode(claims, KEY, algorithm="RS256")
+    assert await _identity().email_of(_request(forever)) is None

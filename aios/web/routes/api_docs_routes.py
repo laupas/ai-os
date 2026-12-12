@@ -1,3 +1,5 @@
+import base64
+import hashlib
 from collections.abc import Callable
 from importlib.metadata import version
 
@@ -10,8 +12,26 @@ from aios.web.web_auth import WebAuth
 from aios.web.web_routes import WebRoutes
 
 SWAGGER = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14"
+# The files of that very version (checked against npm's signed package), so a
+# changed copy on the CDN does not run here.
+BUNDLE_SRI = "sha384-wmyclcVGX/WhUkdkATwhaK1X1JtiNrr2EoYJ+diV3vj4v6OC5yCeSu+yW13SYJep"
+CSS_SRI = "sha384-wxLW6kwyHktdDGr6Pv1zgm/VGJh99lfUbzSn6HNHBENZlCN7W602k9VkGdxuFvPn"
+START = """
+SwaggerUIBundle({
+  url: "/api/openapi.json",
+  dom_id: "#docs",
+  deepLinking: true,
+  // Changes need the X-Aios header; the sign-in is this browser's own.
+  requestInterceptor: (r) => {
+    r.headers["X-Aios"] = "1";
+    r.credentials = "same-origin";
+    return r;
+  },
+});
+"""
+START_HASH = base64.b64encode(hashlib.sha256(START.encode()).digest()).decode()
 DOCS_CSP = (
-    "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+    f"default-src 'self'; script-src 'self' 'sha256-{START_HASH}' https://cdn.jsdelivr.net; "
     "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: "
     "https://cdn.jsdelivr.net; connect-src 'self'; frame-ancestors 'none'"
 )
@@ -21,24 +41,14 @@ PAGE = f"""<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ai-os API</title>
-<link rel="stylesheet" href="{SWAGGER}/swagger-ui.css">
+<link rel="stylesheet" href="{SWAGGER}/swagger-ui.css"
+  integrity="{CSS_SRI}" crossorigin="anonymous">
 </head>
 <body>
 <div id="docs"></div>
-<script src="{SWAGGER}/swagger-ui-bundle.js"></script>
-<script>
-SwaggerUIBundle({{
-  url: "/api/openapi.json",
-  dom_id: "#docs",
-  deepLinking: true,
-  // Changes need the X-Aios header; the sign-in is this browser's own.
-  requestInterceptor: (r) => {{
-    r.headers["X-Aios"] = "1";
-    r.credentials = "same-origin";
-    return r;
-  }},
-}});
-</script>
+<script src="{SWAGGER}/swagger-ui-bundle.js"
+  integrity="{BUNDLE_SRI}" crossorigin="anonymous"></script>
+<script>{START}</script>
 </body>
 </html>"""
 
@@ -64,7 +74,8 @@ class ApiDocsRoutes(WebRoutes):
     async def _page(self, request: web.Request) -> web.Response:
         """This page."""
         self._check(request)
-        # Swagger UI comes from its CDN and starts with an inline script.
+        # Swagger UI comes from its CDN, pinned by hash, and starts with an inline
+        # script the CSP allows by its hash alone.
         return web.Response(
             text=PAGE, content_type="text/html", headers={"Content-Security-Policy": DOCS_CSP}
         )

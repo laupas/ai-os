@@ -104,10 +104,15 @@ class LoginRoutes(WebRoutes):
     async def _callback(self, request: web.Request) -> web.Response:
         login = self._redirect_login()
         params = request.query
-        if params.get("error"):
-            return self._back(params.get("error_description") or params["error"])
         state = params.get("state", "")
-        if not state or request.cookies.get(STATE_COOKIE) != state:
+        ours = bool(state) and request.cookies.get(STATE_COOKIE) == state
+        if params.get("error"):
+            # The provider's words only for a sign-in this browser started: a link
+            # with any text in it would otherwise show that text on this page.
+            if not ours:
+                return self._back("the sign-in was not completed; start again")
+            return self._back((params.get("error_description") or params["error"])[:300])
+        if not ours:
             return self._back("this sign-in was started in another browser; start again")
         try:
             user = await login.finish(state, params.get("code", ""))

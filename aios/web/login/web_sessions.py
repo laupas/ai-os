@@ -145,6 +145,15 @@ class WebSessions:
         idle = session.idle_minutes
         return idle is None or now - session.last_seen_at < timedelta(minutes=idle)
 
+    async def keep_newest(self, embed: str, mode: str, count: int) -> None:
+        """Ends the least recently used sessions of `embed` in `mode` beyond `count`,
+        so sessions nobody signed in for (an anonymous embed's visitors) cannot grow
+        the store without end."""
+        mine = [s for s in self._sessions.all() if s.embed == embed and s.mode == mode]
+        mine.sort(key=lambda s: s.last_seen_at, reverse=True)
+        for session in mine[count:]:
+            await self._sessions.delete(session.id)
+
     async def _prune(self) -> None:
         for session in self._sessions.all():
             if not self._alive(session):
