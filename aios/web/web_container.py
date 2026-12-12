@@ -91,6 +91,7 @@ from aios.web.routes.web_auth_settings_routes import WebAuthSettingsRoutes
 from aios.web.routes.webhook_routes import WebhookRoutes
 from aios.web.routes.workflow_routes import WorkflowRoutes
 from aios.web.security_headers import SecurityHeaders
+from aios.web.settings_variables import SettingsVariables
 from aios.web.web_auth import WebAuth
 from aios.web.web_identity_factory import WebIdentityFactory
 from aios.web.web_server import STATIC_DIR, WebServer
@@ -339,6 +340,15 @@ class WebContainer(containers.DeclarativeContainer):
         history=providers.Singleton(ConfigHistory, repo=config_store.provided.repo),
     )
 
+    agent_edit_scope = providers.Singleton(
+        AgentEditScope,
+        agents=agents,
+        connectors=connector_catalog,
+        groups=groups,
+        audience=audience,
+        permissions=permission_settings,
+        registry=collection_registry,
+    )
     routes = providers.List(
         providers.Singleton(
             HealthRoutes,
@@ -531,17 +541,9 @@ class WebContainer(containers.DeclarativeContainer):
             data_reach=providers.Singleton(
                 DataReach, registry=collection_registry, permissions=permission_settings
             ),
-            scope=providers.Singleton(
-                AgentEditScope,
-                agents=agents,
-                connectors=connector_catalog,
-                groups=groups,
-                audience=audience,
-                permissions=permission_settings,
-                registry=collection_registry,
-            ),
+            scope=agent_edit_scope,
         ),
-        providers.Singleton(SkillRoutes, skills=skills, agents=agents),
+        providers.Singleton(SkillRoutes, skills=skills, agents=agents, scope=agent_edit_scope),
         providers.Singleton(
             HistoryRoutes,
             store=config_store,
@@ -573,6 +575,14 @@ class WebContainer(containers.DeclarativeContainer):
             variables=variable_catalog,
             resolver=variable_resolver,
             connectors=connector_catalog,
+            settings=providers.Singleton(
+                SettingsVariables,
+                channels=channel_catalog,
+                sso=providers.Callable(
+                    lambda config: config.web.auth.providers if config.web.auth else [],
+                    app_config,
+                ),
+            ),
         ),
         providers.Singleton(
             ConnectorAuthRoutes,

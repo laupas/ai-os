@@ -12,6 +12,7 @@ from aios.entities.users.group import Group
 from aios.entities.users.permission import Permission
 from aios.entities.users.user import User
 from aios.entities.webhooks.webhook_destination import WebhookDestination
+from aios.entities.workflows.step_kind import StepKind
 from aios.entities.workflows.step_sample import StepSample
 from aios.entities.workflows.step_status import StepStatus
 from aios.entities.workflows.workflow import Workflow
@@ -50,7 +51,10 @@ class WorkflowRoutes(WebRoutes):
     Everyone who may chat sees and starts the workflows available to them;
     `manage_workflows` sees all of them and writes them. Without `administer`, a
     save may make a workflow available only to the caller's own groups and teams
-    or to everyone (what it named before stays). A run acts as whoever starts it.
+    or to everyone (what it named before stays), and a manager changes or deletes
+    only a workflow available to them, whose agents and workflows are too: a run
+    acts as whoever starts it, so a workflow someone else runs must not do what
+    its editor could not. Example data from testing a step is the tester's own.
 
     Runs hold what their steps were given and answered, so each user sees their
     own runs and administrators all of them.
@@ -217,21 +221,25 @@ class WorkflowRoutes(WebRoutes):
         if self._workflows.get(workflow.id) is not None:
             raise web.HTTPConflict(text=f"a workflow called {workflow.id} exists")
         self._check_audience(caller, workflow, [])
+        self._check_reach(caller, workflow)
         await self._workflows.put(workflow)
         return web.json_response({"id": workflow.id}, status=201)
 
     async def _save(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request, Permission.MANAGE_WORKFLOWS)
         current = self._get(request, caller)
+        self._check_reach(caller, current)
         body = await RequestBody.parse(request, WorkflowSaveRequest)
         workflow = self._valid(body, current.id)
         self._check_audience(caller, workflow, current.available_to)
+        self._check_reach(caller, workflow)
         await self._workflows.put(workflow)
         return web.json_response({"ok": True})
 
     async def _delete(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request, Permission.MANAGE_WORKFLOWS)
         workflow = self._get(request, caller)
+        self._check_reach(caller, workflow)
         await self._workflows.delete(workflow.id)
         if self._samples is not None and self._samples.get(workflow.id) is not None:
             await self._samples.delete(workflow.id)
@@ -242,7 +250,7 @@ class WorkflowRoutes(WebRoutes):
         test of it or from the caller's latest run (whichever is newer)."""
         caller = WebAuth.caller(request, Permission.MANAGE_WORKFLOWS)
         name = request.match_info["id"]
-        kept = self._kept_samples(name)
+        kept = self._own_samples(name, caller)
         steps = {k: v.model_dump(mode="json") for k, v in kept.steps.items()}
         inputs = kept.inputs
         runs = [
@@ -265,11 +273,13 @@ class WorkflowRoutes(WebRoutes):
         return web.json_response({"inputs": inputs, "steps": steps})
 
     async def _samples_inputs(self, request: web.Request) -> web.Response:
-        WebAuth.caller(request, Permission.MANAGE_WORKFLOWS)
+        caller = WebAuth.caller(request, Permission.MANAGE_WORKFLOWS)
         body = await RequestBody.parse(request, WorkflowInputsRequest)
         name = self._sample_name(request)
         kept = self._kept_samples(name)
-        await self._store_samples(kept.model_copy(update={"inputs": body.inputs}))
+        await self._store_samples(
+            kept.model_copy(update={"inputs": body.inputs, "inputs_user_id": caller.user.id})
+        )
         return web.json_response({"ok": True})
 
     async def _test(self, request: web.Request) -> web.Response:
@@ -281,14 +291,16 @@ class WorkflowRoutes(WebRoutes):
         if self._tester is None or self._clock is None:
             raise web.HTTPNotImplemented(text="testing steps is not available here")
         name = self._sample_name(request)
-        kept = self._kept_samples(name)
+        kept = self._own_samples(name, caller)
         try:
             output = await self._tester.test(
                 {**body.workflow, "id": name}, body.step, caller.user, kept
             )
         except (StepFailedError, RunDeclinedError, TurnFailedError) as exc:
             return web.json_response({"ok": False, "error": str(exc)})
-        sample = StepSample(output=output, at=self._clock.now(), source="test")
+        sample = StepSample(
+            output=output, at=self._clock.now(), source="test", user_id=caller.user.id
+        )
         latest = self._kept_samples(name)
         await self._store_samples(
             latest.model_copy(update={"steps": {**latest.steps, body.step: sample}})
@@ -305,6 +317,18 @@ class WorkflowRoutes(WebRoutes):
     def _kept_samples(self, name: str) -> WorkflowSamples:
         kept = self._samples.get(name) if self._samples is not None else None
         return kept or WorkflowSamples(id=name)
+
+    def _own_samples(self, name: str, caller: WebCaller) -> WorkflowSamples:
+        """The example data the caller put there: a test runs with its tester's
+        rights, so what it answered is theirs."""
+        kept = self._kept_samples(name)
+        mine = caller.user.id
+        return WorkflowSamples(
+            id=name,
+            inputs=kept.inputs if kept.inputs_user_id == mine else {},
+            inputs_user_id=mine,
+            steps={k: v for k, v in kept.steps.items() if v.user_id == mine},
+        )
 
     async def _store_samples(self, samples: WorkflowSamples) -> None:
         if self._samples is not None:
@@ -425,6 +449,32 @@ class WorkflowRoutes(WebRoutes):
         if added:
             raise web.HTTPForbidden(
                 text=f"only an administrator makes a workflow available to {', '.join(added)}"
+            )
+
+    def _check_reach(self, caller: WebCaller, workflow: Workflow) -> None:
+        """Without `administer`: the workflow, its agents and the workflows it
+        starts are all available to the caller."""
+        if caller.can(Permission.ADMINISTER):
+            return
+        out: list[str] = []
+        if not self._audience.includes(caller.user, workflow.available_to):
+            out.append(f"the workflow {workflow.id}")
+        for step in workflow.walk():
+            if step.kind is StepKind.AGENT:
+                agent = self._agents.get(step.agent or "")
+                if agent is None or not (
+                    agent.id == AgentCatalog.ORCHESTRATOR  # everyone's
+                    or self._audience.includes(caller.user, agent.available_to)
+                ):
+                    out.append(f"the agent {step.agent}")
+            elif step.kind is StepKind.WORKFLOW and step.workflow != workflow.id:
+                other = self._workflows.get(step.workflow or "")
+                if other is None or not self._audience.includes(caller.user, other.available_to):
+                    out.append(f"the workflow {step.workflow}")
+        if out:
+            raise web.HTTPForbidden(
+                text=f"not available to you: {', '.join(dict.fromkeys(out))}; "
+                "only an administrator changes this workflow"
             )
 
     def _get(self, request: web.Request, caller: WebCaller) -> Workflow:

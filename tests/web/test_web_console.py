@@ -151,6 +151,12 @@ async def test_prune_deletes_only_conversations_quiet_for_long_enough(tmp_path) 
             ChannelBinding(channel="slack", address="C1", thread="new"), c.world.alice
         )
         await c.world.conversations.put(fresh.model_copy(update={"updated_at": datetime.now(UTC)}))
+        bobs = await c.world.resolver.resolve(
+            ChannelBinding(channel="slack", address="C2", thread="bob"), c.world.bob
+        )
+        await c.world.conversations.put(
+            bobs.model_copy(update={"updated_at": datetime.now(UTC) - timedelta(days=40)})
+        )
 
         response = await c.client.post(
             "/api/conversations/prune", json={"days": 30}, headers=c.headers(ALICE, write=True)
@@ -159,6 +165,7 @@ async def test_prune_deletes_only_conversations_quiet_for_long_enough(tmp_path) 
         assert (await response.json())["deleted"] == 1
         assert c.world.conversations.get(old.id) is None
         assert c.world.conversations.get(fresh.id) is not None
+        assert c.world.conversations.get(bobs.id) is not None  # an administrator's own only
 
 
 async def test_someone_elses_conversation_is_hidden_from_a_member(tmp_path) -> None:

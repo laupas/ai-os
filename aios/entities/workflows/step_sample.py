@@ -11,3 +11,5 @@ class StepSample(BaseModel):
     at: datetime
     source: str = "test"
     """`test` (the step was tested in the editor) or `run` (taken from a run)."""
+    user_id: str | None = None
+    """Whose test it was: it ran with their rights, so only they see it."""

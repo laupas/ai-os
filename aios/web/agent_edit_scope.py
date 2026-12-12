@@ -29,7 +29,10 @@ class AgentEditScope:
     save adds is checked, except that an agent they widen the audience of must be
     one they could have made themselves (no built-in or ai-os tools, only their
     connectors), and that removing a setting is checked like changing it.
-    Administrators may do anything."""
+    They change or delete only an agent available to them that they could have
+    made themselves (`may_change`), and so a skill only if every agent using it is
+    one: otherwise a new prompt would make an agent do, with what an administrator
+    granted it, what its editor could not. Administrators may do anything."""
 
     def __init__(
         self,
@@ -63,6 +66,18 @@ class AgentEditScope:
         if caller.can(Permission.ADMINISTER):
             return groups
         return [g for g in groups if g.id in caller.user.group_ids]
+
+    def may_change(self, caller: WebCaller, agent: Agent) -> str | None:
+        """Why the caller may not change or delete `agent` at all; None: they may."""
+        if caller.can(Permission.ADMINISTER):
+            return None
+        if not self._audience.includes(caller.user, agent.available_to):
+            return f"{agent.id} is not available to you; only an administrator changes it"
+        # Validated again: settings set without it are text, not their kind.
+        problem = self.refusal(caller, None, Agent.model_validate(agent.model_dump()))
+        if problem:
+            return f"only an administrator changes {agent.id}: {problem}"
+        return None
 
     def refusal(self, caller: WebCaller, current: Agent | None, wanted: Agent) -> str | None:
         """Why the caller may not turn `current` (None: a new agent) into `wanted`."""

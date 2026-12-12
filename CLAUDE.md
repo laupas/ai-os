@@ -118,13 +118,20 @@ Read `README.md` for what ai-os is. This file is the rules for changing it.
 - A right that manages something must not reach further than its holder. Without
   `administer`: `manage_agents` goes through `AgentEditScope` (no fixed agents, no
   built-in or ai-os tools, only connectors available to the caller, only their own
-  groups, their own teams or `everyone`; only what a save adds is checked, but
-  widening an agent's audience checks the whole agent as if new, and removing a
+  groups, their own teams or `everyone`; an agent is changed or deleted only if it
+  is available to the caller and they could have made it themselves
+  (`may_change`), and a skill only if every agent using it is; widening an
+  agent's audience checks the whole agent as if new, and removing a
   permission counts like changing it), and
   restoring an agent's history stays with administrators since it would skip that
   check; `manage_triggers`
   covers only triggers whose `user_id` is the caller (a run acts with its user's
-  rights); memories are one's own, a team's are its members' (an agent's write
+  rights); `manage_workflows` changes or deletes only a workflow available to the
+  caller whose agents and workflows are too (a run acts as whoever starts it), and
+  a tested step's answer is its tester's own; `manage_variables` never sets the
+  variables ai-os reads for itself (`SettingsVariables`: `RESERVED`, Claude, the
+  channels, transcription, SSO secrets, every `AIOS_` name), which are for
+  administrators like their settings pages; memories are one's own, a team's are its members' (an agent's write
   to one is asked like a shared one), and those shared with everyone need
   `manage_shared_memories`. A conversation shared with a team
   (`Conversation.team_ids`) is read by its members; only a participant shares it,

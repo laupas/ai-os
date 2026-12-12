@@ -178,7 +178,9 @@ class ConversationRoutes(WebRoutes):
         body = await RequestBody.parse(request, PruneRequest)
         cutoff = datetime.now(UTC) - timedelta(days=body.days)
         deleted = 0
-        for conversation in [c for c in self._conversations.all() if self._takes_part(caller, c)]:
+        # Only the caller's own, an administrator's too: theirs to clear, not everyone's.
+        mine = [c for c in self._conversations.all() if caller.user.id in c.participants]
+        for conversation in mine:
             history = await self._recorder.history(conversation.id)
             last = history[-1].created_at if history else conversation.updated_at
             if last < cutoff:

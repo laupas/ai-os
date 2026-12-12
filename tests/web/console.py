@@ -178,6 +178,7 @@ from aios.web.routes.voice_settings_routes import VoiceSettingsRoutes
 from aios.web.routes.web_auth_settings_routes import WebAuthSettingsRoutes
 from aios.web.routes.webhook_routes import WebhookRoutes
 from aios.web.routes.workflow_routes import WorkflowRoutes
+from aios.web.settings_variables import SettingsVariables
 from aios.web.web_auth import WebAuth
 from aios.web.web_identity import WebIdentity
 from aios.web.web_identity_factory import WebIdentityFactory
@@ -658,13 +659,29 @@ class Console:
                     lambda: self.live_config.current().permissions,
                     DataReach(self.data_registry, self.permissions),
                 ),
-                SkillRoutes(self.skills, aw.agents),
+                SkillRoutes(
+                    self.skills,
+                    aw.agents,
+                    AgentEditScope(
+                        aw.agents,
+                        aw.connectors,
+                        w.groups,
+                        PermissionAudience(w.authorizer),
+                        self.permissions,
+                        self.data_registry,
+                    ),
+                ),
                 HistoryRoutes(
                     self.repo_world.store,
                     self.repo_world.collections,
                     SecretExtractor(self.variables, self.variable_resolver),
                 ),
-                VariableRoutes(self.variables, self.variable_resolver, aw.connectors),
+                VariableRoutes(
+                    self.variables,
+                    self.variable_resolver,
+                    aw.connectors,
+                    SettingsVariables(self.channel_catalog, []),
+                ),
                 ConnectorAuthRoutes(authorizer, aw.connectors, None, self.audience),
                 ConnectorRoutes(
                     aw.connector_store,

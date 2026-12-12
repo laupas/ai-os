@@ -152,16 +152,16 @@ class AgentRoutes(WebRoutes):
     async def _save(self, request: web.Request) -> web.Response:
         """Changes the fields the body names and keeps the rest."""
         caller = WebAuth.caller(request, Permission.MANAGE_AGENTS)
-        current = self._existing(request)
+        current = self._changeable(caller, request)
         body = await RequestBody.parse(request, AgentRequest)
         fields = body.model_dump(exclude={"name"}, exclude_unset=True)
         agent = await self._store(caller, current, {**current.model_dump(), **fields})
         return web.json_response(self._row(agent))
 
     async def _delete(self, request: web.Request) -> web.Response:
-        WebAuth.caller(request, Permission.MANAGE_AGENTS)
+        caller = WebAuth.caller(request, Permission.MANAGE_AGENTS)
         try:
-            await self._agents.delete(self._existing(request).id)
+            await self._agents.delete(self._changeable(caller, request).id)
         except CatalogError as exc:
             raise web.HTTPConflict(text=str(exc)) from exc
         return web.json_response({"ok": True})
@@ -193,6 +193,13 @@ class AgentRoutes(WebRoutes):
             "name": agent.id,
             "fixed": self._agents.is_fixed(agent.id),
         }
+
+    def _changeable(self, caller: WebCaller, request: web.Request) -> Agent:
+        agent = self._existing(request)
+        problem = self._scope.may_change(caller, agent)
+        if problem:
+            raise web.HTTPForbidden(text=problem)
+        return agent
 
     def _existing(self, request: web.Request) -> Agent:
         agent = self._agents.get(request.match_info["name"])

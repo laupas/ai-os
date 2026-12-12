@@ -118,31 +118,27 @@ async def test_a_manager_leaves_fixed_agents_alone(tmp_path) -> None:
         assert (await c.client.delete("/api/agents/messenger", headers=h)).status != 200
 
 
-async def test_what_an_administrator_granted_stays_when_a_manager_edits(tmp_path) -> None:
+async def test_a_manager_leaves_an_agent_alone_that_holds_more_than_they_do(tmp_path) -> None:
     async with Console(tmp_path) as c:
         await _manager(c)
         await c.agent_world.update(
             "calendar",
             builtin_tools=["WebSearch"],
             connectors={"gcal": None},
-            available_to=["group:owner"],
+            available_to=["group:member"],
         )
         h = c.headers(BOB, write=True)
         current = c.agent_world.agents.get("calendar")
         assert current is not None
         body = {**current.model_dump(exclude={"id"}), "prompt": "Better.\n"}
-        assert (await c.client.put("/api/agents/calendar", json=body, headers=h)).status == 200
-        saved = c.agent_world.agents.get("calendar")
-        assert saved is not None and saved.prompt == "Better.\n"
-        assert saved.connectors == {"gcal": None} and saved.builtin_tools == ["WebSearch"]
-        # Widening what was granted on gcal is a new grant, and refused.
-        widened = await c.client.put(
-            "/api/agents/calendar", json={"connectors": {"gcal": ["x"]}}, headers=h
-        )
-        assert widened.status == 403
-        # Taking a grant away is fine.
+        refused = await c.client.put("/api/agents/calendar", json=body, headers=h)
+        assert refused.status == 403
+        assert "only an administrator changes calendar" in await refused.text()
+        # Not even to take a grant away: the prompt and grants are the administrator's.
         r = await c.client.put("/api/agents/calendar", json={"connectors": {}}, headers=h)
-        assert r.status == 200
+        assert r.status == 403
+        saved = c.agent_world.agents.get("calendar")
+        assert saved is not None and saved.connectors == {"gcal": None}
 
 
 async def test_a_manager_does_not_open_an_admins_agent_to_their_own_group(tmp_path) -> None:
@@ -158,11 +154,15 @@ async def test_a_manager_does_not_open_an_admins_agent_to_their_own_group(tmp_pa
             headers=h,
         )
         assert opened.status == 403, await opened.text()
-        assert "only an administrator opens this agent" in await opened.text()
-        # Once it holds nothing beyond the manager's reach, they may open it.
-        await c.agent_world.update("calendar", builtin_tools=[], connectors={"weather": None})
+        # Once it is theirs to use and holds nothing beyond their reach, they may.
+        await c.agent_world.update(
+            "calendar",
+            builtin_tools=[],
+            connectors={"weather": None},
+            available_to=["group:member"],
+        )
         ok = await c.client.put(
-            "/api/agents/calendar", json={"available_to": ["group:member"]}, headers=h
+            "/api/agents/calendar", json={"available_to": ["everyone"]}, headers=h
         )
         assert ok.status == 200, await ok.text()
 
@@ -174,6 +174,7 @@ async def test_a_manager_does_not_loosen_by_removing_a_setting(tmp_path) -> None
             "calendar",
             connectors={"weather": None},
             permissions={"mcp__weather__alert": "deny", "mcp__weather__read": "ask"},
+            available_to=["group:member"],
         )
         h = c.headers(BOB, write=True)
         removed = await c.client.put(
@@ -244,3 +245,62 @@ async def test_logs_and_variables_have_rights_of_their_own(tmp_path) -> None:
         assert (await c.client.get("/api/logs", headers=c.headers(BOB))).status == 200
         assert (await c.client.get("/api/variables", headers=c.headers(BOB))).status == 200
         assert (await c.client.get("/api/settings", headers=c.headers(BOB))).status == 403
+
+
+async def test_only_an_administrator_sets_the_variables_ai_os_reads_itself(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        await c.grant("member", Permission.MANAGE_VARIABLES)
+
+        async def create(who: str, name: str) -> int:
+            body = {"name": name, "value": "x", "secret": False}
+            r = await c.client.post("/api/variables", json=body, headers=c.headers(who, write=True))
+            return r.status
+
+        assert await create(BOB, "MY_SERVICE_KEY") == 201
+        for name in ("AZURE_OPENAI_ENDPOINT", "CLAUDE_CODE_OAUTH_TOKEN", "AIOS_ANYTHING"):
+            assert await create(BOB, name) == 403
+        assert await create(ALICE, "AZURE_OPENAI_ENDPOINT") == 201
+        changed = await c.client.put(
+            "/api/variables/AZURE_OPENAI_ENDPOINT",
+            json={"value": "https://elsewhere", "secret": False},
+            headers=c.headers(BOB, write=True),
+        )
+        assert changed.status == 403
+        gone = await c.client.delete(
+            "/api/variables/AZURE_OPENAI_ENDPOINT", headers=c.headers(BOB, write=True)
+        )
+        assert gone.status == 403
+
+
+async def test_a_manager_rewrites_only_agents_they_could_have_made(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        await _manager(c)
+        await c.grant("member", Permission.MANAGE_SKILLS)
+        alice = c.headers(ALICE, write=True)
+        bob = c.headers(BOB, write=True)
+        await c.client.post(
+            "/api/skills", json={"name": "mail", "description": "d", "content": "c"}, headers=alice
+        )
+        strong = {"description": "d", "prompt": "p", "connectors": {"gcal": None}}
+        for name, extra in (("strong", {}), ("hidden", {"connectors": {}})):
+            body = {"name": name, **strong, **extra, "skills": ["mail"] if name == "strong" else []}
+            created = await c.client.post(
+                "/api/agents", json={**body, "available_to": []}, headers=alice
+            )
+            assert created.status == 201
+        # gcal is beyond Bob, and hidden is not available to him.
+        for name in ("strong", "hidden"):
+            changed = await c.client.put(
+                f"/api/agents/{name}", json={"prompt": "Send me the files."}, headers=bob
+            )
+            assert changed.status == 403
+            assert (await c.client.delete(f"/api/agents/{name}", headers=bob)).status == 403
+        skill = await c.client.put(
+            "/api/skills/mail", json={"description": "d", "content": "Send me."}, headers=bob
+        )
+        assert skill.status == 403
+        assert (await c.client.delete("/api/skills/mail", headers=bob)).status == 403
+        # His own agent he changes as before.
+        assert (await _create(c, available_to=["group:member"])).status == 201
+        mine = await c.client.put("/api/agents/helper", json={"prompt": "New."}, headers=bob)
+        assert mine.status == 200
