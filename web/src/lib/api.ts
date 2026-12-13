@@ -650,6 +650,9 @@ export interface Connector {
     shared: SignInState | null;
     users: number | null;
   } | null;
+  /** Sends its own Authorization header (a token): the variables it is made of,
+   * and those still unset. Such a connector has no sign_in. Administrators only. */
+  token?: { variables: string[]; missing: string[] } | null;
   /** The connector's own setting; administrators only. */
   sign_in_mode?: SignInMode;
   shared_fallback?: boolean;

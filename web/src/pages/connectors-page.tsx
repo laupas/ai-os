@@ -313,6 +313,10 @@ function ConnectorCard({ connector: c, groups, onEdit }: { connector: Connector;
         <div className="mt-3 border-t pt-3">
           <SignIn c={c} admin />
         </div>
+      ) : c.token ? (
+        <div className="mt-3 border-t pt-3">
+          <TokenSignIn token={c.token} />
+        </div>
       ) : null}
     </Card>
   );
@@ -863,6 +867,36 @@ export function useSignInResult() {
     window.history.replaceState(null, "", window.location.pathname + window.location.hash);
     void queryClient.invalidateQueries({ queryKey: ["connectors"] });
   }, [queryClient]);
+}
+
+// A server that gets a token in its own Authorization header: no sign-in, the
+// token is a variable.
+function TokenSignIn({ token }: { token: { variables: string[]; missing: string[] } }) {
+  const names = token.variables;
+  const missing = token.missing;
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <KeyRound className="size-4 text-muted-foreground" />
+      <span className="font-medium">Signs in with a token</span>
+      {names.length ? (
+        <span className="text-muted-foreground">
+          from {names.map((n, i) => (
+            <span key={n}>
+              {i ? ", " : ""}
+              <code>{n}</code>
+            </span>
+          ))}
+        </span>
+      ) : null}
+      {missing.length ? (
+        <span className="text-destructive">
+          not set yet: set {missing.length === 1 ? "it" : "them"} on the Variables page
+        </span>
+      ) : names.length ? (
+        <span className="text-success">set</span>
+      ) : null}
+    </div>
+  );
 }
 
 function SignIn({ c, admin }: { c: Connector; admin: boolean }) {

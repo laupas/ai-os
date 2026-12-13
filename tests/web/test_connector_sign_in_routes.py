@@ -167,3 +167,31 @@ async def test_who_signed_in_is_shown_to_that_user_and_the_shared_one_to_admins(
         assert alice["mail"]["sign_in"]["mine"]["account"]["name"] == "Alice A."
         assert alice["homey"]["sign_in"]["shared"]["account"]["name"] == "Service account"
         assert "Bob B." not in str(alice)  # another user's account, even for an admin
+
+
+async def test_a_server_with_its_own_token_header_offers_no_sign_in(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        await _connectors(c)
+        await c.agent_world.connector_store.put(
+            Connector(
+                id="github",
+                config={
+                    "type": "http",
+                    "url": "https://api.example.com/mcp",
+                    "headers": {"authorization": "Bearer ${GH_TEST_TOKEN}"},
+                },
+                available_to=["everyone"],
+            )
+        )
+        admin = await _list(c, ALICE)
+        assert admin["github"]["sign_in"] is None
+        assert admin["github"]["token"] == {
+            "variables": ["GH_TEST_TOKEN"],
+            "missing": ["GH_TEST_TOKEN"],
+        }
+        assert admin["homey"]["token"] is None and admin["homey"]["sign_in"] is not None
+        assert "github" not in await _list(c, BOB)  # nothing for a member to sign in to
+        start = await c.client.post(
+            "/api/connectors/github/start", json={}, headers=c.headers(ALICE)
+        )
+        assert start.status >= 400

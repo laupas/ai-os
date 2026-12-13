@@ -345,6 +345,7 @@ class ConnectorRoutes(WebRoutes):
             # itself is kept here for the edit form.
             "sign_in_mode": connector.sign_in.value,
             "sign_in": self._sign_in(connector, caller),
+            "token": self._token(connector),
             # Referred to as ${NAME} but set neither in the console nor the environment.
             "missing_variables": self._missing(connector),
             "code": self._code_part(connector),
@@ -366,6 +367,16 @@ class ConnectorRoutes(WebRoutes):
         undeclared = [*self._resolver.missing(env), *self._resolver.missing(oauth)]
         required = self._fields.missing(fields) if self._fields else []
         return sorted({*required, *(n for n in undeclared if n not in declared)})
+
+    def _token(self, connector: Connector) -> dict | None:
+        """For a server that gets its own `Authorization` header: the variables that
+        header is made of, and which of them are still unset. Never a value."""
+        header = self._authorizer.own_authorization(connector.id) if self._authorizer else None
+        if header is None:
+            return None
+        names = sorted(self._resolver.references(header)) if self._resolver else []
+        missing = self._resolver.missing(header) if self._resolver else []
+        return {"variables": names, "missing": missing}
 
     def _sign_in(self, connector: Connector, caller: WebCaller) -> dict | None:
         """Whether it can be signed in to, and how: the caller's own sign-in for a

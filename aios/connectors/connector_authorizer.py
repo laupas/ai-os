@@ -73,11 +73,22 @@ class ConnectorAuthorizer:
         return url if isinstance(url, str) and url.startswith("https://") else None
 
     def can_sign_in(self, name: str) -> bool:
-        """A server at an https address, or a code connector with an `oauth:` client."""
+        """A server at an https address that does not send its own `Authorization`
+        header, or a code connector with an `oauth:` client."""
         connector = self._connectors.get(name)
         if connector is not None and CodeConnectors.is_code(connector):
             return self._connectors.signs_in(connector)
-        return self.url_of(name) is not None
+        return self.url_of(name) is not None and self.own_authorization(name) is None
+
+    def own_authorization(self, name: str) -> str | None:
+        """The `Authorization` header the connector sends itself (a token, as
+        `${VAR}`), unfilled: such a server is not signed in to from the console."""
+        connector = self._connectors.get(name)
+        headers = connector.config.get("headers") if connector else None
+        if not isinstance(headers, dict) or CodeConnectors.is_code(connector):
+            return None
+        value = next((v for k, v in headers.items() if str(k).lower() == "authorization"), None)
+        return value if isinstance(value, str) and value.strip() else None
 
     async def start(
         self,
