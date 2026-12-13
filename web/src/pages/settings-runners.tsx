@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, KeyRound, Pencil, Plus, Server, Trash2, X } from "lucide-react";
+import { Copy, House, KeyRound, Pencil, Plus, Server, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AudiencePicker } from "@/components/audience-picker";
@@ -10,9 +10,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
-import { api, type HostAccess, type RunnerInvitation, type RunnerRow, type RunnersData } from "@/lib/api";
+import { api, type HostAccess, type Load, type RunnerInvitation, type RunnerRow, type RunnersData } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { cn } from "@/lib/utils";
+import { ServerTurnsForm } from "./settings-sections";
 
 const ACCESS: Record<HostAccess, string> = {
   sandbox: "sandbox: only the run's own folder, Bash in the sandbox",
@@ -24,8 +25,10 @@ const ACCESS: Record<HostAccess, string> = {
 const listOf = (text: string) => [...new Set(text.split(/[\s,]+/).map((t) => t.trim()).filter(Boolean))];
 const linesOf = (text: string) => text.split("\n").map((t) => t.trim()).filter(Boolean);
 
-/** Runners: computers that run agents for ai-os. An agent runs on one when the
- * runner has every label of the agent's "Runs on". */
+/** Runners: ai-os itself, which runs every turn not placed elsewhere, and the
+ * computers that run agents for it. An agent runs on one when the runner has every
+ * label of the agent's "Runs on"; one that takes overflow also gets general turns
+ * when ai-os has no slot. */
 export function RunnersPanel() {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
@@ -34,7 +37,15 @@ export function RunnersPanel() {
     queryFn: () => api<RunnersData>("GET", "/api/runners"),
     refetchInterval: 10_000,
   });
+  // Only for the counts on ai-os's own row; without the right to view logs it stays empty.
+  const { data: load } = useQuery({
+    queryKey: ["load"],
+    queryFn: () => api<Load>("GET", "/api/load"),
+    refetchInterval: 10_000,
+    retry: false,
+  });
   const [editing, setEditing] = useState<RunnerRow | "new" | null>(null);
+  const [server, setServer] = useState(false);
   const [invitation, setInvitation] = useState<RunnerInvitation | null>(null);
   const [removed, setRemoved] = useState<string | null>(null);
   if (isLoading) return <Loading />;
@@ -79,9 +90,9 @@ export function RunnersPanel() {
         <CardHeader>
           <CardTitle>Runners</CardTitle>
           <CardDescription>
-            Computers that run agents for ai-os, such as your Mac. A runner connects to ai-os itself, so it needs no open port. An agent whose
-            "Runs on" names labels runs on a connected runner that has all of them; without, it runs in ai-os. Runs use the Claude sign-in of
-            this ai-os, sealed for each runner.
+            Where turns run. ai-os itself runs every turn that is not placed elsewhere. Other computers, such as your Mac, connect to ai-os as
+            runners (no open port needed) and take the agents that ask for their labels, and, if they take overflow, general turns when ai-os
+            is full. Runs use the Claude sign-in of this ai-os, sealed for each runner.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -89,6 +100,28 @@ export function RunnersPanel() {
             <Button size="sm" onClick={() => setEditing("new")}>
               <Plus /> Add runner
             </Button>
+          </div>
+          <div className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-start">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
+              <House className="size-4" />
+            </span>
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium">ai-os</span>
+                <Badge variant="success">this server</Badge>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Runs every turn of an agent without "Runs on".
+                {load
+                  ? ` ${load.turns.running.length}/${load.turns.limit} turns${load.turns.waiting.length ? ` · ${load.turns.waiting.length} waiting` : ""}`
+                  : null}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={() => setServer(true)}>
+                <Pencil /> Edit
+              </Button>
+            </div>
           </div>
           {data.runners.length ? (
             data.runners.map((r) => (
@@ -102,6 +135,7 @@ export function RunnersPanel() {
                     {r.online ? <Badge variant="success">online</Badge> : <Badge variant="secondary">{r.joined ? "offline" : "not joined yet"}</Badge>}
                     {r.enabled ? null : <Badge variant="destructive">off</Badge>}
                     <Badge variant="outline">{r.max_host_access}</Badge>
+                    {r.overflow ? <Badge variant="outline">takes overflow</Badge> : null}
                     <Badge variant="outline">{r.owner_id ? `only ${userName(r.owner_id)}` : "shared"}</Badge>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -135,7 +169,7 @@ export function RunnersPanel() {
               </div>
             ))
           ) : (
-            <p className="text-sm text-muted-foreground">No runners yet.</p>
+            <p className="text-sm text-muted-foreground">No other runners yet.</p>
           )}
         </CardContent>
       </Card>
@@ -152,6 +186,27 @@ export function RunnersPanel() {
               }}
             />
           ) : null}
+        </SheetContent>
+      </Sheet>
+      <Sheet open={server} onOpenChange={setServer}>
+        <SheetContent side="right" className="gap-0 overflow-y-auto p-0 sm:max-w-xl">
+          <div className="space-y-4 p-4 md:p-6">
+            <SheetHeader className="p-0">
+              <SheetTitle>ai-os</SheetTitle>
+              <SheetDescription>
+                How many turns this server runs itself, and how long one waits before it overflows to a runner. It has no labels: an agent with
+                "Runs on" always goes to a runner.
+              </SheetDescription>
+            </SheetHeader>
+            {server ? (
+              <ServerTurnsForm
+                onDone={() => {
+                  setServer(false);
+                  void queryClient.invalidateQueries({ queryKey: ["load"] });
+                }}
+              />
+            ) : null}
+          </div>
         </SheetContent>
       </Sheet>
       <Card>
@@ -320,19 +375,43 @@ function RunnerForm({ data, runner, onDone }: { data: RunnersData; runner: Runne
     >
       <SheetHeader className="p-0">
         <SheetTitle>{runner ? runner.name : "Add runner"}</SheetTitle>
-        <SheetDescription>What agents may do on this computer, and for whom.</SheetDescription>
+        <SheetDescription>What runs on this computer, what it may do there, and for whom.</SheetDescription>
       </SheetHeader>
       {runner ? null : (
         <Label>
           Name
-          <Input required pattern="[a-z][a-z0-9-]*" placeholder="lower-case, e.g. pascal-mac" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <Input required pattern="[a-z][a-z0-9-]*" placeholder="lower-case, e.g. my-mac" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         </Label>
       )}
-      <Label>
-        Labels
-        <Input placeholder="e.g. mac, home" value={form.labels} onChange={(e) => setForm({ ...form, labels: e.target.value })} />
-        <Hint>Comma separated. An agent runs here when the runner has every label of its "Runs on"; the name counts as runner:&lt;name&gt;.</Hint>
-      </Label>
+      <fieldset className="space-y-4 rounded-lg border p-4">
+        <legend className="px-1 text-sm font-medium">What runs here</legend>
+        <Label>
+          Labels
+          <Input placeholder="e.g. mac, home" value={form.labels} onChange={(e) => setForm({ ...form, labels: e.target.value })} />
+          <Hint>
+            Agents whose "Runs on" asks for labels run here when this runner has every one of them (comma separated; its name always counts
+            as runner:&lt;name&gt;). They get the access and shared folders set below.
+          </Hint>
+        </Label>
+        <div className="space-y-1">
+          <label className="flex items-center gap-3 text-sm font-medium">
+            <Switch checked={form.overflow} onCheckedChange={(overflow) => setForm({ ...form, overflow })} />
+            Takes overflow
+          </label>
+          <Hint className="block">
+            When ai-os has no free slot (see ai-os on the Runners page), turns of agents without "Runs on" may run here, for the users this
+            runner is open to. Always in the sandbox: no shared folders, no Bash, whatever the access below allows.
+          </Hint>
+        </div>
+        <Label className="w-56">
+          Most runs at the same time
+          <Input type="number" min={1} max={32} value={form.parallel} onChange={(e) => setForm({ ...form, parallel: e.target.value })} />
+          <Hint>
+            Shared by both kinds. When every place is taken, a labelled agent waits or goes to another runner with its labels; overflow goes
+            elsewhere.
+          </Hint>
+        </Label>
+      </fieldset>
       <div className="space-y-2">
         <div className="text-sm font-medium">Whose turns run here</div>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
@@ -389,26 +468,10 @@ function RunnerForm({ data, runner, onDone }: { data: RunnersData; runner: Runne
           onChange={(e) => setForm({ ...form, write: e.target.value })}
         />
       </Label>
-      <div className="flex flex-wrap items-end gap-4">
-        <Label className="w-48">
-          Most runs at the same time
-          <Input type="number" min={1} max={32} value={form.parallel} onChange={(e) => setForm({ ...form, parallel: e.target.value })} />
-        </Label>
-        <label className="flex h-9 items-center gap-3 text-sm font-medium">
-          <Switch checked={form.enabled} onCheckedChange={(enabled) => setForm({ ...form, enabled })} />
-          Enabled
-        </label>
-        <label className="flex h-9 items-center gap-3 text-sm font-medium">
-          <Switch checked={form.overflow} onCheckedChange={(overflow) => setForm({ ...form, overflow })} />
-          Takes overflow
-        </label>
-      </div>
-      <Hint className="block">
-        When this many runs are going, another turn goes to another runner with the labels, or ends with "busy" if there is none.
-      </Hint>
-      <Hint className="block">
-        Takes overflow: when ai-os has no free slot, turns of its other agents may run here, for the users this runner is open to. They run in the sandbox, without the shared folders and without Bash.
-      </Hint>
+      <label className="flex h-9 items-center gap-3 text-sm font-medium">
+        <Switch checked={form.enabled} onCheckedChange={(enabled) => setForm({ ...form, enabled })} />
+        Enabled
+      </label>
       <div className="flex gap-2">
         <Button type="submit" disabled={busy}>
           {runner ? "Save" : "Add and make join command"}

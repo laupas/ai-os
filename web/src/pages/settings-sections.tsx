@@ -453,28 +453,6 @@ function AgentsForm({ section }: { section: Section }) {
         unit="minutes"
         onChange={(s) => set("turn_timeout_seconds", s)}
       />
-      <div className="grid gap-4 sm:grid-cols-2">
-        {(
-          [
-            ["max_parallel_turns", "Turns at once", 1, "Each turn starts a Claude CLI here, which takes memory. More wait for a slot: chats first, then workflow steps, then triggers. Turns on a runner do not count."],
-            ["max_queued_turns", "Turns that may wait", 0, "Beyond this a new turn is refused and a webhook answers 503."],
-            ["overflow_after_seconds", "Overflow after (seconds)", 0, "How long a turn waits for its place (a slot here, or the runner of the conversation's last turn) before it goes to a runner that takes overflow, or to a free slot here."],
-          ] as [string, string, number, string][]
-        ).map(([key, label, min, hint]) => (
-          <Label key={key}>
-            {label}
-            <Input
-              type="number"
-              min={min}
-              className="w-32"
-              placeholder={String(schema.properties[key]?.default ?? "")}
-              value={values[key] === undefined ? "" : String(values[key])}
-              onChange={(e) => set(key, e.target.value === "" ? undefined : Number(e.target.value))}
-            />
-            <Hint>{hint}</Hint>
-          </Label>
-        ))}
-      </div>
       <DurationField
         label="Wait for a busy runner"
         hint="How long a turn for an agent on a runner waits while every fitting runner is busy. A runner that is not connected is not waited for."
@@ -484,6 +462,77 @@ function AgentsForm({ section }: { section: Section }) {
         onChange={(s) => set("runner_wait_seconds", s)}
       />
     </SectionCard>
+  );
+}
+
+// ─── ai-os's own turns (shown on Runners) ──────────────────────────────────
+
+const SERVER_FIELDS: [string, string, number, string][] = [
+  ["max_parallel_turns", "Turns at once", 1, "Each turn starts a Claude CLI on this server, which takes memory. More wait for a slot: chats first, then workflow steps, then triggers. Turns on a runner do not count."],
+  ["max_queued_turns", "Turns that may wait", 0, "Beyond this a new turn is refused and a webhook answers 503."],
+  ["overflow_after_seconds", "Overflow after (seconds)", 0, "How long a turn waits for its place (a slot here, or the runner of its conversation's last turn) before it goes to a runner that takes overflow, or to the first free slot here."],
+];
+
+/** How many turns ai-os runs itself, and when they overflow: three keys of the
+ * `agent` section, saved with the rest of it untouched. Applies from the next turn. */
+export function ServerTurnsForm({ onDone }: { onDone: () => void }) {
+  return <Loaded>{(s) => <ServerTurnsFields section={s.agent} onDone={onDone} />}</Loaded>;
+}
+
+function ServerTurnsFields({ section, onDone }: { section: Section; onDone: () => void }) {
+  const queryClient = useQueryClient();
+  const initial = isPlain(section.value) ? section.value : {};
+  const [values, setValues] = useState<Values>(initial);
+  const [busy, setBusy] = useState(false);
+  const schema = section.schema.$ref ? section.schema.$defs[String(section.schema.$ref).split("/").pop()!] : section.schema;
+  const set = (key: string, value: number | undefined) =>
+    setValues((v) => {
+      const next = { ...v };
+      if (value === undefined) delete next[key];
+      else next[key] = value;
+      return next;
+    });
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api("PUT", "/api/settings/sections/agent", { value: Object.keys(values).length ? values : null });
+      void queryClient.invalidateQueries({ queryKey: ["settings-sections"] });
+      void queryClient.invalidateQueries({ queryKey: ["settings"] });
+      toast.success("Saved and committed. Applies from the next turn.");
+      onDone();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      {SERVER_FIELDS.map(([key, label, min, hint]) => (
+        <Label key={key}>
+          {label}
+          <Input
+            type="number"
+            min={min}
+            step="any"
+            className="w-32"
+            placeholder={String(schema.properties[key]?.default ?? "")}
+            value={values[key] === undefined ? "" : String(values[key])}
+            onChange={(e) => set(key, e.target.value === "" ? undefined : Number(e.target.value))}
+          />
+          <Hint>{hint}</Hint>
+        </Label>
+      ))}
+      <Button type="submit" disabled={busy || JSON.stringify(values) === JSON.stringify(initial)}>
+        <Save /> Save
+      </Button>
+    </form>
   );
 }
 
