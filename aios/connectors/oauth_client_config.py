@@ -18,3 +18,7 @@ class OAuthClientConfig(BaseModel):
     scopes: list[str] = []
     params: dict[str, str] = {}
     """Extra authorization parameters, e.g. Google's `access_type: offline`."""
+    pkce: bool = True
+    """False for a provider that fails a confidential client's sign-in once it sees
+    PKCE (LinkedIn: "Client authentication failed"). The single-use `state` still
+    ties the return to the sign-in that was started."""

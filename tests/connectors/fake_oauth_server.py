@@ -21,7 +21,7 @@ class FakeOAuthServer:
     the person signing in and returns the code the browser would carry back."""
 
     def __init__(self) -> None:
-        self.codes: dict[str, str] = {}
+        self.codes: dict[str, str | None] = {}
         self.refreshes = 0
         self.requests = 0
         app = web.Application()
@@ -35,7 +35,7 @@ class FakeOAuthServer:
     def url(self) -> str:
         return str(self.server.make_url("")).rstrip("/")
 
-    def authorize(self, challenge: str) -> str:
+    def authorize(self, challenge: str | None) -> str:
         code = f"code-{len(self.codes)}"
         self.codes[code] = challenge
         return code
@@ -69,10 +69,17 @@ class FakeOAuthServer:
             return web.json_response(
                 {"access_token": f"access-r{self.refreshes}", "expires_in": 3600}
             )
-        challenge = self.codes.pop(str(form["code"]), None)
-        digest = hashlib.sha256(str(form["code_verifier"]).encode()).digest()
-        if challenge != base64.urlsafe_b64encode(digest).decode().rstrip("="):
+        challenge = self.codes.pop(str(form["code"]), "unknown code")
+        verifier = form.get("code_verifier")
+        if challenge is None:  # issued without PKCE: a verifier fails it, as at LinkedIn
+            if verifier is not None:
+                return web.json_response({"error": "invalid_client"}, status=401)
+        elif verifier is None:
             return web.json_response({"error": "invalid_grant"}, status=400)
+        else:
+            digest = hashlib.sha256(str(verifier).encode()).digest()
+            if challenge != base64.urlsafe_b64encode(digest).decode().rstrip("="):
+                return web.json_response({"error": "invalid_grant"}, status=400)
         return web.json_response(
             {
                 "access_token": "access-1",

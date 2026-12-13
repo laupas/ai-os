@@ -123,6 +123,7 @@ class ConnectorAuthorizer:
             )
             client_id, client_secret = configured.client_id, configured.client_secret
             method = configured.auth_method
+            pkce = configured.pkce
         verifier = secrets.token_urlsafe(48)
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
         state = secrets.token_urlsafe(24)
@@ -133,6 +134,7 @@ class ConnectorAuthorizer:
             user_name=user_name,
             for_user=user_id if own_account else None,
             verifier=verifier,
+            pkce=pkce,
             redirect_uri=redirect_uri,
             metadata=meta,
             client_id=client_id,
@@ -212,7 +214,7 @@ class ConnectorAuthorizer:
                 "grant_type": "authorization_code",
                 "code": code,
                 "redirect_uri": pending.redirect_uri,
-                "code_verifier": pending.verifier,
+                **({"code_verifier": pending.verifier} if pending.pkce else {}),
                 **({"resource": pending.metadata.resource} if pending.metadata.resource else {}),
             },
             pending.client_id,

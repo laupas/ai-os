@@ -374,6 +374,7 @@ function ConnectorForm({
   const [authMethod, setAuthMethod] = useState(String(oauth.auth_method ?? "client_secret_post"));
   const [scopes, setScopes] = useState(Array.isArray(oauth.scopes) ? oauth.scopes.join("\n") : "");
   const [params, setParams] = useState(toLines(oauth.params, "="));
+  const [pkce, setPkce] = useState(oauth.pkce !== false);
   const [signInMode, setSignInMode] = useState<SignInMode>(c?.sign_in_mode ?? "shared");
   const [fallback, setFallback] = useState(c?.shared_fallback ?? false);
   const [available, setAvailable] = useState<string[] | null>(c?.available_to ?? null);
@@ -381,6 +382,7 @@ function ConnectorForm({
     setAuthUrl(GOOGLE.authorization_endpoint);
     setTokenUrl(GOOGLE.token_endpoint);
     setAuthMethod("client_secret_post");
+    setPkce(true);
     setParams(toLines(GOOGLE.params, "="));
     if (!clientId) setClientId("${GOOGLE_CLIENT_ID}");
     if (!clientSecret) setClientSecret("${GOOGLE_CLIENT_SECRET}");
@@ -452,6 +454,10 @@ function ConnectorForm({
               <option value="none">None (public client)</option>
             </NativeSelect>
           </Label>
+          <label className="flex items-center gap-3 text-sm font-medium">
+            <Switch checked={pkce} onCheckedChange={setPkce} /> PKCE
+          </label>
+          <Hint>Leave it on. Off only for a provider whose sign-in fails with it, such as LinkedIn ("Client authentication failed").</Hint>
           <Label>
             Scopes, one per line
             <Textarea rows={3} spellCheck={false} className="font-mono text-xs md:text-xs" value={scopes} onChange={(e) => setScopes(e.target.value)} placeholder="https://www.googleapis.com/auth/contacts.readonly" />
@@ -513,6 +519,7 @@ function ConnectorForm({
     if (list.length) own.scopes = list;
     const extra = fromLines(params, "=");
     if (Object.keys(extra).length) own.params = extra;
+    if (!pkce) own.pkce = false;
     return own;
   };
   const switchRaw = (on: boolean) => {

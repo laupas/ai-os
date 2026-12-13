@@ -15,6 +15,8 @@ class PendingSignIn(BaseModel):
     for_user: str | None = None
     """Whose account it signs in: the starter's own, or None for the shared one."""
     verifier: str
+    pkce: bool = True
+    """Whether the code challenge went out, so the verifier goes with the code."""
     redirect_uri: str
     metadata: OAuthMetadata
     client_id: str

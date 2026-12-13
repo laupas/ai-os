@@ -1221,6 +1221,9 @@ it. A connector does nothing until an agent is granted it.
   `/api/oauth/callback` as its redirect URI; `access_type: offline` is what gets a
   refresh token. Gmail and Calendar also need the Cloud project enrolled in the
   Workspace Developer Preview, or every tool call answers that it is not.
+  `pkce: false` leaves out PKCE (the code challenge and verifier) for a provider
+  whose token step fails with it, such as LinkedIn ("Client authentication
+  failed"); the console's form calls it **PKCE**. The `state` check stays.
 - **Whose account** a sign-in is, is set per connector (`sign_in` beside `config`):
   - `shared` (the default): one account for everybody, signed in by an
     administrator. Right for a household device such as Homey.

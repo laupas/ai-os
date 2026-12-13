@@ -141,6 +141,35 @@ async def test_a_connector_with_its_own_client_skips_discovery_and_registration(
         await oauth.server.close()
 
 
+async def test_an_own_client_signs_in_without_pkce_when_told(tmp_path, monkeypatch) -> None:
+    oauth, w, tokens, _, authorizer = await _world(tmp_path)
+    try:
+        config = {
+            "type": "http",
+            "url": "https://mcp.example.com/mcp/v1",
+            "oauth": {
+                "authorization_endpoint": "https://www.linkedin.example/oauth/v2/authorization",
+                "token_endpoint": f"{oauth.url}/oauth2/token",
+                "client_id": "cid",
+                "client_secret": "${CLIENT_SECRET}",
+                "auth_method": "client_secret_basic",
+                "pkce": False,
+            },
+        }
+        await w.connector_store.put(Connector(id="linkedin", config=config))
+        monkeypatch.setenv("CLIENT_SECRET", "secret")
+        url = await authorizer.start("linkedin", "alice", REDIRECT)
+        query = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
+        assert "code_challenge" not in query and "code_challenge_method" not in query
+        assert query["state"]
+        code = oauth.authorize(None)  # the fake fails a verifier on such a code
+        assert (await authorizer.finish(query["state"], code, "alice")).connector == "linkedin"
+        token = tokens.shared("linkedin")
+        assert token is not None and token.access_token == "access-1"
+    finally:
+        await oauth.server.close()
+
+
 async def test_the_sign_in_of_a_disabled_connector_is_not_renewed(tmp_path) -> None:
     oauth, w, tokens, _, authorizer = await _world(tmp_path)
     try:
