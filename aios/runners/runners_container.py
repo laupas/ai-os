@@ -1,5 +1,6 @@
 from dependency_injector import containers, providers
 
+from aios.engine.session_files import SessionFiles
 from aios.runners.credential_sealer import CredentialSealer
 from aios.runners.runner_join import RunnerJoin
 from aios.runners.runner_placement import RunnerPlacement
@@ -18,6 +19,10 @@ class RunnersContainer(containers.DeclarativeContainer):
     clock = providers.Dependency()
     skills_dir = providers.Dependency()
     wait_seconds = providers.Dependency(default=lambda: 0)  # a getter
+    claude_dir = providers.Dependency(default=None)
+    repo_dir = providers.Dependency()
+
+    sessions = providers.Singleton(SessionFiles, config_dir=claude_dir, cwd=repo_dir)
 
     registry = providers.Singleton(RunnerRegistry)
     selector = providers.Singleton(
@@ -35,4 +40,5 @@ class RunnersContainer(containers.DeclarativeContainer):
         selector=selector,
         sealer=sealer,
         skills=providers.Singleton(SkillBundle, skills_dir=skills_dir),
+        sessions=sessions,
     )

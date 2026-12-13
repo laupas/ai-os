@@ -45,7 +45,8 @@ class StorageContainer(containers.DeclarativeContainer):
     """Stores and collections. A new kind of stored data is one definition and one
     collection provider here, plus an entry in `registry`.
 
-    Configuration (agents, skills, connectors, triggers, roles, webhooks, embeds) is kept as
+    Configuration (agents, skills, connectors, triggers, roles, webhooks, embeds,
+    runners) is kept as
     files in the git repository `config_dir`; everything else as JSON documents in `data_dir`.
     """
 
@@ -70,14 +71,6 @@ class StorageContainer(containers.DeclarativeContainer):
             **{
                 # Field names only: who changed whose password, never the hash.
                 "web-passwords": providers.Object(AuditPolicy()),
-                # Field names only: the hashes and key change when a runner joins.
-                "runners": providers.Object(
-                    AuditPolicy(
-                        ignored_fields=frozenset(
-                            {"token_sha256", "join_sha256", "join_expires_at", "public_key"}
-                        )
-                    )
-                ),
                 "git-remotes": providers.Object(
                     AuditPolicy(ignored_fields=frozenset({"updated_at", "updated_by"}))
                 ),
@@ -117,9 +110,22 @@ class StorageContainer(containers.DeclarativeContainer):
             webhooks=providers.Singleton(YamlLayout, "webhooks"),
             embeds=providers.Singleton(YamlLayout, "embeds"),
             workflows=providers.Singleton(YamlLayout, "workflows"),
+            runners=providers.Singleton(YamlLayout, "runners"),
         ),
         state=document_store,
-        runtime_fields={"triggers": ["last_fired_at"]},
+        runtime_fields={
+            "triggers": ["last_fired_at"],
+            # What a runner's joining sets is its computer's, not configuration:
+            # it stays in the data dir, and a runner that never joined on this
+            # installation has none of it.
+            "runners": [
+                "token_sha256",
+                "public_key",
+                "join_sha256",
+                "join_expires_at",
+                "joined_at",
+            ],
+        },
     )
     # Those whose access `permissions` may set (`data:<name>`), checked per call
     # (`PermissionSettings`); their own access is the default.
@@ -338,7 +344,7 @@ class StorageContainer(containers.DeclarativeContainer):
     approvals = providers.Singleton(
         Collection, definition=approvals_definition, store=document_store
     )
-    runners = providers.Singleton(Collection, definition=runners_definition, store=settings_store)
+    runners = providers.Singleton(Collection, definition=runners_definition, store=config_store)
     remote_sessions = providers.Singleton(
         Collection, definition=remote_sessions_definition, store=document_store
     )

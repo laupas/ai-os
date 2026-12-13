@@ -20,6 +20,7 @@ from aios.engine.system_prompt_builder import SystemPromptBuilder
 from aios.engine.tool_permission_gate import ToolPermissionGate
 from aios.engine.turn_deadline import TurnDeadline
 from aios.engine.turn_request import TurnRequest
+from aios.entities.runners.host_access import HostAccess
 from aios.tools.aios_tool_server import AiosToolServer
 from aios.tools.tool_context import ToolContext
 from aios.tools.tool_permits import ToolPermits
@@ -58,9 +59,10 @@ class ClaudeOptionsFactory:
     call without `subagent_type` got general-purpose and failed that way; now the CLI
     answers it with the agents that are there.
 
-    On a runner (`host`), the turn hands no work on: subagents would run on that
-    computer under the same scope. The connectors, with their secrets and
-    sign-ins, stay here: the agent's own are relayed (`ConnectorRelay`), and run in
+    On a runner (`host`), subagents would run on that computer under the turn's
+    one scope, so the turn hands work on only in the sandbox, where that scope
+    gives them nothing beyond its folder. The connectors, with their secrets and
+    sign-ins, stay here: the turn's agents' own are relayed (`ConnectorRelay`), and run in
     this process like ai-os's own tools, whatever computer the CLI runs on. It gets
     Bash when its scope offers it.
     """
@@ -131,9 +133,15 @@ class ClaudeOptionsFactory:
         tools = list(config.builtin_tools)
         permits = ToolPermits()
         if host is not None:
-            servers = self._relayed(main.connectors, servers, permits)
-            delegating = False
-            tools = [t for t in tools if t not in DELEGATE_TOOLS]
+            # Subagents run on the runner too, under the turn's one scope: only in
+            # the sandbox, where that scope gives them nothing they lack here.
+            delegating = delegating and host.scope.access is HostAccess.SANDBOX
+            granted = set(main.connectors)
+            if delegating:
+                granted |= {c for d in self._definitions.delegates_for(user) for c in d.connectors}
+            servers = self._relayed(granted, servers, permits)
+            if not delegating:
+                tools = [t for t in tools if t not in DELEGATE_TOOLS]
             if host.scope.shell:
                 tools += list(HOST_TOOLS)
         agents = self._definitions.build(user) if delegating else {}
@@ -170,10 +178,11 @@ class ClaudeOptionsFactory:
         return host.adapt(options) if host is not None else options
 
     def _relayed(
-        self, granted: dict[str, Any], servers: dict[str, Any], permits: ToolPermits
+        self, granted: set[str], servers: dict[str, Any], permits: ToolPermits
     ) -> dict[str, Any]:
-        """The connectors granted to the agent on a runner, each as a relay; none
-        without one. No other agent runs there, so no other connector is needed."""
+        """The connectors granted to the agents of a turn on a runner (its main
+        agent, and its subagents where they run there too), each as a relay; none
+        without one."""
         if self._relay is None:
             return {}
         return {

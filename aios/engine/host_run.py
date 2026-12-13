@@ -26,3 +26,8 @@ class HostRun(ABC):
 
     @abstractmethod
     def transport(self, options: ClaudeAgentOptions) -> Transport: ...
+
+    async def keep_session(self, session_id: str | None) -> None:
+        """After the turn: brings the session's transcript back to ai-os, so the
+        next turn may resume it anywhere. Nothing to do where it ran here."""
+        return

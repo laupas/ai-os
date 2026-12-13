@@ -51,6 +51,7 @@ async def _options(  # type: ignore[no-untyped-def]
     auth: str = "subscription",
     host: HostRun | None = None,
     relay: ConnectorRelay | None = None,
+    helper: bool = False,
 ):
     w = AgentWorld(tmp_path)
     await w.add_gcal()
@@ -58,6 +59,16 @@ async def _options(  # type: ignore[no-untyped-def]
     await w.agents.save(
         Agent(id="local", description="d", prompt="p", runs_on=["mac"], connectors={"gcal": None})
     )
+    if helper:
+        await w.agents.save(
+            Agent(
+                id="helper",
+                description="d",
+                prompt="p",
+                connectors={"drive": None},
+                available_to=["everyone"],
+            )
+        )
     world = await World().setup()
     memories: Collection[Memory] = Collection(
         CollectionDefinition(name="memories", entity=Memory), InMemoryDocumentStore()
@@ -104,9 +115,12 @@ class _SamePaths(HostPaths):
 class _Host(HostRun):
     """A runner that keeps the options as they are."""
 
+    def __init__(self, access: HostAccess = HostAccess.SANDBOX) -> None:
+        self._access = access
+
     @property
     def scope(self) -> HostScope:
-        return HostScope(runner="mac", access=HostAccess.SANDBOX, workdir="/w")
+        return HostScope(runner="mac", access=self._access, workdir="/w")
 
     @property
     def paths(self) -> HostPaths:
@@ -181,3 +195,18 @@ async def test_the_cli_gets_only_the_credential_agent_auth_names(tmp_path) -> No
     api_key = (await _options(tmp_path / "a", None, "api_key")).env
     assert api_key["ANTHROPIC_API_KEY"] == "key"
     assert api_key["CLAUDE_CODE_OAUTH_TOKEN"] == ""
+
+
+async def test_in_the_sandbox_on_a_runner_the_orchestrator_still_hands_work_on(tmp_path) -> None:
+    relay = ConnectorRelay(ConnectorClientOpener())
+    options = await _options(tmp_path, None, host=_Host(), relay=relay, helper=True)
+    assert "helper" in options.agents  # type: ignore[operator]
+    assert "drive" in options.mcp_servers  # type: ignore[operator]  # the helper's, relayed
+    assert options.mcp_servers["drive"]["type"] == "sdk"  # type: ignore[index]
+
+    (tmp_path / "w").mkdir()
+    wider = await _options(
+        tmp_path / "w", None, host=_Host(HostAccess.FILES), relay=relay, helper=True
+    )
+    assert wider.agents == {}  # they would share the turn's wider scope
+    assert "drive" not in wider.mcp_servers  # type: ignore[operator]

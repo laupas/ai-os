@@ -1,10 +1,12 @@
 import json
+from dataclasses import replace as dataclasses_replace
 from pathlib import Path
 
 from aios_runner.credential_opener import CredentialOpener
 from claude_agent_sdk import ClaudeAgentOptions
 
 from aios.approvals.host_scope import HostScope
+from aios.engine.session_files import SessionFiles
 from aios.entities.runners.host_access import HostAccess
 from aios.entities.runners.runner import Runner
 from aios.runners.credential_sealer import CredentialSealer
@@ -127,3 +129,61 @@ async def test_the_agent_is_told_it_runs_on_the_runner(tmp_path) -> None:
     assert prompt.startswith("You help.")
     assert "You run on the computer `mac` (Darwin arm64)" in prompt
     assert "`/tmp/w/k`" in prompt and "sandbox" in prompt
+
+
+SID = "0b1c2d3e-0000-4000-8000-000000000001"
+
+
+def _carrying(
+    tmp_path: Path, public_key: str, answer
+) -> tuple[RunnerHostRun, FakeLink, SessionFiles]:  # type: ignore[no-untyped-def]
+    sessions = SessionFiles(tmp_path / "claude", tmp_path / "app")
+    fake = FakeLink(features=["sessions"], answer=answer)
+    scope = HostScope(runner="mac", access=HostAccess.SANDBOX, workdir="/tmp/w/k")
+    run = RunnerHostRun(
+        Runner(id="mac", public_key=public_key),
+        fake.link,
+        scope,
+        "k",
+        CredentialSealer(),
+        SkillBundle(tmp_path / "skills"),
+        "0.2.187",
+        sessions=sessions,
+    )
+    return run, fake, sessions
+
+
+async def test_the_session_goes_along_and_comes_back(tmp_path) -> None:
+    _, public = CredentialOpener.new_key()
+    later = {f"{SID}.jsonl": "dHdvCg=="}  # "two"
+    run, fake, sessions = _carrying(tmp_path, public, lambda m: {"files": later})
+    sessions.write(SID, {f"{SID}.jsonl": "b25lCg=="})  # "one"
+    options = run.adapt(dataclasses_replace(_options(), resume=SID))
+    await run.transport(options).connect()
+    [start] = fake.sent
+    assert start["session"] == {"id": SID, "files": {f"{SID}.jsonl": "b25lCg=="}}
+
+    await run.keep_session(SID)
+    assert fake.sent[-1]["type"] == "session" and fake.sent[-1]["key"] == "k"
+    assert sessions.read(SID) == later
+
+
+async def test_a_session_that_cannot_come_back_is_dropped_here(tmp_path) -> None:
+    _, public = CredentialOpener.new_key()
+    run, fake, sessions = _carrying(tmp_path, public, lambda m: {"error": "gone"})
+    sessions.write(SID, {f"{SID}.jsonl": "b25lCg=="})
+    await run.keep_session(SID)
+    assert sessions.read(SID) is None  # behind the runner's: not to be resumed
+
+    options = run.adapt(dataclasses_replace(_options(), resume=SID))
+    await run.transport(options).connect()
+    assert fake.sent[-1]["session"] == {"id": SID, "files": None}  # the runner drops its own
+
+
+async def test_a_runner_without_sessions_gets_none_and_is_not_asked(tmp_path) -> None:
+    _, public = CredentialOpener.new_key()
+    run, fake = _run(tmp_path, HostAccess.SANDBOX, public)
+    options = run.adapt(dataclasses_replace(_options(), resume=SID))
+    await run.transport(options).connect()
+    await run.keep_session(SID)
+    assert [m["type"] for m in fake.sent] == ["start"] and "session" not in fake.sent[0]

@@ -45,6 +45,11 @@ class AgentConfig(BaseModel):
     """Turns that may wait for a slot; beyond that a new turn is refused, and a
     webhook answers 503. Applies at once."""
 
+    overflow_after_seconds: float = Field(10, ge=0)
+    """How long a turn waits for its place (a slot here, or the runner its last
+    turn ran on) before it goes to another: a runner that takes overflow, or a
+    free slot here. Applies at once."""
+
     runner_wait_seconds: int = Field(300, ge=0)
     """How long a turn for an agent on a runner waits while every fitting runner is
     busy before it gives up. A runner that is not connected is not waited for."""

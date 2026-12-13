@@ -24,6 +24,14 @@ class TurnRequest(BaseModel):
     """The trigger that started the turn, if one did."""
     workflow: str | None = None
     """The workflow the turn is a step of, if it is one."""
+    own_history: bool = True
+    """The conversation's recorded messages are this agent's own, so a turn that
+    cannot resume its session may start from them. False for work handed to
+    another agent in the same conversation (`run_remote_agent`)."""
+    overflow_to: str | None = None
+    """The runner that takes this turn as overflow, its place already reserved
+    under `overflow_run`; None where it runs as its agent says."""
+    overflow_run: str | None = None
     queued_seconds: float = 0.0
     """How long it waited for a slot before it started."""
     slot: TurnSlot | None = Field(default=None, exclude=True)

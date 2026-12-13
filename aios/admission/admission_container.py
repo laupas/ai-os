@@ -22,7 +22,15 @@ class AdmissionContainer(containers.DeclarativeContainer):
         max_queued=providers.Callable(lambda c: lambda: c().max_queued_turns, agent_config),
     )
     engine_with_admission = providers.Singleton(
-        AdmittingAgentEngine, inner=engine, admission=admission, agents=agents, clock=clock
+        AdmittingAgentEngine,
+        inner=engine,
+        admission=admission,
+        agents=agents,
+        clock=clock,
+        selector=runner_selector,
+        overflow_after=providers.Callable(
+            lambda c: lambda: c().overflow_after_seconds, agent_config
+        ),
     )
     load_board = providers.Singleton(
         LoadBoard,

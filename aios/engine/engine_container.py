@@ -6,6 +6,7 @@ from aios.engine.claude_cli_sign_in_check import ClaudeCliSignInCheck
 from aios.engine.claude_connector_probe import ClaudeConnectorProbe
 from aios.engine.claude_credentials import ClaudeCredentials
 from aios.engine.claude_options_factory import ClaudeOptionsFactory
+from aios.engine.conversation_history import ConversationHistory
 from aios.engine.memory_prompt_section import MemoryPromptSection
 from aios.engine.progress_stream_mapper import ProgressStreamMapper
 from aios.engine.system_prompt_builder import SystemPromptBuilder
@@ -34,6 +35,7 @@ class EngineContainer(containers.DeclarativeContainer):
     registry = providers.Dependency(default=None)
     sign_in_links = providers.Dependency(default=None)
     relay = providers.Dependency(default=None)  # connectors for turns on a runner
+    recorder = providers.Dependency(default=None)  # for a session that is gone
 
     credentials = providers.Singleton(
         ClaudeCredentials,
@@ -96,4 +98,7 @@ class EngineContainer(containers.DeclarativeContainer):
         ),
         board=board,
         placement=placement,
+        history=providers.Callable(
+            lambda r: ConversationHistory(r) if r is not None else None, recorder
+        ),
     )

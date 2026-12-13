@@ -46,13 +46,19 @@ class CliProcess:
         return found
 
     @staticmethod
+    def config_dir() -> Path:
+        """Where the CLI keeps its state here, sessions included (`CLAUDE_CONFIG_DIR`)."""
+        config = Path.home() / ".aios-runner" / "claude"
+        config.mkdir(mode=0o700, parents=True, exist_ok=True)
+        return config
+
+    @staticmethod
     def environment(sandboxed: bool, extra: dict[str, str]) -> dict[str, str]:
         if sandboxed:
             base = {k: v for k, v in os.environ.items() if k in PLAIN_ENV}
         else:
             base = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
-        config = Path.home() / ".aios-runner" / "claude"
-        config.mkdir(mode=0o700, parents=True, exist_ok=True)
+        config = CliProcess.config_dir()
         return {**base, **extra, "CLAUDE_CONFIG_DIR": str(config)}
 
     async def start(self, args: list[str], env: dict[str, str], cwd: Path) -> None:

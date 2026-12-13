@@ -16,4 +16,5 @@ class RunnerRequest(BaseModel):
     read_roots: list[str] = []
     write_roots: list[str] = []
     max_parallel: int = Field(default=4, ge=1, le=32)
+    overflow: bool = False
     enabled: bool = True

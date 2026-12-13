@@ -17,6 +17,9 @@ class Conversation(BaseModel):
     participants: list[str] = []
     bindings: list[ChannelBinding] = []
     agent_session_id: str | None = None
+    last_host: str | None = None
+    """The runner its last turn ran on; None for ai-os itself. The next turn
+    tries there first."""
     agent: str | None = None
     """The agent that answers here instead of the orchestrator. Set when the
     conversation starts and kept, since its session belongs to that agent."""

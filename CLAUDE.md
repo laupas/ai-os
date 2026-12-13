@@ -34,8 +34,8 @@ Read `README.md` for what ai-os is. This file is the rules for changing it.
   `agent.builtin_tools`, and never Bash: the process environment holds secrets.
 - A runner (`aios/runners/`, client in `runner/`) runs only the Claude CLI; the SDK
   client, `can_use_tool` and ai-os's tools stay here (`RemoteCliTransport`). Keep it
-  that way: no decision is ever made on a runner. A turn there loses its subagents
-  and every connector config (`RunnerHostRun.adapt`); the agent's own connectors run
+  that way: no decision is ever made on a runner. A turn there keeps its subagents
+  only with `sandbox` access (they would share its scope), and loses every connector config (`RunnerHostRun.adapt`); the agent's own connectors run
   here and reach it only through `ConnectorRelay`, so no secret or sign-in leaves
   ai-os. It gets Bash only from `HostScope`, and its
   file paths are resolved on the runner before `HostAccessRule` checks them. The
@@ -45,6 +45,18 @@ Read `README.md` for what ai-os is. This file is the rules for changing it.
   would otherwise run whatever `mcp_message` it sends. Who
   may use a runner is its owner or, if shared, `available_to` (none: administrators);
   `runs_on` and `host_access` are for administrators only (`AgentEditScope`).
+  A runner's settings are configuration (`runners/<name>.yaml`); its token hash,
+  key and join token are runtime fields kept in the data dir (`GitDocumentStore`
+  `runtime_fields`), and the same names in a file are ignored.
+- A runner with `overflow` takes turns of agents without `runs_on` when ai-os has
+  no slot after `agent.overflow_after_seconds` (`AdmittingAgentEngine`), for the
+  users it is open to, always as `sandbox` with no shared folders and no Bash. A
+  conversation's next turn tries the place of its last one first (`last_host`).
+- A session's CLI transcript is kept in ai-os (`SessionFiles`, the CLI's own folder
+  for `/app`): a turn on a runner takes it along and brings it back afterwards, so
+  the next turn resumes it on any computer. One that cannot come back is dropped
+  here, never resumed behind. A session that cannot be resumed starts anew from
+  the recorded messages (`ConversationHistory`), which depends on no agent program.
 - The file tools reach only `files.read_roots` / `files.write_roots` (`FileAccessRule`
   resolves symlinks and `..`, and refuses a search without a path). Never add `/data`
   or `/app` there.

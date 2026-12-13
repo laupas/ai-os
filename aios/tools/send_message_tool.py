@@ -6,6 +6,7 @@ from aios.entities.conversations.message_role import MessageRole
 from aios.entities.conversations.opening_message import OpeningMessage
 from aios.messaging.sender_directory import SenderDirectory
 from aios.tools.aios_tool import AiosTool
+from aios.tools.message_footer import MessageFooter
 from aios.tools.message_recipients import MessageRecipients
 from aios.tools.tool_context import ToolContext
 from aios.tools.tool_error import ToolError
@@ -16,7 +17,8 @@ class SendMessageTool(AiosTool):
     needs approval is decided by `SendMessageApprovalRule` before this runs.
 
     On a chat channel (Teams) the message opens a conversation of the recipient's
-    own, so their reply has it as context (`ConversationOpener`)."""
+    own, so their reply has it as context (`ConversationOpener`). Every message
+    carries the AI notice (`MessageFooter`), so its recipient knows an AI wrote it."""
 
     NAME = "send_message"
 
@@ -26,11 +28,13 @@ class SendMessageTool(AiosTool):
         senders: SenderDirectory,
         recorder: MessageRecorder,
         opener: ConversationOpener,
+        footer: MessageFooter,
     ) -> None:
         self._recipients = recipients
         self._senders = senders
         self._recorder = recorder
         self._opener = opener
+        self._footer = footer
 
     @property
     def name(self) -> str:
@@ -75,18 +79,19 @@ class SendMessageTool(AiosTool):
         sender = self._senders.get(via)
         if sender is None:
             raise ToolError(f"Sending via {via} is not enabled.")
+        text = self._footer.add(str(args["text"]), context.user.name)
         sent: list[str] = []
         failed: list[str] = []
         for user in reachable:
             account = user.account_for(via)
             assert account is not None
-            result = await sender.send(account, str(args["text"]), args.get("subject"))
+            result = await sender.send(account, text, args.get("subject"))
             outcome = "sent" if result.ok else f"FAILED ({result.detail})"
             if result.ok:
                 sent.append(user.name)
                 if result.binding is not None:
                     opening = OpeningMessage(
-                        text=str(args["text"]),
+                        text=text,
                         sender_id=context.user.id,
                         sender_name=context.user.name,
                         via=via,
@@ -97,7 +102,7 @@ class SendMessageTool(AiosTool):
             await self._recorder.record(
                 context.conversation_id,
                 MessageRole.TOOL,
-                f"{via} message to {user.name} ({account.address}) {outcome}:\n{args['text']}",
+                f"{via} message to {user.name} ({account.address}) {outcome}:\n{text}",
                 context.binding.channel,
                 context.user.id,
             )

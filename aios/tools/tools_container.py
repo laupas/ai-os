@@ -2,7 +2,9 @@ from dependency_injector import containers, providers
 
 from aios.agents.agent_catalog import AgentCatalog
 from aios.agents.skill_catalog import SkillCatalog
+from aios.config.ai_notice_config import AiNoticeConfig
 from aios.tools.agent_starter_slot import AgentStarterSlot
+from aios.tools.ai_content_mark import AiContentMark
 from aios.tools.aios_tool_server import AiosToolServer
 from aios.tools.ask_human_tool import AskHumanTool
 from aios.tools.collection_access_guard import CollectionAccessGuard
@@ -21,6 +23,7 @@ from aios.tools.data_list_collections_tool import DataListCollectionsTool
 from aios.tools.data_put_tool import DataPutTool
 from aios.tools.data_query_tool import DataQueryTool
 from aios.tools.memory_stamp import MemoryStamp
+from aios.tools.message_footer import MessageFooter
 from aios.tools.message_recipients import MessageRecipients
 from aios.tools.read_logs_tool import ReadLogsTool
 from aios.tools.remote_agents_slot import RemoteAgentsSlot
@@ -63,6 +66,7 @@ class ToolsContainer(containers.DeclarativeContainer):
     artifact_publisher = providers.Dependency()
     permissions = providers.Dependency()
     workflows = providers.Dependency()
+    ai_notice = providers.Dependency(default=lambda: AiNoticeConfig())
 
     agent_catalog = providers.Singleton(AgentCatalog, agents=agents, audience=audience)
     guard = providers.Singleton(CollectionAccessGuard, registry=registry, permissions=permissions)
@@ -74,6 +78,7 @@ class ToolsContainer(containers.DeclarativeContainer):
         senders=senders,
         recorder=recorder,
         opener=opener,
+        footer=providers.Singleton(MessageFooter, notice=ai_notice),
     )
     send_webhook = providers.Singleton(
         SendWebhookTool, destinations=webhooks, poster=webhook_poster, recorder=recorder
@@ -107,7 +112,8 @@ class ToolsContainer(containers.DeclarativeContainer):
     conversation_search = providers.Singleton(
         ConversationSearchTool, conversations=conversations, recorder=recorder, clock=clock
     )
-    create_artifact = providers.Singleton(CreateArtifactTool, publisher=artifact_publisher)
+    create_artifact = providers.Singleton(CreateArtifactTool, publisher=artifact_publisher, mark=providers.Singleton(AiContentMark)
+    )
     # Connected to the runners at start (`RemoteAgentsBinding`).
     remote_agents = providers.Singleton(RemoteAgentsSlot)
     run_remote_agent = providers.Singleton(RunRemoteAgentTool, agents=remote_agents)

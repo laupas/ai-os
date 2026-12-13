@@ -11,8 +11,9 @@ class Runner(BaseModel):
     to ai-os itself, so it needs no open port. `id` is its name.
 
     An agent runs on it when the runner has every label of `Agent.runs_on`, the
-    turn's user may use it, and it has room. Kept in the data dir: the token hash
-    and key are no configuration, and none of it belongs in git.
+    turn's user may use it, and it has room. Its settings are configuration, in
+    the repository (`runners/<name>.yaml`); what joining sets (the token hash, the
+    computer's key, the join token's hash) stays in the data dir.
     """
 
     id: str
@@ -30,6 +31,10 @@ class Runner(BaseModel):
     """Folders on the runner the file tools may write (from `files` up)."""
     max_parallel: int = 4
     """How many runs it takes at once."""
+    overflow: bool = False
+    """It takes turns of agents that run in ai-os when ai-os has no slot free
+    (`agent.overflow_after_seconds`), for the users it is open to, always with
+    `sandbox` access."""
     enabled: bool = True
     token_sha256: str | None = None
     """The hash of the runner's secret, set when it joined."""

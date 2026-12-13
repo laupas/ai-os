@@ -386,6 +386,7 @@ function AgentsForm({ section }: { section: Section }) {
           [
             ["max_parallel_turns", "Turns at once", 1, "Each turn starts a Claude CLI here, which takes memory. More wait for a slot: chats first, then workflow steps, then triggers. Turns on a runner do not count."],
             ["max_queued_turns", "Turns that may wait", 0, "Beyond this a new turn is refused and a webhook answers 503."],
+            ["overflow_after_seconds", "Overflow after (seconds)", 0, "How long a turn waits for its place (a slot here, or the runner of the conversation's last turn) before it goes to a runner that takes overflow, or to a free slot here."],
           ] as [string, string, number, string][]
         ).map(([key, label, min, hint]) => (
           <Label key={key}>

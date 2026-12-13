@@ -23,6 +23,7 @@ class RunnerLink:
     """
 
     RESOLVE_TIMEOUT = 15.0
+    SESSION_TIMEOUT = 60.0
 
     def __init__(
         self, runner_id: str, send: Send, hello: dict[str, Any], close: Close | None = None
@@ -35,6 +36,9 @@ class RunnerLink:
         self.platform = str(hello.get("platform", ""))
         self.sandbox = bool(hello.get("sandbox", False))
         self.work_root = str(hello.get("work_root", ""))
+        features = hello.get("features")
+        self.sessions = isinstance(features, list) and "sessions" in features
+        """It takes a session's transcript along and gives it back (runner 2.1.0 on)."""
         self._runs: dict[str, asyncio.Queue[dict[str, Any]]] = {}
         self._reserved: set[str] = set()
         self._questions: dict[str, asyncio.Future[dict[str, Any]]] = {}
@@ -89,13 +93,25 @@ class RunnerLink:
             raise ValueError("the runner answered no paths")
         return [str(p) for p in resolved]
 
-    async def _ask(self, message: dict[str, Any]) -> dict[str, Any]:
+    async def session(self, key: str, session_id: str) -> dict[str, str]:
+        """The files of a session's transcript as the runner has them after a run."""
+        answer = await self._ask(
+            {"type": "session", "key": key, "session": session_id}, self.SESSION_TIMEOUT
+        )
+        if answer.get("error"):
+            raise ValueError(str(answer["error"]))
+        files = answer.get("files")
+        if not isinstance(files, dict) or not files:
+            raise ValueError("the runner has no transcript of the session")
+        return {str(k): str(v) for k, v in files.items()}
+
+    async def _ask(self, message: dict[str, Any], timeout: float | None = None) -> dict[str, Any]:
         question = str(next(self._ids))
         future: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
         self._questions[question] = future
         try:
             await self.send({**message, "id": question})
-            return await asyncio.wait_for(future, self.RESOLVE_TIMEOUT)
+            return await asyncio.wait_for(future, timeout or self.RESOLVE_TIMEOUT)
         finally:
             self._questions.pop(question, None)
 

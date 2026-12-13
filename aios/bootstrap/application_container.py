@@ -178,6 +178,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         artifact_publisher=conversations.publisher,
         permissions=approvals.permissions,
         workflows=storage.workflows,
+        ai_notice=config.ai_notice,
     )
     connectors = providers.Container(
         ConnectorsContainer,
@@ -225,6 +226,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         clock=common.clock,
         skills_dir=providers.Callable(lambda s: s.config_dir() / "skills", config.settings),
         wait_seconds=providers.Callable(lambda c: lambda: c().runner_wait_seconds, config.agent),
+        claude_dir=config.settings.provided.claude_config_dir,
+        repo_dir=config.settings.provided.repo_dir,
     )
     engine = providers.Container(
         EngineContainer,
@@ -248,6 +251,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         variable_resolver=variables.resolver,
         audience=users.audience,
         placement=runners.placement,
+        recorder=conversations.recorder,
         relay=connectors.relay,
         permissions=approvals.permissions,
         registry=storage.registry,
@@ -347,6 +351,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         storage.webhooks,
         storage.embeds,
         storage.workflows,
+        storage.runners,
     )
     config_repo = providers.Container(
         ConfigRepoContainer,

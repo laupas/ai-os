@@ -2,6 +2,7 @@ from typing import Any
 
 from aios.conversations.artifact_publisher import ArtifactPublisher
 from aios.entities.artifacts.artifact_format import ArtifactFormat
+from aios.tools.ai_content_mark import AiContentMark
 from aios.tools.aios_tool import AiosTool
 from aios.tools.tool_context import ToolContext
 from aios.tools.tool_error import ToolError
@@ -12,12 +13,14 @@ MAX_CONTENT = 2_000_000
 
 class CreateArtifactTool(AiosTool):
     """Makes a document in the turn's conversation, such as the report of a run,
-    and shows it wherever the conversation lives (`ArtifactPublisher`)."""
+    and shows it wherever the conversation lives (`ArtifactPublisher`), marked as
+    AI-generated (`AiContentMark`)."""
 
     NAME = "create_artifact"
 
-    def __init__(self, publisher: ArtifactPublisher) -> None:
+    def __init__(self, publisher: ArtifactPublisher, mark: AiContentMark) -> None:
         self._publisher = publisher
+        self._mark = mark
 
     @property
     def name(self) -> str:
@@ -64,6 +67,9 @@ class CreateArtifactTool(AiosTool):
         except ValueError as exc:
             raise ToolError("format must be html or markdown.") from exc
         await self._publisher.publish(
-            context.conversation_id, context.user, context.binding, title, format, content
+            context.conversation_id, context.user, context.binding,
+            title,
+            format,
+            self._mark.mark(format, content),
         )
         return f"Created the artifact {title!r}; the user sees it in the conversation."

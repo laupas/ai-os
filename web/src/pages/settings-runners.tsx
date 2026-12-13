@@ -274,6 +274,7 @@ function RunnerForm({ data, runner, onDone }: { data: RunnersData; runner: Runne
     read: (runner?.read_roots ?? []).join("\n"),
     write: (runner?.write_roots ?? []).join("\n"),
     parallel: String(runner?.max_parallel ?? 4),
+    overflow: runner?.overflow ?? false,
     enabled: runner?.enabled ?? true,
   });
   const [busy, setBusy] = useState(false);
@@ -291,6 +292,7 @@ function RunnerForm({ data, runner, onDone }: { data: RunnersData; runner: Runne
       read_roots: linesOf(form.read),
       write_roots: linesOf(form.write),
       max_parallel: Number(form.parallel) || 4,
+      overflow: form.overflow,
       enabled: form.enabled,
     };
     setBusy(true);
@@ -396,9 +398,16 @@ function RunnerForm({ data, runner, onDone }: { data: RunnersData; runner: Runne
           <Switch checked={form.enabled} onCheckedChange={(enabled) => setForm({ ...form, enabled })} />
           Enabled
         </label>
+        <label className="flex h-9 items-center gap-3 text-sm font-medium">
+          <Switch checked={form.overflow} onCheckedChange={(overflow) => setForm({ ...form, overflow })} />
+          Takes overflow
+        </label>
       </div>
       <Hint className="block">
         When this many runs are going, another turn goes to another runner with the labels, or ends with "busy" if there is none.
+      </Hint>
+      <Hint className="block">
+        Takes overflow: when ai-os has no free slot, turns of its other agents may run here, for the users this runner is open to. They run in the sandbox, without the shared folders and without Bash.
       </Hint>
       <div className="flex gap-2">
         <Button type="submit" disabled={busy}>

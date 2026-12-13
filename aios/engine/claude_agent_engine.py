@@ -10,6 +10,7 @@ from aios.agents.agent_unavailable_error import AgentUnavailableError
 from aios.connectors.connector_status_board import ConnectorStatusBoard
 from aios.engine.agent_engine import AgentEngine, ProgressCallback, TextCallback
 from aios.engine.claude_options_factory import ClaudeOptionsFactory
+from aios.engine.conversation_history import ConversationHistory
 from aios.engine.host_placement import HostPlacement
 from aios.engine.host_run import HostRun
 from aios.engine.progress_stream_mapper import ProgressStreamMapper
@@ -32,7 +33,12 @@ class ClaudeAgentEngine(AgentEngine):
 
     With `placement`, an agent that runs on a runner has its CLI started there;
     the SDK client stays here, so the permission gate, the hooks and ai-os's own
-    tools work as for any other turn.
+    tools work as for any other turn. The session's transcript comes back from
+    the runner after the turn (`HostRun.keep_session`), so the next one resumes it
+    here or on another runner.
+
+    A session that cannot be resumed is started anew from the conversation as
+    ai-os recorded it (`ConversationHistory`), so the agent does not start blank.
     """
 
     def __init__(
@@ -43,7 +49,9 @@ class ClaudeAgentEngine(AgentEngine):
         timeout_seconds: Callable[[], float],
         board: ConnectorStatusBoard | None = None,
         placement: HostPlacement | None = None,
+        history: ConversationHistory | None = None,
     ) -> None:
+        self._history = history
         self._placement = placement
         self._options = options_factory
         self._mapper = mapper
@@ -75,7 +83,7 @@ class ClaudeAgentEngine(AgentEngine):
             if resume is None or acted:
                 raise
             log.warning("could not resume session %s (%s); starting a new one", resume, exc)
-            return await self._attempt(request, None, on_progress, on_text)
+            return await self._attempt(await self._recalled(request), None, on_progress, on_text)
 
     async def _attempt(
         self,
@@ -92,7 +100,25 @@ class ClaudeAgentEngine(AgentEngine):
             await on_progress(ProgressEvent.waiting("Waiting for a free runner"))
 
         async with self._placement.placed(request, waiting) as host:
-            return await self._run(request, resume, host, on_progress, on_text)
+            result = await self._run(request, resume, host, on_progress, on_text)
+            if host is None:
+                return result
+            await host.keep_session(result.session_id)
+            return result.model_copy(update={"host": host.scope.runner})
+
+    async def _recalled(self, request: TurnRequest) -> TurnRequest:
+        """The request with the conversation so far before its message, for a new
+        session in place of one that is gone."""
+        if self._history is None or not request.own_history:
+            return request
+        try:
+            earlier = await self._history.before(request.conversation.id, request.text)
+        except Exception:
+            log.exception("could not read the history of %s", request.conversation.id)
+            return request
+        if earlier is None:
+            return request
+        return request.model_copy(update={"text": f"{earlier}\n\n{request.text}"})
 
     async def _run(
         self,

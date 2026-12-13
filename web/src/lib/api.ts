@@ -446,6 +446,7 @@ export interface RunnerRow {
   read_roots: string[];
   write_roots: string[];
   max_parallel: number;
+  overflow: boolean;
   enabled: boolean;
   joined: boolean;
   join_pending: boolean;

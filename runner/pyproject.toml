@@ -1,6 +1,6 @@
 [project]
 name = "aios-runner"
-version = "2.0.0"
+version = "2.1.0"
 description = "Runs agents of an ai-os on this computer: the runner client."
 requires-python = ">=3.12"
 dependencies = [

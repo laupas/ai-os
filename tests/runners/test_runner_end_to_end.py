@@ -33,6 +33,7 @@ async def _wait_for(check, seconds: float = 5.0):  # type: ignore[no-untyped-def
 
 async def test_a_computer_joins_connects_and_runs_a_cli(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr("aios_runner.runner_config.HOME", tmp_path / "home")
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setattr(CliProcess, "cli", staticmethod(lambda: sys.executable))
     runners = Collection(
         CollectionDefinition(name="runners", entity=Runner), InMemoryDocumentStore()
@@ -69,6 +70,7 @@ async def test_a_computer_joins_connects_and_runs_a_cli(tmp_path, monkeypatch) -
                 "sealed": CredentialSealer.seal(runner.public_key, {"TOKEN": "sealed-value"}),
                 "access": "sandbox",
                 "skills": {},
+                "session": {"id": "s-1", "files": {"s-1.jsonl": "b25lCg=="}},
             },
             1024 * 1024,
         )
@@ -84,6 +86,8 @@ async def test_a_computer_joins_connects_and_runs_a_cli(tmp_path, monkeypatch) -
             "line": "hello",
             "cwd": link.workdir("conv-local"),
         }
+        assert link.sessions
+        assert await link.session("conv-local", "s-1") == {"s-1.jsonl": "b25lCg=="}
         resolved = await link.resolve("run1", ["/tmp/../tmp"])
         assert resolved == [str(Path("/tmp").resolve())]
 

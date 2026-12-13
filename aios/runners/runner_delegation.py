@@ -7,6 +7,7 @@ from aios.engine.agent_engine import AgentEngine
 from aios.engine.turn_request import TurnRequest
 from aios.entities.agents.agent import Agent
 from aios.entities.conversations.conversation import Conversation
+from aios.entities.runners.host_access import HostAccess
 from aios.entities.runners.remote_session import RemoteSession
 from aios.entities.users.user import User
 from aios.progress.progress_event import ProgressEvent
@@ -50,8 +51,8 @@ class RunnerDelegation(RemoteAgents):
         return [a for a in self._agents.delegates_for(user) if a.remote]
 
     async def run(self, agent: str, task: str, context: ToolContext) -> str:
-        if context.host is not None:
-            raise ToolError("An agent on a runner hands no work on.")
+        if context.host is not None and context.host.access is not HostAccess.SANDBOX:
+            raise ToolError("An agent on a runner hands no work on outside the sandbox.")
         spec = self._agents.get(agent)
         if spec is None or not spec.enabled or not spec.remote:
             raise ToolError(f"{agent or 'That agent'} is not an agent that runs on a runner.")
@@ -69,6 +70,7 @@ class RunnerDelegation(RemoteAgents):
             user=context.user,
             binding=context.binding,
             text=task,
+            own_history=False,
         )
 
         async def forward(event: ProgressEvent) -> None:

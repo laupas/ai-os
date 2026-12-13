@@ -23,3 +23,4 @@ class ConfigContainer(containers.DeclarativeContainer):
     triggers = providers.Callable(lambda live: lambda: live.current().triggers, live)
     workflows = providers.Callable(lambda live: lambda: live.current().workflows, live)
     timezone = providers.Callable(lambda live: lambda: live.current().timezone, live)
+    ai_notice = providers.Callable(lambda live: lambda: live.current().ai_notice, live)

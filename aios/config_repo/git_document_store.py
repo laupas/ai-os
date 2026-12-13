@@ -250,10 +250,14 @@ class GitDocumentStore(DocumentStore):
                 log.exception("a commit listener failed")
 
     async def _with_state(self, collection: str, doc: dict[str, Any]) -> dict[str, Any]:
-        if not self._runtime.get(collection):
+        runtime = self._runtime.get(collection)
+        if not runtime:
             return doc
+        # Only the data dir sets them: a file that names one (a runner's token
+        # hash written by hand) is not believed.
+        doc = {k: v for k, v in doc.items() if k not in runtime}
         state = await self._state.get(self._state_name(collection), doc["id"]) or {}
-        return {**doc, **{k: v for k, v in state.items() if k != "id"}}
+        return {**doc, **{k: v for k, v in state.items() if k != "id" and k in runtime}}
 
     @staticmethod
     def _state_name(collection: str) -> str:

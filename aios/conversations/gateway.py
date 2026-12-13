@@ -306,7 +306,7 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
         if failure is not None:
             await self._reply(conversation_id, f"Something went wrong: {failure}", binding.channel)
             return None
-        await self._remember_session(conversation, result.session_id)
+        await self._remember_session(conversation, result.session_id, result.host)
         await self._reply(conversation_id, result.text, binding.channel)
         return result
 
@@ -315,9 +315,16 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
         for observer in self._observers:
             observer.notify(event)
 
-    async def _remember_session(self, conversation: Conversation, session_id: str | None) -> None:
+    async def _remember_session(
+        self, conversation: Conversation, session_id: str | None, host: str | None = None
+    ) -> None:
+        changes: dict[str, str | None] = {}
         if session_id and session_id != conversation.agent_session_id:
-            await self._resolver.update(conversation.id, agent_session_id=session_id)
+            changes["agent_session_id"] = session_id
+        if host != conversation.last_host:
+            changes["last_host"] = host
+        if changes:
+            await self._resolver.update(conversation.id, **changes)
 
     async def _reply(self, conversation_id: str, text: str, channel: str) -> None:
         """`channel` is where the turn was asked from; the reply goes everywhere."""

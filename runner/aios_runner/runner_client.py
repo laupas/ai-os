@@ -12,12 +12,16 @@ from aios_runner.cli_process import CliProcess
 from aios_runner.credential_opener import CredentialOpener
 from aios_runner.runner_config import RunnerConfig
 from aios_runner.sandbox_check import SandboxCheck
+from aios_runner.session_store import SessionStore
 from aios_runner.workspace import Workspace
 
 log = logging.getLogger(__name__)
 
 MAX_MESSAGE = 64 * 1024 * 1024
 SANDBOXED = {"sandbox", "files"}
+FEATURES = ["sessions"]
+"""What this client does beyond the first protocol: `sessions` takes a session's
+transcript along at the start of a run and gives it back when asked."""
 
 
 class RunnerClient:
@@ -72,6 +76,7 @@ class RunnerClient:
                     "platform": f"{platform.system()} {platform.machine()}",
                     "sandbox": SandboxCheck.available(),
                     "work_root": self._workspace.root,
+                    "features": FEATURES,
                 }
             )
             log.info("connected to %s as %s", self._config.url, self._config.runner)
@@ -105,11 +110,23 @@ class RunnerClient:
             self._spawn(run.stop())
         elif kind == "resolve":
             await self._resolve(message)
+        elif kind == "session":
+            await self._session(message)
 
     async def _resolve(self, message: dict[str, Any]) -> None:
         try:
             paths = [os.path.realpath(str(p)) for p in message.get("paths", [])]
             answer: dict[str, Any] = {"paths": paths}
+        except Exception as exc:
+            answer = {"error": str(exc)}
+        await self._send({"type": "answer", "id": message.get("id"), **answer})
+
+    async def _session(self, message: dict[str, Any]) -> None:
+        """Gives back a session's transcript as the last run left it."""
+        try:
+            folder = self._workspace.folder(str(message.get("key")))
+            store = SessionStore(CliProcess.config_dir(), folder)
+            answer: dict[str, Any] = {"files": store.get(str(message.get("session")))}
         except Exception as exc:
             answer = {"error": str(exc)}
         await self._send({"type": "answer", "id": message.get("id"), **answer})
@@ -122,6 +139,10 @@ class RunnerClient:
         try:
             folder = self._workspace.folder(str(message["key"]))
             Workspace.write_skills(folder, dict(message.get("skills") or {}))
+            if isinstance(session := message.get("session"), dict):
+                SessionStore(CliProcess.config_dir(), folder).put(
+                    str(session.get("id")), session.get("files")
+                )
             secrets = self._opener.open(str(message["sealed"])) if message.get("sealed") else {}
             env = CliProcess.environment(
                 access in SANDBOXED, {**dict(message.get("env") or {}), **secrets}
