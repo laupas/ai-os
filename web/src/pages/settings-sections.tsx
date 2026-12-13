@@ -232,18 +232,22 @@ function AiNoticeCard({ section }: { section: Section }) {
   const queryClient = useQueryClient();
   const target = section.schema.$ref ? section.schema.$defs[String(section.schema.$ref).split("/").pop()!] : section.schema;
   const fallback = String(target.properties?.message_footer?.default ?? "");
+  const chatFallback = String(target.properties?.chat_text?.default ?? AI_NOTICE);
   const value: Values = isPlain(section.value) ? section.value : {};
   const stored = typeof value.message_footer === "string" ? value.message_footer : undefined;
-  const initial = { on: stored === undefined || stored.trim() !== "", text: stored?.trim() ? stored : "", chat: value.chat_notice !== false };
+  const storedChat = typeof value.chat_text === "string" ? value.chat_text.trim() : "";
+  const initial = { on: stored === undefined || stored.trim() !== "", text: stored?.trim() ? stored : "", chat: value.chat_notice !== false, chatText: storedChat };
   const [on, setOn] = useState(initial.on);
   const [text, setText] = useState(initial.text);
   const [chat, setChat] = useState(initial.chat);
-  const dirty = on !== initial.on || chat !== initial.chat || (on && text !== initial.text);
+  const [chatText, setChatText] = useState(initial.chatText);
+  const dirty = on !== initial.on || chat !== initial.chat || (on && text !== initial.text) || (chat && chatText !== initial.chatText);
   const save = async () => {
     const next: Values = {};
     if (!on) next.message_footer = "";
     else if (text.trim() && text.trim() !== fallback) next.message_footer = text.trim();
     if (!chat) next.chat_notice = false;
+    else if (chatText.trim() && chatText.trim() !== chatFallback) next.chat_text = chatText.trim();
     try {
       await api("PUT", "/api/settings/sections/ai_notice", { value: Object.keys(next).length ? next : null });
       await queryClient.invalidateQueries({ queryKey: ["settings-sections"] });
@@ -264,7 +268,15 @@ function AiNoticeCard({ section }: { section: Section }) {
       <label className="flex items-center gap-3 text-sm font-medium">
         <Switch checked={chat} onCheckedChange={setChat} /> Show the notice below the console's chat box
       </label>
-      <Hint>&ldquo;{AI_NOTICE}&rdquo;</Hint>
+      {chat ? (
+        <Label>
+          Notice
+          <Input placeholder={chatFallback} value={chatText} onChange={(e) => setChatText(e.target.value)} />
+          <Hint>Shown below the chat box to everyone who chats in the console. Empty keeps the default.</Hint>
+        </Label>
+      ) : (
+        <Hint>Off: the console's chat shows no notice. Embedded chats still do.</Hint>
+      )}
       <label className="flex items-center gap-3 text-sm font-medium">
         <Switch checked={on} onCheckedChange={setOn} /> Add a footer to messages agents send (Signal, mail, Teams, Slack)
       </label>

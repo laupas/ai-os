@@ -80,10 +80,10 @@ class HealthRoutes(WebRoutes):
             }
         )
 
-    def _ai_notice(self) -> bool:
-        """Whether the chat shows its AI notice; aios.yaml as it is now."""
+    def _ai_notice(self) -> str | None:
+        """The chat's AI notice, None when off; aios.yaml as it is now."""
         config = self._live.current() if self._live else self._config
-        return config.ai_notice.chat_notice
+        return config.ai_notice.chat_line()
 
     async def _health(self, request: web.Request) -> web.Response:
         WebAuth.caller(request, Permission.VIEW_LOGS)

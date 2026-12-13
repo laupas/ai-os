@@ -244,7 +244,7 @@ function NewConversation() {
               ) : null
             }
           />
-          {me.ai_notice === false ? null : <AiNotice />}
+          {me.ai_notice ? <AiNotice text={me.ai_notice} /> : null}
         </>
       ) : (
         <p className="p-4 text-center text-sm text-muted-foreground">
@@ -379,7 +379,7 @@ function Thread({ id }: { id: string }) {
       {c?.writable ? (
         <>
           <Composer onSend={send} onStop={stop} busy={live.running} images transcribe={voice ? transcribe : undefined} />
-          {me?.ai_notice === false ? null : <AiNotice />}
+          {me?.ai_notice ? <AiNotice text={me.ai_notice} /> : null}
         </>
       ) : null}
       {c && !c.writable ? (

@@ -1,5 +1,6 @@
 import yaml
 
+from aios.config.ai_notice_config import DEFAULT_CHAT_TEXT, AiNoticeConfig
 from tests.web.console import ALICE, BOB, Console
 
 YAML = """\
@@ -144,3 +145,10 @@ async def test_the_chat_notice_can_be_switched_off(tmp_path) -> None:
         )
         assert response.status == 200
         assert yaml.safe_load(c.config_file.read_text())["ai_notice"] == {"chat_notice": False}
+
+
+def test_the_chat_line_falls_back_to_the_default_and_is_none_when_off() -> None:
+    assert AiNoticeConfig().chat_line() == DEFAULT_CHAT_TEXT
+    assert AiNoticeConfig(chat_text="  ").chat_line() == DEFAULT_CHAT_TEXT
+    assert AiNoticeConfig(chat_text="KI-Antworten prüfen.").chat_line() == "KI-Antworten prüfen."
+    assert AiNoticeConfig(chat_notice=False, chat_text="x").chat_line() is None
