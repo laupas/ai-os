@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, CheckCircle2, Download, Loader2, PlugZap, Plus, RefreshCw, Save, Trash2, X, XCircle } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { AI_NOTICE } from "@/components/ai-notice";
 import { ErrorBox, Loading } from "@/components/page";
 import { SettingsFields, type Schema, type Values } from "@/components/schema-form";
 import { Badge } from "@/components/ui/badge";
@@ -224,21 +225,29 @@ function RateLimitsCard({ section }: { section: Section }) {
   );
 }
 
-/** The line below every message an agent sends to someone (EU AI Act, Art. 50).
- * Unset keeps the default; off stores an empty footer. Applies at once. */
+/** How ai-os says that text comes from an AI (EU AI Act, Art. 50): the line below
+ * every message an agent sends, and the notice below the console's chat box. Unset
+ * keeps the defaults; off stores an empty footer or `chat_notice: false`. Applies at once. */
 function AiNoticeCard({ section }: { section: Section }) {
   const queryClient = useQueryClient();
   const target = section.schema.$ref ? section.schema.$defs[String(section.schema.$ref).split("/").pop()!] : section.schema;
   const fallback = String(target.properties?.message_footer?.default ?? "");
-  const stored = isPlain(section.value) && typeof section.value.message_footer === "string" ? section.value.message_footer : undefined;
-  const [on, setOn] = useState(stored === undefined || stored.trim() !== "");
-  const [text, setText] = useState(stored?.trim() ? stored : "");
-  const dirty = on !== (stored === undefined || stored.trim() !== "") || (on && text !== (stored?.trim() ? stored : ""));
+  const value: Values = isPlain(section.value) ? section.value : {};
+  const stored = typeof value.message_footer === "string" ? value.message_footer : undefined;
+  const initial = { on: stored === undefined || stored.trim() !== "", text: stored?.trim() ? stored : "", chat: value.chat_notice !== false };
+  const [on, setOn] = useState(initial.on);
+  const [text, setText] = useState(initial.text);
+  const [chat, setChat] = useState(initial.chat);
+  const dirty = on !== initial.on || chat !== initial.chat || (on && text !== initial.text);
   const save = async () => {
-    const value = !on ? { message_footer: "" } : text.trim() && text.trim() !== fallback ? { message_footer: text.trim() } : null;
+    const next: Values = {};
+    if (!on) next.message_footer = "";
+    else if (text.trim() && text.trim() !== fallback) next.message_footer = text.trim();
+    if (!chat) next.chat_notice = false;
     try {
-      await api("PUT", "/api/settings/sections/ai_notice", { value });
+      await api("PUT", "/api/settings/sections/ai_notice", { value: Object.keys(next).length ? next : null });
       await queryClient.invalidateQueries({ queryKey: ["settings-sections"] });
+      await queryClient.invalidateQueries({ queryKey: ["me"] });
       toast.success("AI notice saved. It applies at once.");
     } catch (e) {
       toast.error((e as Error).message);
@@ -248,12 +257,16 @@ function AiNoticeCard({ section }: { section: Section }) {
   return (
     <SectionCard
       title="AI notice"
-      description="A line below every message an agent sends to someone (Signal, mail, Teams, Slack), so the recipient knows an AI wrote it, as the EU AI Act asks. Embedded chats always say so themselves. Applies at once."
+      description="How people are told that a text comes from an AI, as the EU AI Act asks. Embedded chats always say so themselves. Applies at once."
       dirty={dirty}
       onSave={() => void save()}
     >
       <label className="flex items-center gap-3 text-sm font-medium">
-        <Switch checked={on} onCheckedChange={setOn} /> Add the notice to messages
+        <Switch checked={chat} onCheckedChange={setChat} /> Show the notice below the console's chat box
+      </label>
+      <Hint>&ldquo;{AI_NOTICE}&rdquo;</Hint>
+      <label className="flex items-center gap-3 text-sm font-medium">
+        <Switch checked={on} onCheckedChange={setOn} /> Add a footer to messages agents send (Signal, mail, Teams, Slack)
       </label>
       {on ? (
         <Label>

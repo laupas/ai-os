@@ -132,3 +132,15 @@ async def test_the_ai_notice_footer_is_saved_and_can_be_switched_off(tmp_path) -
             assert response.status == 200
             saved = yaml.safe_load(c.config_file.read_text())
             assert saved["ai_notice"] == {"message_footer": footer}
+
+
+async def test_the_chat_notice_can_be_switched_off(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        c.config_file.write_text(YAML)
+        response = await c.client.put(
+            "/api/settings/sections/ai_notice",
+            json={"value": {"chat_notice": False}},
+            headers=c.headers(ALICE, write=True),
+        )
+        assert response.status == 200
+        assert yaml.safe_load(c.config_file.read_text())["ai_notice"] == {"chat_notice": False}

@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { api, type ChatAgent, type ConversationSummary } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { go, href } from "@/lib/router";
+import { AiNotice } from "@/components/ai-notice";
 import { useMe } from "@/lib/use-me";
 import { useTeams } from "@/lib/use-teams";
 import { cn, when } from "@/lib/utils";
@@ -208,40 +209,43 @@ function NewConversation() {
         </p>
       </div>
       {me?.chat ? (
-        <Composer
-          onSend={start}
-          images
-          transcribe={voice ? transcribe : undefined}
-          autoFocus
-          placeholder={direct ? `Message ${agent}…` : undefined}
-          toolbar={
-            agentList && agentList.agents.length > 1 ? (
-              <label
-                className={cn(
-                  "relative inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs font-medium",
-                  direct ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground",
-                )}
-              >
-                <Bot className="size-3.5" />
-                {direct ? agent : "Any agent"}
-                <ChevronDown className="size-3" />
-                {/* The native picker: a wheel on a phone, a list on a desktop. */}
-                <select
-                  aria-label="Talk to"
-                  value={agent}
-                  onChange={(e) => setAgent(e.target.value)}
-                  className="absolute inset-0 cursor-pointer opacity-0"
+        <>
+          <Composer
+            onSend={start}
+            images
+            transcribe={voice ? transcribe : undefined}
+            autoFocus
+            placeholder={direct ? `Message ${agent}…` : undefined}
+            toolbar={
+              agentList && agentList.agents.length > 1 ? (
+                <label
+                  className={cn(
+                    "relative inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs font-medium",
+                    direct ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground",
+                  )}
                 >
-                  {agentList.agents.map((a) => (
-                    <option key={a.name} value={a.name}>
-                      {a.name === ORCHESTRATOR ? "Any agent (ai-os decides)" : a.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null
-          }
-        />
+                  <Bot className="size-3.5" />
+                  {direct ? agent : "Any agent"}
+                  <ChevronDown className="size-3" />
+                  {/* The native picker: a wheel on a phone, a list on a desktop. */}
+                  <select
+                    aria-label="Talk to"
+                    value={agent}
+                    onChange={(e) => setAgent(e.target.value)}
+                    className="absolute inset-0 cursor-pointer opacity-0"
+                  >
+                    {agentList.agents.map((a) => (
+                      <option key={a.name} value={a.name}>
+                        {a.name === ORCHESTRATOR ? "Any agent (ai-os decides)" : a.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null
+            }
+          />
+          {me.ai_notice === false ? null : <AiNotice />}
+        </>
       ) : (
         <p className="p-4 text-center text-sm text-muted-foreground">
           Chatting here needs <code>web</code> in the <code>channels</code> of config.yaml.
@@ -252,6 +256,7 @@ function NewConversation() {
 }
 
 function Thread({ id }: { id: string }) {
+  const { data: me } = useMe();
   const live = useLiveConversation(id);
   const voice = useVoiceAvailable();
   const imageSource = useCallback(
@@ -372,7 +377,10 @@ function Thread({ id }: { id: string }) {
       ) : null}
       </div>
       {c?.writable ? (
-        <Composer onSend={send} onStop={stop} busy={live.running} images transcribe={voice ? transcribe : undefined} />
+        <>
+          <Composer onSend={send} onStop={stop} busy={live.running} images transcribe={voice ? transcribe : undefined} />
+          {me?.ai_notice === false ? null : <AiNotice />}
+        </>
       ) : null}
       {c && !c.writable ? (
         <div className="border-t p-3 text-center text-xs text-muted-foreground">

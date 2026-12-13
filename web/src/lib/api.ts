@@ -58,6 +58,8 @@ export interface Me {
   chat: boolean;
   /** `2.0.0 (ee2ee59)`: the package version and the commit the image was built from. */
   version: string;
+  /** Whether the chat shows its AI notice (`ai_notice.chat_notice`). */
+  ai_notice: boolean;
 }
 
 export interface ConversationSummary {

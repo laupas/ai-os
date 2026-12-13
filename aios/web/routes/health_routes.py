@@ -7,6 +7,7 @@ from aios.channels.channel_directory import ChannelDirectory
 from aios.common.build_version import BuildVersion
 from aios.common.clock import Clock
 from aios.config.app_config import AppConfig
+from aios.config.live_app_config import LiveAppConfig
 from aios.connectors.connector_catalog import ConnectorCatalog
 from aios.engine.claude_credentials import ClaudeCredentials
 from aios.entities.approvals.approval import Approval
@@ -42,8 +43,10 @@ class HealthRoutes(WebRoutes):
         build: BuildVersion,
         approver_rights: ApproverRights,
         credentials: ClaudeCredentials | None = None,
+        live: LiveAppConfig | None = None,
     ) -> None:
         self._config = config
+        self._live = live
         self._approver_rights = approver_rights
         self._build = build
         self._credentials = credentials
@@ -73,8 +76,14 @@ class HealthRoutes(WebRoutes):
                 "approves": self._approver_rights.any_held(set(caller.permissions)),
                 "chat": "web" in self._channels.names(),
                 "version": self._build.describe(),
+                "ai_notice": self._ai_notice(),
             }
         )
+
+    def _ai_notice(self) -> bool:
+        """Whether the chat shows its AI notice; aios.yaml as it is now."""
+        config = self._live.current() if self._live else self._config
+        return config.ai_notice.chat_notice
 
     async def _health(self, request: web.Request) -> web.Response:
         WebAuth.caller(request, Permission.VIEW_LOGS)

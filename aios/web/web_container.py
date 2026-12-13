@@ -366,6 +366,7 @@ class WebContainer(containers.DeclarativeContainer):
             build=providers.Singleton(BuildVersion),
             approver_rights=providers.Singleton(ApproverRights, registry=collection_registry),
             credentials=claude_credentials,
+            live=live_config,
         ),
         providers.Singleton(
             LoginRoutes,
