@@ -14,7 +14,9 @@ class ConfigRepoWatcher(BackgroundService):
     the configuration collections when the repository's head moves.
 
     Only commits count: an edit still in the working tree is somebody's work in
-    progress. A commit that does not load (a typo in a front matter) is logged and
+    progress, and the store loads what HEAD holds (`GitDocumentStore`). The
+    check holds the store's lock, so it never reads between a save's file and
+    its commit. A commit that does not load (a typo in a front matter) is logged and
     the previous configuration stays in use.
     """
 
@@ -34,6 +36,10 @@ class ConfigRepoWatcher(BackgroundService):
             await self.check()
 
     async def check(self) -> None:
+        async with self._store.lock:
+            await self._check()
+
+    async def _check(self) -> None:
         head = await asyncio.to_thread(self._store.repo.head)
         if head is None or head == self._store.last_head:
             return

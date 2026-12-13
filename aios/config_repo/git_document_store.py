@@ -29,7 +29,13 @@ class GitDocumentStore(DocumentStore):
     A commit is attributed to `CurrentAuthor`: the console user, or ai-os. Fields
     that change at runtime (a trigger's `last_fired_at`) are kept in `state`
     instead, so a trigger firing does not make a commit. A failing git command is
-    logged and never fails the save: the file is the data, the commit its history.
+    logged and never fails the save; the edit then waits in the working tree.
+
+    Loading reads what HEAD holds, not the working tree: an edit nobody
+    committed (a file changed by hand, a save whose commit failed) is somebody's
+    work in progress and stays out of the running configuration until it is
+    committed. Only the files of a batch still being written are read as they
+    are. The console lists such edits and commits or discards them.
     """
 
     def __init__(
@@ -111,10 +117,19 @@ class GitDocumentStore(DocumentStore):
 
     async def _read_all(self, collection: str) -> tuple[list[dict[str, Any]], list[str]]:
         layout = self.layout(collection)
-        documents, bad = [], []
-        for doc_id in await asyncio.to_thread(layout.ids, self._repo.root):
+        edits = await asyncio.to_thread(self._uncommitted)
+        ids = set(await asyncio.to_thread(layout.ids, self._repo.root))
+        ids |= {i for i in map(layout.id_of, edits) if i is not None}  # deleted by hand
+        documents, bad, skipped = [], [], []
+        for doc_id in sorted(ids):
             path = layout.path(doc_id)
-            text = await asyncio.to_thread(self._read, self._repo.root / path)
+            if path in edits:
+                skipped.append(path)
+                text = await asyncio.to_thread(self._repo.show, "HEAD", path)
+                if text is None:
+                    continue  # a new file nobody committed
+            else:
+                text = await asyncio.to_thread(self._read, self._repo.root / path)
             try:
                 documents.append(
                     await self._with_state(collection, layout.parse(text or "", doc_id))
@@ -122,7 +137,22 @@ class GitDocumentStore(DocumentStore):
             except (yaml.YAMLError, ValueError) as exc:
                 log.error("skipping unreadable %s: %s", path, exc)
                 bad.append(path)
+        if skipped:
+            log.warning(
+                "%s: loading the committed version, the uncommitted edits wait: %s",
+                collection,
+                ", ".join(skipped),
+            )
         return documents, bad
+
+    def _uncommitted(self) -> set[str]:
+        """The files whose working copy is not what HEAD holds, without those of a
+        batch still being written. Empty before the first commit: then the files
+        are all there is."""
+        if self._repo.head() is None:
+            return set()
+        pending = set(self._batch or [])
+        return {e["path"] for e in self._repo.uncommitted()} - pending
 
     async def write_file(self, path: str, text: str, message: str) -> bool:
         """A file that is no collection's document (`aios.yaml`), committed like one.

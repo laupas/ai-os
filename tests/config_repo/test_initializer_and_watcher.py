@@ -83,3 +83,33 @@ async def test_an_outside_commit_is_picked_up_and_a_broken_one_ignored(tmp_path)
     commit("broken")
     await watcher.check()
     assert w.agents.get("general").prompt == "Answer in German.\n"  # type: ignore[union-attr]
+
+
+async def test_a_commit_loads_what_it_holds_not_the_edits_beside_it(tmp_path) -> None:
+    _seed(tmp_path)
+    w = RepoWorld(tmp_path)
+    await _initializer(w, tmp_path).run()
+    watcher = ConfigRepoWatcher(w.store, w.collections)
+    git = ["git", "-C", str(w.root), "-c", "user.name=t", "-c", "user.email=t@t"]
+    trigger = w.root / "triggers" / "t1.yaml"
+    trigger.parent.mkdir(exist_ok=True)
+    hook = Trigger(id="t1", name="hook", prompt="Old.", cron=["0 7 * * *"], user_id="u")
+    layout = w.store.layout("triggers")
+    trigger.write_text(layout.render(hook.model_dump(mode="json")))
+    subprocess.run([*git, "add", "triggers/t1.yaml"], check=True)
+    new = hook.model_copy(update={"prompt": "New."})
+    trigger.write_text(layout.render(new.model_dump(mode="json")))  # after the add
+    (w.root / "agents" / "general.md").unlink()  # deleted by hand
+    (w.root / "agents" / "stray.md").write_text("---\ndescription: S.\n---\nS.\n")  # new
+    subprocess.run([*git, "commit", "-qm", "outside"], check=True)  # the index only
+    await watcher.check()
+    assert w.triggers.get("t1").prompt == "Old."  # type: ignore[union-attr]
+    assert w.agents.get("general") is not None
+    assert w.agents.get("stray") is None
+    await w.agents.load()  # a restart reads the same
+    assert w.agents.get("general") is not None and w.agents.get("stray") is None
+    subprocess.run([*git, "add", "--all"], check=True)
+    subprocess.run([*git, "commit", "-qm", "now"], check=True)
+    await watcher.check()
+    assert w.triggers.get("t1").prompt == "New."  # type: ignore[union-attr]
+    assert w.agents.get("general") is None and w.agents.get("stray") is not None

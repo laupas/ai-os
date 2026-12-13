@@ -385,6 +385,7 @@ function Uncommitted({ data }: { data: GitOverview }) {
   return (
     <div className="space-y-2">
       <div className="text-xs font-medium">Not committed on {data.current} (edited outside the console)</div>
+      <div className="text-xs text-muted-foreground">ai-os runs the committed version; these edits take effect once committed.</div>
       <EditList files={data.uncommitted} />
       <div className="flex flex-wrap gap-2">
         <Button size="sm" disabled={busy} onClick={() => settle("commit")}>

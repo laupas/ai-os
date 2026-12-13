@@ -137,8 +137,10 @@ async def test_uncommitted_edits_go_along_to_another_branch_unless_it_differs(tm
     await branches.switch("dev", "carry")
     assert w.repo.current_branch() == "dev"
     assert {e["path"] for e in w.repo.uncommitted()} == {"agents/weather.md", "notes.txt"}
-    assert w.agents.get("weather").prompt == "Not committed.\n"  # type: ignore[union-attr]
+    # Carried, still uncommitted: they wait, the running agent is the committed one.
+    assert w.agents.get("weather").prompt != "Not committed.\n"  # type: ignore[union-attr]
     await branches.settle("commit")  # on dev
+    assert w.agents.get("weather").prompt == "Not committed.\n"  # type: ignore[union-attr]
     await branches.switch("main")
     (w.root / "agents" / "weather.md").write_text(HAND.replace("Not", "Never"))
     with pytest.raises(BranchError):
