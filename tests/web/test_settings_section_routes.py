@@ -28,6 +28,7 @@ async def test_sections_come_with_their_schema_and_what_is_set(tmp_path) -> None
             "store_updates",
             "aios_updates",
             "cleanup",
+            "ai_notice",
         }
         assert data["collections"] == {"memories": "write"}
         assert sections["approval"]["value"] == {"always": ["mcp__gcal__update-event"]}
@@ -117,3 +118,17 @@ async def test_agent_access_can_change_only_where_it_is_not_fixed(tmp_path) -> N
             headers=h,
         )
         assert wrong.status == 400 and "not one of none, read, ask, write" in await wrong.text()
+
+
+async def test_the_ai_notice_footer_is_saved_and_can_be_switched_off(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        c.config_file.write_text(YAML)
+        for footer in ["KI-generiert für {user}", ""]:
+            response = await c.client.put(
+                "/api/settings/sections/ai_notice",
+                json={"value": {"message_footer": footer}},
+                headers=c.headers(ALICE, write=True),
+            )
+            assert response.status == 200
+            saved = yaml.safe_load(c.config_file.read_text())
+            assert saved["ai_notice"] == {"message_footer": footer}

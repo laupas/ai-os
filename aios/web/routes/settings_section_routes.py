@@ -26,6 +26,7 @@ EDITABLE = [
     "store_updates",
     "aios_updates",
     "cleanup",
+    "ai_notice",
 ]
 """The sections the console's generic forms edit. `web`, `files` and `channels` have
 routes of their own, with their own checks; the rest stays on the aios.yaml tab."""

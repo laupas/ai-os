@@ -109,6 +109,7 @@ export function GeneralPanel() {
     <div className="space-y-3">
       <Loaded>{(s) => <GeneralForm key={JSON.stringify([s.timezone.value, s.triggers.value])} timezone={s.timezone} triggers={s.triggers} />}</Loaded>
       <Loaded>{(s) => <RateLimitsCard key={JSON.stringify(s.rate_limits.value)} section={s.rate_limits} />}</Loaded>
+      <Loaded>{(s) => <AiNoticeCard key={JSON.stringify(s.ai_notice.value)} section={s.ai_notice} />}</Loaded>
       <Loaded>{(s) => <ApiDocsCard section={s.api_docs} />}</Loaded>
     </div>
   );
@@ -219,6 +220,52 @@ function RateLimitsCard({ section }: { section: Section }) {
           ))}
         </div>
       ) : null}
+    </SectionCard>
+  );
+}
+
+/** The line below every message an agent sends to someone (EU AI Act, Art. 50).
+ * Unset keeps the default; off stores an empty footer. Applies at once. */
+function AiNoticeCard({ section }: { section: Section }) {
+  const queryClient = useQueryClient();
+  const target = section.schema.$ref ? section.schema.$defs[String(section.schema.$ref).split("/").pop()!] : section.schema;
+  const fallback = String(target.properties?.message_footer?.default ?? "");
+  const stored = isPlain(section.value) && typeof section.value.message_footer === "string" ? section.value.message_footer : undefined;
+  const [on, setOn] = useState(stored === undefined || stored.trim() !== "");
+  const [text, setText] = useState(stored?.trim() ? stored : "");
+  const dirty = on !== (stored === undefined || stored.trim() !== "") || (on && text !== (stored?.trim() ? stored : ""));
+  const save = async () => {
+    const value = !on ? { message_footer: "" } : text.trim() && text.trim() !== fallback ? { message_footer: text.trim() } : null;
+    try {
+      await api("PUT", "/api/settings/sections/ai_notice", { value });
+      await queryClient.invalidateQueries({ queryKey: ["settings-sections"] });
+      toast.success("AI notice saved. It applies at once.");
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+  const preview = (text.trim() || fallback).replaceAll("{user}", "Alice");
+  return (
+    <SectionCard
+      title="AI notice"
+      description="A line below every message an agent sends to someone (Signal, mail, Teams, Slack), so the recipient knows an AI wrote it, as the EU AI Act asks. Embedded chats always say so themselves. Applies at once."
+      dirty={dirty}
+      onSave={() => void save()}
+    >
+      <label className="flex items-center gap-3 text-sm font-medium">
+        <Switch checked={on} onCheckedChange={setOn} /> Add the notice to messages
+      </label>
+      {on ? (
+        <Label>
+          Footer
+          <Input placeholder={fallback} value={text} onChange={(e) => setText(e.target.value)} />
+          <Hint>
+            <code>{"{user}"}</code> is the person the agent works for. Empty keeps the default. Example: <em>{preview}</em>
+          </Hint>
+        </Label>
+      ) : (
+        <Hint>Off: recipients are not told. Only where every one of them knows anyway.</Hint>
+      )}
     </SectionCard>
   );
 }
