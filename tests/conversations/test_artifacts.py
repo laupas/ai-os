@@ -9,6 +9,7 @@ from aios.conversations.turn_canceller import TurnCanceller
 from aios.entities.artifacts.artifact_format import ArtifactFormat
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.conversations.message_role import MessageRole
+from aios.tools.ai_content_mark import AiContentMark
 from aios.tools.create_artifact_tool import CreateArtifactTool
 from aios.tools.tool_context import ToolContext
 from aios.tools.tool_error import ToolError
@@ -102,12 +103,14 @@ async def test_the_tool_publishes_into_the_turns_conversation() -> None:
     world, store, publisher = await _setup()
     cid = await _conversation_id(world)
     context = ToolContext(conversation_id=cid, user=world.alice, binding=FAKE)
-    result = await CreateArtifactTool(publisher).run(
+    result = await CreateArtifactTool(publisher, AiContentMark()).run(
         {"title": "Weekly", "format": "markdown", "content": "# Week"}, context
     )
     assert "Weekly" in result
     [message] = await world.recorder.history(cid)
     assert message.artifact is not None and message.artifact.format is ArtifactFormat.MARKDOWN
+    kept = await store.get(message.artifact.id)
+    assert kept is not None and kept.content.startswith("<!-- ai-os (AI-generated) -->")
 
 
 @pytest.mark.parametrize(
@@ -125,4 +128,4 @@ async def test_the_tool_refuses_bad_input(args: dict[str, str]) -> None:
         conversation_id=await _conversation_id(world), user=world.alice, binding=FAKE
     )
     with pytest.raises(ToolError):
-        await CreateArtifactTool(publisher).run(args, context)
+        await CreateArtifactTool(publisher, AiContentMark()).run(args, context)

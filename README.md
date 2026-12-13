@@ -1431,6 +1431,48 @@ dir), sign in as the owner, and restore there.
   (`HostAccessRule`); the decisions stay in ai-os, and connectors run in ai-os,
   relayed to it, never there.
 
+## Intended use and the EU AI Act
+
+ai-os is a general-purpose assistant around Claude agents: chats, research, drafting,
+and actions in the connectors an administrator grants. Whoever runs it is the
+*deployer* in the sense of the EU AI Act (Regulation (EU) 2024/1689); the models are
+provided by Anthropic.
+
+**Not intended for**, and not built for the duties these bring (risk management,
+human oversight, logging, registration): any use listed as high-risk in Annex III
+of the Act, among them
+
+- recruiting, selecting or evaluating applicants, and decisions about workers:
+  promotion, termination, task allocation by personal traits, monitoring or rating
+  their performance or behaviour;
+- creditworthiness or credit scores of people, pricing of life or health insurance;
+- access to education, essential public or private services, benefits, or anything
+  in law enforcement, migration, justice or elections;
+- biometric identification or categorisation of people.
+
+Prohibited under Art. 5 and not to be built with ai-os at all: recognising emotions
+of people at work or in education, social scoring, manipulating people, and the other
+practices the article lists. An installation that wants any of the above needs its
+own assessment first.
+
+**Transparency (Art. 50)**, built in:
+
+- An embedded chat always tells its visitors they are chatting with an AI; its title
+  and greeting cannot remove that.
+- Every message `send_message` sends (Signal, mail, Teams, Slack) ends with a line
+  saying an AI assistant wrote it on whose behalf. The line is `ai_notice.message_footer`
+  in aios.yaml (`{user}` is the person the agent works for); empty switches it off,
+  which suits only recipients who know anyway.
+- What agents produce is marked as AI-generated in a machine-readable way: artifacts
+  carry `<meta name="ai-generated">` and IPTC's `trainedAlgorithmicMedia` source
+  type (markdown a comment), and artifact downloads, mail and webhook calls the
+  header `X-AI-Generated: true`.
+
+Chat replies in Slack, Teams and the console come from a bot or an assistant page and
+are AI by their context. Drafts an agent saves for a person to review and send
+(e.g. a mail draft) are that person's text once sent. Train the people who use an
+installation on what it does and where it errs (AI literacy, Art. 4).
+
 ## Slack app
 
 Socket Mode, bot scopes `chat:write`, `im:history`, `channels:history`,

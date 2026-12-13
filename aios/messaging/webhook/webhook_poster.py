@@ -54,7 +54,8 @@ class WebhookPoster:
                 session.request(
                     call.method.value,
                     call.url,
-                    headers=call.headers,
+                    # Fields an agent filled: marked as AI output (EU AI Act, Art. 50(2)).
+                    headers={**call.headers, "X-AI-Generated": "true"},
                     json=call.json_body,
                     data=call.text_body,
                 ) as response,

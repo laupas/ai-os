@@ -2,6 +2,7 @@ import pytest
 
 from aios.approvals.policy_verdict import PolicyVerdict
 from aios.approvals.tool_call import ToolCall
+from aios.config.ai_notice_config import AiNoticeConfig
 from aios.conversations.conversation_opener import ConversationOpener
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.conversations.message_role import MessageRole
@@ -9,6 +10,7 @@ from aios.entities.users.channel_account import ChannelAccount
 from aios.entities.users.team import Team
 from aios.messaging.delivery_result import DeliveryResult
 from aios.messaging.sender_directory import SenderDirectory
+from aios.tools.message_footer import MessageFooter
 from aios.tools.message_recipients import MessageRecipients
 from aios.tools.send_message_approval_rule import SendMessageApprovalRule
 from aios.tools.send_message_tool import SendMessageTool
@@ -59,13 +61,16 @@ async def test_rule_ignores_other_tools() -> None:
     assert rule.evaluate(call) is None
 
 
-def _tool(world: World, sender: FakeSender) -> SendMessageTool:
+def _tool(
+    world: World, sender: FakeSender, notice: AiNoticeConfig | None = None
+) -> SendMessageTool:
     senders = SenderDirectory({sender.name: lambda: sender}, [sender.name])
     return SendMessageTool(
         MessageRecipients(world.users, world.teams),
         senders,
         world.recorder,
         ConversationOpener(world.resolver, world.recorder),
+        MessageFooter(lambda: notice or AiNoticeConfig(message_footer="")),
     )
 
 
@@ -198,3 +203,29 @@ async def test_a_message_without_a_thread_opens_no_conversation() -> None:
         {"recipient": "Bob", "via": "signal", "text": "late"}, _context(world)
     )
     assert world.conversations.all() == []
+
+
+async def test_every_message_says_an_ai_wrote_it_for_whom() -> None:
+    world = await World().setup()
+    sender = FakeSender()
+    await _tool(world, sender, AiNoticeConfig()).run(
+        {"recipient": "Bob", "via": "signal", "text": "late"}, _context(world)
+    )
+    text = sender.sent[0][1]
+    assert text.startswith("late\n\n")
+    assert "AI assistant on behalf of Alice" in text
+    [record] = await world.recorder.history("c1")
+    assert "AI assistant" in record.text
+
+
+async def test_the_footer_is_configurable_and_can_be_switched_off() -> None:
+    world = await World().setup()
+    sender = FakeSender()
+    await _tool(world, sender, AiNoticeConfig(message_footer="KI für {user}")).run(
+        {"recipient": "Bob", "via": "signal", "text": "late"}, _context(world)
+    )
+    await _tool(world, sender, AiNoticeConfig(message_footer=" ")).run(
+        {"recipient": "Bob", "via": "signal", "text": "late"}, _context(world)
+    )
+    assert sender.sent[0][1].endswith("_KI für Alice_")
+    assert sender.sent[1][1] == "late"

@@ -112,7 +112,8 @@ class ToolsContainer(containers.DeclarativeContainer):
     conversation_search = providers.Singleton(
         ConversationSearchTool, conversations=conversations, recorder=recorder, clock=clock
     )
-    create_artifact = providers.Singleton(CreateArtifactTool, publisher=artifact_publisher, mark=providers.Singleton(AiContentMark)
+    create_artifact = providers.Singleton(
+        CreateArtifactTool, publisher=artifact_publisher, mark=providers.Singleton(AiContentMark)
     )
     # Connected to the runners at start (`RemoteAgentsBinding`).
     remote_agents = providers.Singleton(RemoteAgentsSlot)

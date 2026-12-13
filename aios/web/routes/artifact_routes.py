@@ -64,6 +64,7 @@ class ArtifactRoutes(WebRoutes):
             "Content-Security-Policy": HTML_CSP if html else TEXT_CSP,
             "X-Frame-Options": "SAMEORIGIN",
             "Cache-Control": "private, no-store",
+            "X-AI-Generated": "true",
         }
         if request.query.get("download"):
             headers["Content-Disposition"] = f'attachment; filename="{artifact.file_name}"'

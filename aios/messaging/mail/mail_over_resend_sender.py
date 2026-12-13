@@ -31,6 +31,8 @@ class MailOverResendSender(MessageSender):
             "to": [account.address],
             "subject": subject or "Message from ai-os",
             "text": text,
+            # Machine-readable: an agent wrote it (EU AI Act, Art. 50(2)).
+            "headers": {"X-AI-Generated": "true"},
         }
         headers = {"Authorization": f"Bearer {self._api_key}"}
         try:

@@ -67,7 +67,9 @@ class CreateArtifactTool(AiosTool):
         except ValueError as exc:
             raise ToolError("format must be html or markdown.") from exc
         await self._publisher.publish(
-            context.conversation_id, context.user, context.binding,
+            context.conversation_id,
+            context.user,
+            context.binding,
             title,
             format,
             self._mark.mark(format, content),
