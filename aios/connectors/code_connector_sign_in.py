@@ -23,7 +23,9 @@ class CodeConnectorSignIn:
     - `sign-in finish` `{"code", "redirect_uri", "code_verifier"}`, and
       `sign-in refresh` `{"refresh_token"}`: `{"access_token", "refresh_token",
       "expires_in"}`, the last two optional, or exit non-zero with the reason on
-      stderr (never a token or a code).
+      stderr (never a token or a code). A renewal may add `note`, a short line
+      for the log (e.g. that the service had ended the session and a new one was
+      opened); never a token.
     """
 
     def __init__(self, catalog: ConnectorCatalog) -> None:

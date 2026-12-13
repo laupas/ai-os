@@ -30,5 +30,6 @@ if sys.argv[1:2] == ["sign-in"]:
         print(json.dumps({**signed, "account": account}))
     elif step == "refresh":
         renewed = asked["refresh_token"].replace("1", "2")
-        print(json.dumps({"access_token": renewed, "refresh_token": renewed, "expires_in": 60}))
+        signed = {"access_token": renewed, "refresh_token": renewed, "expires_in": 60}
+        print(json.dumps({**signed, "note": "opened a new\nsession"}))
     sys.exit(0)

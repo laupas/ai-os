@@ -23,6 +23,8 @@ log = logging.getLogger(__name__)
 
 PENDING_FOR = timedelta(minutes=15)
 RENEW_BEFORE = timedelta(minutes=10)
+NOTE_LENGTH = 200
+"""The most of a connector's `note` on a renewal that reaches the log."""
 
 
 class ConnectorAuthorizer:
@@ -258,7 +260,7 @@ class ConnectorAuthorizer:
             fields = self._token_fields(data)
             fields.setdefault("refresh_token", token.refresh_token)  # not every server rotates it
             await self._tokens.put(token.model_copy(update=fields))
-            log.info("renewed the sign-in of connector %s", token.id)
+            log.info("renewed the sign-in of connector %s%s", token.id, self._note(data))
 
     def _with_current_client(self, token: ConnectorToken) -> ConnectorToken:
         """The token with the secret its connector's `oauth:` client has now, so a new
@@ -296,6 +298,15 @@ class ConnectorAuthorizer:
             token.client_secret,
             token.auth_method,
         )
+
+    @staticmethod
+    def _note(data: dict[str, Any]) -> str:
+        """What a code connector that signs in itself says about a renewal (`note`,
+        e.g. that it opened a new session), for the log: one line, cut short."""
+        note = data.get("note")
+        if not isinstance(note, str) or not note.strip():
+            return ""
+        return f": {' '.join(note.split())[:NOTE_LENGTH]}"
 
     def _token_fields(self, data: dict[str, Any]) -> dict[str, Any]:
         fields: dict[str, Any] = {"access_token": data["access_token"]}

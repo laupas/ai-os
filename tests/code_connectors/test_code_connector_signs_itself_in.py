@@ -62,7 +62,8 @@ async def test_the_connector_names_where_to_sign_in_from_its_settings(tmp_path) 
     assert "code_challenge" not in query  # the service redeems the code without a verifier
 
 
-async def test_the_connector_redeems_the_code_and_renews_the_session(tmp_path) -> None:
+async def test_the_connector_redeems_the_code_and_renews_the_session(tmp_path, caplog) -> None:
+    caplog.set_level("INFO", logger="aios.connectors.connector_authorizer")
     catalog, tokens, clock, authorizer = await _world(tmp_path)
     state = _query(await authorizer.start(NAME, "alice", REDIRECT, own_account=True))["state"]
     assert (await authorizer.finish(state, "good-code", "alice", "Alice")).connector == NAME
@@ -76,6 +77,7 @@ async def test_the_connector_redeems_the_code_and_renews_the_session(tmp_path) -
     assert renewed is not None and renewed.access_token == "session-2"
     assert renewed.refresh_token == "session-2"
     assert renewed.account == token.account  # a renewal without one keeps it
+    assert f"renewed the sign-in of connector {renewed.id}: opened a new session" in caplog.text
 
 
 async def test_a_code_the_service_refuses_signs_nobody_in(tmp_path) -> None:
