@@ -64,3 +64,38 @@ async def test_an_unreadable_file_is_skipped(tmp_path) -> None:
     (w.root / "connectors").mkdir()
     (w.root / "connectors" / "bad.yaml").write_text("config: [unclosed\n")
     assert await w.store.list("connectors") == []
+
+
+async def test_a_failed_rename_on_a_network_share_never_loses_aios_yaml(
+    tmp_path, monkeypatch
+) -> None:
+    from pathlib import Path
+
+    from aios.web.aios_yaml_file import AiosYamlFile
+
+    w = RepoWorld(tmp_path)
+    w.repo.init()
+    yaml_file = AiosYamlFile(w.root / "aios.yaml", w.store)
+    await yaml_file.write("timezone: UTC\nweb:\n  auth:\n    mode: password\n")
+
+    def smb_replace(self: Path, target: Path) -> Path:
+        # Linux's SMB client: the target is removed, then the rename is refused.
+        Path(target).unlink(missing_ok=True)
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(Path, "replace", smb_replace)
+    await yaml_file.write("timezone: Europe/Zurich\nweb:\n  auth:\n    mode: password\n")
+    assert "Europe/Zurich" in (w.root / "aios.yaml").read_text()
+    assert not (w.root / ".aios.yaml.tmp").exists()
+    assert "Europe/Zurich" in (w.repo.show("HEAD", "aios.yaml") or "")
+
+
+async def test_aios_yaml_missing_on_disk_reads_as_committed_not_as_empty(tmp_path) -> None:
+    from aios.web.aios_yaml_file import AiosYamlFile
+
+    w = RepoWorld(tmp_path)
+    w.repo.init()
+    yaml_file = AiosYamlFile(w.root / "aios.yaml", w.store)
+    await yaml_file.write("web:\n  auth:\n    mode: password\n")
+    (w.root / "aios.yaml").unlink()
+    assert yaml_file.read() == "web:\n  auth:\n    mode: password\n"

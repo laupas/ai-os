@@ -26,7 +26,10 @@ class AiosYamlFile:
 
     def read(self) -> str:
         if self.in_repository():
-            return self._store.read_file(CONFIG_FILE_NAME) or ""  # type: ignore[union-attr]
+            # Missing on disk (a write that failed half way) is not "empty": a
+            # section saved onto "" would replace the whole configuration.
+            on_disk = self._store.read_file(CONFIG_FILE_NAME)  # type: ignore[union-attr]
+            return on_disk if on_disk is not None else (self.read_committed() or "")
         return self._config_file.read_text("utf-8") if self._config_file.exists() else ""
 
     def read_committed(self) -> str | None:

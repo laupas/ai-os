@@ -115,6 +115,8 @@ resource app 'Microsoft.Web/sites@2023-12-01' = {
       alwaysOn: true
       numberOfWorkers: 1
       http20Enabled: true
+      // The console's shell and the runners connect over WebSockets.
+      webSocketsEnabled: true
       minTlsVersion: '1.2'
       ftpsState: 'Disabled'
       appSettings: concat(baseSettings, optionalSettings)

@@ -21,6 +21,11 @@ class ConfigRepoBootstrap:
     A data dir with neither gets `config.yaml` from `AIOS_INITIAL_CONFIG`, which the
     new repository then takes in. A deployment template sends it as JSON; it is
     written as block YAML, the form the console edits a section of.
+
+    An `aios.yaml` that is committed but missing or blank on disk (a write that
+    failed half way on a network share) is put back from the last commit: ai-os
+    would otherwise start on the defaults, and with them the `pick` login, where
+    anyone may sign in as anyone.
     """
 
     def __init__(self, settings: Settings) -> None:
@@ -34,6 +39,20 @@ class ConfigRepoBootstrap:
             self._write_initial_config()
         if self._repo.exists() and self._repo.head():
             self._move_config_file()
+            self._restore_config_file()
+
+    def _restore_config_file(self) -> None:
+        if self._settings.config_file:
+            return
+        target = self._repo.root / CONFIG_FILE_NAME
+        if target.is_file() and target.read_text(encoding="utf-8").strip():
+            return
+        committed = self._repo.show("HEAD", CONFIG_FILE_NAME)
+        if not committed or not committed.strip():
+            return
+        state = "empty" if target.exists() else "missing"
+        target.write_text(committed, encoding="utf-8")
+        log.warning("%s was %s on disk; put back the committed version", CONFIG_FILE_NAME, state)
 
     def _write_initial_config(self) -> None:
         target = self._settings.legacy_config_file()

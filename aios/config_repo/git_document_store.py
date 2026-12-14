@@ -269,10 +269,20 @@ class GitDocumentStore(DocumentStore):
 
     @staticmethod
     def _write(file: Path, text: str) -> None:
+        """Through a temporary file and a rename, so a reader never sees half a
+        file. On a network share (Azure Files over SMB) the rename can fail while
+        another handle has the file open, and Linux's SMB client may have removed
+        the target before it failed: then the file is written in place, so a
+        failed rename never leaves it missing."""
         file.parent.mkdir(parents=True, exist_ok=True)
         tmp = file.with_name(f".{file.name}.tmp")
         tmp.write_text(text, encoding="utf-8")
-        tmp.replace(file)
+        try:
+            tmp.replace(file)
+        except OSError as exc:
+            log.warning("renaming %s failed (%s); writing it in place", tmp.name, exc)
+            file.write_text(text, encoding="utf-8")
+            tmp.unlink(missing_ok=True)
 
     @staticmethod
     def _files_in(folder: Path) -> list[Path]:

@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "1646989065448393841"
+      "templateHash": "4216373855431239353"
     }
   },
   "parameters": {
@@ -200,6 +200,7 @@
           "alwaysOn": true,
           "numberOfWorkers": 1,
           "http20Enabled": true,
+          "webSocketsEnabled": true,
           "minTlsVersion": "1.2",
           "ftpsState": "Disabled",
           "appSettings": "[concat(variables('baseSettings'), variables('optionalSettings'))]",

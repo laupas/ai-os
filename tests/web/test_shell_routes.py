@@ -65,3 +65,11 @@ async def test_a_session_runs_commands_and_is_audited(tmp_path, monkeypatch) -> 
             await asyncio.sleep(0.05)
         assert [e.item for e in entries] == ["session closed", "session opened"]
         assert {e.area for e in entries} == {"shell"}
+
+
+async def test_a_request_that_is_no_websocket_is_refused_plainly(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        await _switch(c, True)
+        headers = {**c.headers(ALICE), "Origin": _origin(c)}
+        response = await c.client.get("/api/shell", headers=headers)
+        assert response.status == 400

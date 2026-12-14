@@ -120,3 +120,24 @@ async def test_the_initial_config_is_ignored_once_there_is_a_repository(
     monkeypatch.setenv("AIOS_INITIAL_CONFIG", "channels: [web]")
     ConfigRepoBootstrap(Settings()).run()
     assert not (data / "config.yaml").exists()
+
+
+async def test_a_committed_aios_yaml_missing_on_disk_is_put_back(tmp_path, monkeypatch) -> None:
+    from aios.config_repo.current_author import AIOS
+    from aios.config_repo.git_repository import GitRepository
+
+    data = tmp_path / "data"
+    repo = GitRepository(data / "config")
+    repo.init()
+    (repo.root / "aios.yaml").write_text("web:\n  auth:\n    mode: password\n")
+    repo.commit(["aios.yaml"], "first", AIOS)
+    monkeypatch.setenv("AIOS_DATA_DIR", str(data))
+    (repo.root / "aios.yaml").unlink()
+    ConfigRepoBootstrap(Settings()).run()
+    assert (repo.root / "aios.yaml").read_text() == "web:\n  auth:\n    mode: password\n"
+    (repo.root / "aios.yaml").write_text("\n")
+    ConfigRepoBootstrap(Settings()).run()
+    assert "password" in (repo.root / "aios.yaml").read_text()
+    (repo.root / "aios.yaml").write_text("timezone: UTC\n")  # an edit in progress stays
+    ConfigRepoBootstrap(Settings()).run()
+    assert (repo.root / "aios.yaml").read_text() == "timezone: UTC\n"
