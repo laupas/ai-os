@@ -183,6 +183,8 @@ class WebContainer(containers.DeclarativeContainer):
     local_transcriber = providers.Dependency()
     image_generator = providers.Dependency()
     image_settings = providers.Dependency()
+    local_image_models = providers.Dependency()
+    local_image_generator = providers.Dependency()
     web_passwords = providers.Dependency()
     web_sessions = providers.Dependency()
     appearances = providers.Dependency()
@@ -629,6 +631,8 @@ class WebContainer(containers.DeclarativeContainer):
             resolver=variable_resolver,
             settings=image_settings,
             generator=image_generator,
+            models=local_image_models,
+            local=local_image_generator,
         ),
         providers.Singleton(
             WebAuthSettingsRoutes,

@@ -6,6 +6,7 @@ KEYS = (
     "OPENAI_API_KEY",
     "AIOS_IMAGE_PROVIDER",
     "AIOS_IMAGE_QUALITY",
+    "AIOS_IMAGE_LOCAL_MODEL",
     "AZURE_OPENAI_ENDPOINT",
     "AZURE_OPENAI_API_KEY",
     "AIOS_IMAGE_AZURE_DEPLOYMENT",
@@ -20,17 +21,64 @@ def _no_environment(monkeypatch) -> None:
         monkeypatch.delenv(name, raising=False)
 
 
-async def test_nothing_set_means_openai_unavailable_and_medium(tmp_path) -> None:
+async def test_nothing_set_means_local_off_until_the_model_is_downloaded(tmp_path) -> None:
     async with Console(tmp_path) as c:
-        state = await (
-            await c.client.get("/api/settings/images", headers=c.headers(ALICE, write=True))
-        ).json()
-        assert state["provider"] == "openai" and state["quality"] == "medium"
+        admin = c.headers(ALICE, write=True)
+        state = await (await c.client.get("/api/settings/images", headers=admin)).json()
+        assert state["provider"] == "local" and state["quality"] == "medium"
+        assert state["local_model"] == "sd-turbo" and state["local_engine"]
         assert not state["available"]
-        check = await c.client.post(
-            "/api/settings/images/check", headers=c.headers(ALICE, write=True)
+        names = [m["name"] for m in state["models"]]
+        assert names == ["sd-turbo", "sdxl-turbo", "sd15-lcm"]
+        assert all(m["state"] == "missing" and m["licence"] for m in state["models"])
+        check = await (await c.client.post("/api/settings/images/check", headers=admin)).json()
+        assert check == {"ok": False, "detail": "the local model is not downloaded"}
+
+        response = await c.client.post("/api/settings/images/models/sd15-lcm", headers=admin)
+        assert response.status == 200
+        await c.image_models.wait("sd15-lcm")
+        model_dir = tmp_path / "models" / "images" / "sd15-lcm"
+        assert (model_dir / "model.safetensors").is_file()
+        assert (model_dir / "lora" / "lcm.safetensors").is_file()
+        assert (model_dir / "taesd.safetensors").is_file()
+        await c.client.put(
+            "/api/settings/images",
+            json={"values": {"AIOS_IMAGE_LOCAL_MODEL": "sd15-lcm"}},
+            headers=admin,
         )
-        assert (await check.json()) == {"ok": False, "detail": "no OpenAI key is set"}
+        state = await (await c.client.get("/api/settings/images", headers=admin)).json()
+        assert state["available"]
+        check = await (await c.client.post("/api/settings/images/check", headers=admin)).json()
+        assert check["ok"]
+        [(model, request)] = c.diffusion.drawn
+        assert model == "sd15-lcm" and request.quality == "low"
+
+        response = await c.client.delete("/api/settings/images/models/sd15-lcm", headers=admin)
+        state = await response.json()
+        assert not model_dir.exists() and not state["available"]
+
+
+async def test_without_the_engine_the_local_option_says_so(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        c.diffusion.installed = False
+        admin = c.headers(ALICE, write=True)
+        state = await (await c.client.get("/api/settings/images", headers=admin)).json()
+        assert not state["local_engine"]
+        check = await (await c.client.post("/api/settings/images/check", headers=admin)).json()
+        assert check == {"ok": False, "detail": "this ai-os image has no local image engine"}
+
+
+async def test_an_unknown_local_model_is_refused(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        admin = c.headers(ALICE, write=True)
+        response = await c.client.put(
+            "/api/settings/images",
+            json={"values": {"AIOS_IMAGE_LOCAL_MODEL": "flux"}},
+            headers=admin,
+        )
+        assert response.status == 400
+        response = await c.client.post("/api/settings/images/models/flux", headers=admin)
+        assert response.status == 404
 
 
 async def test_the_key_is_a_secret_shared_with_voice_and_the_check_draws(tmp_path) -> None:
@@ -66,7 +114,7 @@ async def test_azure_once_complete_and_choices_are_checked(tmp_path) -> None:
     async with Console(tmp_path) as c:
         admin = c.headers(ALICE, write=True)
         for values in (
-            {"AIOS_IMAGE_PROVIDER": "local"},
+            {"AIOS_IMAGE_PROVIDER": "stable-diffusion"},
             {"AIOS_IMAGE_QUALITY": "ultra"},
             {"SOMETHING_ELSE": "x"},
         ):

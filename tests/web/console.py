@@ -69,6 +69,8 @@ from aios.entities.workflows.workflow_samples import WorkflowSamples
 from aios.imaging.azure_openai_image_generator import AzureOpenAiImageGenerator
 from aios.imaging.gemini_image_generator import GeminiImageGenerator
 from aios.imaging.image_settings import ImageSettings
+from aios.imaging.local_image_generator import LocalImageGenerator
+from aios.imaging.local_image_models import LocalImageModels
 from aios.imaging.selected_image_generator import SelectedImageGenerator
 from aios.logs.log_reader import LogReader
 from aios.messaging.mail.mail_channel_type import MailChannelType
@@ -205,6 +207,7 @@ from tests.config_repo.repo_world import RepoWorld
 from tests.connectors.fake_connector_probe import FakeConnectorProbe
 from tests.fakes.fake_channel import FakeChannel
 from tests.fakes.fake_channel_type import FakeChannelType
+from tests.fakes.fake_diffusion_engine import FakeDiffusionEngine, fake_image_fetch
 from tests.fakes.fake_image_generator import FakeImageGenerator
 from tests.fakes.fake_release_source import FakeReleases
 from tests.fakes.fake_sender import FakeSender
@@ -399,9 +402,15 @@ class Console:
         # OpenAI's place holds a fake that is there once a key is: no picture is
         # ever drawn by a real service in a test.
         self.openai_images = FakeImageGenerator(available=False)
+        self.image_models = LocalImageModels(self.tmp_path / "models" / "images", fake_image_fetch)
+        self.diffusion = FakeDiffusionEngine()
+        self.local_images = LocalImageGenerator(
+            self.image_settings, self.image_models, self.diffusion
+        )
         self.image_generator = SelectedImageGenerator(
             self.image_settings,
             {
+                "local": self.local_images,
                 "openai": self.openai_images,
                 "azure": AzureOpenAiImageGenerator(self.image_settings),
                 "gemini": GeminiImageGenerator(self.image_settings),
@@ -752,6 +761,8 @@ class Console:
                     self.variable_resolver,
                     self.image_settings,
                     self.image_generator,
+                    self.image_models,
+                    self.local_images,
                 ),
                 WebAuthSettingsRoutes(
                     AiosYamlFile(self.config_file), self.identities, maker, self.group_values_seen

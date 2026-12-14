@@ -6,6 +6,21 @@ RUN npm ci --no-audit --no-fund
 COPY web/ ./
 RUN npm run build
 
+# stable-diffusion.cpp for drawing pictures inside ai-os (Settings → Images, local).
+# Only a source package exists, so it is compiled here, without the compilers
+# reaching the image. Not native to the build machine: the image runs elsewhere.
+FROM python:3.12-slim AS diffusion
+ARG TARGETARCH
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends build-essential cmake git \
+ && rm -rf /var/lib/apt/lists/*
+RUN if [ "$TARGETARCH" = "amd64" ] || [ -z "$TARGETARCH" ]; then \
+      export CMAKE_ARGS="-DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON"; \
+    else \
+      export CMAKE_ARGS="-DGGML_NATIVE=OFF"; \
+    fi \
+ && pip wheel --no-deps --quiet --wheel-dir /wheels stable-diffusion-cpp-python==0.4.7
+
 FROM python:3.12-slim
 
 LABEL org.opencontainers.image.source="https://github.com/laupas/ai-os" \
@@ -30,7 +45,7 @@ ENV MCP_TIMEOUT=120000
 # The upgrade brings Debian's security fixes the base image does not have yet.
 RUN apt-get update \
  && apt-get upgrade -y --no-install-recommends \
- && apt-get install -y --no-install-recommends nodejs npm ca-certificates git openssh-client \
+ && apt-get install -y --no-install-recommends nodejs npm ca-certificates git openssh-client libgomp1 \
  && rm -rf /var/lib/apt/lists/* \
  # A network share (Azure Files on App Service) mounts /data as root, not as the
  # user below; git would then refuse every repository in it as "dubious ownership".
@@ -60,6 +75,11 @@ RUN uv sync --frozen --no-dev \
  # The CLI reads skills only from .claude/skills: they are the configuration
  # repository's skills/, which the console changes and /app could not hold.
  && ln -s /data/config/skills /app/.claude/skills
+
+# After the last sync, which would remove it: it is not in uv.lock, since only a
+# source package exists. ai-os runs without it (the local image option says so).
+COPY --from=diffusion /wheels /tmp/wheels
+RUN uv pip install --python /opt/venv/bin/python --no-deps /tmp/wheels/*.whl && rm -rf /tmp/wheels
 
 RUN useradd --create-home --uid 1000 aios && mkdir /data && chown aios:aios /data
 

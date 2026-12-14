@@ -9,10 +9,11 @@ class ImageSettings:
 
     The keys are the ones Settings → Voice uses: one OpenAI or Azure OpenAI account
     serves both. Without a provider set, an OpenAI key means OpenAI, else a Gemini
-    key Gemini, else a complete Azure OpenAI setting Azure."""
+    key Gemini, else a complete Azure OpenAI setting Azure, else the local model."""
 
     PROVIDER = "AIOS_IMAGE_PROVIDER"
     QUALITY = "AIOS_IMAGE_QUALITY"
+    LOCAL_MODEL = "AIOS_IMAGE_LOCAL_MODEL"
     OPENAI_KEY = "OPENAI_API_KEY"
     OPENAI_MODEL = "AIOS_IMAGE_OPENAI_MODEL"
     AZURE_ENDPOINT = "AZURE_OPENAI_ENDPOINT"
@@ -25,6 +26,7 @@ class ImageSettings:
     DEFAULT_OPENAI_MODEL = "gpt-image-2.6-flare"
     DEFAULT_GEMINI_MODEL = "gemini-nano-banana-3"
     DEFAULT_QUALITY = ImageQuality.MEDIUM
+    DEFAULT_LOCAL_MODEL = "sd-turbo"
 
     def __init__(self, resolver: VariableResolver | None) -> None:
         self._resolver = resolver
@@ -34,6 +36,7 @@ class ImageSettings:
         return [
             cls.PROVIDER,
             cls.QUALITY,
+            cls.LOCAL_MODEL,
             cls.OPENAI_KEY,
             cls.OPENAI_MODEL,
             cls.AZURE_ENDPOINT,
@@ -53,11 +56,14 @@ class ImageSettings:
             return ImageProvider.GEMINI
         if self.azure_endpoint() and self.azure_key():
             return ImageProvider.AZURE
-        return ImageProvider.OPENAI
+        return ImageProvider.LOCAL
 
     def quality(self) -> ImageQuality:
         chosen = (self.value(self.QUALITY) or "").strip().lower()
         return ImageQuality(chosen) if chosen in set(ImageQuality) else self.DEFAULT_QUALITY
+
+    def local_model(self) -> str:
+        return self.value(self.LOCAL_MODEL) or self.DEFAULT_LOCAL_MODEL
 
     def openai_key(self) -> str | None:
         return self.value(self.OPENAI_KEY)

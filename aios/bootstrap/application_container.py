@@ -115,7 +115,11 @@ class ApplicationContainer(containers.DeclarativeContainer):
         resolver=variables.resolver,
         data_dir=config.settings.provided.data_dir,
     )
-    imaging = providers.Container(ImagingContainer, resolver=variables.resolver)
+    imaging = providers.Container(
+        ImagingContainer,
+        resolver=variables.resolver,
+        data_dir=config.settings.provided.data_dir,
+    )
     channels = providers.Container(
         ChannelsContainer,
         config=app_config.provided.channels,
@@ -514,6 +518,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         local_transcriber=transcription.local,
         image_generator=imaging.generator,
         image_settings=imaging.settings,
+        local_image_models=imaging.local_models,
+        local_image_generator=imaging.local,
         web_passwords=storage.web_passwords,
         web_sessions=storage.web_sessions,
         appearances=storage.appearances,

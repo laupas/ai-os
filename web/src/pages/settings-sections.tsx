@@ -1026,11 +1026,17 @@ export function VoicePanel() {
 
 // ─── Images ─────────────────────────────────────────────────────────────────
 
+interface ImageModel extends VoiceModel {
+  licence: string;
+}
 interface ImagesState {
-  provider: "openai" | "azure" | "gemini";
+  provider: "local" | "openai" | "azure" | "gemini";
   quality: "low" | "medium" | "high";
   available: boolean;
+  local_model: string;
+  local_engine: boolean;
   fields: VoiceField[];
+  models: ImageModel[];
 }
 
 const IMAGE_QUALITIES = { low: "qualityLow", medium: "qualityMedium", high: "qualityHigh" } as const;
@@ -1041,11 +1047,16 @@ const GEMINI_IMAGE_MODELS = ["gemini-nano-banana-3", "gemini-3.1-flash-lite-imag
 /** Settings → Images: who draws the pictures of create_image. The keys are Voice's. */
 export function ImagesPanel() {
   const queryClient = useQueryClient();
-  const { data } = useQuery({ queryKey: ["settings-images"], queryFn: () => api<ImagesState>("GET", "/api/settings/images") });
+  const { data } = useQuery({
+    queryKey: ["settings-images"],
+    queryFn: () => api<ImagesState>("GET", "/api/settings/images"),
+    refetchInterval: (q) => (q.state.data?.models.some((m) => m.state === "downloading") ? 2000 : false),
+  });
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [checked, setChecked] = useState<{ ok: boolean; detail: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const t = useT(settingsSectionsMessages);
+  const tc = useT(commonMessages);
   if (!data) return null;
   const field = (name: string) => data.fields.find((f) => f.variable === name)!;
   const saved = (name: string) => (field(name).secret ? "" : (field(name).value ?? ""));
@@ -1053,6 +1064,23 @@ export function ImagesPanel() {
   const set = (name: string, value: string) => {
     setDraft((d) => ({ ...d, [name]: value }));
     setChecked(null);
+  };
+  const localModel = current("AIOS_IMAGE_LOCAL_MODEL") || data.local_model;
+  const replace = (state: ImagesState) => queryClient.setQueryData(["settings-images"], state);
+  const download = async (name: string) => {
+    try {
+      replace(await api<ImagesState>("POST", `/api/settings/images/models/${name}`));
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+  const remove = async (name: string) => {
+    if (!confirm(t("deleteModel", { name }))) return;
+    try {
+      replace(await api<ImagesState>("DELETE", `/api/settings/images/models/${name}`));
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
   };
   const provider = (draft.AIOS_IMAGE_PROVIDER as ImagesState["provider"] | undefined) ?? data.provider;
   const quality = (draft.AIOS_IMAGE_QUALITY as ImagesState["quality"] | undefined) ?? data.quality;
@@ -1124,14 +1152,59 @@ export function ImagesPanel() {
           {t("service")} <code className="text-xs font-normal text-muted-foreground">AIOS_IMAGE_PROVIDER</code> {source(field("AIOS_IMAGE_PROVIDER"))}
         </span>
         <NativeSelect className="w-64" value={provider} onChange={(e) => set("AIOS_IMAGE_PROVIDER", e.target.value)}>
+          <option value="local">{t("providerLocal")}</option>
           <option value="openai">OpenAI (GPT Image)</option>
           <option value="azure">Azure OpenAI</option>
           <option value="gemini">Google Gemini (Nano Banana)</option>
         </NativeSelect>
-        <Hint>{provider === "openai" ? t("imagesHintOpenai") : provider === "azure" ? t("imagesHintAzure") : t("imagesHintGemini")}</Hint>
+        <Hint>
+          {provider === "local"
+            ? t("imagesHintLocal")
+            : provider === "openai"
+              ? t("imagesHintOpenai")
+              : provider === "azure"
+                ? t("imagesHintAzure")
+                : t("imagesHintGemini")}
+        </Hint>
       </Label>
 
-      {provider === "openai" ? (
+      {provider === "local" ? (
+        <div className="space-y-2">
+          <div className="text-sm font-medium">{t("model")}</div>
+          {data.local_engine ? null : <div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">{t("imagesNoEngine")}</div>}
+          <div className="divide-y rounded-lg border">
+            {data.models.map((m) => (
+              <div key={m.name} className="flex flex-wrap items-center gap-3 px-3 py-2">
+                <input type="radio" name="image-model" aria-label={t("useModel", { name: m.name })} checked={localModel === m.name} onChange={() => set("AIOS_IMAGE_LOCAL_MODEL", m.name)} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 text-sm font-medium">
+                    <span className="font-mono">{m.name}</span>
+                    {m.state === "ready" ? <Badge variant="success">{t("downloaded")}</Badge> : m.state === "failed" ? <Badge variant="destructive">{t("failed")}</Badge> : null}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {t("modelSize", { note: m.note, size: m.size_mb >= 1000 ? `${(m.size_mb / 1000).toFixed(1)} GB` : `${m.size_mb} MB` })}
+                    {m.state === "downloading" ? t("downloadingSoFar", { mb: m.downloaded_mb }) : ""}
+                    {m.error ? ` · ${m.error}` : ""}
+                  </div>
+                  <div className="text-xs text-muted-foreground">{t("imagesLicence", { licence: m.licence })}</div>
+                </div>
+                {m.state === "downloading" ? (
+                  <Loader2 className="size-4 animate-spin text-muted-foreground" />
+                ) : m.state === "ready" ? (
+                  <Button size="sm" variant="outline" onClick={() => void remove(m.name)}>
+                    <Trash2 /> {tc("delete")}
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="outline" onClick={() => void download(m.name)}>
+                    <Download /> {t("download")}
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+          <Hint>{t("imagesModelsHint")}</Hint>
+        </div>
+      ) : provider === "openai" ? (
         <>
           {text("OPENAI_API_KEY", t("openaiKey"), "sk-…", `${t("openaiKeyHint")} ${t("imagesKeysShared")}`)}
           {text("AIOS_IMAGE_OPENAI_MODEL", t("model"), "gpt-image-2.6-flare", t("imagesOpenaiModelHint"), "w-72 font-mono", OPENAI_IMAGE_MODELS)}
