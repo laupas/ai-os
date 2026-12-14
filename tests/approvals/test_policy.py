@@ -114,6 +114,17 @@ async def test_a_global_deny_holds_for_every_agent() -> None:
     assert _policy(approvals).evaluate(_call("mcp__x__send", "trusted")).verdict is DENY
 
 
+class _NoEntries:
+    """Stands in for `ConfigEditor`: nothing configured yet."""
+
+    @staticmethod
+    def compared(kind: str, document: dict | None, name: str | None = None):
+        return None, document
+
+
+_NO_EDITOR = _NoEntries()  # type: ignore[assignment]
+
+
 async def _kept_policy(config: dict) -> RuleBasedApprovalPolicy:
     """The container's own order, with the configurator's rule as the kept one."""
     container = ApprovalPolicyContainer(
@@ -121,7 +132,7 @@ async def _kept_policy(config: dict) -> RuleBasedApprovalPolicy:
         files_config=lambda: FilesConfig(),
         builtin_tools=lambda: [],
         tool_prefixes=lambda: ["mcp__aios__"],
-        extra_rules=[ConfigChangeApprovalRule()],
+        extra_rules=[ConfigChangeApprovalRule(_NO_EDITOR)],
     )
     return container.policy()
 

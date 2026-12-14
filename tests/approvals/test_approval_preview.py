@@ -104,3 +104,21 @@ def test_the_plain_question_names_what_cannot_be_shown_as_text() -> None:
     text = PREVIEW.text()
     assert text.startswith("Post to webhook n8n?\n\nAbout: the <n8n> flow")
     assert "an HTML page of 11 characters" in text
+
+
+def test_files_of_the_conversation_are_shown_after_the_text() -> None:
+    preview = ToolInputPreview.of(
+        "Post?",
+        {
+            "image_url": "aios:artifact/0123456789abcdef",
+            "text": POST,
+            "more_images": ["aios:image/fedcba9876543210"],
+            "link": "aios:image/not-a-reference",
+        },
+    )
+    assert [(s.format, s.body, s.label) for s in preview.sections] == [
+        (PreviewFormat.TEXT, POST, "Text"),
+        (PreviewFormat.FILE, "aios:artifact/0123456789abcdef", "Image url"),
+        (PreviewFormat.FILE, "aios:image/fedcba9876543210", "More images"),
+    ]
+    assert "aios:artifact/0123456789abcdef (shown in the web console)" in preview.text()

@@ -41,8 +41,8 @@ def _call(tool: str, agent: str | None = CONFIGURATOR, **tool_input: object) -> 
     )
 
 
-def test_only_the_configurator_may_use_the_config_tools() -> None:
-    rule = ConfigChangeApprovalRule()
+def test_only_the_configurator_may_use_the_config_tools(tmp_path) -> None:
+    rule = ConfigChangeApprovalRule(_editor(AgentWorld(tmp_path)))
     for agent in ("orchestrator", "triggers", None):
         decision = rule.evaluate(_call("config_list", agent=agent, kind="agents"))
         assert decision is not None and decision.verdict is PolicyVerdict.DENY
@@ -51,16 +51,37 @@ def test_only_the_configurator_may_use_the_config_tools() -> None:
     assert rule.evaluate(_call("data_put", collection="triggers")) is None
 
 
-def test_every_change_asks_an_administrator_with_the_document() -> None:
-    rule = ConfigChangeApprovalRule()
+def test_every_change_asks_an_administrator_with_the_document(tmp_path) -> None:
+    rule = ConfigChangeApprovalRule(_editor(AgentWorld(tmp_path)))
     put = rule.evaluate(_call("config_put", kind="agents", document={"id": "x", "prompt": "Do X"}))
     assert put is not None and put.verdict is PolicyVerdict.ASK
     assert put.approver_permission is Permission.ADMINISTER
     assert "prompt: Do X" in put.question and "agents" in put.question
     assert put.preview is not None and put.preview.sections[0].format == "yaml"
+    assert "Change: new" in put.question
     delete = rule.evaluate(_call("config_delete", kind="skills", name="old"))
     assert delete is not None and delete.verdict is PolicyVerdict.ASK
-    assert "Name: old" in delete.question
+    assert "Name: old" in delete.question and "Change: deleted" in delete.question
+
+
+async def test_a_change_to_an_agent_shows_what_changes(tmp_path) -> None:
+    w = AgentWorld(tmp_path)
+    editor = _editor(w)
+    agent = {"id": "weather", "description": "Weather.", "prompt": "One.\nTwo."}
+    await editor.save("agents", agent)
+    rule = ConfigChangeApprovalRule(editor)
+    changed = {**agent, "prompt": "One.\nThree."}
+    put = rule.evaluate(_call("config_put", kind="agents", document=changed))
+    assert put is not None and put.preview is not None
+    diff, whole = put.preview.sections
+    assert diff.format == "diff" and diff.label == "Changes"
+    assert "-  Two." in diff.body.splitlines() and "+  Three." in diff.body.splitlines()
+    assert whole.format == "yaml" and "Three." in whole.body
+    assert ("Change", "+1 −1 lines") in [(f.label, f.value) for f in put.preview.fields]
+    delete = rule.evaluate(_call("config_delete", kind="agents", name="weather"))
+    assert delete is not None and delete.preview is not None
+    gone = delete.preview.sections[0]
+    assert gone.label == "Deleted" and "Two." in gone.body
 
 
 async def test_saves_go_through_the_catalog_checks(tmp_path) -> None:

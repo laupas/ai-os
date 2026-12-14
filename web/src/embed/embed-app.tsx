@@ -9,11 +9,13 @@ import { locale, useT } from "@/i18n/i18n";
 import { embedAppMessages } from "@/i18n/messages/embed-app";
 import type { ArtifactRef, ConversationSummary } from "@/lib/api";
 import { Composer } from "@/pages/chat/composer";
+import { ApprovalFileSource } from "@/pages/chat/approval-preview";
 import { ActivityCard, AskCard, ImageSource, MessageView, StreamingView } from "@/pages/chat/message-views";
 import { type LiveApproval, useLiveConversation } from "@/pages/chat/use-live-conversation";
 import {
   EMBED,
   embedApi,
+  embedBlob,
   embedBlobUrl,
   embedSource,
   embedTranscribe,
@@ -339,6 +341,11 @@ function Thread({
     (imageId: string) => embedBlobUrl(`/conversations/${encodeURIComponent(id)}/images/${encodeURIComponent(imageId)}`),
     [id],
   );
+  const approvalFile = useCallback(
+    (approvalId: string, ref: string) =>
+      embedBlob(`/approvals/${encodeURIComponent(approvalId)}/file?ref=${encodeURIComponent(ref)}`),
+    [],
+  );
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = scroller.current;
@@ -386,6 +393,7 @@ function Thread({
     <>
       <div ref={scroller} className="flex-1 overflow-y-auto">
         <ImageSource.Provider value={imageSource}>
+        <ApprovalFileSource.Provider value={approvalFile}>
         <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6">
           {!live.conversation ? <Loader2 className="size-5 animate-spin" /> : null}
           {live.messages.map((m, i) => (
@@ -405,6 +413,7 @@ function Thread({
             </div>
           ) : null}
         </div>
+        </ApprovalFileSource.Provider>
         </ImageSource.Provider>
       </div>
       {live.conversation?.writable ? (

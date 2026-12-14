@@ -10,4 +10,5 @@ export default {
   htmlOffline: "Wyświetlane offline: żadne skrypty nie działają i nic nie jest ładowane z zewnątrz.",
   image: "Obraz do zatwierdzenia",
   noImage: "Tego obrazu nie można wyświetlić.",
+  noFile: "Tego obrazu ani dokumentu nie można tu wyświetlić.",
 } satisfies Translation<typeof approvalPreviewMessages>;

@@ -560,7 +560,11 @@ the host and restart.
   unanswered one is No after `approval.timeout_seconds`. Each shows what it is
   about laid out: the question, short facts (recipient, visibility) and the content
   in full, as Markdown, text, JSON, YAML or code. An HTML page is shown in the
-  console only, offline in a sandbox (no scripts, nothing loaded from elsewhere).
+  console only, offline in a sandbox (no scripts, nothing loaded from elsewhere). A
+  picture or document of the conversation the call names (`aios:image/…`,
+  `aios:artifact/…`, such as a post's picture) is shown in the console to whoever
+  may answer. A change to an agent, skill, connector or a document of a collection
+  shows what changes, like a commit in the git view, beside the whole document.
 - On Teams, a personal or group chat is one conversation until `/new`; in a team,
   each post that mentions the bot is a thread. Quoting an earlier message goes back
   to its conversation.

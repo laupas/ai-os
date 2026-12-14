@@ -127,8 +127,10 @@ export interface ApprovalPreview {
 }
 
 export interface ApprovalPreviewSection {
-  /** `html` is shown offline in a sandbox; `image` is a `data:` URL. */
-  format: "text" | "markdown" | "html" | "json" | "yaml" | "code" | "image";
+  /** `html` is shown offline in a sandbox; `image` is a `data:` URL; `file` names a
+   * picture or document of the approval's conversation, fetched from the approval;
+   * `diff` is a unified diff. */
+  format: "text" | "markdown" | "html" | "json" | "yaml" | "code" | "image" | "file" | "diff";
   body: string;
   label: string;
 }

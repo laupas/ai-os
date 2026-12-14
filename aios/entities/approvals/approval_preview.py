@@ -24,6 +24,8 @@ class ApprovalPreview(BaseModel):
             head = f"{section.label}:\n" if section.label else ""
             if section.format is PreviewFormat.IMAGE:
                 parts.append(f"{head}(an image, shown in the web console)")
+            elif section.format is PreviewFormat.FILE:
+                parts.append(f"{head}{section.body} (shown in the web console)")
             elif section.format is PreviewFormat.HTML:
                 parts.append(f"{head}(an HTML page of {len(section.body)} characters)")
             else:

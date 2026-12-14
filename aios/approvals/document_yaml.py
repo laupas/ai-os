@@ -2,9 +2,6 @@ from typing import Any
 
 import yaml
 
-from aios.entities.approvals.preview_format import PreviewFormat
-from aios.entities.approvals.preview_section import PreviewSection
-
 
 class _LiteralDumper(yaml.SafeDumper):
     """Writes text with line breaks as a `|` block, so a prompt reads as written."""
@@ -31,10 +28,3 @@ class DocumentYaml:
             default_flow_style=False,
             width=100,
         ).rstrip()
-
-    @classmethod
-    def sections(cls, document: Any) -> list[PreviewSection]:
-        """`document` as the one section of a preview; none when there is none."""
-        if not document:
-            return []
-        return [PreviewSection(format=PreviewFormat.YAML, body=cls.dump(document))]

@@ -95,6 +95,16 @@ class ConversationFiles:
                 return artifact.format.mime_type, artifact.data
         raise self._not_here(kind, file_id)
 
+    async def file(self, conversation_id: str, reference: str) -> tuple[str, bytes]:
+        """Any file `reference` names in this conversation, a document too, as its
+        type and bytes, for a human to look at. Raises `ConversationFileError`."""
+        match = REFERENCE.fullmatch(reference.strip())
+        if match is not None and match.group(1) == "artifact":
+            artifact = await self._artifacts.get(match.group(2))
+            if artifact is not None and artifact.conversation_id == conversation_id:
+                return artifact.format.mime_type, artifact.data
+        return await self.picture(conversation_id, reference)
+
     @staticmethod
     def _not_here(kind: str, file_id: str) -> ConversationFileError:
         return ConversationFileError(

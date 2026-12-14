@@ -12,7 +12,7 @@ ACTION = "aios"
 APPROVAL = "approval"
 STOP = "stop"
 _MAX_SHOWN = 12000  # Teams refuses cards over about 28 KB
-_CODE = {PreviewFormat.JSON, PreviewFormat.YAML, PreviewFormat.CODE}
+_CODE = {PreviewFormat.JSON, PreviewFormat.YAML, PreviewFormat.CODE, PreviewFormat.DIFF}
 
 
 class TeamsCards:
@@ -77,7 +77,8 @@ class TeamsCards:
             text = text[:budget]
             budget -= len(text)
             if section.format in _CODE:
-                items.extend(self._code_line(line) for line in text.splitlines() or [""])
+                diff = section.format is PreviewFormat.DIFF
+                items.extend(self._code_line(line, diff) for line in text.splitlines() or [""])
             else:
                 items.append(self._text(text))
             body.append({"type": "Container", "style": "emphasis", "items": items})
@@ -90,19 +91,22 @@ class TeamsCards:
     def _content(section: PreviewSection) -> str:
         if section.format is PreviewFormat.HTML:
             return f"_An HTML page ({len(section.body)} characters), shown in the web console._"
-        if section.format is PreviewFormat.IMAGE:
-            return "_An image, shown in the web console._"
+        if section.format in (PreviewFormat.IMAGE, PreviewFormat.FILE):
+            return "_A picture or document, shown in the web console._"
         if section.format is PreviewFormat.MARKDOWN or section.format in _CODE:
             return section.body
         # Teams joins single line breaks in a text block; plain text keeps its own.
         return section.body.replace("\r\n", "\n").replace("\n", "\n\n")
 
     @staticmethod
-    def _code_line(line: str) -> dict[str, Any]:
+    def _code_line(line: str, diff: bool = False) -> dict[str, Any]:
         """One line of code; a text block of its own keeps the line breaks, and a
-        no-break space the indentation, which Teams would otherwise collapse."""
+        no-break space the indentation, which Teams would otherwise collapse. In a
+        diff, added lines are green and removed ones red."""
         shown = line.replace(" ", "\u00a0") or "\u00a0"
+        color = {"+": "Good", "-": "Attention"}.get(line[:1]) if diff else None
         return {
+            **({"color": color} if color else {}),
             "type": "TextBlock",
             "text": shown,
             "wrap": True,

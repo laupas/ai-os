@@ -40,8 +40,10 @@ from aios.connectors.connector_authorizer import ConnectorAuthorizer
 from aios.connectors.connector_status_board import ConnectorStatusBoard
 from aios.connectors.connector_tokens import ConnectorTokens
 from aios.connectors.oauth_client import OAuthClient
+from aios.conversations.artifact_store import ArtifactStore
 from aios.conversations.conversation_deleter import ConversationDeleter
 from aios.conversations.conversation_delivery import ConversationDelivery
+from aios.conversations.conversation_files import ConversationFiles
 from aios.conversations.conversation_lock_manager import ConversationLockManager
 from aios.conversations.gateway import Gateway
 from aios.conversations.image_normalizer import ImageNormalizer
@@ -118,6 +120,7 @@ from aios.variables.variable_resolver import VariableResolver
 from aios.web.agent_edit_scope import AgentEditScope
 from aios.web.aios_yaml_file import AiosYamlFile
 from aios.web.api_docs.openapi_builder import OpenApiBuilder
+from aios.web.approval_file_reader import ApprovalFileReader
 from aios.web.audio_transcription import MAX_AUDIO_BYTES, AudioTranscription
 from aios.web.client_address import ClientAddress
 from aios.web.conversation_chat import ConversationChat
@@ -266,6 +269,8 @@ class Console:
             self.world.log, self.world.clock, self.world.ids, [self.hub]
         )
         self.images = ImageStore(self.world.store, ImageNormalizer(), self.world.ids)
+        self.artifacts = ArtifactStore(self.world.store)
+        self.approval_files = ApprovalFileReader(ConversationFiles(self.artifacts, self.images))
         self.restart = RestartRequest()
         self.sign_in_check = FakeClaudeSignInCheck({"sk-ant-good"})
         self.triggers_config = TriggersConfig()
@@ -660,6 +665,7 @@ class Console:
                     w.approvals,
                     w.approval_service,
                     EmbedContextReader(),
+                    self.approval_files,
                     self.transcription,
                 ),
                 EmbedPageRoutes(self.embed_access, self.tmp_path / "static"),
@@ -800,7 +806,7 @@ class Console:
                     w.teams,
                 ),
                 self.voice,
-                ApprovalRoutes(w.approvals, w.approval_service),
+                ApprovalRoutes(w.approvals, w.approval_service, self.approval_files),
                 StoreRoutes(
                     self.store_sources,
                     self.store_installer,

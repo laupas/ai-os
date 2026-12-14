@@ -10,4 +10,5 @@ export default {
   htmlOffline: "Mostrato offline: nessuno script viene eseguito e nulla viene caricato da altrove.",
   image: "Immagine da approvare",
   noImage: "Questa immagine non può essere mostrata.",
+  noFile: "Questa immagine o questo documento non può essere mostrato qui.",
 } satisfies Translation<typeof approvalPreviewMessages>;

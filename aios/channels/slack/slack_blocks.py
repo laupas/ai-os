@@ -15,7 +15,7 @@ STOP_ACTION = "aios_stop"
 _MAX_SECTION = 2900  # Slack rejects section text over 3000 characters
 _MAX_FIELD = 1900  # and a field over 2000
 _MAX_SHOWN = 12000  # what an approval shows of its content before pointing to the console
-_CODE = {PreviewFormat.JSON, PreviewFormat.YAML, PreviewFormat.CODE}
+_CODE = {PreviewFormat.JSON, PreviewFormat.YAML, PreviewFormat.CODE, PreviewFormat.DIFF}
 
 
 class SlackBlocks:
@@ -96,8 +96,8 @@ class SlackBlocks:
             return self._converter.convert(section.body)
         if section.format is PreviewFormat.HTML:
             return f"_An HTML page ({len(section.body)} characters), shown in the web console._"
-        if section.format is PreviewFormat.IMAGE:
-            return "_An image, shown in the web console._"
+        if section.format in (PreviewFormat.IMAGE, PreviewFormat.FILE):
+            return "_A picture or document, shown in the web console._"
         if section.format in _CODE:
             return section.body.replace("```", "ˋˋˋ")
         return self._escape(section.body)

@@ -13,6 +13,7 @@ from aios.users.group_limits import GroupLimits
 from aios.web.agent_edit_scope import AgentEditScope
 from aios.web.aios_yaml_file import AiosYamlFile
 from aios.web.api_docs.openapi_builder import OpenApiBuilder
+from aios.web.approval_file_reader import ApprovalFileReader
 from aios.web.audio_transcription import AudioTranscription
 from aios.web.audit_middleware import AuditMiddleware
 from aios.web.client_address import ClientAddress
@@ -177,6 +178,7 @@ class WebContainer(containers.DeclarativeContainer):
     collection_overrides = providers.Dependency(default=None)
     code_connectors = providers.Dependency(default=None)
     repository_files = providers.Dependency()
+    conversation_files = providers.Dependency()
     transcriber = providers.Dependency()
     transcription_settings = providers.Dependency()
     local_models = providers.Dependency()
@@ -297,6 +299,7 @@ class WebContainer(containers.DeclarativeContainer):
         clock,
     )
     audio_transcription = providers.Singleton(AudioTranscription, transcriber=transcriber)
+    approval_files = providers.Singleton(ApprovalFileReader, files=conversation_files)
     conversation_chat = providers.Singleton(
         ConversationChat,
         users=users,
@@ -463,6 +466,7 @@ class WebContainer(containers.DeclarativeContainer):
             approvals=approvals,
             service=approval_service,
             context=providers.Singleton(EmbedContextReader),
+            files=approval_files,
             transcription=audio_transcription,
         ),
         providers.Singleton(EmbedPageRoutes, access=embed_access, static_dir=STATIC_DIR),
@@ -477,7 +481,12 @@ class WebContainer(containers.DeclarativeContainer):
             guests=providers.Singleton(GuestAccounts, users=users),
         ),
         providers.Singleton(ArtifactRoutes, artifacts=artifacts, conversations=conversations),
-        providers.Singleton(ApprovalRoutes, approvals=approvals, service=approval_service),
+        providers.Singleton(
+            ApprovalRoutes,
+            approvals=approvals,
+            service=approval_service,
+            files=approval_files,
+        ),
         providers.Singleton(VoiceRoutes, transcription=audio_transcription),
         providers.Singleton(
             StoreRoutes,

@@ -512,6 +512,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         claude_sign_in_check=engine.sign_in_check,
         code_connectors=connectors.code,
         repository_files=config_repo.files,
+        conversation_files=conversations.files,
         transcriber=transcription.transcriber,
         transcription_settings=transcription.settings,
         local_models=transcription.local_models,

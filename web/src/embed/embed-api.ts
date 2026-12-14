@@ -61,10 +61,15 @@ export async function embedApi<T = unknown>(method: string, path: string, body?:
 /** A file of the embed (an image in a conversation) as an object URL, since an
  * <img> cannot send the token. */
 export async function embedBlobUrl(path: string): Promise<string> {
+  return URL.createObjectURL(await embedBlob(path));
+}
+
+/** A file of the embed as it is, read with the token. */
+export async function embedBlob(path: string): Promise<Blob> {
   const response = await fetch(`${BASE}${path}`, { headers: headers(), credentials: "omit" });
   if (response.status === 401) setToken(null);
   if (!response.ok) throw new ApiError((await response.text()) || response.statusText, response.status);
-  return URL.createObjectURL(await response.blob());
+  return response.blob();
 }
 
 /** Speech into text, where the embed allows voice and the caller has the right. */

@@ -175,7 +175,7 @@ class ToolsContainer(containers.DeclarativeContainer):
         providers.Singleton(SendMessageApprovalRule, recipients=recipients, authorizer=authorizer),
         providers.Singleton(SendWebhookApprovalRule, destinations=webhooks),
         providers.Singleton(DataAccessApprovalRule, registry=registry, permissions=permissions),
-        providers.Singleton(ConfigChangeApprovalRule),
+        providers.Singleton(ConfigChangeApprovalRule, editor=config_editor),
         providers.Singleton(RunWorkflowApprovalRule, workflows=workflows, audience=audience),
         providers.Singleton(
             RunAgentApprovalRule,

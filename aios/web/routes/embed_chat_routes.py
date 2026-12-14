@@ -11,6 +11,7 @@ from aios.entities.embeds.embed import Embed
 from aios.entities.users.permission import Permission
 from aios.storage.collection import Collection
 from aios.web.answer_request import AnswerRequest
+from aios.web.approval_file_reader import ApprovalFileReader
 from aios.web.audio_transcription import AudioTranscription
 from aios.web.conversation_chat import ConversationChat
 from aios.web.embed.embed_access import EmbedAccess
@@ -51,6 +52,7 @@ class EmbedChatRoutes(WebRoutes):
         approvals: Collection[Approval],
         service: ApprovalService,
         context: EmbedContextReader,
+        files: ApprovalFileReader,
         transcription: AudioTranscription | None = None,
     ) -> None:
         self._access = access
@@ -61,6 +63,7 @@ class EmbedChatRoutes(WebRoutes):
         self._approvals = approvals
         self._service = service
         self._context = context
+        self._files = files
         self._transcription = transcription
 
     def register(self, app: web.Application) -> None:
@@ -72,6 +75,7 @@ class EmbedChatRoutes(WebRoutes):
         app.router.add_get("/embed/{id}/conversations/{cid}/events", self._events)
         app.router.add_get("/embed/{id}/conversations/{cid}/images/{image}", self._image)
         app.router.add_post("/embed/{id}/approvals/{aid}", self._answer)
+        app.router.add_get("/embed/{id}/approvals/{aid}/file", self._file)
         app.router.add_get("/embed/{id}/voice", self._voice)
         app.router.add_post("/embed/{id}/voice/transcriptions", self._transcribe)
 
@@ -146,6 +150,19 @@ class EmbedChatRoutes(WebRoutes):
         if uploads and not embed.allow_images:
             raise web.HTTPForbidden(text="this chat takes no images")
         return [u.inbound() for u in uploads]
+
+    async def _file(self, request: web.Request) -> web.Response:
+        """A picture or document an approval of this chat shows."""
+        caller, embed = self._caller(request)
+        approval = self._approvals.get(request.match_info["aid"])
+        conversation = self._conversations.get(approval.conversation_id) if approval else None
+        if (
+            approval is None
+            or conversation is None
+            or not self._own(caller, embed, conversation, request)
+        ):
+            raise web.HTTPNotFound(text="no such approval")
+        return await self._files.response(approval, request.query.get("ref", ""))
 
     async def _answer(self, request: web.Request) -> web.Response:
         caller, embed = self._caller(request)

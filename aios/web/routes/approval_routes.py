@@ -5,6 +5,7 @@ from aios.entities.approvals.approval import Approval
 from aios.entities.approvals.approval_status import ApprovalStatus
 from aios.storage.collection import Collection
 from aios.web.answer_request import AnswerRequest
+from aios.web.approval_file_reader import ApprovalFileReader
 from aios.web.request_body import RequestBody
 from aios.web.web_auth import WebAuth
 from aios.web.web_routes import WebRoutes
@@ -18,13 +19,17 @@ class ApprovalRoutes(WebRoutes):
     spoken answer is taken only for a question an agent asked, never for permission
     to run a tool."""
 
-    def __init__(self, approvals: Collection[Approval], service: ApprovalService) -> None:
+    def __init__(
+        self, approvals: Collection[Approval], service: ApprovalService, files: ApprovalFileReader
+    ) -> None:
         self._approvals = approvals
         self._service = service
+        self._files = files
 
     def register(self, app: web.Application) -> None:
         app.router.add_get("/api/approvals", self._pending)
         app.router.add_post("/api/approvals/{id}", self._answer)
+        app.router.add_get("/api/approvals/{id}/file", self._file)
 
     async def _pending(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request)
@@ -50,6 +55,14 @@ class ApprovalRoutes(WebRoutes):
                 ]
             }
         )
+
+    async def _file(self, request: web.Request) -> web.Response:
+        """A picture or document the approval shows, to whoever may answer it."""
+        caller = WebAuth.caller(request)
+        approval = self._approvals.get(request.match_info["id"])
+        if approval is None or not self._service.may_answer(caller.user, approval):
+            raise web.HTTPNotFound(text="no such approval")
+        return await self._files.response(approval, request.query.get("ref", ""))
 
     async def _answer(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request)

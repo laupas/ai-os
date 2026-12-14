@@ -1,5 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
 import { Maximize2 } from "lucide-react";
-import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { createContext, Fragment, useContext, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useT } from "@/i18n/i18n";
@@ -16,11 +17,34 @@ const FORMAT_NAMES: Record<ApprovalPreviewSection["format"], string> = {
   yaml: "YAML",
   code: "Code",
   image: "Image",
+  file: "File",
+  diff: "Diff",
 };
+
+/** Fetches a picture or document an approval names: from the console's API, or an
+ * embedded chat's (which signs in with a token instead of the cookie). */
+export const ApprovalFileSource = createContext<(approvalId: string, ref: string) => Promise<Blob>>(async (approvalId, ref) => {
+  const response = await fetch(`/api/approvals/${encodeURIComponent(approvalId)}/file?ref=${encodeURIComponent(ref)}`, {
+    credentials: "same-origin",
+  });
+  if (!response.ok) throw new Error((await response.text()) || response.statusText);
+  return response.blob();
+});
+
+/** A fetched file, as what it shows: a picture, or a document as its text. */
+type Fetched = { kind: "image"; url: string } | { kind: "html" | "markdown" | "text"; text: string };
+
+async function fetched(blob: Blob): Promise<Fetched> {
+  if (blob.type.startsWith("image/")) return { kind: "image", url: URL.createObjectURL(blob) };
+  const text = await blob.text();
+  if (blob.type.startsWith("text/html")) return { kind: "html", text };
+  if (blob.type.startsWith("text/markdown")) return { kind: "markdown", text };
+  return { kind: "text", text };
+}
 
 /** What an approval is about: the question, short facts, and each piece of content
  * in full, in its own format. */
-export function ApprovalPreviewView({ preview }: { preview: ApprovalPreview }) {
+export function ApprovalPreviewView({ id, preview }: { id: string; preview: ApprovalPreview }) {
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <p className="text-[15px] font-medium md:text-sm">{preview.title}</p>
@@ -35,30 +59,40 @@ export function ApprovalPreviewView({ preview }: { preview: ApprovalPreview }) {
         </dl>
       ) : null}
       {preview.sections.map((section, i) => (
-        <SectionView key={i} section={section} title={preview.title} />
+        <SectionView key={i} approvalId={id} section={section} title={preview.title} />
       ))}
     </div>
   );
 }
 
-function SectionView({ section, title }: { section: ApprovalPreviewSection; title: string }) {
+function SectionView({ approvalId, section, title }: { approvalId: string; section: ApprovalPreviewSection; title: string }) {
   const t = useT(approvalPreviewMessages);
   const [expanded, setExpanded] = useState(false);
   const [full, setFull] = useState(false);
   const [source, setSource] = useState(false);
   const [overflows, setOverflows] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const name = section.label || FORMAT_NAMES[section.format];
+  const files = useContext(ApprovalFileSource);
+  const file = useQuery({
+    queryKey: ["approval-file", approvalId, section.body],
+    queryFn: async () => fetched(await files(approvalId, section.body)),
+    enabled: section.format === "file",
+    staleTime: Infinity,
+    gcTime: 10 * 60_000,
+    retry: false,
+  });
   useLayoutEffect(() => {
     const el = box.current;
     if (el && !expanded) setOverflows(el.scrollHeight > el.clientHeight + 4);
-  }, [section.body, source, expanded]);
-  const name = section.label || FORMAT_NAMES[section.format];
+  }, [section.body, source, expanded, file.data]);
+  const html = section.format === "html" || file.data?.kind === "html";
   return (
     <div className="min-w-0 overflow-hidden rounded-lg border bg-background">
       <div className="flex items-center gap-1 border-b bg-muted/40 py-0.5 pl-3 pr-1 text-xs text-muted-foreground">
         <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
         {section.label ? <span className="shrink-0 text-[10px] uppercase">{FORMAT_NAMES[section.format]}</span> : null}
-        {section.format === "html" ? (
+        {html ? (
           <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setSource(!source)}>
             {source ? t("rendered") : t("source")}
           </Button>
@@ -68,7 +102,7 @@ function SectionView({ section, title }: { section: ApprovalPreviewSection; titl
         </Button>
       </div>
       <div ref={box} className={cn("relative", expanded ? "" : "max-h-80 overflow-hidden")}>
-        <SectionBody section={section} source={source} />
+        <SectionBody section={section} source={source} file={file.data} failed={file.isError} />
         {overflows && !expanded ? (
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-background" />
         ) : null}
@@ -86,7 +120,7 @@ function SectionView({ section, title }: { section: ApprovalPreviewSection; titl
         <DialogContent className="flex max-h-[90vh] max-w-[min(72rem,calc(100%-2rem))] flex-col gap-3 sm:max-w-[min(72rem,calc(100%-2rem))]">
           <DialogTitle className="pr-8 text-base">{section.label ? `${title} · ${section.label}` : title}</DialogTitle>
           <div className="min-h-0 flex-1 overflow-auto rounded-lg border bg-background">
-            <SectionBody section={section} source={source} tall />
+            <SectionBody section={section} source={source} file={file.data} failed={file.isError} tall />
           </div>
         </DialogContent>
       </Dialog>
@@ -94,9 +128,30 @@ function SectionView({ section, title }: { section: ApprovalPreviewSection; titl
   );
 }
 
-function SectionBody({ section, source, tall = false }: { section: ApprovalPreviewSection; source: boolean; tall?: boolean }) {
+function SectionBody({
+  section,
+  source,
+  file,
+  failed = false,
+  tall = false,
+}: {
+  section: ApprovalPreviewSection;
+  source: boolean;
+  file?: Fetched;
+  failed?: boolean;
+  tall?: boolean;
+}) {
   const t = useT(approvalPreviewMessages);
+  if (section.format === "file") {
+    if (failed) return <p className="p-3 text-sm text-muted-foreground">{t("noFile")}</p>;
+    if (!file) return <div className="h-40 animate-pulse bg-muted/40" />;
+    if (file.kind === "image")
+      return <img src={file.url} alt={t("image")} className={cn("mx-auto block object-contain p-2", tall ? "max-h-[75vh]" : "max-h-72")} />;
+    return <SectionBody section={{ ...section, format: file.kind, body: file.text }} source={source} tall={tall} />;
+  }
   switch (section.format) {
+    case "diff":
+      return <DiffLines text={section.body} />;
     case "markdown":
       return (
         <div className="p-3">
@@ -116,6 +171,26 @@ function SectionBody({ section, source, tall = false }: { section: ApprovalPrevi
     default:
       return <Code text={section.body} />;
   }
+}
+
+function DiffLines({ text }: { text: string }) {
+  return (
+    <pre className="overflow-x-auto py-2 font-mono text-xs leading-relaxed">
+      {text.split("\n").map((line, i) => (
+        <div
+          key={i}
+          className={cn(
+            "whitespace-pre-wrap break-words px-3",
+            line.startsWith("+") && "bg-success/10 text-success",
+            line.startsWith("-") && "bg-destructive/10 text-destructive",
+            line.startsWith("@@") && "text-muted-foreground",
+          )}
+        >
+          {line || " "}
+        </div>
+      ))}
+    </pre>
+  );
 }
 
 function Code({ text }: { text: string }) {

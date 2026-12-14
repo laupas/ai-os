@@ -1,9 +1,9 @@
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from aios.approvals.approval_rule import ApprovalRule
-from aios.approvals.document_yaml import DocumentYaml
+from aios.approvals.document_diff import DocumentDiff
 from aios.approvals.permission_settings import PermissionSettings
 from aios.approvals.policy_decision import PolicyDecision
 from aios.approvals.tool_call import ToolCall
@@ -57,18 +57,46 @@ class DataAccessApprovalRule(ApprovalRule):
             and not self._touches_shared(collection, call.tool_input)
         ):
             return PolicyDecision.allow()
-        document = call.tool_input.get("document")
-        id_ = call.tool_input.get("id") or (
-            document.get("id") if isinstance(document, dict) else None
-        )
+        raw = call.tool_input.get("document")
+        document = raw if isinstance(raw, dict) else None
+        id_ = call.tool_input.get("id") or (document or {}).get("id")
+        old = self._current(collection, call, str(id_)) if id_ else None
+        new = None if action == "delete" else self._parsed(collection, call, document or {})
+        change, sections = DocumentDiff.change(old, new)
+        fields = [PreviewField(label="Id", value=str(id_))] if id_ else []
         return PolicyDecision.ask_about(
             ApprovalPreview(
                 title=f"Allow ai-os to {action} this in {name}?",
-                fields=[PreviewField(label="Id", value=str(id_))] if id_ else [],
-                sections=DocumentYaml.sections(document),
+                fields=[*fields, change],
+                sections=sections,
             ),
             definition.write_permission,
         )
+
+    @staticmethod
+    def _current(
+        collection: Collection[BaseModel], call: ToolCall, item_id: str
+    ) -> dict[str, Any] | None:
+        """The document as it is, if the user making the call may see it."""
+        existing = collection.get(item_id)
+        definition = collection.definition
+        if existing is None or (
+            definition.owner_field is not None and not definition.visible_to(existing, call.user)
+        ):
+            return None
+        return existing.model_dump(mode="json", exclude_defaults=True)
+
+    @staticmethod
+    def _parsed(
+        collection: Collection[BaseModel], call: ToolCall, document: dict[str, Any]
+    ) -> dict[str, Any]:
+        """The document as the write would store it, as far as can be known before."""
+        owner = collection.definition.owner_field
+        filled = {owner: call.user.id, **document} if owner else document
+        try:
+            return collection.parse(filled).model_dump(mode="json", exclude_defaults=True)
+        except ValidationError:
+            return document
 
     @staticmethod
     def _touches_shared(collection: Collection[BaseModel], tool_input: dict[str, Any]) -> bool:

@@ -65,6 +65,28 @@ class ConfigEditor:
             raise ToolError(f"There is no {kind} entry called {name!r}.")
         return item.model_dump(mode="json")
 
+    def compared(
+        self, kind: str, document: dict[str, Any] | None, name: str | None = None
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        """The entry as it is and as `document` would make it, both without the
+        defaults, for a human to compare. None for one that is not there, or not
+        readable; a document that does not fit stays as written."""
+        if kind not in self.KINDS:
+            return None, document
+        model: type[BaseModel] = {"agents": Agent, "skills": Skill, "connectors": Connector}[kind]
+        new: dict[str, Any] | None = document
+        if document is not None:
+            try:
+                new = model.model_validate(document).model_dump(mode="json", exclude_defaults=True)
+            except ValidationError:
+                pass
+        name = name or (str(document.get("id", "")) if document else "")
+        try:
+            old = model.model_validate(self.get(kind, name)) if name else None
+        except (ToolError, ValidationError):
+            old = None
+        return (old.model_dump(mode="json", exclude_defaults=True) if old else None), new
+
     async def save(self, kind: str, document: dict[str, Any]) -> str:
         kind = self._kind(kind)
         try:

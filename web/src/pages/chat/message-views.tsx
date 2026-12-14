@@ -239,7 +239,7 @@ export function AskCard({
       <div className="mb-1 flex items-center gap-2 text-xs font-medium text-muted-foreground">
         <ShieldQuestion className="size-4" /> {t.rich("asks", { context: context ?? null })}
       </div>
-      {preview ? <ApprovalPreviewView preview={preview} /> : <Markdown text={question} />}
+      {preview ? <ApprovalPreviewView id={id} preview={preview} /> : <Markdown text={question} />}
       <div className="mt-3 flex flex-wrap gap-2">
         {answered ? (
           <span className="text-sm text-muted-foreground">→ {answered}</span>

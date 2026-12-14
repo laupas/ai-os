@@ -10,4 +10,5 @@ export const approvalPreviewMessages = defineMessages("approval-preview", {
   htmlOffline: "Shown offline: no scripts run and nothing is loaded from elsewhere.",
   image: "Image to approve",
   noImage: "This image cannot be shown.",
+  noFile: "This picture or document cannot be shown here.",
 });
