@@ -1,13 +1,15 @@
-import json
 from typing import Any
 
 from pydantic import BaseModel
 
 from aios.approvals.approval_rule import ApprovalRule
+from aios.approvals.document_yaml import DocumentYaml
 from aios.approvals.permission_settings import PermissionSettings
 from aios.approvals.policy_decision import PolicyDecision
 from aios.approvals.tool_call import ToolCall
 from aios.entities.agents.data_access import DataAccess
+from aios.entities.approvals.approval_preview import ApprovalPreview
+from aios.entities.approvals.preview_field import PreviewField
 from aios.storage.collection import Collection
 from aios.storage.collection_registry import CollectionRegistry
 from aios.tools.aios_tool_server import AiosToolServer
@@ -55,10 +57,16 @@ class DataAccessApprovalRule(ApprovalRule):
             and not self._touches_shared(collection, call.tool_input)
         ):
             return PolicyDecision.allow()
-        target = call.tool_input.get("document") or {"id": call.tool_input.get("id")}
-        details = json.dumps(target, ensure_ascii=False, indent=1)[:1500]
-        return PolicyDecision.ask(
-            f"Allow ai-os to {action} this in {name}?\n{details}",
+        document = call.tool_input.get("document")
+        id_ = call.tool_input.get("id") or (
+            document.get("id") if isinstance(document, dict) else None
+        )
+        return PolicyDecision.ask_about(
+            ApprovalPreview(
+                title=f"Allow ai-os to {action} this in {name}?",
+                fields=[PreviewField(label="Id", value=str(id_))] if id_ else [],
+                sections=DocumentYaml.sections(document),
+            ),
             definition.write_permission,
         )
 

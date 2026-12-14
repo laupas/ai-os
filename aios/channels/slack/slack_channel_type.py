@@ -199,11 +199,12 @@ class SlackChannelType(ChannelType):
 
     def create_channel(self, values: dict[str, str | None]) -> MessageChannel:
         bot = values[BOT] or ""
+        converter = MarkdownToMrkdwn()
         return SlackChannel(
             bot_token=bot,
             app_token=values[APP],
-            blocks=SlackBlocks(),
-            converter=MarkdownToMrkdwn(),
+            blocks=SlackBlocks(converter),
+            converter=converter,
             chunker=MessageChunker(size=self._chunk_size),
             voice_notes=SlackVoiceNotes(
                 bot_token=bot, transcriber=self._transcriber, gate=self._voice_gate

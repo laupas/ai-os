@@ -1,9 +1,9 @@
-import json
-
 from aios.approvals.approval_rule import ApprovalRule
 from aios.approvals.policy_decision import PolicyDecision
 from aios.approvals.tool_call import ToolCall
+from aios.approvals.tool_input_preview import ToolInputPreview
 from aios.entities.agents.tool_approval import ToolApproval
+from aios.entities.approvals.preview_field import PreviewField
 from aios.entities.workflows.workflow import Workflow
 from aios.storage.collection import Collection
 from aios.tools.aios_tool_server import AiosToolServer
@@ -42,6 +42,8 @@ class RunWorkflowApprovalRule(ApprovalRule):
             return PolicyDecision.deny(f"Inputs do not fit {name}: {'; '.join(problems)}")
         if workflow.approval is ToolApproval.ALLOW:
             return PolicyDecision.allow()
-        about = f" ({workflow.description})" if workflow.description else ""
-        shown = json.dumps(inputs, ensure_ascii=False, indent=2)
-        return PolicyDecision.ask(f"Start the workflow {name}{about}?\n\n{shown}")
+        preview = ToolInputPreview.of(f"Start the workflow {name}?", inputs)
+        if workflow.description:
+            about = PreviewField(label="Workflow", value=workflow.description)
+            preview.fields.insert(0, about)
+        return PolicyDecision.ask_about(preview)

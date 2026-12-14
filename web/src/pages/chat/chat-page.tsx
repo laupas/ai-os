@@ -358,14 +358,14 @@ function Thread({ id }: { id: string }) {
               {live.approvals
                 .filter((a) => a.after === i + 1)
                 .map((a) => (
-                  <AskCard key={a.id} id={a.id} question={a.question} options={a.options} />
+                  <AskCard key={a.id} id={a.id} question={a.question} options={a.options} preview={a.preview} />
                 ))}
             </div>
           ))}
           {live.approvals
             .filter((a) => a.after > live.messages.length || a.after === 0)
             .map((a) => (
-              <AskCard key={a.id} id={a.id} question={a.question} options={a.options} />
+              <AskCard key={a.id} id={a.id} question={a.question} options={a.options} preview={a.preview} />
             ))}
           {live.steps.length ? <ActivityCard steps={live.steps} running={live.running} onStop={stop} /> : null}
           {live.streamed.trim() ? <StreamingView text={live.streamed} /> : null}

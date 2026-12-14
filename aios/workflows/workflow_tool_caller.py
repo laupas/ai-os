@@ -53,6 +53,11 @@ class WorkflowToolCaller:
                 f"Workflow {session.run.workflow}: {decision.question}",
                 [YES, NO],
                 decision.approver_permission,
+                preview=decision.preview.model_copy(
+                    update={"title": f"Workflow {session.run.workflow}: {decision.preview.title}"}
+                )
+                if decision.preview
+                else None,
             )
             await session.resumed(key)
             if answer is None:

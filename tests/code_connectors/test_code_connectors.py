@@ -165,6 +165,7 @@ async def test_a_call_is_asked_in_the_connectors_words_or_refused_by_it(tmp_path
     rule = CodeConnectorApprovalRule(catalog, code, _approvals())
     asked = rule.evaluate(_call("shout", "hi"))
     assert asked.verdict is PolicyVerdict.ASK and asked.question == "Shout 'hi'?"  # type: ignore[union-attr]
+    assert asked.preview.sections[0].body == "HI"  # type: ignore[union-attr]
     refused = rule.evaluate(_call("shout", "a text far too long to shout"))
     assert refused.verdict is PolicyVerdict.DENY and "too long" in refused.reason  # type: ignore[union-attr]
     assert rule.evaluate(_call("hello", "hi")) is None

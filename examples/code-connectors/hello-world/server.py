@@ -4,7 +4,8 @@ ai-os starts it in one of four ways:
 
 - `server.py`: an MCP session over stdio, for a turn;
 - `server.py preflight <tool> <arguments>`: before a human is asked to approve a
-  call, it prints one JSON line, `{"deny": "why"}` or `{"ask": "question"}`;
+  call, it prints one JSON line, `{"deny": "why"}` or `{"ask": "question"}`, the
+  latter optionally with a `preview` of what is approved;
 - `server.py check`: the console's Test button; it prints one JSON line,
   `{"ok": true|false, "detail": "what works, or what does not"}`;
 - `server.py options <list>`: the choices the console offers for a setting marked
@@ -55,7 +56,14 @@ def preflight(tool: str, arguments: dict) -> dict:
     limit = SETTINGS["max_shout_length"]
     if len(text) > limit:
         return {"deny": f"{len(text)} characters is too long to shout (at most {limit})"}
-    return {"ask": f"Shout {text!r}?"}
+    return {
+        "ask": f"Shout {text!r}?",
+        "preview": {
+            "title": "Shout this?",
+            "fields": [{"label": "Volume", "value": "loud"}],
+            "sections": [{"format": "text", "body": text.upper(), "label": "Shouted"}],
+        },
+    }
 
 
 def check() -> dict:

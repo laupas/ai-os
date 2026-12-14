@@ -1,6 +1,9 @@
 from aios.approvals.approval_rule import ApprovalRule
 from aios.approvals.policy_decision import PolicyDecision
 from aios.approvals.tool_call import ToolCall
+from aios.approvals.tool_input_preview import ToolInputPreview
+from aios.entities.approvals.approval_preview import ApprovalPreview
+from aios.entities.approvals.preview_field import PreviewField
 from aios.entities.users.permission import Permission
 from aios.tools.aios_tool_server import AiosToolServer
 from aios.tools.message_recipients import MessageRecipients
@@ -37,6 +40,11 @@ class SendMessageApprovalRule(ApprovalRule):
             return PolicyDecision.allow()
         who = ", ".join(f"{u.name} ({a.address})" for u, a in reached)
         target = f"{found.label}: {who}" if found.team else who
-        return PolicyDecision.ask(
-            f"Send this {via} message to {target}?\n\n{call.tool_input.get('text', '')}"
+        text = str(call.tool_input.get("text", ""))
+        return PolicyDecision.ask_about(
+            ApprovalPreview(
+                title=f"Send this {via} message?",
+                fields=[PreviewField(label="To", value=target)],
+                sections=[ToolInputPreview.section(text)] if text else [],
+            )
         )

@@ -1,11 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
-import { api, type Conversation, type ConversationEvent, type Message } from "@/lib/api";
+import { api, type ApprovalPreview, type Conversation, type ConversationEvent, type Message } from "@/lib/api";
 
 export interface LiveApproval {
   id: string;
   question: string;
   options: string[];
+  preview?: ApprovalPreview | null;
   after: number; // shown after this many messages
 }
 
@@ -111,11 +112,11 @@ export function useLiveConversation(id: string, source: LiveSource = consoleSour
       } else if (event.kind === "done") {
         setState((s) => ({ ...s, running: false }));
       } else if (event.kind === "approval" && event.approval_id) {
-        const { approval_id, text, options } = event;
+        const { approval_id, text, options, preview } = event;
         setState((s) =>
           s.approvals.some((a) => a.id === approval_id)
             ? s
-            : { ...s, approvals: [...s.approvals, { id: approval_id, question: text, options, after: s.messages.length }] },
+            : { ...s, approvals: [...s.approvals, { id: approval_id, question: text, options, preview, after: s.messages.length }] },
         );
       }
     };

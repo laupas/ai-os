@@ -1,16 +1,26 @@
 import json
 from typing import Any
 
+from aios.channels.slack.markdown_to_mrkdwn import MarkdownToMrkdwn
 from aios.entities.approvals.approval import Approval
+from aios.entities.approvals.approval_preview import ApprovalPreview
+from aios.entities.approvals.preview_format import PreviewFormat
+from aios.entities.approvals.preview_section import PreviewSection
 from aios.entities.conversations.channel_binding import ChannelBinding
 
 APPROVAL_ACTION_PREFIX = "aios_approval_"
 STOP_ACTION = "aios_stop"
 _MAX_SECTION = 2900  # Slack rejects section text over 3000 characters
+_MAX_FIELD = 1900  # and a field over 2000
+_MAX_SHOWN = 12000  # what an approval shows of its content before pointing to the console
+_CODE = {PreviewFormat.JSON, PreviewFormat.YAML, PreviewFormat.CODE}
 
 
 class SlackBlocks:
     """Builds the Block Kit messages ai-os posts and reads their button values."""
+
+    def __init__(self, converter: MarkdownToMrkdwn | None = None) -> None:
+        self._converter = converter or MarkdownToMrkdwn()
 
     def approval(self, approval: Approval) -> list[dict[str, Any]]:
         buttons = [
@@ -23,13 +33,80 @@ class SlackBlocks:
             }
             for index, option in enumerate(approval.options)
         ]
-        return [
-            self._section(f":raised_hand: {approval.question}"),
-            {"type": "actions", "elements": buttons},
-        ]
+        shown = (
+            self._preview(approval.preview)
+            if approval.preview
+            else [self._section(f":raised_hand: {approval.question}")]
+        )
+        return [*shown, {"type": "actions", "elements": buttons}]
 
     def answered(self, question: str, answer: str, user_id: str) -> list[dict[str, Any]]:
         return [self._section(f"{question}\n→ *{answer}* (<@{user_id}>)")]
+
+    def answered_in(
+        self, blocks: list[dict[str, Any]], answer: str, user_id: str
+    ) -> list[dict[str, Any]]:
+        """The approval as it was shown, its buttons replaced by the answer."""
+        kept = [b for b in blocks if b.get("type") != "actions"]
+        return [*kept, self._section(f"→ *{answer}* (<@{user_id}>)")]
+
+    def _preview(self, preview: ApprovalPreview) -> list[dict[str, Any]]:
+        blocks = [self._section(f":raised_hand: *{self._escape(preview.title)}*")]
+        if preview.fields:
+            blocks.append(
+                {
+                    "type": "section",
+                    "fields": [
+                        {
+                            "type": "mrkdwn",
+                            "text": f"*{self._escape(f.label)}*\n{self._escape(f.value)}"[
+                                :_MAX_FIELD
+                            ],
+                        }
+                        for f in preview.fields[:10]
+                    ],
+                }
+            )
+        budget = _MAX_SHOWN
+        for section in preview.sections:
+            if section.label:
+                blocks.append(self._context(f"*{self._escape(section.label)}*"))
+            text = self._content(section)
+            if len(text) > budget:
+                text = text[:budget]
+                cut = True
+            else:
+                cut = False
+            budget -= len(text)
+            blocks.extend(self._chunks(text, section.format in _CODE))
+            if cut or budget <= 0:
+                blocks.append(self._context("_… the rest is shown in the web console._"))
+                break
+        return blocks
+
+    def _content(self, section: PreviewSection) -> str:
+        if section.format is PreviewFormat.MARKDOWN:
+            return self._converter.convert(section.body)
+        if section.format is PreviewFormat.HTML:
+            return f"_An HTML page ({len(section.body)} characters), shown in the web console._"
+        if section.format is PreviewFormat.IMAGE:
+            return "_An image, shown in the web console._"
+        if section.format in _CODE:
+            return section.body.replace("```", "ˋˋˋ")
+        return self._escape(section.body)
+
+    def _chunks(self, text: str, code: bool) -> list[dict[str, Any]]:
+        size = _MAX_SECTION - 8 if code else _MAX_SECTION
+        pieces = [text[i : i + size] for i in range(0, len(text), size)] or [""]
+        return [self._section(f"```{p}```" if code else p) for p in pieces if p.strip()]
+
+    @staticmethod
+    def _context(text: str) -> dict[str, Any]:
+        return {"type": "context", "elements": [{"type": "mrkdwn", "text": text[:_MAX_SECTION]}]}
+
+    @staticmethod
+    def _escape(text: str) -> str:
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
     def status(self, lines: list[str], running: bool) -> list[dict[str, Any]]:
         head = ":hourglass_flowing_sand: Working…" if running else ":white_check_mark: Done"

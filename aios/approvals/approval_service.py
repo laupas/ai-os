@@ -9,6 +9,7 @@ from aios.common.id_generator import IdGenerator
 from aios.conversations.conversation_event import ConversationEvent
 from aios.conversations.conversation_observer import ConversationObserver
 from aios.entities.approvals.approval import Approval
+from aios.entities.approvals.approval_preview import ApprovalPreview
 from aios.entities.approvals.approval_status import ApprovalStatus
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.conversations.conversation import Conversation
@@ -62,6 +63,7 @@ class ApprovalService(ApprovalAnswerHandler):
         options: list[str],
         approver_permission: Permission = Permission.APPROVE,
         voice_answerable: bool = False,
+        preview: ApprovalPreview | None = None,
     ) -> str | None:
         """Returns the chosen option, or None if nobody answered in time."""
         approval = await self._approvals.put(
@@ -71,6 +73,7 @@ class ApprovalService(ApprovalAnswerHandler):
                 binding=binding,
                 question=question,
                 options=options,
+                preview=preview,
                 approver_permission=approver_permission,
                 voice_answerable=voice_answerable,
                 created_at=self._clock.now(),
@@ -159,6 +162,7 @@ class ApprovalService(ApprovalAnswerHandler):
             text=approval.question,
             approval_id=approval.id,
             options=approval.options,
+            preview=approval.preview,
             voice_answerable=approval.voice_answerable,
         )
         for observer in self._observers:

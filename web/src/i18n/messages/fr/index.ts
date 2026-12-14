@@ -8,6 +8,7 @@ import aiosUpdatesCard from "./aios-updates-card";
 import appShell from "./app-shell";
 import app from "./app";
 import appearancePage from "./appearance-page";
+import approvalPreview from "./approval-preview";
 import approvalsPage from "./approvals-page";
 import audienceBadge from "./audience-badge";
 import audiencePicker from "./audience-picker";
@@ -96,6 +97,7 @@ export default {
   "app-shell": appShell,
   app: app,
   "appearance-page": appearancePage,
+  "approval-preview": approvalPreview,
   "approvals-page": approvalsPage,
   "audience-badge": audienceBadge,
   "audience-picker": audiencePicker,

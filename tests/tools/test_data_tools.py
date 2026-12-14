@@ -60,7 +60,7 @@ async def test_writes_ask_with_the_collections_approver_permission() -> None:
     decision = rule.evaluate(_call(world, "data_put", collection="users", document={"name": "X"}))
     assert decision is not None and decision.verdict is PolicyVerdict.ASK
     assert decision.approver_permission is Permission.APPROVE
-    assert '"X"' in decision.question
+    assert "name: X" in decision.question
 
 
 async def test_writes_to_read_only_collections_are_denied() -> None:

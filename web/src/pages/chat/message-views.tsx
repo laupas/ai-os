@@ -4,11 +4,12 @@ import { createContext, useContext, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { api, type ArtifactRef, type ImageRef, type Message } from "@/lib/api";
+import { api, type ApprovalPreview, type ArtifactRef, type ImageRef, type Message } from "@/lib/api";
 import { useT } from "@/i18n/i18n";
 import { chatMessageViewsMessages } from "@/i18n/messages/chat-message-views";
 import { commonMessages } from "@/i18n/messages/common";
 import { cn, when } from "@/lib/utils";
+import { ApprovalPreviewView } from "./approval-preview";
 import { Markdown } from "./markdown";
 
 /** Where a message's images are read: the console by its cookie, an embedded chat
@@ -197,6 +198,7 @@ export function AskCard({
   id,
   question,
   options,
+  preview,
   context,
   answered: answeredElsewhere,
   onAnswered,
@@ -205,6 +207,8 @@ export function AskCard({
   id: string;
   question: string;
   options: string[];
+  /** What is approved, laid out; without it the question is shown as Markdown. */
+  preview?: ApprovalPreview | null;
   context?: React.ReactNode;
   /** An answer given another way, by voice for instance. */
   answered?: string | null;
@@ -229,7 +233,7 @@ export function AskCard({
       <div className="mb-1 flex items-center gap-2 text-xs font-medium text-muted-foreground">
         <ShieldQuestion className="size-4" /> {t.rich("asks", { context: context ?? null })}
       </div>
-      <Markdown text={question} />
+      {preview ? <ApprovalPreviewView preview={preview} /> : <Markdown text={question} />}
       <div className="mt-3 flex flex-wrap gap-2">
         {answered ? (
           <span className="text-sm text-muted-foreground">→ {answered}</span>

@@ -3,7 +3,10 @@ from aios.approvals.approval_rule import ApprovalRule
 from aios.approvals.permission_settings import PermissionSettings
 from aios.approvals.policy_decision import PolicyDecision
 from aios.approvals.tool_call import ToolCall
+from aios.approvals.tool_input_preview import ToolInputPreview
 from aios.entities.agents.tool_approval import ToolApproval
+from aios.entities.approvals.approval_preview import ApprovalPreview
+from aios.entities.approvals.preview_field import PreviewField
 from aios.entities.conversations.conversation import Conversation
 from aios.storage.collection import Collection
 from aios.tools.aios_tool_server import AiosToolServer
@@ -53,6 +56,12 @@ class RunAgentApprovalRule(ApprovalRule):
             return PolicyDecision.deny(f"{call.agent or 'This agent'} may not start agents.")
         if setting is ToolApproval.ALLOW:
             return PolicyDecision.allow()
-        return PolicyDecision.ask(
-            f"Start the agent {target.id} ({target.description}) in a new conversation?\n\n{prompt}"
+        return PolicyDecision.ask_about(
+            ApprovalPreview(
+                title=f"Start the agent {target.id} in a new conversation?",
+                fields=[PreviewField(label="Agent", value=target.description)]
+                if target.description
+                else [],
+                sections=[ToolInputPreview.section(prompt, "Prompt")],
+            )
         )

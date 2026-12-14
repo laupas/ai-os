@@ -133,7 +133,8 @@ class CodeConnectors:
 
     def preflight(self, config: dict[str, Any], tool: str, arguments: dict[str, Any]) -> dict:
         """Asks the server about a call before a human is: `{"deny": reason}` or
-        `{"ask": question}`. `config` is the launch config with variables filled in."""
+        `{"ask": question}`, maybe with a `preview` (an `ApprovalPreview`). `config` is
+        the launch config with variables filled in."""
         answer = self._ask(
             config, ["preflight", tool, json.dumps(arguments)], PREFLIGHT_TIMEOUT_SECONDS
         )

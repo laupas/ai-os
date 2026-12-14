@@ -34,6 +34,7 @@ export function ApprovalsPage() {
           id={a.id}
           question={a.question}
           options={a.options}
+          preview={a.preview}
           context={
             <span className="font-normal">
               · {a.channel} · {when(a.created_at)} ·{" "}

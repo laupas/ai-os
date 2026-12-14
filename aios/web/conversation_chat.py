@@ -97,6 +97,7 @@ class ConversationChat:
                     "id": a.id,
                     "question": a.question,
                     "options": a.options,
+                    "preview": a.preview.model_dump(mode="json") if a.preview else None,
                     "voice_answerable": a.voice_answerable,
                 }
                 for a in sorted(self.pending(conversation.id), key=lambda a: a.created_at)

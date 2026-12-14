@@ -10,6 +10,7 @@ export const NAMESPACES = [
   "app-shell",
   "app",
   "appearance-page",
+  "approval-preview",
   "approvals-page",
   "audience-badge",
   "audience-picker",

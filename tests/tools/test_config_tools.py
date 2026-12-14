@@ -56,10 +56,11 @@ def test_every_change_asks_an_administrator_with_the_document() -> None:
     put = rule.evaluate(_call("config_put", kind="agents", document={"id": "x", "prompt": "Do X"}))
     assert put is not None and put.verdict is PolicyVerdict.ASK
     assert put.approver_permission is Permission.ADMINISTER
-    assert '"Do X"' in put.question and "agents" in put.question
+    assert "prompt: Do X" in put.question and "agents" in put.question
+    assert put.preview is not None and put.preview.sections[0].format == "yaml"
     delete = rule.evaluate(_call("config_delete", kind="skills", name="old"))
     assert delete is not None and delete.verdict is PolicyVerdict.ASK
-    assert '"old"' in delete.question
+    assert "Name: old" in delete.question
 
 
 async def test_saves_go_through_the_catalog_checks(tmp_path) -> None:

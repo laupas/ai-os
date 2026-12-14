@@ -22,7 +22,9 @@ def _preflight(text: str, settings: dict | None = None) -> dict:
 
 
 def test_a_short_text_is_put_to_the_human() -> None:
-    assert _preflight("hi") == {"ask": "Shout 'hi'?"}
+    answer = _preflight("hi")
+    assert answer["ask"] == "Shout 'hi'?"
+    assert answer["preview"]["sections"][0]["body"] == "HI"
 
 
 def test_a_long_text_is_refused_before_anyone_is_asked() -> None:

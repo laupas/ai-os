@@ -88,6 +88,7 @@ class ToolPermissionGate:
                     decision.question,
                     [YES, NO],
                     decision.approver_permission,
+                    preview=decision.preview,
                 )
             if answer == YES:
                 return allow(tool_name, tool_input)

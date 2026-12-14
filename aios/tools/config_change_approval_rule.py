@@ -1,9 +1,10 @@
-import json
-
 from aios.agents.agent_catalog import AgentCatalog
 from aios.approvals.approval_rule import ApprovalRule
+from aios.approvals.document_yaml import DocumentYaml
 from aios.approvals.policy_decision import PolicyDecision
 from aios.approvals.tool_call import ToolCall
+from aios.entities.approvals.approval_preview import ApprovalPreview
+from aios.entities.approvals.preview_field import PreviewField
 from aios.entities.users.permission import Permission
 from aios.tools.aios_tool_server import AiosToolServer
 from aios.tools.config_delete_tool import ConfigDeleteTool
@@ -32,8 +33,15 @@ class ConfigChangeApprovalRule(ApprovalRule):
         if action is None:
             return PolicyDecision.allow()
         kind = str(call.tool_input.get("kind", ""))
-        target = call.tool_input.get("document") or {"id": call.tool_input.get("name")}
-        details = json.dumps(target, ensure_ascii=False, indent=1)[:3000]
-        return PolicyDecision.ask(
-            f"Allow ai-os to {action} this in {kind}?\n{details}", Permission.ADMINISTER
+        document = call.tool_input.get("document")
+        name = call.tool_input.get("name") or (
+            document.get("id") or document.get("name") if isinstance(document, dict) else None
+        )
+        return PolicyDecision.ask_about(
+            ApprovalPreview(
+                title=f"Allow ai-os to {action} this in {kind}?",
+                fields=[PreviewField(label="Name", value=str(name))] if name else [],
+                sections=DocumentYaml.sections(document),
+            ),
+            Permission.ADMINISTER,
         )

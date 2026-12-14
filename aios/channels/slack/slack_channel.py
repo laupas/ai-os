@@ -259,11 +259,14 @@ class SlackChannel(
         )
         if accepted:
             question = body["message"].get("text", "")
+            shown = body["message"].get("blocks") or []
             await self._client.chat_update(
                 channel=channel_id,
                 ts=body["message"]["ts"],
                 text=f"{question} → {answer}",
-                blocks=self._blocks.answered(question, answer, user_id),
+                blocks=self._blocks.answered_in(shown, answer, user_id)
+                if shown
+                else self._blocks.answered(question, answer, user_id),
             )
         else:
             await self._client.chat_postEphemeral(

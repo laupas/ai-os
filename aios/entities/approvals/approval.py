@@ -2,6 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
+from aios.entities.approvals.approval_preview import ApprovalPreview
 from aios.entities.approvals.approval_status import ApprovalStatus
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.users.permission import Permission
@@ -17,7 +18,10 @@ class Approval(BaseModel):
     conversation_id: str
     binding: ChannelBinding
     question: str
+    """The question as plain text, for every channel."""
     options: list[str]
+    preview: ApprovalPreview | None = None
+    """What is approved, laid out, for the channels that can show it."""
     approver_permission: Permission = Permission.APPROVE
     voice_answerable: bool = False
     """A question an agent asked, which may be answered by speaking. Permission for a

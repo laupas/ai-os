@@ -3,6 +3,10 @@ import json
 from aios.approvals.approval_rule import ApprovalRule
 from aios.approvals.policy_decision import PolicyDecision
 from aios.approvals.tool_call import ToolCall
+from aios.entities.approvals.approval_preview import ApprovalPreview
+from aios.entities.approvals.preview_field import PreviewField
+from aios.entities.approvals.preview_format import PreviewFormat
+from aios.entities.approvals.preview_section import PreviewSection
 from aios.entities.webhooks.webhook_approval import WebhookApproval
 from aios.entities.webhooks.webhook_destination import WebhookDestination
 from aios.messaging.webhook.webhook_poster import WebhookPoster
@@ -38,7 +42,16 @@ class SendWebhookApprovalRule(ApprovalRule):
             return PolicyDecision.deny(f"Fields do not fit {name}: {'; '.join(problems)}")
         if destination.approval is WebhookApproval.ALLOW:
             return PolicyDecision.allow()
-        about = f" ({destination.description})" if destination.description else ""
-        return PolicyDecision.ask(
-            f"Post to webhook {name}{about}?\n\n{json.dumps(fields, ensure_ascii=False, indent=2)}"
+        about = [PreviewField(label="About", value=destination.description)]
+        return PolicyDecision.ask_about(
+            ApprovalPreview(
+                title=f"Post to webhook {name}?",
+                fields=about if destination.description else [],
+                sections=[
+                    PreviewSection(
+                        format=PreviewFormat.JSON,
+                        body=json.dumps(fields, ensure_ascii=False, indent=2),
+                    )
+                ],
+            )
         )

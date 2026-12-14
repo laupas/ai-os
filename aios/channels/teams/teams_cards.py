@@ -1,10 +1,15 @@
 from typing import Any
 
 from aios.entities.approvals.approval import Approval
+from aios.entities.approvals.approval_preview import ApprovalPreview
+from aios.entities.approvals.preview_format import PreviewFormat
+from aios.entities.approvals.preview_section import PreviewSection
 
 ACTION = "aios"
 APPROVAL = "approval"
 STOP = "stop"
+_MAX_SHOWN = 12000  # Teams refuses cards over about 28 KB
+_CODE = {PreviewFormat.JSON, PreviewFormat.YAML, PreviewFormat.CODE}
 
 
 class TeamsCards:
@@ -20,13 +25,18 @@ class TeamsCards:
                     ACTION: APPROVAL,
                     "approval_id": approval.id,
                     "answer": option,
-                    "question": approval.question,
+                    "question": approval.preview.title if approval.preview else approval.question,
                 },
                 **({"style": "positive"} if index == 0 else {}),
             }
             for index, option in enumerate(approval.options)
         ]
-        return self._card([self._text(f"✋ {approval.question}")], actions)
+        body = (
+            self._preview(approval.preview)
+            if approval.preview
+            else [self._text(f"✋ {approval.question}")]
+        )
+        return self._card(body, actions)
 
     def answered(self, question: str, answer: str, by: str) -> dict[str, Any]:
         return self._card([self._text(question), self._text(f"→ **{answer}** ({by})")], [])
@@ -41,6 +51,53 @@ class TeamsCards:
             "data": {ACTION: STOP},
         }
         return self._card(body, [stop] if running else [])
+
+    def _preview(self, preview: ApprovalPreview) -> list[dict[str, Any]]:
+        body = [self._text(f"✋ {preview.title}", bold=True)]
+        if preview.fields:
+            facts = [{"title": f.label, "value": f.value} for f in preview.fields]
+            body.append({"type": "FactSet", "facts": facts})
+        budget = _MAX_SHOWN
+        for section in preview.sections:
+            items = [self._text(section.label, bold=True)] if section.label else []
+            text = self._content(section)
+            cut = len(text) > budget
+            text = text[:budget]
+            budget -= len(text)
+            if section.format in _CODE:
+                items.extend(self._code_line(line) for line in text.splitlines() or [""])
+            else:
+                items.append(self._text(text))
+            body.append({"type": "Container", "style": "emphasis", "items": items})
+            if cut or budget <= 0:
+                body.append(self._text("_… the rest is shown in the web console._"))
+                break
+        return body
+
+    @staticmethod
+    def _content(section: PreviewSection) -> str:
+        if section.format is PreviewFormat.HTML:
+            return f"_An HTML page ({len(section.body)} characters), shown in the web console._"
+        if section.format is PreviewFormat.IMAGE:
+            return "_An image, shown in the web console._"
+        if section.format is PreviewFormat.MARKDOWN or section.format in _CODE:
+            return section.body
+        # Teams joins single line breaks in a text block; plain text keeps its own.
+        return section.body.replace("\r\n", "\n").replace("\n", "\n\n")
+
+    @staticmethod
+    def _code_line(line: str) -> dict[str, Any]:
+        """One line of code; a text block of its own keeps the line breaks, and a
+        no-break space the indentation, which Teams would otherwise collapse."""
+        shown = line.replace(" ", "\u00a0") or "\u00a0"
+        return {
+            "type": "TextBlock",
+            "text": shown,
+            "wrap": True,
+            "fontType": "Monospace",
+            "spacing": "None",
+            "size": "Small",
+        }
 
     @staticmethod
     def read_action(value: Any) -> dict[str, Any] | None:

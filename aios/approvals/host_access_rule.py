@@ -1,4 +1,3 @@
-import json
 import posixpath
 
 from aios.approvals.approval_rule import ApprovalRule
@@ -6,6 +5,10 @@ from aios.approvals.permission_settings import PermissionSettings
 from aios.approvals.policy_decision import PolicyDecision
 from aios.approvals.tool_call import ToolCall
 from aios.entities.agents.tool_approval import ToolApproval
+from aios.entities.approvals.approval_preview import ApprovalPreview
+from aios.entities.approvals.preview_field import PreviewField
+from aios.entities.approvals.preview_format import PreviewFormat
+from aios.entities.approvals.preview_section import PreviewSection
 from aios.entities.runners.host_access import HostAccess
 
 READ_TOOLS = {"Read": "file_path", "Grep": "path", "Glob": "path"}
@@ -54,8 +57,15 @@ class HostAccessRule(ApprovalRule):
             return PolicyDecision.deny("Commands on this runner run only in the sandbox.")
         if self._approvals.tool(call.agent, "Bash") is ToolApproval.ALLOW:
             return None
-        command = str(call.tool_input.get("command", ""))[:500]
-        return PolicyDecision.ask(f"Allow Bash on {host.runner}?\n{json.dumps(command)}")
+        command = str(call.tool_input.get("command", ""))
+        about = str(call.tool_input.get("description", ""))
+        return PolicyDecision.ask_about(
+            ApprovalPreview(
+                title=f"Allow Bash on {host.runner}?",
+                fields=[PreviewField(label="What", value=about)] if about else [],
+                sections=[PreviewSection(format=PreviewFormat.CODE, body=command)],
+            )
+        )
 
     @staticmethod
     def _check(path: object, roots: list[str], action: str) -> PolicyDecision | None:

@@ -10,7 +10,7 @@ import { embedAppMessages } from "@/i18n/messages/embed-app";
 import type { ArtifactRef, ConversationSummary } from "@/lib/api";
 import { Composer } from "@/pages/chat/composer";
 import { ActivityCard, AskCard, ImageSource, MessageView, StreamingView } from "@/pages/chat/message-views";
-import { useLiveConversation } from "@/pages/chat/use-live-conversation";
+import { type LiveApproval, useLiveConversation } from "@/pages/chat/use-live-conversation";
 import {
   EMBED,
   embedApi,
@@ -365,7 +365,7 @@ function Thread({
       return false;
     }
   };
-  const ask = (a: { id: string; question: string; options: string[] }) =>
+  const ask = (a: LiveApproval) =>
     // A visitor answers nothing: an administrator may, in the console, or it is refused when it times out.
     anonymous ? (
       <div key={a.id} className="rounded-xl border border-warning/60 bg-warning/5 p-3 text-sm text-muted-foreground">
@@ -377,6 +377,7 @@ function Thread({
       id={a.id}
       question={a.question}
       options={a.options}
+      preview={a.preview}
       send={(answer) => embedApi("POST", `/approvals/${encodeURIComponent(a.id)}`, { answer })}
     />
     );

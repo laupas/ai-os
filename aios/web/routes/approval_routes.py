@@ -43,6 +43,7 @@ class ApprovalRoutes(WebRoutes):
                         "channel": a.binding.channel,
                         "question": a.question,
                         "options": a.options,
+                        "preview": a.preview.model_dump(mode="json") if a.preview else None,
                         "created_at": a.created_at.isoformat(),
                     }
                     for a in pending

@@ -1,13 +1,18 @@
-import json
 import logging
+from typing import Any
+
+from pydantic import ValidationError
 
 from aios.approvals.approval_rule import ApprovalRule
 from aios.approvals.permission_settings import PermissionSettings
 from aios.approvals.policy_decision import PolicyDecision
 from aios.approvals.tool_call import ToolCall
+from aios.approvals.tool_input_preview import ToolInputPreview
 from aios.connectors.code_connectors import CodeConnectors
 from aios.connectors.connector_catalog import ConnectorCatalog
 from aios.entities.agents.tool_approval import ToolApproval
+from aios.entities.approvals.approval_preview import ApprovalPreview
+from aios.entities.approvals.preview_field import PreviewField
 
 log = logging.getLogger(__name__)
 
@@ -51,16 +56,31 @@ class CodeConnectorApprovalRule(ApprovalRule):
         checked = tool in manifest.approval.preflight and (asked or setting is ToolApproval.ALLOW)
         if not asked and not checked:
             return None
-        details = json.dumps(call.tool_input, ensure_ascii=False)[:500]
-        question = f"Allow {name} {tool}?\n{details}"
+        preview = ToolInputPreview.of(
+            f"Allow {ToolInputPreview.tool_title(call.tool_name)}?", call.tool_input
+        )
         if checked:
             config = self._catalog.launch_config(name)
             try:
                 answer = self._code.preflight(config or {}, tool, call.tool_input)
             except Exception as exc:  # noqa: BLE001 - any failure is reported, then asked
                 log.warning("preflight of %s %s failed: %s", name, tool, exc)
-                return PolicyDecision.ask(f"{question}\n(its own check failed: {exc})")
+                failed = PreviewField(label="Its own check failed", value=str(exc))
+                preview.fields.append(failed)
+                return PolicyDecision.ask_about(preview)
             if "deny" in answer:
                 return PolicyDecision.deny(str(answer["deny"]))
-            question = str(answer["ask"])
-        return PolicyDecision.ask(question) if asked else None
+            return self._asked(answer, preview) if asked else None
+        return PolicyDecision.ask_about(preview) if asked else None
+
+    @staticmethod
+    def _asked(answer: dict[str, Any], preview: ApprovalPreview) -> PolicyDecision:
+        """The connector's own question; with its own `preview` if it gave a valid
+        one, else the input laid out under its question."""
+        question = str(answer["ask"])
+        try:
+            own = ApprovalPreview.model_validate(answer["preview"])
+            return PolicyDecision.ask(question, preview=own)
+        except (KeyError, ValidationError):
+            laid_out = preview.model_copy(update={"title": question})
+            return PolicyDecision.ask(question, preview=laid_out)

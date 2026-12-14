@@ -556,7 +556,10 @@ the host and restart.
   your answer"), with a **Stop** button on Slack, Teams and the web.
 - Approvals arrive as buttons on Slack and Teams, in the console, or as a yes/no
   question where a channel has no buttons. A turn waits for the answer; an
-  unanswered one is No after `approval.timeout_seconds`.
+  unanswered one is No after `approval.timeout_seconds`. Each shows what it is
+  about laid out: the question, short facts (recipient, visibility) and the content
+  in full, as Markdown, text, JSON, YAML or code. An HTML page is shown in the
+  console only, offline in a sandbox (no scripts, nothing loaded from elsewhere).
 - On Teams, a personal or group chat is one conversation until `/new`; in a team,
   each post that mentions the bot is a thread. Quoting an earlier message goes back
   to its conversation.
@@ -889,7 +892,11 @@ that must hold. (`aios.yaml` used to fix them under `connectors:`; such values a
 moved onto the connector at the next start.) For a tool under
 `approval.preflight` too, ai-os first runs `server.py preflight <tool> <arguments>`,
 which prints one JSON line: `{"deny": "why"}` refuses the call without asking anyone,
-`{"ask": "question"}` is the question put to the human. With `check: true` in the
+`{"ask": "question"}` is the question put to the human. With `"preview": {"title":
+…, "fields": [{"label": …, "value": …}], "sections": [{"format": "markdown", "body":
+…, "label": …}]}` beside it, that is what the human sees (formats: `text`,
+`markdown`, `html`, `json`, `yaml`, `code`, `image` as a `data:` URL); without it,
+the arguments are laid out under the question. With `check: true` in the
 manifest, the connector's page has a Test button: ai-os runs `server.py check` with
 the settings and variables shown there, saved or not, and shows the one JSON line it
 prints, `{"ok": true|false, "detail": "..."}`.

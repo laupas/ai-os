@@ -116,7 +116,21 @@ export interface ImageRef {
 export interface Conversation extends Omit<ConversationSummary, "preview" | "messages" | "last_at"> {
   messages: Message[];
   /** Approvals still waiting for an answer in this conversation. */
-  approvals: { id: string; question: string; options: string[]; voice_answerable: boolean }[];
+  approvals: { id: string; question: string; options: string[]; preview: ApprovalPreview | null; voice_answerable: boolean }[];
+}
+
+/** What an approval is about, laid out: the question, short facts and the content. */
+export interface ApprovalPreview {
+  title: string;
+  fields: { label: string; value: string }[];
+  sections: ApprovalPreviewSection[];
+}
+
+export interface ApprovalPreviewSection {
+  /** `html` is shown offline in a sandbox; `image` is a `data:` URL. */
+  format: "text" | "markdown" | "html" | "json" | "yaml" | "code" | "image";
+  body: string;
+  label: string;
 }
 
 export interface ConversationEvent {
@@ -127,6 +141,7 @@ export interface ConversationEvent {
   message: Message | null;
   approval_id: string | null;
   options: string[];
+  preview: ApprovalPreview | null;
   /** A question an agent asked, which may be answered by speaking. */
   voice_answerable: boolean;
 }
@@ -137,6 +152,7 @@ export interface Approval {
   channel: string;
   question: string;
   options: string[];
+  preview: ApprovalPreview | null;
   created_at: string;
 }
 
