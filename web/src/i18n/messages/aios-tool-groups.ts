@@ -10,6 +10,8 @@ export const aiosToolGroupsMessages = defineMessages("aios-tool-groups", {
   sendHint: "Message people on a channel, or call a webhook. May ask for approval first.",
   artifactsLabel: "Create artifacts",
   artifactsHint: "Make a file or page the user can open.",
+  imagesLabel: "Create images",
+  imagesHint: "Draw pictures with the image service from Settings → Images, or change one of the chat's pictures. Each picture costs money.",
   logsLabel: "Read logs",
   logsHint: "Read ai-os's own log.",
   waitLabel: "Wait",

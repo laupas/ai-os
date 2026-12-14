@@ -66,6 +66,9 @@ from aios.entities.webhooks.webhook_destination import WebhookDestination
 from aios.entities.workflows.workflow import Workflow
 from aios.entities.workflows.workflow_run import WorkflowRun
 from aios.entities.workflows.workflow_samples import WorkflowSamples
+from aios.imaging.azure_openai_image_generator import AzureOpenAiImageGenerator
+from aios.imaging.image_settings import ImageSettings
+from aios.imaging.selected_image_generator import SelectedImageGenerator
 from aios.logs.log_reader import LogReader
 from aios.messaging.mail.mail_channel_type import MailChannelType
 from aios.messaging.sender_directory import SenderDirectory
@@ -159,6 +162,7 @@ from aios.web.routes.embed_sign_in_routes import EmbedSignInRoutes
 from aios.web.routes.emoji_preview_routes import EmojiPreviewRoutes
 from aios.web.routes.files_settings_routes import FilesSettingsRoutes
 from aios.web.routes.history_routes import HistoryRoutes
+from aios.web.routes.image_settings_routes import ImageSettingsRoutes
 from aios.web.routes.language_routes import LanguageRoutes
 from aios.web.routes.log_routes import LogRoutes
 from aios.web.routes.login_routes import LoginRoutes
@@ -200,6 +204,7 @@ from tests.config_repo.repo_world import RepoWorld
 from tests.connectors.fake_connector_probe import FakeConnectorProbe
 from tests.fakes.fake_channel import FakeChannel
 from tests.fakes.fake_channel_type import FakeChannelType
+from tests.fakes.fake_image_generator import FakeImageGenerator
 from tests.fakes.fake_release_source import FakeReleases
 from tests.fakes.fake_sender import FakeSender
 from tests.fakes.fake_transcriber import FakeTranscriber
@@ -388,6 +393,14 @@ class Console:
             self.local_transcriber,
             OpenAiTranscriber(self.voice_settings),
             AzureOpenAiTranscriber(self.voice_settings),
+        )
+        self.image_settings = ImageSettings(self.variable_resolver)
+        # OpenAI's place holds a fake that is there once a key is: no picture is
+        # ever drawn by a real service in a test.
+        self.openai_images = FakeImageGenerator(available=False)
+        self.image_generator = SelectedImageGenerator(
+            self.image_settings,
+            {"openai": self.openai_images, "azure": AzureOpenAiImageGenerator(self.image_settings)},
         )
         self.webhooks: Collection[WebhookDestination] = Collection(
             CollectionDefinition(name="webhooks", entity=WebhookDestination), w.store
@@ -728,6 +741,12 @@ class Console:
                     self.voice_transcriber,
                     self.voice_models,
                     self.local_transcriber,
+                ),
+                ImageSettingsRoutes(
+                    self.variables,
+                    self.variable_resolver,
+                    self.image_settings,
+                    self.image_generator,
                 ),
                 WebAuthSettingsRoutes(
                     AiosYamlFile(self.config_file), self.identities, maker, self.group_values_seen

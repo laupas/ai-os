@@ -21,6 +21,8 @@ class AiContentMark:
     goes, downloaded or uploaded to Slack."""
 
     def mark(self, format: ArtifactFormat, content: str) -> str:
+        if not format.is_text:
+            return content  # a picture is marked by `AiImageMark`
         if format is ArtifactFormat.MARKDOWN:
             return content if content.startswith(MARKDOWN_MARK) else MARKDOWN_MARK + content
         if 'name="ai-generated"' in content:

@@ -48,7 +48,10 @@ class CreateArtifactTool(AiosTool):
             "type": "object",
             "properties": {
                 "title": {"type": "string", "description": "Short title, also the file name"},
-                "format": {"type": "string", "enum": [f.value for f in ArtifactFormat]},
+                "format": {
+                    "type": "string",
+                    "enum": [f.value for f in ArtifactFormat.text_formats()],
+                },
                 "content": {"type": "string"},
             },
             "required": ["title", "format", "content"],
@@ -65,8 +68,10 @@ class CreateArtifactTool(AiosTool):
             raise ToolError(f"The content is longer than {MAX_CONTENT} characters.")
         try:
             format = ArtifactFormat(str(args.get("format")))
-        except ValueError as exc:
-            raise ToolError("format must be html or markdown.") from exc
+        except ValueError:
+            format = None
+        if format is None or not format.is_text:
+            raise ToolError("format must be html or markdown; pictures come from create_image.")
         artifact = await self._publisher.publish(
             context.conversation_id,
             context.user,

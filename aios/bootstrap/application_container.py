@@ -29,6 +29,7 @@ from aios.conversations.conversations_container import ConversationsContainer
 from aios.conversations.gateway_container import GatewayContainer
 from aios.conversations.thread_opener import ThreadOpener
 from aios.engine.engine_container import EngineContainer
+from aios.imaging.imaging_container import ImagingContainer
 from aios.logs.log_reader import LogReader
 from aios.runners.remote_agents_binding import RemoteAgentsBinding
 from aios.runners.runner_delegation import RunnerDelegation
@@ -114,6 +115,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         resolver=variables.resolver,
         data_dir=config.settings.provided.data_dir,
     )
+    imaging = providers.Container(ImagingContainer, resolver=variables.resolver)
     channels = providers.Container(
         ChannelsContainer,
         config=app_config.provided.channels,
@@ -179,6 +181,9 @@ class ApplicationContainer(containers.DeclarativeContainer):
         secret_extractor=variables.extractor,
         code_library=providers.Singleton(CodeConnectorLibrary, roots=code_roots),
         artifact_publisher=conversations.publisher,
+        conversation_files=conversations.files,
+        image_generator=imaging.generator,
+        image_settings=imaging.settings,
         permissions=approvals.permissions,
         workflows=storage.workflows,
         ai_notice=config.ai_notice,
@@ -507,6 +512,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         transcription_settings=transcription.settings,
         local_models=transcription.local_models,
         local_transcriber=transcription.local,
+        image_generator=imaging.generator,
+        image_settings=imaging.settings,
         web_passwords=storage.web_passwords,
         web_sessions=storage.web_sessions,
         appearances=storage.appearances,

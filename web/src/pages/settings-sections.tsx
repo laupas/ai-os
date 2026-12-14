@@ -1024,6 +1024,145 @@ export function VoicePanel() {
   );
 }
 
+// ─── Images ─────────────────────────────────────────────────────────────────
+
+interface ImagesState {
+  provider: "openai" | "azure";
+  quality: "low" | "medium" | "high";
+  available: boolean;
+  fields: VoiceField[];
+}
+
+const IMAGE_QUALITIES = { low: "qualityLow", medium: "qualityMedium", high: "qualityHigh" } as const;
+
+/** Settings → Images: who draws the pictures of create_image. The keys are Voice's. */
+export function ImagesPanel() {
+  const queryClient = useQueryClient();
+  const { data } = useQuery({ queryKey: ["settings-images"], queryFn: () => api<ImagesState>("GET", "/api/settings/images") });
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [checked, setChecked] = useState<{ ok: boolean; detail: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const t = useT(settingsSectionsMessages);
+  if (!data) return null;
+  const field = (name: string) => data.fields.find((f) => f.variable === name)!;
+  const saved = (name: string) => (field(name).secret ? "" : (field(name).value ?? ""));
+  const current = (name: string) => draft[name] ?? saved(name);
+  const set = (name: string, value: string) => {
+    setDraft((d) => ({ ...d, [name]: value }));
+    setChecked(null);
+  };
+  const provider = (draft.AIOS_IMAGE_PROVIDER as ImagesState["provider"] | undefined) ?? data.provider;
+  const quality = (draft.AIOS_IMAGE_QUALITY as ImagesState["quality"] | undefined) ?? data.quality;
+  const changes = Object.fromEntries(Object.entries(draft).filter(([name, value]) => value.trim() && value.trim() !== saved(name)));
+  const dirty = Object.keys(changes).length > 0;
+
+  const save = async () => {
+    try {
+      queryClient.setQueryData(["settings-images"], await api<ImagesState>("PUT", "/api/settings/images", { values: changes }));
+      // The keys are shared with Voice.
+      void queryClient.invalidateQueries({ queryKey: ["settings-voice"] });
+      setDraft({});
+      toast.success(t("imagesSaved"));
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+  const check = async () => {
+    setBusy(true);
+    try {
+      setChecked(await api<{ ok: boolean; detail: string }>("POST", "/api/settings/images/check"));
+    } catch (e) {
+      setChecked({ ok: false, detail: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const source = (f: VoiceField) =>
+    f.source === "variable" ? (
+      <Badge variant="success">{t("sourceSet")}</Badge>
+    ) : f.source === "environment" ? (
+      <Badge variant="warning">{t("sourceEnvironment")}</Badge>
+    ) : (
+      <Badge variant="secondary">{t("sourceNotSet")}</Badge>
+    );
+  const text = (name: string, label: string, placeholder: string, hint?: ReactNode, className = "font-mono") => {
+    const f = field(name);
+    return (
+      <Label>
+        <span className="flex items-center gap-2">
+          {label} <code className="text-xs font-normal text-muted-foreground">{name}</code> {source(f)}
+        </span>
+        <Input
+          type={f.secret ? "password" : "text"}
+          autoComplete="off"
+          className={className}
+          placeholder={f.secret ? (f.source === "variable" ? t("placeholderSet") : f.source === "environment" ? t("placeholderEnvironment") : placeholder) : placeholder}
+          value={current(name)}
+          onChange={(e) => set(name, e.target.value)}
+        />
+        {hint ? <Hint>{hint}</Hint> : null}
+      </Label>
+    );
+  };
+
+  return (
+    <SectionCard title={t("imagesTitle")} description={t("imagesDescription")} dirty={dirty} onSave={() => void save()}>
+      <Label>
+        <span className="flex items-center gap-2">
+          {t("service")} <code className="text-xs font-normal text-muted-foreground">AIOS_IMAGE_PROVIDER</code> {source(field("AIOS_IMAGE_PROVIDER"))}
+        </span>
+        <NativeSelect className="w-64" value={provider} onChange={(e) => set("AIOS_IMAGE_PROVIDER", e.target.value)}>
+          <option value="openai">OpenAI</option>
+          <option value="azure">Azure OpenAI</option>
+        </NativeSelect>
+        <Hint>{provider === "openai" ? t("imagesHintOpenai") : t("imagesHintAzure")}</Hint>
+      </Label>
+
+      {provider === "openai" ? (
+        <>
+          {text("OPENAI_API_KEY", t("openaiKey"), "sk-…", `${t("openaiKeyHint")} ${t("imagesKeysShared")}`)}
+          {text("AIOS_IMAGE_OPENAI_MODEL", t("model"), "gpt-image-1", t("imagesOpenaiModelHint"), "w-72 font-mono")}
+        </>
+      ) : (
+        <>
+          {text("AZURE_OPENAI_ENDPOINT", t("endpoint"), "https://<resource>.openai.azure.com", `${t("endpointHint")} ${t("imagesKeysShared")}`)}
+          {text("AZURE_OPENAI_API_KEY", t("key"), t("keyPlaceholder"))}
+          {text("AIOS_IMAGE_AZURE_DEPLOYMENT", t("deployment"), t("imagesDeploymentPlaceholder"), t("imagesDeploymentHint"), "w-72 font-mono")}
+        </>
+      )}
+
+      <Label>
+        <span className="flex items-center gap-2">
+          {t("imagesQuality")} <code className="text-xs font-normal text-muted-foreground">AIOS_IMAGE_QUALITY</code> {source(field("AIOS_IMAGE_QUALITY"))}
+        </span>
+        <NativeSelect className="w-64" value={quality} onChange={(e) => set("AIOS_IMAGE_QUALITY", e.target.value)}>
+          {(Object.keys(IMAGE_QUALITIES) as ImagesState["quality"][]).map((q) => (
+            <option key={q} value={q}>
+              {t(IMAGE_QUALITIES[q])}
+            </option>
+          ))}
+        </NativeSelect>
+        <Hint>{t("imagesQualityHint")}</Hint>
+      </Label>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" onClick={check} disabled={busy || dirty} title={dirty ? t("saveFirst") : t("imagesTestHint")}>
+          {busy ? <Loader2 className="animate-spin" /> : <PlugZap />} {t("test")}
+        </Button>
+        {checked ? (
+          <span className={cn("flex items-center gap-1.5 text-sm", checked.ok ? "text-success" : "text-destructive")}>
+            {checked.ok ? <CheckCircle2 className="size-4" /> : <XCircle className="size-4" />} {checked.detail}
+          </span>
+        ) : (
+          <span className="text-sm text-muted-foreground">{dirty ? t("saveThenTest") : data.available ? t("ready") : t("notReady")}</span>
+        )}
+      </div>
+      <Hint>{t("imagesTestHint")}</Hint>
+    </SectionCard>
+  );
+}
+
 // ─── Data permissions ────────────────────────────────────────────────────────────
 
 const ACCESS: Record<string, SectionsKey> = { none: "accessNone", read: "accessRead", ask: "accessAsk", write: "accessWrite" };

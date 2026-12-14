@@ -29,7 +29,7 @@ HTML_CSP = "; ".join(
         "frame-ancestors 'self'",
     ]
 )
-# Markdown is shown as text: nothing in it runs.
+# Markdown is shown as text, a picture as itself: nothing in either runs.
 TEXT_CSP = "default-src 'none'; sandbox; frame-ancestors 'self'"
 
 
@@ -68,6 +68,10 @@ class ArtifactRoutes(WebRoutes):
         }
         if request.query.get("download"):
             headers["Content-Disposition"] = f'attachment; filename="{artifact.file_name}"'
+        if not artifact.format.is_text:
+            return web.Response(
+                body=artifact.data, content_type=artifact.format.mime_type, headers=headers
+            )
         return web.Response(
             text=artifact.content,
             content_type=artifact.format.mime_type if html else "text/plain",

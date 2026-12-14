@@ -5,6 +5,7 @@ from aios.agents.skill_catalog import SkillCatalog
 from aios.config.ai_notice_config import AiNoticeConfig
 from aios.tools.agent_starter_slot import AgentStarterSlot
 from aios.tools.ai_content_mark import AiContentMark
+from aios.tools.ai_image_mark import AiImageMark
 from aios.tools.aios_tool_server import AiosToolServer
 from aios.tools.ask_human_tool import AskHumanTool
 from aios.tools.collection_access_guard import CollectionAccessGuard
@@ -16,6 +17,7 @@ from aios.tools.config_list_tool import ConfigListTool
 from aios.tools.config_put_tool import ConfigPutTool
 from aios.tools.conversation_search_tool import ConversationSearchTool
 from aios.tools.create_artifact_tool import CreateArtifactTool
+from aios.tools.create_image_tool import CreateImageTool
 from aios.tools.data_access_approval_rule import DataAccessApprovalRule
 from aios.tools.data_delete_tool import DataDeleteTool
 from aios.tools.data_get_tool import DataGetTool
@@ -66,6 +68,9 @@ class ToolsContainer(containers.DeclarativeContainer):
     secret_extractor = providers.Dependency(default=None)
     code_library = providers.Dependency(default=None)
     artifact_publisher = providers.Dependency()
+    conversation_files = providers.Dependency()
+    image_generator = providers.Dependency()
+    image_settings = providers.Dependency()
     permissions = providers.Dependency()
     workflows = providers.Dependency()
     ai_notice = providers.Dependency(default=lambda: AiNoticeConfig())
@@ -119,6 +124,14 @@ class ToolsContainer(containers.DeclarativeContainer):
     create_artifact = providers.Singleton(
         CreateArtifactTool, publisher=artifact_publisher, mark=providers.Singleton(AiContentMark)
     )
+    create_image = providers.Singleton(
+        CreateImageTool,
+        generator=image_generator,
+        settings=image_settings,
+        files=conversation_files,
+        publisher=artifact_publisher,
+        mark=providers.Singleton(AiImageMark),
+    )
     # Connected to the runners at start (`RemoteAgentsBinding`).
     remote_agents = providers.Singleton(RemoteAgentsSlot)
     run_remote_agent = providers.Singleton(RunRemoteAgentTool, agents=remote_agents)
@@ -150,6 +163,7 @@ class ToolsContainer(containers.DeclarativeContainer):
             read_logs,
             conversation_search,
             create_artifact,
+            create_image,
             run_remote_agent,
             run_workflow,
             run_agent,

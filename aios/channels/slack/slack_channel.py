@@ -214,7 +214,7 @@ class SlackChannel(
             await self._client.files_upload_v2(
                 channel=binding.address,
                 thread_ts=binding.thread,
-                content=artifact.content,
+                content=artifact.content if artifact.format.is_text else artifact.data,
                 filename=artifact.file_name,
                 title=artifact.title,
             )

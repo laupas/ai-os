@@ -30,6 +30,7 @@ export default {
   general: "Général",
   channels: "Canaux",
   voice: "Voix",
+  images: "Images",
   files: "Fichiers",
   backup: "Sauvegarde",
   cleanup: "Nettoyage des données",

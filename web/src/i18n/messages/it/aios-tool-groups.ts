@@ -10,6 +10,8 @@ export default {
   sendHint: "Scrivi a persone su un canale, o chiama un webhook. Può chiedere prima un'approvazione.",
   artifactsLabel: "Crea artefatti",
   artifactsHint: "Crea un file o una pagina che l'utente può aprire.",
+  imagesLabel: "Creare immagini",
+  imagesHint: "Disegnare immagini con il servizio di Impostazioni → Immagini, o modificare un'immagine della chat. Ogni immagine costa denaro.",
   logsLabel: "Leggi i log",
   logsHint: "Leggi il log di ai-os stesso.",
   waitLabel: "Attendere",

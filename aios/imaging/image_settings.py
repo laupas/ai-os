@@ -1,0 +1,71 @@
+from aios.imaging.image_provider import ImageProvider
+from aios.imaging.image_quality import ImageQuality
+from aios.variables.variable_resolver import VariableResolver
+
+
+class ImageSettings:
+    """What Settings → Images chose, as Variables (keys encrypted), with the
+    environment as fallback. Read for every picture: a change needs no restart.
+
+    The keys are the ones Settings → Voice uses: one OpenAI or Azure OpenAI account
+    serves both. Without a provider set, an OpenAI key means OpenAI, a complete
+    Azure OpenAI setting Azure."""
+
+    PROVIDER = "AIOS_IMAGE_PROVIDER"
+    QUALITY = "AIOS_IMAGE_QUALITY"
+    OPENAI_KEY = "OPENAI_API_KEY"
+    OPENAI_MODEL = "AIOS_IMAGE_OPENAI_MODEL"
+    AZURE_ENDPOINT = "AZURE_OPENAI_ENDPOINT"
+    AZURE_KEY = "AZURE_OPENAI_API_KEY"
+    AZURE_DEPLOYMENT = "AIOS_IMAGE_AZURE_DEPLOYMENT"
+
+    SECRET = {OPENAI_KEY, AZURE_KEY}
+    DEFAULT_OPENAI_MODEL = "gpt-image-1"
+    DEFAULT_QUALITY = ImageQuality.MEDIUM
+
+    def __init__(self, resolver: VariableResolver | None) -> None:
+        self._resolver = resolver
+
+    @classmethod
+    def names(cls) -> list[str]:
+        return [
+            cls.PROVIDER,
+            cls.QUALITY,
+            cls.OPENAI_KEY,
+            cls.OPENAI_MODEL,
+            cls.AZURE_ENDPOINT,
+            cls.AZURE_KEY,
+            cls.AZURE_DEPLOYMENT,
+        ]
+
+    def provider(self) -> ImageProvider:
+        chosen = (self.value(self.PROVIDER) or "").strip().lower()
+        if chosen in set(ImageProvider):
+            return ImageProvider(chosen)
+        if not self.openai_key() and self.azure_endpoint() and self.azure_key():
+            return ImageProvider.AZURE
+        return ImageProvider.OPENAI
+
+    def quality(self) -> ImageQuality:
+        chosen = (self.value(self.QUALITY) or "").strip().lower()
+        return ImageQuality(chosen) if chosen in set(ImageQuality) else self.DEFAULT_QUALITY
+
+    def openai_key(self) -> str | None:
+        return self.value(self.OPENAI_KEY)
+
+    def openai_model(self) -> str:
+        return self.value(self.OPENAI_MODEL) or self.DEFAULT_OPENAI_MODEL
+
+    def azure_endpoint(self) -> str | None:
+        endpoint = self.value(self.AZURE_ENDPOINT)
+        return endpoint.rstrip("/") if endpoint else None
+
+    def azure_key(self) -> str | None:
+        return self.value(self.AZURE_KEY)
+
+    def azure_deployment(self) -> str | None:
+        return self.value(self.AZURE_DEPLOYMENT)
+
+    def value(self, name: str) -> str | None:
+        value = self._resolver.value_of(name) if self._resolver else None
+        return value.strip() if value and value.strip() else None

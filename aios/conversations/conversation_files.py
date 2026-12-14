@@ -66,9 +66,38 @@ class ConversationFiles:
         else:
             artifact = await self._artifacts.get(file_id)
             if artifact is not None and artifact.conversation_id == conversation_id:
+                if not artifact.format.is_text:
+                    return f"data:{artifact.format.mime_type};base64,{artifact.content}"
                 data = base64.b64encode(artifact.content.encode()).decode()
                 return f"data:{artifact.format.mime_type};charset=utf-8;base64,{data}"
-        raise ConversationFileError(
+        raise self._not_here(kind, file_id)
+
+    async def picture(self, conversation_id: str, reference: str) -> tuple[str, bytes]:
+        """The picture `reference` names (an image sent here, or a picture an agent
+        made here) as its type and bytes. Raises `ConversationFileError` for anything
+        else: a document, another conversation's file, no reference at all."""
+        match = REFERENCE.fullmatch(reference.strip())
+        if match is None:
+            raise ConversationFileError(
+                f"{reference!r} is no reference; name an aios:image/<id> or "
+                "aios:artifact/<id> of this conversation."
+            )
+        kind, file_id = match.groups()
+        if kind == "image":
+            image = await self._images.get(file_id)
+            if image is not None and image.conversation_id == conversation_id:
+                return image.mime_type, base64.b64decode(image.data)
+        else:
+            artifact = await self._artifacts.get(file_id)
+            if artifact is not None and artifact.conversation_id == conversation_id:
+                if artifact.format.is_text:
+                    raise ConversationFileError(f"aios:artifact/{file_id} is no picture.")
+                return artifact.format.mime_type, artifact.data
+        raise self._not_here(kind, file_id)
+
+    @staticmethod
+    def _not_here(kind: str, file_id: str) -> ConversationFileError:
+        return ConversationFileError(
             f"aios:{kind}/{file_id} is not a file of this conversation; name only the "
             "references given in it."
         )

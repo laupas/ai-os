@@ -66,6 +66,7 @@ from aios.web.routes.files_settings_routes import FilesSettingsRoutes
 from aios.web.routes.git_routes import GitRoutes
 from aios.web.routes.health_routes import HealthRoutes
 from aios.web.routes.history_routes import HistoryRoutes
+from aios.web.routes.image_settings_routes import ImageSettingsRoutes
 from aios.web.routes.language_routes import LanguageRoutes
 from aios.web.routes.load_routes import LoadRoutes
 from aios.web.routes.log_routes import LogRoutes
@@ -180,6 +181,8 @@ class WebContainer(containers.DeclarativeContainer):
     transcription_settings = providers.Dependency()
     local_models = providers.Dependency()
     local_transcriber = providers.Dependency()
+    image_generator = providers.Dependency()
+    image_settings = providers.Dependency()
     web_passwords = providers.Dependency()
     web_sessions = providers.Dependency()
     appearances = providers.Dependency()
@@ -619,6 +622,13 @@ class WebContainer(containers.DeclarativeContainer):
             transcriber=transcriber,
             models=local_models,
             local=local_transcriber,
+        ),
+        providers.Singleton(
+            ImageSettingsRoutes,
+            variables=variable_catalog,
+            resolver=variable_resolver,
+            settings=image_settings,
+            generator=image_generator,
         ),
         providers.Singleton(
             WebAuthSettingsRoutes,

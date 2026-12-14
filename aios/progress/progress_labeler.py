@@ -42,6 +42,8 @@ class ProgressLabeler:
             return f"Changing {tool_input.get('collection', 'data')}"
         if name == "read_logs":
             return "Reading the logs"
+        if name == "create_image":
+            return "Drawing a picture"
         if name == "wait":
             reason = str(tool_input.get("reason") or "").strip()
             return f"Waiting {tool_input.get('seconds', '')} s" + (f": {reason}" if reason else "")

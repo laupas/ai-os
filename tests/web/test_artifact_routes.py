@@ -1,3 +1,4 @@
+import base64
 from collections.abc import Awaitable, Callable
 
 from aiohttp import web
@@ -13,6 +14,7 @@ from aios.entities.users.user import User
 from aios.web.routes.artifact_routes import ArtifactRoutes
 from aios.web.web_auth import CALLER
 from aios.web.web_caller import WebCaller
+from tests.fakes.fake_image_generator import tiny_png
 from tests.fakes.world import World
 
 PAGE = "<!doctype html><h1>Report</h1><script>document.title='x'</script>"
@@ -101,5 +103,29 @@ async def test_others_do_not_see_it_administrators_do() -> None:
         assert (await client.get("/api/artifacts/a1", headers={"As": "bob"})).status == 404
         assert (await client.get("/api/artifacts/a1", headers={"As": "admin"})).status == 200
         assert (await client.get("/api/artifacts/nope", headers={"As": "admin"})).status == 404
+    finally:
+        await client.close()
+
+
+async def test_a_picture_is_served_as_itself() -> None:
+    world = await World().setup()
+    client, store = await _client({"alice": _caller(world.alice)})
+    try:
+        await store.put(
+            Artifact(
+                id="a3",
+                conversation_id="c1",
+                user_id="alice",
+                title="Fox",
+                format=ArtifactFormat.PNG,
+                content=base64.b64encode(tiny_png()).decode(),
+                created_at=world.clock.now(),
+            )
+        )
+        response = await client.get("/api/artifacts/a3?download=1", headers={"As": "alice"})
+        assert response.status == 200 and response.content_type == "image/png"
+        assert await response.read() == tiny_png()
+        assert response.headers["Content-Disposition"] == 'attachment; filename="Fox.png"'
+        assert response.headers["Content-Security-Policy"].startswith("default-src 'none'")
     finally:
         await client.close()

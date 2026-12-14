@@ -15,4 +15,5 @@ class LinkArtifactPresenter(ArtifactPresenter):
         self, binding: ChannelBinding, artifact: Artifact, link: str | None
     ) -> None:
         where = link or "the chat in the web console"
-        await self._channel.send(binding, f"📄 **{artifact.title}**: open it in {where}")
+        icon = "📄" if artifact.format.is_text else "🖼️"
+        await self._channel.send(binding, f"{icon} **{artifact.title}**: open it in {where}")

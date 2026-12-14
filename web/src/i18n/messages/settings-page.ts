@@ -30,6 +30,7 @@ export const settingsPageMessages = defineMessages("settings-page", {
   general: "General",
   channels: "Channels",
   voice: "Voice",
+  images: "Images",
   files: "Files",
   backup: "Backup",
   cleanup: "Data cleanup",

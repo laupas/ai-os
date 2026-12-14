@@ -86,11 +86,11 @@ export interface ConversationSummary {
 
 export type Role = "user" | "assistant" | "tool" | "activity" | "artifact";
 
-/** A document an agent made in the conversation; its message's text is the title. */
+/** A document or picture an agent made in the conversation; its message's text is the title. */
 export interface ArtifactRef {
   id: string;
   title: string;
-  format: "html" | "markdown";
+  format: "html" | "markdown" | "png";
 }
 
 export interface Message {

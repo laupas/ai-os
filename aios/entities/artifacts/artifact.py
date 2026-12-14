@@ -1,3 +1,4 @@
+import base64
 import re
 from datetime import datetime
 
@@ -10,7 +11,8 @@ _UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
 
 
 class Artifact(BaseModel):
-    """A document an agent made in a conversation, such as a report of a run.
+    """A document or picture an agent made in a conversation, such as a report of a
+    run.
 
     It belongs to its conversation: whoever may read the conversation may open it,
     and it is deleted with it.
@@ -28,6 +30,13 @@ class Artifact(BaseModel):
     def file_name(self) -> str:
         stem = _UNSAFE.sub("-", self.title).strip("-.")[:80] or "artifact"
         return f"{stem}.{self.format.extension}"
+
+    @property
+    def data(self) -> bytes:
+        """The file's bytes: the text in UTF-8, or a picture decoded."""
+        if self.format.is_text:
+            return self.content.encode()
+        return base64.b64decode(self.content)
 
     def ref(self) -> ArtifactRef:
         return ArtifactRef(id=self.id, title=self.title, format=self.format)

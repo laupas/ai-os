@@ -197,7 +197,7 @@ update anything on its own.
 
 | Where | What |
 |---|---|
-| environment | secrets and paths: `ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN`, `AIOS_SECRETS_KEY` (required) and `AIOS_SECRETS_KEY_PREVIOUS` (while replacing it), `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, `TEAMS_APP_ID`, `TEAMS_APP_PASSWORD`, `TEAMS_TENANT_ID`, `RESEND_API_KEY`, `AIOS_MAIL_FROM`, `SIGNAL_API_URL`, `SIGNAL_SENDER`, `OPENAI_API_KEY` / `AZURE_OPENAI_ENDPOINT` / `AZURE_OPENAI_API_KEY` (transcription, better set under Settings → Voice), `AIOS_DATA_DIR`, `AIOS_VARIABLE_FILES_DIR` (best a tmpfs; never in the data dir), `AIOS_INITIAL_CONFIG` and `AIOS_OWNER_PASSWORD` (first start only), `AIOS_LOG_LEVEL`; see `.env.example` |
+| environment | secrets and paths: `ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN`, `AIOS_SECRETS_KEY` (required) and `AIOS_SECRETS_KEY_PREVIOUS` (while replacing it), `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, `TEAMS_APP_ID`, `TEAMS_APP_PASSWORD`, `TEAMS_TENANT_ID`, `RESEND_API_KEY`, `AIOS_MAIL_FROM`, `SIGNAL_API_URL`, `SIGNAL_SENDER`, `OPENAI_API_KEY` / `AZURE_OPENAI_ENDPOINT` / `AZURE_OPENAI_API_KEY` (transcription and images, better set under Settings → Voice or Images), `AIOS_DATA_DIR`, `AIOS_VARIABLE_FILES_DIR` (best a tmpfs; never in the data dir), `AIOS_INITIAL_CONFIG` and `AIOS_OWNER_PASSWORD` (first start only), `AIOS_LOG_LEVEL`; see `.env.example` |
 | `<data>/config` | the configuration repository (git): `aios.yaml`, agents, skills, connectors, triggers, groups, webhooks |
 | `<data>/users` | who is who, with their accounts on each channel |
 | `<data>/variables` | values and secrets for connectors, set in the console; secrets encrypted |
@@ -580,6 +580,15 @@ the host and restart.
   but reaches neither the console nor its session, and cannot fetch or post
   anything itself. It may open links and windows (a click on one can still carry
   what is in its address elsewhere), so treat a page like any link an agent writes.
+- Agents can draw pictures (`create_image`), or change one of the conversation's
+  (one the user sent, or one made there), with the image service chosen under
+  Settings → Images: OpenAI or Azure OpenAI (gpt-image-1 and later; the keys are the
+  ones of Settings → Voice). A picture is an artifact like a document: shown inline in
+  the console, as a file on Slack, as a link elsewhere, and its reference
+  (`aios:artifact/<id>`) can go to a connector, e.g. to post it. It is marked as
+  AI-generated: a C2PA manifest from the service is kept as it is, otherwise ai-os
+  writes IPTC's digital source type into the PNG. No model runs inside ai-os: on a
+  CPU, even small ones take half a minute to minutes a picture and hold every core.
 
 ### ai-os tools
 
@@ -601,6 +610,7 @@ is its permissions on each collection. All pass the approval policy like any too
 | `run_agent` | starts another agent in a new conversation of the user, in the background, like a trigger firing now (never the orchestrator or the configurator; a conversation started this way cannot start another) | ask, unless the calling agent's `permissions` set `mcp__aios__run_agent: allow` |
 | `read_logs` | ai-os's own log lines | none |
 | `create_artifact` | an HTML or Markdown document in the conversation, e.g. a report | none |
+| `create_image` | draws a picture (or changes one of the conversation's) with the service of Settings → Images; each costs money | none |
 
 ## Agents and skills
 
