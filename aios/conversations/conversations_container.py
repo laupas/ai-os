@@ -3,6 +3,7 @@ from dependency_injector import containers, providers
 from aios.conversations.artifact_publisher import ArtifactPublisher
 from aios.conversations.artifact_store import ArtifactStore
 from aios.conversations.conversation_deleter import ConversationDeleter
+from aios.conversations.conversation_files import ConversationFiles
 from aios.conversations.conversation_lock_manager import ConversationLockManager
 from aios.conversations.conversation_opener import ConversationOpener
 from aios.conversations.conversation_resolver import ConversationResolver
@@ -36,6 +37,7 @@ class ConversationsContainer(containers.DeclarativeContainer):
     images = providers.Singleton(
         ImageStore, store=document_store, normalizer=providers.Singleton(ImageNormalizer), ids=ids
     )
+    files = providers.Singleton(ConversationFiles, artifacts=artifacts, images=images)
     publisher = providers.Singleton(
         ArtifactPublisher,
         store=artifacts,

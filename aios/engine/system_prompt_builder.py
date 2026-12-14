@@ -12,6 +12,13 @@ from aios.engine.turn_request import TurnRequest
 from aios.entities.users.language import Language
 from aios.users.user_language import UserLanguage
 
+FILES_LINE = (
+    "- Images sent here and documents made here have references (aios:image/<id>, "
+    "aios:artifact/<id>). To give one to a connector tool that takes a file, an "
+    "image or a URL, pass the reference as that argument's whole value: ai-os puts "
+    "the file in. Hand references on unchanged when you pass work to another agent."
+)
+
 
 class SystemPromptBuilder:
     """The main agent's prompt from the agent catalog (the orchestrator's, or that of
@@ -55,6 +62,7 @@ class SystemPromptBuilder:
             f"- Channel: {request.binding.channel}, address {request.binding.address}.",
             f"- Local time: {now.strftime('%A %Y-%m-%d %H:%M')} ({zone.key}).",
             self._language_line(request),
+            FILES_LINE,
         ]
         if request.voice:
             lines.append(

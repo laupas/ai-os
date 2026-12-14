@@ -8,6 +8,7 @@ from claude_agent_sdk import ClaudeSDKClient, ResultMessage, SystemMessage
 from aios.agents.agent_catalog import AgentCatalog
 from aios.agents.agent_unavailable_error import AgentUnavailableError
 from aios.connectors.connector_status_board import ConnectorStatusBoard
+from aios.conversations.conversation_files import ConversationFiles
 from aios.engine.agent_engine import AgentEngine, ProgressCallback, TextCallback
 from aios.engine.claude_options_factory import ClaudeOptionsFactory
 from aios.engine.conversation_history import ConversationHistory
@@ -169,7 +170,8 @@ class ClaudeAgentEngine(AgentEngine):
     @staticmethod
     def _prompt(request: TurnRequest) -> str | AsyncIterator[dict[str, Any]]:
         """The user's message: plain text, or with images one message of content
-        blocks, the images first as the API recommends."""
+        blocks, the images first as the API recommends, then their references
+        (`ConversationFiles`), for a connector that takes a file."""
         if not request.images:
             return request.text
         content: list[dict[str, Any]] = [
@@ -179,6 +181,8 @@ class ClaudeAgentEngine(AgentEngine):
             }
             for i in request.images
         ]
+        refs = ", ".join(ConversationFiles.image_ref(i.id) for i in request.images)
+        content.append({"type": "text", "text": f"[Attached: {refs}]"})
         if request.text.strip():
             content.append({"type": "text", "text": request.text})
 

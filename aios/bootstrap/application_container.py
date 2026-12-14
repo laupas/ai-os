@@ -256,6 +256,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         audience=users.audience,
         placement=runners.placement,
         recorder=conversations.recorder,
+        files=conversations.files,
         relay=connectors.relay,
         permissions=approvals.permissions,
         registry=storage.registry,

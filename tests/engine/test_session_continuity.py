@@ -11,9 +11,13 @@ from aios.engine.conversation_history import ConversationHistory
 from aios.engine.session_files import SessionFiles
 from aios.engine.turn_request import TurnRequest
 from aios.engine.turn_result import TurnResult
+from aios.entities.artifacts.artifact_format import ArtifactFormat
+from aios.entities.artifacts.artifact_ref import ArtifactRef
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.conversations.conversation import Conversation
+from aios.entities.conversations.image_ref import ImageRef
 from aios.entities.conversations.message_role import MessageRole
+from aios.entities.conversations.stored_image import StoredImage
 from aios.entities.users.user import User
 from aios.storage.in_memory_append_log import InMemoryAppendLog
 from tests.fakes.fake_clock import FakeClock
@@ -131,3 +135,34 @@ async def test_the_history_keeps_the_newest_that_fit() -> None:
     text = await ConversationHistory(recorder, max_chars=200).before("c1", "new")
     assert text is not None and "message 9" in text and "message 0" not in text
     assert await ConversationHistory(recorder).before("empty", "new") is None
+
+
+async def test_the_history_names_the_files_of_the_conversation() -> None:
+    recorder = MessageRecorder(InMemoryAppendLog(), FakeClock(), IdGenerator())
+    image = ImageRef(id="a" * 16, mime_type="image/png", width=1, height=1)
+    await recorder.record("c1", MessageRole.USER, "Post this.", "fake", images=[image])
+    report = ArtifactRef(id="b" * 16, title="Report", format=ArtifactFormat.HTML)
+    await recorder.record("c1", MessageRole.ARTIFACT, "Report", "fake", artifact=report)
+    text = await ConversationHistory(recorder).before("c1", "new")
+    assert text is not None
+    assert f"(aios:image/{'a' * 16}): Post this." in text
+    assert f"(aios:artifact/{'b' * 16}): Report" in text
+
+
+async def test_a_message_with_images_names_them_for_the_connectors() -> None:
+    image = StoredImage(
+        id="a" * 16, conversation_id="c1", mime_type="image/png", width=1, height=1, data="eA=="
+    )
+    now = datetime(2026, 12, 14, tzinfo=UTC)
+    request = TurnRequest(
+        conversation=Conversation(id="c1", created_at=now, updated_at=now),
+        user=User(id="u", name="U"),
+        binding=ChannelBinding(channel="fake", address="a", thread="t"),
+        text="Post it.",
+        images=[image],
+    )
+    prompt = ClaudeAgentEngine._prompt(request)
+    assert not isinstance(prompt, str)
+    content = (await anext(prompt))["message"]["content"]
+    assert [c["type"] for c in content] == ["image", "text", "text"]
+    assert content[1]["text"] == f"[Attached: aios:image/{'a' * 16}]"

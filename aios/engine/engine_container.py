@@ -37,6 +37,7 @@ class EngineContainer(containers.DeclarativeContainer):
     relay = providers.Dependency(default=None)  # connectors for turns on a runner
     recorder = providers.Dependency(default=None)  # for a session that is gone
     languages = providers.Dependency(default=None)
+    files = providers.Dependency(default=None)  # a conversation's files for connectors
 
     credentials = providers.Singleton(
         ClaudeCredentials,
@@ -46,7 +47,7 @@ class EngineContainer(containers.DeclarativeContainer):
 
     labeler = providers.Singleton(ProgressLabeler)
     mapper = providers.Singleton(ProgressStreamMapper, labeler=labeler)
-    gate = providers.Singleton(ToolPermissionGate, policy=policy, approvals=approvals)
+    gate = providers.Singleton(ToolPermissionGate, policy=policy, approvals=approvals, files=files)
     prompts = providers.Singleton(
         SystemPromptBuilder,
         agents=agents,

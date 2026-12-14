@@ -15,7 +15,10 @@ from aios.approvals.host_access_rule import READ_TOOLS, WRITE_TOOLS
 from aios.approvals.host_paths import HostPaths
 from aios.approvals.policy_verdict import PolicyVerdict
 from aios.approvals.tool_call import ToolCall
+from aios.conversations.conversation_file_error import ConversationFileError
+from aios.conversations.conversation_files import ConversationFiles
 from aios.engine.turn_deadline import TurnDeadline
+from aios.tools.aios_tool_server import AiosToolServer
 from aios.tools.tool_context import ToolContext
 from aios.tools.tool_permits import ToolPermits
 
@@ -36,11 +39,21 @@ class ToolPermissionGate:
 
     Every ai-os tool call it allows gets a permit (`ToolPermits`), which the tool
     server takes before running it.
+
+    A connector call it allows that names a file of the conversation
+    (`ConversationFiles`) goes on with the file in its place. Policy and approver see
+    the reference; the permit is for what the connector gets.
     """
 
-    def __init__(self, policy: ApprovalPolicy, approvals: ApprovalService) -> None:
+    def __init__(
+        self,
+        policy: ApprovalPolicy,
+        approvals: ApprovalService,
+        files: ConversationFiles | None = None,
+    ) -> None:
         self._policy = policy
         self._approvals = approvals
+        self._files = files
 
     def for_context(
         self,
@@ -50,7 +63,14 @@ class ToolPermissionGate:
         deadline: TurnDeadline | None = None,
         paths: HostPaths | None = None,
     ) -> CanUseTool:
-        def allow(tool_name: str, tool_input: dict[str, Any]) -> PermissionResultAllow:
+        async def allow(
+            tool_name: str, tool_input: dict[str, Any]
+        ) -> PermissionResultAllow | PermissionResultDeny:
+            if self._files is not None and self._is_connector(tool_name):
+                try:
+                    tool_input = await self._files.fill(context.conversation_id, tool_input)
+                except ConversationFileError as exc:
+                    return PermissionResultDeny(message=str(exc))
             permits.grant(tool_name, tool_input)  # kept only where one is taken
             return PermissionResultAllow(updated_input=tool_input)
 
@@ -73,7 +93,7 @@ class ToolPermissionGate:
                 )
             )
             if decision.verdict is PolicyVerdict.ALLOW:
-                return allow(tool_name, tool_input)
+                return await allow(tool_name, tool_input)
             if decision.verdict is PolicyVerdict.DENY:
                 return PermissionResultDeny(message=decision.reason)
             # Waiting for a human: the clock stands still and the slot goes to
@@ -91,13 +111,19 @@ class ToolPermissionGate:
                     preview=decision.preview,
                 )
             if answer == YES:
-                return allow(tool_name, tool_input)
+                return await allow(tool_name, tool_input)
             reason = (
                 "The user declined." if answer else "Nobody approved in time, so it was not done."
             )
             return PermissionResultDeny(message=reason)
 
         return check
+
+    @staticmethod
+    def _is_connector(tool_name: str) -> bool:
+        return tool_name.startswith("mcp__") and not tool_name.startswith(
+            AiosToolServer.TOOL_PREFIX
+        )
 
     @staticmethod
     async def _resolved(

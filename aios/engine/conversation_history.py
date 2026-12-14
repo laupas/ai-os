@@ -1,3 +1,4 @@
+from aios.conversations.conversation_files import ConversationFiles
 from aios.conversations.message_recorder import MessageRecorder
 from aios.entities.conversations.message import Message
 from aios.entities.conversations.message_role import MessageRole
@@ -55,5 +56,8 @@ class ConversationHistory:
         if label is None or not text:
             return None
         when = message.created_at.strftime("%Y-%m-%d %H:%M")
-        images = f" (with {len(message.images)} image(s))" if message.images else ""
-        return f"{label}, {when}{images}: {text}"
+        refs = [ConversationFiles.image_ref(i.id) for i in message.images]
+        if message.artifact is not None:
+            refs.append(ConversationFiles.artifact_ref(message.artifact.id))
+        files = f" ({', '.join(refs)})" if refs else ""
+        return f"{label}, {when}{files}: {text}"

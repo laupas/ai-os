@@ -949,6 +949,19 @@ code in it. The identity provider must accept ai-os's callback,
 `https://<your ai-os address>/api/oauth/callback`, as a redirect URI of the
 service's client.
 
+**Files of the conversation.** The model sees a picture sent in a chat but cannot
+write its bytes into a tool call. So the pictures sent in a conversation and the
+artifacts made in it have references, `aios:image/<id>` and `aios:artifact/<id>`:
+the agent finds them beside the picture in the message, in the `create_artifact`
+result and in the recorded history. When a call to a connector tool (any, not only
+a code connector) has a reference as an argument's whole value, ai-os replaces it
+with the file as a `data:` URL (`data:image/png;base64,...`,
+`data:text/html;charset=utf-8;base64,...`) after the call was allowed or approved,
+so the approval shows the reference. Only a file of the turn's own conversation is
+put in; any other reference refuses the call. A tool that takes a picture can thus
+take `https:` and `data:` URLs alike. Pictures are what the agent saw: scaled to at
+most 1568 pixels.
+
 > A code connector is code that ai-os runs. Whoever can commit to the configuration
 > repository, or push to its remote, can run code on the machine; agents cannot
 > write there.

@@ -1,6 +1,7 @@
 from typing import Any
 
 from aios.conversations.artifact_publisher import ArtifactPublisher
+from aios.conversations.conversation_files import ConversationFiles
 from aios.entities.artifacts.artifact_format import ArtifactFormat
 from aios.tools.ai_content_mark import AiContentMark
 from aios.tools.aios_tool import AiosTool
@@ -66,7 +67,7 @@ class CreateArtifactTool(AiosTool):
             format = ArtifactFormat(str(args.get("format")))
         except ValueError as exc:
             raise ToolError("format must be html or markdown.") from exc
-        await self._publisher.publish(
+        artifact = await self._publisher.publish(
             context.conversation_id,
             context.user,
             context.binding,
@@ -74,4 +75,5 @@ class CreateArtifactTool(AiosTool):
             format,
             self._mark.mark(format, content),
         )
-        return f"Created the artifact {title!r}; the user sees it in the conversation."
+        ref = ConversationFiles.artifact_ref(artifact.id)
+        return f"Created the artifact {title!r} ({ref}); the user sees it in the conversation."
