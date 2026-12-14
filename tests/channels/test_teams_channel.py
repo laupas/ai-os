@@ -3,14 +3,14 @@ from typing import Any
 
 from aios.approvals.approval_answer_handler import ApprovalAnswerHandler
 from aios.channels.message_chunker import MessageChunker
+from aios.channels.phrase import Phrase
+from aios.channels.phrases import Phrases
 from aios.channels.teams.teams_cards import TeamsCards
 from aios.channels.teams.teams_channel import (
     CANNOT_ANSWER,
     DEFAULT_SERVICE_URL,
     NEW_IN_THREADS,
     NEW_STARTED,
-    NO_VOICE,
-    NO_VOICE_RIGHT,
     TeamsChannel,
 )
 from aios.channels.teams.teams_emoji import TeamsEmoji
@@ -20,12 +20,16 @@ from aios.conversations.inbound_handler import InboundHandler
 from aios.conversations.inbound_message import InboundMessage
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.users.channel_account import ChannelAccount
+from aios.entities.users.language import Language
 from aios.entities.users.permission import Permission
 from aios.progress.progress_event import ProgressEvent
 from aios.users.voice_gate import VoiceGate
 from tests.fakes.world import World
 
 SERVICE = "https://smba.trafficmanager.net/emea/"
+
+NO_VOICE = Phrases.text(Phrase.NO_VOICE, Language.EN)
+NO_VOICE_RIGHT = Phrases.text(Phrase.NO_VOICE_RIGHT, Language.EN)
 
 
 class FakeBot:

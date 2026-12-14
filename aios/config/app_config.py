@@ -22,6 +22,7 @@ from aios.config.workflows_config import WorkflowsConfig
 from aios.entities.agents.data_access import DataAccess
 from aios.entities.agents.permission_values import PermissionValues
 from aios.entities.agents.tool_approval import ToolApproval
+from aios.entities.users.language import Language
 
 
 class AppConfig(BaseModel):
@@ -35,6 +36,9 @@ class AppConfig(BaseModel):
     numbers are Variables."""
     timezone: str = "Europe/Zurich"
     """For triggers and dates in prompts: an IANA name such as `Europe/Zurich`."""
+    language: Language = Language.EN
+    """The language of the console, and the one ai-os writes in, for everyone who has
+    not chosen their own: `en`, `de`, `fr`, `it` or `pl`."""
     owner: OwnerConfig | None = None
     approval: ApprovalConfig = ApprovalConfig()
     agent: AgentConfig = AgentConfig()

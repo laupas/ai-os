@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { tr } from "@/i18n/i18n";
+import { routerMessages } from "@/i18n/messages/router";
 
 // Hash routes (#/chat/abc): the server serves one page, and old links keep working.
 // What follows a "?" in the hash is a page's own state (a list's filters), not part of the route.
@@ -48,7 +50,7 @@ export function setHashParams(changes: Record<string, string | string[] | null>)
 // a link, the back button or go() puts the address back and asks; closing the tab
 // gets the browser's own question.
 const unsaved = new Set<symbol>();
-let askToLeave: () => Promise<boolean> = async () => window.confirm("Discard your changes?");
+let askToLeave: () => Promise<boolean> = async () => window.confirm(tr(routerMessages)("discardChanges"));
 let leaving = false;
 
 /** The question asked before unsaved changes are left behind; the console's own dialog (see confirm.tsx). */

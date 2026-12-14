@@ -26,5 +26,5 @@ class SelectedTranscriber(Transcriber):
     def is_available(self) -> bool:
         return self.current().is_available()
 
-    async def transcribe(self, audio: bytes, filename: str) -> str:
-        return await self.current().transcribe(audio, filename)
+    async def transcribe(self, audio: bytes, filename: str, language: str | None = None) -> str:
+        return await self.current().transcribe(audio, filename, language)

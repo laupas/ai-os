@@ -2,6 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { setLeaveQuestion } from "@/lib/router";
+import { tr, useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { confirmMessages } from "@/i18n/messages/confirm";
 
 interface Ask {
   title: string;
@@ -25,11 +28,14 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   // Leaving a page with unsaved changes asks here too, not with the browser's own box.
   useEffect(
     () =>
-      setLeaveQuestion(() =>
-        confirm({ title: "Discard your changes?", body: "They are not saved yet.", action: "Discard", destructive: true }),
-      ),
+      setLeaveQuestion(() => {
+        const t = tr(confirmMessages);
+        return confirm({ title: t("discardTitle"), body: t("discardBody"), action: t("discard"), destructive: true });
+      }),
     [confirm],
   );
+  const t = useT(confirmMessages);
+  const tc = useT(commonMessages);
   const settle = (value: boolean) => {
     resolver.current(value);
     setAsk(null);
@@ -44,10 +50,10 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           {/* On a phone the dialog is a sheet at the bottom: full-width buttons, the action nearest the thumb. */}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="outline" onClick={() => settle(false)}>
-              Cancel
+              {tc("cancel")}
             </Button>
             <Button variant={ask?.destructive ? "destructive" : "default"} onClick={() => settle(true)}>
-              {ask?.action ?? "OK"}
+              {ask?.action ?? t("ok")}
             </Button>
           </div>
         </DialogContent>

@@ -5,6 +5,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Hint, Input, Label } from "@/components/ui/input";
+import { useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { renameButtonMessages } from "@/i18n/messages/rename-button";
 import { api } from "@/lib/api";
 
 export type RenameKind = "agent" | "skill" | "connector" | "webhook" | "workflow";
@@ -14,12 +17,12 @@ interface RenameReport {
   mentions: string[];
 }
 
-const RULE: Record<RenameKind, { pattern: string; hint: string }> = {
-  agent: { pattern: "[a-z][a-z0-9-]{0,40}", hint: "Lower-case letters, digits and dashes." },
-  skill: { pattern: "[a-z][a-z0-9-]{0,40}", hint: "Lower-case letters, digits and dashes." },
-  connector: { pattern: "[a-z][a-z0-9_\\-]{0,40}", hint: "Lower-case letters, digits, dashes and _." },
-  webhook: { pattern: "[a-z][a-z0-9-]*", hint: "Lower-case letters, digits and dashes." },
-  workflow: { pattern: "[a-z0-9][a-z0-9_\\-]{0,63}", hint: "Lower-case letters, digits, dashes and _." },
+const RULE: Record<RenameKind, { pattern: string; hint: "hintDashes" | "hintUnderscore"; title: Extract<keyof (typeof renameButtonMessages)["en"], `rename${Capitalize<RenameKind>}`> }> = {
+  agent: { pattern: "[a-z][a-z0-9-]{0,40}", hint: "hintDashes", title: "renameAgent" },
+  skill: { pattern: "[a-z][a-z0-9-]{0,40}", hint: "hintDashes", title: "renameSkill" },
+  connector: { pattern: "[a-z][a-z0-9_\\-]{0,40}", hint: "hintUnderscore", title: "renameConnector" },
+  webhook: { pattern: "[a-z][a-z0-9-]*", hint: "hintDashes", title: "renameWebhook" },
+  workflow: { pattern: "[a-z0-9][a-z0-9_\\-]{0,63}", hint: "hintUnderscore", title: "renameWorkflow" },
 };
 
 /** Renames something whose name is its id, with everything that refers to it, in
@@ -35,11 +38,13 @@ export function RenameButton({
   onRenamed: (name: string) => void;
   size?: "sm" | "icon";
 }) {
+  const t = useT(renameButtonMessages);
+  const common = useT(commonMessages);
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button type="button" size={size} variant="ghost" onClick={() => setOpen(true)} title={`Rename this ${kind}`} aria-label={`Rename ${name}`}>
-        <PencilLine /> {size === "sm" ? "Rename" : null}
+      <Button type="button" size={size} variant="ghost" onClick={() => setOpen(true)} title={t(RULE[kind].title)} aria-label={t("renameName", { name })}>
+        <PencilLine /> {size === "sm" ? common("rename") : null}
       </Button>
       {open ? <RenameDialog kind={kind} name={name} onClose={() => setOpen(false)} onRenamed={onRenamed} /> : null}
     </>
@@ -47,6 +52,8 @@ export function RenameButton({
 }
 
 function RenameDialog({ kind, name, onClose, onRenamed }: { kind: RenameKind; name: string; onClose: () => void; onRenamed: (name: string) => void }) {
+  const t = useT(renameButtonMessages);
+  const common = useT(commonMessages);
   const queryClient = useQueryClient();
   const [value, setValue] = useState(name);
   const path = `/api/rename/${kind}/${encodeURIComponent(name)}`;
@@ -54,7 +61,7 @@ function RenameDialog({ kind, name, onClose, onRenamed }: { kind: RenameKind; na
   const rename = useMutation({
     mutationFn: () => api<RenameReport & { name: string }>("POST", path, { name: value.trim() }),
     onSuccess: (result) => {
-      toast.success(`Renamed to ${result.name}.`);
+      toast.success(t("renamed", { name: result.name }));
       void queryClient.invalidateQueries();
       onClose();
       onRenamed(result.name);
@@ -64,8 +71,8 @@ function RenameDialog({ kind, name, onClose, onRenamed }: { kind: RenameKind; na
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
-        <DialogTitle>Rename {name}</DialogTitle>
-        <DialogDescription>Everything that refers to it by name changes with it, in one commit.</DialogDescription>
+        <DialogTitle>{t("renameName", { name })}</DialogTitle>
+        <DialogDescription>{t("description")}</DialogDescription>
         <form
           className="space-y-4"
           onSubmit={(e) => {
@@ -74,15 +81,15 @@ function RenameDialog({ kind, name, onClose, onRenamed }: { kind: RenameKind; na
           }}
         >
           <Label>
-            New name
+            {t("newName")}
             <Input autoFocus required pattern={RULE[kind].pattern} value={value} onChange={(e) => setValue(e.target.value)} />
-            <Hint>{RULE[kind].hint}</Hint>
+            <Hint>{t(RULE[kind].hint)}</Hint>
           </Label>
           {error ? <p className="text-sm text-destructive">{(error as Error).message}</p> : null}
           {data ? (
             <div className="space-y-3 text-sm">
               <div>
-                <div className="font-medium">Changes with it</div>
+                <div className="font-medium">{t("changesWithIt")}</div>
                 {data.uses.length ? (
                   <ul className="list-disc pl-5 text-muted-foreground">
                     {data.uses.map((u) => (
@@ -90,12 +97,12 @@ function RenameDialog({ kind, name, onClose, onRenamed }: { kind: RenameKind; na
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-muted-foreground">Nothing else refers to it.</p>
+                  <p className="text-muted-foreground">{t("nothingRefers")}</p>
                 )}
               </div>
               {data.mentions.length ? (
                 <div>
-                  <div className="font-medium">Only mentioned in text, change it yourself</div>
+                  <div className="font-medium">{t("onlyMentioned")}</div>
                   <ul className="list-disc pl-5 text-muted-foreground">
                     {data.mentions.map((m) => (
                       <li key={m}>{m}</li>
@@ -109,10 +116,10 @@ function RenameDialog({ kind, name, onClose, onRenamed }: { kind: RenameKind; na
           ) : null}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
+              {common("cancel")}
             </Button>
             <Button type="submit" disabled={rename.isPending || !data || value.trim() === name}>
-              {rename.isPending ? <Loader2 className="animate-spin" /> : null} Rename
+              {rename.isPending ? <Loader2 className="animate-spin" /> : null} {common("rename")}
             </Button>
           </div>
         </form>

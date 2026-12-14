@@ -8,4 +8,5 @@ class Transcriber(ABC):
     def is_available(self) -> bool: ...
 
     @abstractmethod
-    async def transcribe(self, audio: bytes, filename: str) -> str: ...
+    async def transcribe(self, audio: bytes, filename: str, language: str | None = None) -> str:
+        """`language` (ISO 639-1) is the speaker's; None falls back to Settings → Voice."""

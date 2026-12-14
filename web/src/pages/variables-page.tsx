@@ -14,8 +14,13 @@ import { api, type Variable } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { href } from "@/lib/router";
 import { when } from "@/lib/utils";
+import { useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { variablesPageMessages } from "@/i18n/messages/variables-page";
 
 export function VariablesPage() {
+  const t = useT(variablesPageMessages);
+  const common = useT(commonMessages);
   const { data, isLoading, error } = useQuery({
     queryKey: ["variables"],
     queryFn: () => api<{ variables: Variable[] }>("GET", "/api/variables"),
@@ -24,16 +29,11 @@ export function VariablesPage() {
   return (
     <Page className="max-w-3xl">
       <PageHeader
-        title="Variables"
-        description={
-          <>
-            Values and secrets for connectors, written <code>{"${NAME}"}</code> in a connector's settings, or <code>{"${file:NAME}"}</code>{" "}
-            for a server that wants the path of a file holding it. A secret is stored encrypted and never shown again.
-          </>
-        }
+        title={t("title")}
+        description={t.rich("description", { name: <code>{"${NAME}"}</code>, file: <code>{"${file:NAME}"}</code> })}
         actions={
           <Button onClick={() => setEditing("new")}>
-            <Plus /> New variable
+            <Plus /> {t("newVariable")}
           </Button>
         }
       />
@@ -42,15 +42,20 @@ export function VariablesPage() {
       {data ? (
         <ListView
           items={data.variables}
-          noun="variables"
-          sorts={[{ label: "Name", compare: byText((v: (typeof data.variables)[number]) => v.name) }]}
+          noun={t("noun")}
+          sorts={[{ label: common("name"), compare: byText((v: (typeof data.variables)[number]) => v.name) }]}
           keyOf={(v) => v.name}
           text={(v) => `${v.name} ${v.description} ${v.used_by.join(" ")}`}
           facets={[
-            { label: "kinds", value: (v) => (v.file ? "file" : v.secret ? "secret" : "value"), options: ["value", "secret", "file"] },
-            { label: "connectors", value: (v) => (v.used_by.length ? v.used_by : "unused") },
+            {
+              label: t("facetKinds"),
+              value: (v) => (v.file ? "file" : v.secret ? "secret" : "value"),
+              options: ["value", "secret", "file"],
+              optionLabel: (k) => t(k === "file" ? "kindFile" : k === "secret" ? "kindSecret" : "kindValue"),
+            },
+            { label: t("facetConnectors"), value: (v) => (v.used_by.length ? v.used_by : "unused"), optionLabel: (k) => (k === "unused" ? t("unused") : k) },
           ]}
-          empty="No variables yet."
+          empty={t("empty")}
         >
           {(v) => (
           <Card className="p-4">
@@ -61,29 +66,30 @@ export function VariablesPage() {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <code className="font-medium">{v.name}</code>
-                  {v.secret ? <Badge variant="secondary">secret</Badge> : null}
-                  {v.file ? <Badge variant="outline">file</Badge> : null}
+                  {v.secret ? <Badge variant="secondary">{t("kindSecret")}</Badge> : null}
+                  {v.file ? <Badge variant="outline">{t("kindFile")}</Badge> : null}
                 </div>
                 {v.description ? <p className="mt-1 text-sm text-muted-foreground">{v.description}</p> : null}
                 {v.value !== null && !v.file ? <code className="mt-1 block truncate text-xs text-muted-foreground">{v.value}</code> : null}
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {v.updated_by ? `Set by ${v.updated_by}` : "Set"}
+                  {v.updated_by ? t("setBy", { name: v.updated_by }) : t("set")}
                   {v.updated_at ? ` · ${when(v.updated_at)}` : ""}
-                  {" · used by "}
-                  {v.used_by.length
-                    ? v.used_by.map((c, i) => (
-                        <span key={c}>
-                          {i ? ", " : ""}
-                          <a className="underline" href={href("connectors")}>
-                            {c}
-                          </a>
-                        </span>
-                      ))
-                    : "no connector"}
+                  {t.rich("usedBy", {
+                    connectors: v.used_by.length
+                      ? v.used_by.map((c, i) => (
+                          <span key={c}>
+                            {i ? ", " : ""}
+                            <a className="underline" href={href("connectors")}>
+                              {c}
+                            </a>
+                          </span>
+                        ))
+                      : t("noConnector"),
+                  })}
                 </p>
               </div>
               <Button size="sm" variant="outline" onClick={() => setEditing(v)}>
-                <Pencil /> Edit
+                <Pencil /> {common("edit")}
               </Button>
             </div>
           </Card>
@@ -100,6 +106,8 @@ export function VariablesPage() {
 }
 
 function VariableForm({ variable: v, onDone }: { variable: Variable | null; onDone: () => void }) {
+  const t = useT(variablesPageMessages);
+  const common = useT(commonMessages);
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const [name, setName] = useState("");
@@ -121,7 +129,7 @@ function VariableForm({ variable: v, onDone }: { variable: Variable | null; onDo
       const body = { description: description.trim(), secret, file, value: keepsValue ? null : value };
       if (v) await api("PUT", `/api/variables/${encodeURIComponent(v.name)}`, body);
       else await api("POST", "/api/variables", { ...body, name: name.trim() });
-      toast.success("Saved. Applies to the next turn.");
+      toast.success(t("savedNextTurn"));
       done();
     } catch (e) {
       toast.error((e as Error).message);
@@ -131,8 +139,8 @@ function VariableForm({ variable: v, onDone }: { variable: Variable | null; onDo
   };
   const remove = async () => {
     if (!v) return;
-    const users = v.used_by.length ? ` ${v.used_by.join(", ")} will miss it.` : "";
-    if (!(await confirm({ title: `Delete ${v.name}?`, body: `This cannot be undone.${users}`, action: "Delete", destructive: true }))) return;
+    const users = v.used_by.length ? t("willMissIt", { connectors: v.used_by.join(", ") }) : "";
+    if (!(await confirm({ title: t("deleteTitle", { name: v.name }), body: t("deleteBody", { users }), action: common("delete"), destructive: true }))) return;
     try {
       await api("DELETE", `/api/variables/${encodeURIComponent(v.name)}`);
       done();
@@ -149,56 +157,56 @@ function VariableForm({ variable: v, onDone }: { variable: Variable | null; onDo
       }}
     >
       <SheetHeader className="border-b">
-        <SheetTitle>{v ? v.name : "New variable"}</SheetTitle>
-        <SheetDescription>Kept in the data dir, never in the configuration repository. Agents cannot read it.</SheetDescription>
+        <SheetTitle>{v ? v.name : t("newVariable")}</SheetTitle>
+        <SheetDescription>{t("sheetDescription")}</SheetDescription>
       </SheetHeader>
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
         {v ? null : (
           <Label>
-            Name
+            {common("name")}
             <Input required pattern="[A-Z][A-Z0-9_]*" className="font-mono" value={name} onChange={(e) => setName(e.target.value.toUpperCase())} placeholder="GMAIL_OAUTH_KEYS" />
-            <Hint>Upper-case letters, digits and _. A connector refers to it as {"${"}{name || "NAME"}{"}"}.</Hint>
+            <Hint>{t("nameHint", { ref: `\${${name || "NAME"}}` })}</Hint>
           </Label>
         )}
         <Label>
-          Description
-          <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What it is, where it came from" />
+          {common("description")}
+          <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t("descriptionPlaceholder")} />
         </Label>
         <div className="flex flex-wrap gap-6">
           <label className="flex items-center gap-3 text-sm font-medium">
-            <Switch checked={secret} onCheckedChange={setSecret} /> Secret
+            <Switch checked={secret} onCheckedChange={setSecret} /> {t("secret")}
           </label>
           <label className="flex items-center gap-3 text-sm font-medium">
-            <Switch checked={file} onCheckedChange={setFile} /> Use as a file
+            <Switch checked={file} onCheckedChange={setFile} /> {t("useAsFile")}
           </label>
         </div>
         <Label>
-          {file ? "File content" : "Value"}
+          {file ? t("fileContent") : t("value")}
           <Textarea
             rows={file ? 10 : 3}
             spellCheck={false}
             className="font-mono text-xs md:text-xs"
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            placeholder={v?.secret && secret ? "Set. Leave empty to keep it; type to replace it." : file ? "Paste the file, e.g. a JSON key file" : ""}
+            placeholder={v?.secret && secret ? t("secretPlaceholder") : file ? t("filePlaceholder") : ""}
           />
           <Hint>
-            {file ? <>Refer to it as {"${file:"}{v?.name ?? (name || "NAME")}{"}"}: the connector gets the path of a file holding this.</> : null}
-            {v && v.secret !== secret ? " Changing whether it is secret needs the value again." : null}
+            {file ? t("fileHint", { ref: `\${file:${v?.name ?? (name || "NAME")}}` }) : null}
+            {v && v.secret !== secret ? t("secretChanged") : null}
           </Hint>
         </Label>
       </div>
       <div className="flex gap-2 border-t p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
         <Button type="submit" disabled={busy || (!v && (!name.trim() || !value))} className="flex-1 sm:flex-none">
-          {v ? "Save" : "Create"}
+          {v ? common("save") : common("create")}
         </Button>
         <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
+          {common("cancel")}
         </Button>
         <span className="flex-1" />
         {v ? (
           <Button type="button" variant="ghost" className="text-destructive" onClick={remove}>
-            Delete
+            {common("delete")}
           </Button>
         ) : null}
       </div>

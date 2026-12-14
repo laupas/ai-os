@@ -1,18 +1,24 @@
 import { useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
+import { tr } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { themeMessages } from "@/i18n/messages/theme";
 
 export type Theme = "system" | "light" | "dark";
 
-/** The colour themes, each a class in index.css (`theme-<id>`). The first is the default. */
+const colour = (id: keyof (typeof themeMessages)["en"]) => tr(themeMessages)(id);
+
+/** The colour themes, each a class in index.css (`theme-<id>`). The first is the default.
+ * `label` is read when shown, so it is in the console's current language. */
 export const THEMES = [
-  { id: "indigo", label: "Indigo" },
-  { id: "blue", label: "Blue" },
-  { id: "teal", label: "Teal" },
-  { id: "green", label: "Green" },
-  { id: "orange", label: "Orange" },
-  { id: "rose", label: "Rose" },
-  { id: "graphite", label: "Graphite" },
+  { id: "indigo", get label() { return colour("indigo"); } },
+  { id: "blue", get label() { return colour("blue"); } },
+  { id: "teal", get label() { return colour("teal"); } },
+  { id: "green", get label() { return colour("green"); } },
+  { id: "orange", get label() { return colour("orange"); } },
+  { id: "rose", get label() { return colour("rose"); } },
+  { id: "graphite", get label() { return colour("graphite"); } },
 ] as const;
 export type Accent = (typeof THEMES)[number]["id"];
 
@@ -73,7 +79,7 @@ async function save() {
   try {
     await api("PUT", "/api/me/appearance", { mode, theme: accent });
   } catch (e) {
-    toast.error(`Not saved to your account: ${(e as Error).message}`);
+    toast.error(tr(commonMessages)("notSavedToAccount", { error: (e as Error).message }));
   }
 }
 

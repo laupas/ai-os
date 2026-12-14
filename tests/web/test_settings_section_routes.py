@@ -20,6 +20,7 @@ async def test_sections_come_with_their_schema_and_what_is_set(tmp_path) -> None
         sections = data["sections"]
         assert set(sections) == {
             "timezone",
+            "language",
             "triggers",
             "agent",
             "approval",

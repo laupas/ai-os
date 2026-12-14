@@ -209,6 +209,7 @@ update anything on its own.
 |---|---|
 | `channels` | which channels are on: `web`, `slack`, `teams`, `embed`, `signal`, `mail`, `webhook` (their tokens are Variables) |
 | `timezone` | for triggers and dates in prompts (`Europe/Zurich`) |
+| `language` | `en`, `de`, `fr`, `it` or `pl`: the console's language and the one ai-os writes in, for everyone who has not chosen their own (Settings → General) |
 | `owner` | the first user, created once when there is none |
 | `web` | port, `auth` (the login, see below), `public_url` for OAuth redirects |
 | `agent` | `model`, `auth` (subscription or API key), `builtin_tools` agents may be given, `turn_timeout_seconds`, `max_parallel_turns` (3: turns running here at once, each a Claude CLI; more wait, chats first) and `max_queued_turns` (50), `overflow_after_seconds` (10: how long a turn waits for its place before it goes to a runner that takes overflow; these three are under Settings → Runners → ai-os), `runner_wait_seconds` (300: how long a turn waits while every fitting runner is busy) |
@@ -332,7 +333,7 @@ by the Dockerfile. What each person sees depends on their permissions:
 | Audit | who changed what when, settings and configuration commits together |
 | Logs, Health | the instance's log, and what is running (channels, connectors, Claude sign-in) |
 | Settings | AI: Claude, Agents, Permissions (tools, data and the approval timeout), Runners. Access: Login, Users, Groups, Teams, Security. System: General (time zone, triggers, rate limits, API docs), Channels (with Webhooks and Embedded chats), Voice, Files, Backup, Updates. Configuration: Repository (the configuration files, editable), Branches (with the remote), aios.yaml |
-| Appearance | light or dark and the colour theme, kept with one's account (in the menu under one's name) |
+| Appearance and language | light or dark, the colour theme, and one's language, kept with one's account (in the menu under one's name). The language is the console's and the one ai-os writes to them in on every channel: agents are told it in each turn (and `send_message` each recipient's), voice is transcribed in it, and ai-os's own fixed replies use it. An administrator can set it under People |
 
 Every list has a search box and, behind **Filters**, facets (several values each)
 and an order. Search, filters, order and page are kept in the address

@@ -229,3 +229,37 @@ async def test_the_footer_is_configurable_and_can_be_switched_off() -> None:
     )
     assert sender.sent[0][1].endswith("_KI für Alice_")
     assert sender.sent[1][1] == "late"
+
+
+async def test_description_names_the_language_to_write_in() -> None:
+    from aios.entities.users.language import Language
+    from aios.users.user_language import UserLanguage
+
+    world = await World().setup()
+    await world.users.put(world.bob.model_copy(update={"language": Language.PL}))
+    sender = FakeSender()
+    senders = SenderDirectory({sender.name: lambda: sender}, [sender.name])
+    tool = SendMessageTool(
+        MessageRecipients(world.users, world.teams),
+        senders,
+        world.recorder,
+        ConversationOpener(world.resolver, world.recorder),
+        MessageFooter(lambda: AiNoticeConfig(message_footer="")),
+        users=world.users,
+        languages=UserLanguage(lambda: Language.DE),
+    )
+    text = tool.description_for(_context(world))
+    assert "recipient's language: German, except for Bob (Polish)." in text
+    assert "Alice (" not in text
+
+
+def test_the_default_footer_is_in_the_recipients_language_and_a_set_one_as_it_is() -> None:
+    from aios.entities.users.language import Language
+
+    default = MessageFooter(lambda: AiNoticeConfig())
+    assert default.add("Hallo", "Alice", Language.DE).endswith(
+        "_Von einem KI-Assistenten im Auftrag von Alice geschrieben._"
+    )
+    assert default.add("Hi", "Alice").endswith("_Written by an AI assistant on behalf of Alice._")
+    own = MessageFooter(lambda: AiNoticeConfig(message_footer="Sent by {user}'s AI."))
+    assert own.add("Ciao", "Alice", Language.IT).endswith("_Sent by Alice's AI._")

@@ -5,8 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { InstalledVersion } from "@/components/installed-version";
 import { StoreUpdateButton } from "@/components/store-update-button";
-import { byNewest, byText, ListView } from "@/components/list-view";
-import { AUDIENCE_KINDS, AudienceBadge, audienceKind } from "@/components/audience-badge";
+import { byNewest, byText, type Facet, ListView } from "@/components/list-view";
+import { AUDIENCE_KINDS, AudienceBadge, audienceKind, audienceKindLabel } from "@/components/audience-badge";
 import { type Options, prune, SettingsFields, type Values } from "@/components/schema-form";
 import { VariableFieldInput } from "@/components/variable-field-input";
 import { ErrorBox, Loading, Page, PageHeader } from "@/components/page";
@@ -24,6 +24,9 @@ import { useConfirm } from "@/lib/confirm";
 import { href, setHashParams, useHashParams } from "@/lib/router";
 import { can, useMe } from "@/lib/use-me";
 import { cn, when } from "@/lib/utils";
+import { tr, useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { connectorsPageMessages } from "@/i18n/messages/connectors-page";
 
 type Config = Record<string, unknown>;
 
@@ -35,6 +38,8 @@ const GOOGLE = {
 };
 
 export function ConnectorsPage() {
+  const t = useT(connectorsPageMessages);
+  const common = useT(commonMessages);
   const { data: me } = useMe();
   // Whoever manages connectors sees and changes them all; everyone else only signs in.
   const admin = can(me, "manage_connectors");
@@ -45,19 +50,27 @@ export function ConnectorsPage() {
   const [editing, setEditing] = useState<Connector | "new" | null>(null);
   const params = useHashParams();
   const troubled = (data?.connectors ?? []).filter((c) => problems(c, admin).length);
+  // Its id and values stay English: the banner below links to it by them.
+  const attentionFacet = (asAdmin: boolean): Facet<Connector> => ({
+    id: "attention",
+    label: t("facetAttention"),
+    value: (c) => (problems(c, asAdmin).length ? "needs attention" : "fine"),
+    options: ["needs attention", "fine"],
+    optionLabel: (v) => (v === "fine" ? t("fine") : t("needsAttention")),
+  });
   return (
     <Page className="max-w-3xl">
       <PageHeader
-        title="Connectors"
+        title={t("title")}
         description={
           admin
-            ? "MCP servers ai-os starts for a turn. Which agent may use one, and which of its tools, is set on the agent."
-            : "Services ai-os can use for you. Where it says Your account, sign in with your own; ai-os then works in that account only for you."
+            ? t("descriptionAdmin")
+            : t("descriptionMember")
         }
         actions={
           admin ? (
             <Button onClick={() => setEditing("new")}>
-              <Plus /> New connector
+              <Plus /> {t("newConnector")}
             </Button>
           ) : null
         }
@@ -68,7 +81,7 @@ export function ConnectorsPage() {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-warning/50 bg-warning/10 px-3 py-2 text-sm">
           <AlertTriangle className="size-4 shrink-0 text-warning" />
           <span className="flex-1">
-            {troubled.length === 1 ? "1 connector needs" : `${troubled.length} connectors need`} attention:{" "}
+            {t("needAttention", { count: troubled.length })}{" "}
             {troubled.map((c, i) => (
               <span key={c.id}>
                 {i ? "; " : ""}
@@ -77,7 +90,7 @@ export function ConnectorsPage() {
             ))}
           </span>
           <button className="underline underline-offset-2" onClick={() => setHashParams({ attention: "needs attention", page: null })}>
-            Show {troubled.length === 1 ? "it" : "them"}
+            {t("showThem", { count: troubled.length })}
           </button>
         </div>
       ) : null}
@@ -87,22 +100,32 @@ export function ConnectorsPage() {
           keyOf={(c) => c.id}
           text={(c) => `${c.id} ${c.description} ${c.used_by.join(" ")}`}
           sorts={[
-            { label: "Name", compare: byText((c: Connector) => c.id) },
-            ...(admin ? [{ label: "Recently seen", compare: byNewest((c: Connector) => c.seen_at) }] : []),
+            { label: common("name"), compare: byText((c: Connector) => c.id) },
+            ...(admin ? [{ label: t("recentlySeen"), compare: byNewest((c: Connector) => c.seen_at) }] : []),
           ]}
           facets={
             admin
               ? [
-                  { label: "attention", value: (c) => (problems(c, true).length ? "needs attention" : "fine"), options: ["needs attention", "fine"] },
-                  { label: "states", value: (c) => (c.builtin ? "built in" : c.enabled ? "on" : "off"), options: ["on", "off", "built in"] },
-                  { label: "sign-ins", value: (c) => c.sign_in_mode ?? "none" },
-                  { label: "agents", value: (c) => (c.used_by.length ? c.used_by : "unused") },
-                  { label: "audiences", value: (c) => (c.builtin ? null : audienceKind(c.available_to)), options: AUDIENCE_KINDS },
+                  attentionFacet(true),
+                  {
+                    label: t("facetStates"),
+                    value: (c) => (c.builtin ? "built in" : c.enabled ? "on" : "off"),
+                    options: ["on", "off", "built in"],
+                    optionLabel: (v) => (v === "on" ? t("stateOn") : v === "off" ? t("stateOff") : t("stateBuiltIn")),
+                  },
+                  { label: t("facetSignIns"), value: (c) => c.sign_in_mode ?? "none" },
+                  { label: t("facetAgents"), value: (c) => (c.used_by.length ? c.used_by : "unused"), optionLabel: (v) => (v === "unused" ? t("unused") : v) },
+                  {
+                    label: t("facetAudiences"),
+                    value: (c) => (c.builtin ? null : audienceKind(c.available_to)),
+                    options: AUDIENCE_KINDS,
+                    optionLabel: audienceKindLabel,
+                  },
                 ]
-              : [{ label: "attention", value: (c) => (problems(c, false).length ? "needs attention" : "fine"), options: ["needs attention", "fine"] }]
+              : [attentionFacet(false)]
           }
-          noun="connectors"
-          empty={admin ? "No connectors yet." : "Nothing here needs you to sign in."}
+          noun={t("noun")}
+          empty={admin ? t("emptyAdmin") : t("emptyMember")}
         >
           {(c) => (admin ? <ConnectorCard connector={c} groups={data.groups ?? []} onEdit={() => setEditing(c)} /> : <MemberCard connector={c} />)}
         </ListView>
@@ -119,25 +142,27 @@ export function ConnectorsPage() {
 }
 
 function Status({ c }: { c: Connector }) {
-  if (c.builtin) return <Badge variant="success">built in</Badge>;
-  if (!c.enabled) return <Badge variant="destructive">switched off</Badge>;
+  const t = useT(connectorsPageMessages);
+  if (c.builtin) return <Badge variant="success">{t("builtIn")}</Badge>;
+  if (!c.enabled) return <Badge variant="destructive">{t("switchedOff")}</Badge>;
   // What the connector last did decides; not having signed in here is only a hint
   // while nothing is known, since a server may hold a sign-in of its own.
-  if (c.status === "needs-auth") return <Badge variant="warning">needs sign-in</Badge>;
-  if (!c.status) return c.sign_in && !inUse(c) ? <Badge variant="warning">not signed in</Badge> : <Badge variant="secondary">not started yet</Badge>;
+  if (c.status === "needs-auth") return <Badge variant="warning">{t("needsSignIn")}</Badge>;
+  if (!c.status) return c.sign_in && !inUse(c) ? <Badge variant="warning">{t("notSignedIn")}</Badge> : <Badge variant="secondary">{t("notStarted")}</Badge>;
   return <Badge variant={c.status === "connected" ? "success" : "destructive"}>{c.status}</Badge>;
 }
 
 /** What is wrong with a connector, in a few words each; empty when nothing is. Somebody who is not an
  * administrator hears only about their own sign-in. */
 function problems(c: Connector, admin: boolean): string[] {
+  const t = tr(connectorsPageMessages);
   const out: string[] = [];
   const s = c.sign_in;
-  if (s?.mine?.expired) out.push("your sign-in expired");
+  if (s?.mine?.expired) out.push(t("yourSignInExpired"));
   if (!admin || c.builtin || !c.enabled) return out;
-  if (s?.shared?.expired) out.push("shared sign-in expired");
-  if (c.missing_variables?.length) out.push(`missing ${c.missing_variables.join(", ")}`);
-  if (c.status === "needs-auth") out.push("needs sign-in");
+  if (s?.shared?.expired) out.push(t("sharedSignInExpired"));
+  if (c.missing_variables?.length) out.push(t("missingNames", { names: c.missing_variables.join(", ") }));
+  if (c.status === "needs-auth") out.push(t("needsSignIn"));
   else if (c.status && c.status !== "connected") out.push(c.status);
   return out;
 }
@@ -176,13 +201,15 @@ function MemberCard({ connector: c }: { connector: Connector }) {
 /** What the server is, in a few words: its command or its address. */
 function target(config: Config | null): string {
   if (!config) return "";
-  if (typeof config.code === "string") return `code connector ${config.code}`;
+  if (typeof config.code === "string") return tr(connectorsPageMessages)("codeConnector", { name: config.code });
   if (typeof config.url === "string") return config.url;
   const args = Array.isArray(config.args) ? config.args.join(" ") : "";
   return `${config.command ?? ""} ${args}`.trim();
 }
 
 function ConnectorCard({ connector: c, groups, onEdit }: { connector: Connector; groups: AudienceGroup[]; onEdit: () => void }) {
+  const t = useT(connectorsPageMessages);
+  const common = useT(commonMessages);
   const queryClient = useQueryClient();
   const [showTools, setShowTools] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -233,50 +260,52 @@ function ConnectorCard({ connector: c, groups, onEdit }: { connector: Connector;
           ) : null}
           {c.missing_variables?.length ? (
             <p className="mt-1 text-xs text-destructive">
-              Missing{" "}
-              {c.missing_variables.map((n, i) => (
-                <span key={n}>
-                  {i ? ", " : ""}
-                  <a className="underline" href={href("variables")}>
-                    {n}
-                  </a>
-                </span>
-              ))}
-              : set {c.missing_variables.length === 1 ? "it" : "them"} under Variables.
+              {t.rich("missingVariables", {
+                count: c.missing_variables.length,
+                names: c.missing_variables.map((n, i) => (
+                  <span key={n}>
+                    {i ? ", " : ""}
+                    <a className="underline" href={href("variables")}>
+                      {n}
+                    </a>
+                  </span>
+                )),
+              })}
             </p>
           ) : null}
           {c.config ? <code className="mt-1 block truncate text-xs text-muted-foreground">{target(c.config)}</code> : null}
           <p className="mt-1 text-xs text-muted-foreground">
-            Used by{" "}
-            {c.used_by.length
-              ? c.used_by.map((a, i) => (
-                  <span key={a}>
-                    {i ? ", " : ""}
-                    <a className="underline" href={href("agents", a)}>
-                      {a}
-                    </a>
-                  </span>
-                ))
-              : "no agent"}
+            {t.rich("usedBy", {
+              agents: c.used_by.length
+                ? c.used_by.map((a, i) => (
+                    <span key={a}>
+                      {i ? ", " : ""}
+                      <a className="underline" href={href("agents", a)}>
+                        {a}
+                      </a>
+                    </span>
+                  ))
+                : t("noAgent"),
+            })}
             {" · "}
             <button className="underline" onClick={() => setShowTools(!showTools)}>
-              {c.tools.length} tool{c.tools.length === 1 ? "" : "s"}
+              {t("tools", { count: c.tools.length })}
             </button>
-            {c.seen_at ? ` · seen ${when(c.seen_at)}` : ""}
+            {c.seen_at ? ` · ${t("seen", { time: when(c.seen_at) })}` : ""}
           </p>
         </div>
-        {c.builtin ? null : <Switch checked={c.enabled} onCheckedChange={toggle} aria-label="Enabled" />}
+        {c.builtin ? null : <Switch checked={c.enabled} onCheckedChange={toggle} aria-label={common("enabled")} />}
       </div>
       {showTools ? (
         <div className="mt-3 flex flex-wrap gap-1.5">
           {c.tools.length ? (
-            c.tools.map((t) => (
-              <code key={t} className="rounded bg-muted px-1.5 py-0.5 text-xs">
-                {t}
+            c.tools.map((tool) => (
+              <code key={tool} className="rounded bg-muted px-1.5 py-0.5 text-xs">
+                {tool}
               </code>
             ))
           ) : (
-            <span className="text-xs text-muted-foreground">Known once a turn has started it.</span>
+            <span className="text-xs text-muted-foreground">{t("knownOnceStarted")}</span>
           )}
         </div>
       ) : null}
@@ -286,12 +315,12 @@ function ConnectorCard({ connector: c, groups, onEdit }: { connector: Connector;
         >
           <div className="font-medium">
             {probe.status === "connected"
-              ? `Started in ${probe.seconds}s${probe.server ? ` · ${probe.server}` : ""} · ${probe.tools.length} tool${probe.tools.length === 1 ? "" : "s"}`
-              : `${probe.status} after ${probe.seconds}s`}
+              ? `${t("startedIn", { seconds: probe.seconds })}${probe.server ? ` · ${probe.server}` : ""} · ${t("tools", { count: probe.tools.length })}`
+              : t("statusAfter", { status: probe.status, seconds: probe.seconds })}
           </div>
           {probe.error ? <div className="mt-1 break-words font-mono text-destructive">{probe.error}</div> : null}
           {probe.status === "connected" ? (
-            <div className="mt-1 text-muted-foreground">It started and answered. Whether each tool works shows on its first real use.</div>
+            <div className="mt-1 text-muted-foreground">{t("startedAnswered")}</div>
           ) : null}
         </div>
       ) : !starting && c.error ? (
@@ -300,10 +329,10 @@ function ConnectorCard({ connector: c, groups, onEdit }: { connector: Connector;
       {c.builtin ? null : (
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t pt-3">
           <Button size="sm" variant="outline" onClick={onEdit}>
-            <Pencil /> Edit
+            <Pencil /> {common("edit")}
           </Button>
           <Button size="sm" variant="outline" onClick={start} disabled={starting}>
-            {starting ? <Loader2 className="animate-spin" /> : <Play />} {starting ? "Starting…" : "Start"}
+            {starting ? <Loader2 className="animate-spin" /> : <Play />} {starting ? t("starting") : t("start")}
           </Button>
           <span className="flex-1" />
           <StoreUpdateButton kind="connector" id={c.id} />
@@ -334,7 +363,7 @@ function fromLines(text: string, sep: string): Record<string, string> {
   for (const line of text.split("\n")) {
     const at = line.indexOf(sep.trim());
     if (!line.trim()) continue;
-    if (at < 1) throw new Error(`"${line.trim()}" needs a ${sep.trim()}`);
+    if (at < 1) throw new Error(tr(connectorsPageMessages)("needsSeparator", { line: line.trim(), sep: sep.trim() }));
     out[line.slice(0, at).trim()] = line.slice(at + 1).trim();
   }
   return out;
@@ -351,6 +380,8 @@ function ConnectorForm({
   groups: AudienceGroup[];
   onDone: () => void;
 }) {
+  const t = useT(connectorsPageMessages);
+  const common = useT(commonMessages);
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const original: Config = c?.config ?? {};
@@ -394,82 +425,69 @@ function ConnectorForm({
   const signIn = (
     <div className="space-y-3 rounded-md border p-3">
       <Label>
-        Whose account
+        {t("whoseAccount")}
         <NativeSelect value={signInMode} onChange={(e) => setSignInMode(e.target.value as SignInMode)}>
-          <option value="shared">One shared account, signed in by an administrator</option>
-          <option value="per_user">Each user's own account</option>
+          <option value="shared">{t("oneShared")}</option>
+          <option value="per_user">{t("eachOwn")}</option>
         </NativeSelect>
-        <Hint>
-          Shared: every user's turns work in the one account (Homey). Each user's own: everybody signs in on this page, and a turn uses
-          only the account of the user it is for; a trigger runs as its user.
-        </Hint>
+        <Hint>{t("whoseHint")}</Hint>
       </Label>
       {signInMode === "per_user" ? (
         <label className="flex items-center gap-3 text-sm">
-          <Switch checked={fallback} onCheckedChange={setFallback} /> Users who have not signed in use the shared account
+          <Switch checked={fallback} onCheckedChange={setFallback} /> {t("fallback")}
         </label>
       ) : null}
       <label className="flex items-center gap-3 text-sm font-medium">
-        <Switch checked={ownClient} onCheckedChange={setOwnClient} /> Sign in with an own OAuth client
+        <Switch checked={ownClient} onCheckedChange={setOwnClient} /> {t("ownClient")}
       </label>
       <Hint>
-        {kind === "code" ? (
-          <>
-            On: each user (or an administrator, for the shared account) signs in on this page, and a turn hands the code the access token
-            as <code>AIOS_ACCESS_TOKEN</code>.
-          </>
-        ) : (
-          <>
-            Off: Sign in asks the server where to sign in and registers ai-os by itself (Homey). On: for a server that does neither, such
-            as Google's MCP servers, with a client you created there.
-          </>
-        )}{" "}
-        Its redirect URI is <code>{`${window.location.origin}/api/oauth/callback`}</code>.
+        {kind === "code" ? t.rich("ownClientCodeHint", { variable: <code>AIOS_ACCESS_TOKEN</code> }) : t("ownClientHint")}{" "}
+        {t.rich("redirectUri", { uri: <code>{`${window.location.origin}/api/oauth/callback`}</code> })}
       </Hint>
       {ownClient ? (
         <>
           <Button type="button" size="sm" variant="outline" onClick={useGoogle}>
-            Fill in Google
+            {t("fillGoogle")}
           </Button>
           <Label>
-            Sign-in address
+            {t("signInAddress")}
             <Input className="font-mono" value={authUrl} onChange={(e) => setAuthUrl(e.target.value)} placeholder="https://accounts.google.com/o/oauth2/v2/auth" />
           </Label>
           <Label>
-            Token address
+            {t("tokenAddress")}
             <Input className="font-mono" value={tokenUrl} onChange={(e) => setTokenUrl(e.target.value)} placeholder="https://oauth2.googleapis.com/token" />
           </Label>
           <div className="grid gap-4 sm:grid-cols-2">
             <Label>
-              Client id
+              {t("clientId")}
               <Input className="font-mono" value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="${GOOGLE_CLIENT_ID}" />
             </Label>
             <Label>
-              Client secret
+              {t("clientSecret")}
               <Input className="font-mono" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} placeholder="${GOOGLE_CLIENT_SECRET}" />
             </Label>
           </div>
-          <Hint>Write the secret as a variable, not as the value itself: the configuration is a git repository.</Hint>
+          <Hint>{t("secretHint")}</Hint>
           <Label>
-            Client authentication
+            {t("clientAuth")}
             <NativeSelect value={authMethod} onChange={(e) => setAuthMethod(e.target.value)}>
-              <option value="client_secret_post">In the request body (Google)</option>
+              <option value="client_secret_post">{t("authPost")}</option>
               <option value="client_secret_basic">HTTP Basic</option>
-              <option value="none">None (public client)</option>
+              <option value="none">{t("authNone")}</option>
             </NativeSelect>
           </Label>
           <label className="flex items-center gap-3 text-sm font-medium">
             <Switch checked={pkce} onCheckedChange={setPkce} /> PKCE
           </label>
-          <Hint>Leave it on. Off only for a provider whose sign-in fails with it, such as LinkedIn ("Client authentication failed").</Hint>
+          <Hint>{t("pkceHint")}</Hint>
           <Label>
-            Scopes, one per line
+            {t("scopes")}
             <Textarea rows={3} spellCheck={false} className="font-mono text-xs md:text-xs" value={scopes} onChange={(e) => setScopes(e.target.value)} placeholder="https://www.googleapis.com/auth/contacts.readonly" />
           </Label>
           <Label>
-            Extra sign-in parameters, key=value per line
+            {t("extraParams")}
             <Textarea rows={2} spellCheck={false} className="font-mono text-xs md:text-xs" value={params} onChange={(e) => setParams(e.target.value)} placeholder={"access_type=offline\nprompt=consent"} />
-            <Hint>Google needs access_type=offline, or the sign-in cannot renew itself.</Hint>
+            <Hint>{t("googleOffline")}</Hint>
           </Label>
         </>
       ) : null}
@@ -485,26 +503,26 @@ function ConnectorForm({
       try {
         return JSON.parse(json);
       } catch (e) {
-        throw new Error(`Not valid JSON: ${(e as Error).message}`);
+        throw new Error(t("notJson", { error: (e as Error).message }));
       }
     }
     const config: Config = { ...original };
     for (const key of ["command", "args", "env", "url", "type", "headers", "oauth", "code", "settings"]) delete config[key];
     if (kind === "code") {
-      if (!codeName) throw new Error("Choose a code connector.");
+      if (!codeName) throw new Error(t("chooseCode"));
       config.code = codeName;
       const kept = prune(settings);
       if (Object.keys(kept).length) config.settings = kept;
       if (ownClient) config.oauth = ownOAuth();
     } else if (kind === "command") {
-      if (!command.trim()) throw new Error("Give the command to start.");
+      if (!command.trim()) throw new Error(t("giveCommand"));
       config.command = command.trim();
       const list = args.split("\n").map((a) => a.trim()).filter(Boolean);
       if (list.length) config.args = list;
       const vars = fromLines(env, "=");
       if (Object.keys(vars).length) config.env = vars;
     } else {
-      if (!url.trim()) throw new Error("Give the server's address.");
+      if (!url.trim()) throw new Error(t("giveAddress"));
       config.type = transport;
       config.url = url.trim();
       const h = fromLines(headers, ": ");
@@ -515,7 +533,7 @@ function ConnectorForm({
   };
   const ownOAuth = (): Config => {
     if (!authUrl.trim() || !tokenUrl.trim() || !clientId.trim())
-      throw new Error("An own OAuth client needs the sign-in address, the token address and a client id.");
+      throw new Error(t("ownClientNeeds"));
     const own: Config = { authorization_endpoint: authUrl.trim(), token_endpoint: tokenUrl.trim(), client_id: clientId.trim() };
     if (clientSecret.trim()) own.client_secret = clientSecret.trim();
     if (authMethod !== "client_secret_post") own.auth_method = authMethod;
@@ -551,10 +569,10 @@ function ConnectorForm({
       const saved = c
         ? await api<Saved>("PUT", `/api/connectors/${encodeURIComponent(c.id)}`, body)
         : await api<Saved>("POST", "/api/connectors", { ...body, name: name.trim() });
-      toast.success(c ? "Saved. Applies to the next turn." : "Added. Now grant it to an agent.");
+      toast.success(c ? t("savedNextTurn") : t("addedGrant"));
       const moved = saved?.moved_secrets ?? [];
       if (moved.length)
-        toast.info(`Moved ${moved.length === 1 ? "a secret" : `${moved.length} secrets`} into encrypted variables: ${moved.join(", ")}.`);
+        toast.info(t("movedSecrets", { count: moved.length, names: moved.join(", ") }));
       void queryClient.invalidateQueries({ queryKey: ["connectors"] });
       onDone();
     } catch (e) {
@@ -565,7 +583,7 @@ function ConnectorForm({
   };
   const remove = async () => {
     if (!c) return;
-    if (!(await confirm({ title: `Delete ${c.id}?`, body: "Agents keep their grant, which then does nothing.", action: "Delete", destructive: true })))
+    if (!(await confirm({ title: t("deleteTitle", { name: c.id }), body: t("deleteBody"), action: common("delete"), destructive: true })))
       return;
     try {
       await api("DELETE", `/api/connectors/${encodeURIComponent(c.id)}`);
@@ -585,36 +603,40 @@ function ConnectorForm({
     >
       <SheetHeader className="border-b">
         <SheetTitle className="flex flex-wrap items-center gap-2">
-          {c ? c.id : "New connector"}
+          {c ? c.id : t("newConnector")}
           {c ? <InstalledVersion kind="connector" id={c.id} /> : null}
           {c && c.id !== "aios" ? <RenameButton kind="connector" name={c.id} size="icon" onRenamed={() => onDone()} /> : null}
         </SheetTitle>
         <SheetDescription>
-          Keep secrets out: write <code>{"${NAME}"}</code>, or <code>{"${file:NAME}"}</code> for a file, and set NAME under{" "}
-          <a className="underline" href={href("variables")}>
-            Variables
-          </a>
-          .
+          {t.rich("secretsOut", {
+            name: <code>{"${NAME}"}</code>,
+            file: <code>{"${file:NAME}"}</code>,
+            variables: (
+              <a className="underline" href={href("variables")}>
+                {t("variablesLink")}
+              </a>
+            ),
+          })}
         </SheetDescription>
       </SheetHeader>
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
         {c ? null : (
           <Label>
-            Name
+            {common("name")}
             <Input required pattern="[a-z][a-z0-9_\-]*" value={name} onChange={(e) => setName(e.target.value)} placeholder="homey" />
-            <Hint>Tools appear to agents as mcp__name__tool.</Hint>
+            <Hint>{t("toolsAs")}</Hint>
           </Label>
         )}
         <Label>
-          Description
-          <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder={c?.code?.description || "What it reaches"} />
+          {common("description")}
+          <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder={c?.code?.description || t("whatItReaches")} />
         </Label>
         <label className="flex items-center gap-3 text-sm font-medium">
-          <Switch checked={enabled} onCheckedChange={setEnabled} /> Enabled
+          <Switch checked={enabled} onCheckedChange={setEnabled} /> {common("enabled")}
         </label>
         <div className="space-y-1">
-          <div className="text-sm font-medium">Available to</div>
-          <AudiencePicker value={available} onChange={setAvailable} what="this connector" groups={groups} />
+          <div className="text-sm font-medium">{t("availableTo")}</div>
+          <AudiencePicker value={available} onChange={setAvailable} what={t("thisConnector")} groups={groups} />
         </div>
         <div className="flex items-center gap-2">
           <Tabs
@@ -628,12 +650,12 @@ function ConnectorForm({
             <TabsList>
               {/* A code connector stays one: its settings belong to its code. */}
               {c?.code ? (
-                <TabsTrigger value="code">Code</TabsTrigger>
+                <TabsTrigger value="code">{t("tabCode")}</TabsTrigger>
               ) : (
                 <>
-                  <TabsTrigger value="command">Command</TabsTrigger>
+                  <TabsTrigger value="command">{t("tabCommand")}</TabsTrigger>
                   <TabsTrigger value="url">URL</TabsTrigger>
-                  {library.length ? <TabsTrigger value="code">Code</TabsTrigger> : null}
+                  {library.length ? <TabsTrigger value="code">{t("tabCode")}</TabsTrigger> : null}
                 </>
               )}
               <TabsTrigger value="json">JSON</TabsTrigger>
@@ -642,9 +664,9 @@ function ConnectorForm({
         </div>
         {raw ? (
           <Label>
-            Settings
+            {t("settings")}
             <Textarea rows={14} spellCheck={false} className="font-mono text-xs md:text-xs" value={json} onChange={(e) => setJson(e.target.value)} />
-            <Hint>Claude Code's .mcp.json shape for one server.</Hint>
+            <Hint>{t("jsonHint")}</Hint>
           </Label>
         ) : kind === "code" ? (
           <>
@@ -667,15 +689,15 @@ function ConnectorForm({
         ) : kind === "command" ? (
           <>
             <Label>
-              Command
+              {t("command")}
               <Input className="font-mono" value={command} onChange={(e) => setCommand(e.target.value)} placeholder="npx" />
             </Label>
             <Label>
-              Arguments, one per line
+              {t("arguments")}
               <Textarea rows={3} spellCheck={false} className="font-mono text-xs md:text-xs" value={args} onChange={(e) => setArgs(e.target.value)} placeholder={"-y\n@cocal/google-calendar-mcp"} />
             </Label>
             <Label>
-              Environment, KEY=value per line
+              {t("environment")}
               <Textarea rows={4} spellCheck={false} className="font-mono text-xs md:text-xs" value={env} onChange={(e) => setEnv(e.target.value)} placeholder="TOKEN=${GCAL_TOKEN}" />
             </Label>
           </>
@@ -683,11 +705,11 @@ function ConnectorForm({
           <>
             <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
               <Label>
-                Address
+                {t("address")}
                 <Input className="font-mono" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://mcp.example.com" />
               </Label>
               <Label>
-                Transport
+                {t("transport")}
                 <NativeSelect value={transport} onChange={(e) => setTransport(e.target.value)}>
                   <option value="http">HTTP</option>
                   <option value="sse">SSE</option>
@@ -695,7 +717,7 @@ function ConnectorForm({
               </Label>
             </div>
             <Label>
-              Headers, Name: value per line
+              {t("headers")}
               <Textarea rows={3} spellCheck={false} className="font-mono text-xs md:text-xs" value={headers} onChange={(e) => setHeaders(e.target.value)} placeholder="Authorization: Bearer ${API_TOKEN}" />
             </Label>
             {signIn}
@@ -704,16 +726,16 @@ function ConnectorForm({
       </div>
       <div className="flex gap-2 border-t p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
         <Button type="submit" disabled={busy || (!c && !name.trim())} className="flex-1 sm:flex-none">
-          {c ? "Save" : "Add"}
+          {c ? common("save") : common("add")}
         </Button>
         <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
+          {common("cancel")}
         </Button>
         {c ? <HistoryButton kind="connectors" id={c.id} onRestored={onDone} /> : null}
         <span className="flex-1" />
         {c ? (
           <Button type="button" variant="ghost" className="text-destructive" onClick={remove}>
-            Delete
+            {common("delete")}
           </Button>
         ) : null}
       </div>
@@ -743,6 +765,7 @@ function CodeFields({
   variables: Record<string, string>;
   onVariables: (v: Record<string, string>) => void;
 }) {
+  const t = useT(connectorsPageMessages);
   // A new one has no row yet, so its settings' schema arrives with the first save.
   const part = c?.code;
   // The connector's choices for a setting, asked with what is typed at that moment
@@ -765,12 +788,14 @@ function CodeFields({
     <div className="space-y-4">
       {c ? (
         <p className="text-sm">
-          Runs <code>{part?.name}</code>
-          {part && !part.found ? <span className="text-destructive">, which is not there any more</span> : null}.
+          {t.rich("runs", {
+            name: <code>{part?.name}</code>,
+            gone: part && !part.found ? <span className="text-destructive">{t("notThere")}</span> : null,
+          })}
         </p>
       ) : (
         <Label>
-          Code connector
+          {t("codeConnectorLabel")}
           <NativeSelect value={codeName} onChange={(e) => onCodeName(e.target.value)}>
             {library.map((o) => (
               <option key={o.name}>{o.name}</option>
@@ -781,11 +806,8 @@ function CodeFields({
       {(part?.description ?? offer?.description) ? <p className="text-sm text-muted-foreground">{part?.description ?? offer?.description}</p> : null}
       {part?.variables.length ? (
         <div className="space-y-3 rounded-md border p-3">
-          <div className="text-sm font-medium">Variables</div>
-          <Hint className="block">
-            Stored as Variables, a secret one encrypted; a value in the environment (.env) is used when none is set here. Applies to the next
-            turn.
-          </Hint>
+          <div className="text-sm font-medium">{t("variables")}</div>
+          <Hint className="block">{t("variablesHint")}</Hint>
           {part.variables.map((f) => (
             <VariableFieldInput
               key={f.variable}
@@ -798,15 +820,15 @@ function CodeFields({
       ) : null}
       {part?.found && Object.keys(part.schema.properties ?? {}).length ? (
         <div className="space-y-3 rounded-md border p-3">
-          <div className="text-sm font-medium">Settings</div>
+          <div className="text-sm font-medium">{t("settings")}</div>
           <Hint className="block">
-            An empty field uses its default.{" "}
-            {part.locked.length ? "A locked one is changed only here, by an administrator: agents cannot change it, nor add or delete this connector." : null}
+            {t("emptyDefault")}{" "}
+            {part.locked.length ? t("lockedHint") : null}
           </Hint>
           <SettingsFields schema={part.schema} values={settings} onChange={onSettings} locked={part.locked} options={c ? options : undefined} />
         </div>
       ) : !c ? (
-        <Hint>Its settings and variables can be set once it is added.</Hint>
+        <Hint>{t("setOnceAdded")}</Hint>
       ) : null}
       {c && part?.checkable ? <CodeCheck id={c.id} settings={settings} variables={variables} /> : null}
     </div>
@@ -815,6 +837,7 @@ function CodeFields({
 
 /** The code connector's own test, with what is typed here, saved or not. */
 function CodeCheck({ id, settings, variables }: { id: string; settings: Values; variables: Record<string, string> }) {
+  const t = useT(connectorsPageMessages);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; detail: string } | null>(null);
   const typed = Object.fromEntries(Object.entries(variables).filter(([, v]) => v.trim()));
@@ -836,14 +859,14 @@ function CodeCheck({ id, settings, variables }: { id: string; settings: Values; 
   };
   return (
     <div className="space-y-2">
-      <Button type="button" variant="outline" onClick={run} disabled={busy} title="Runs the connector's own check with the values shown here; saves nothing">
-        {busy ? <Loader2 className="animate-spin" /> : <PlugZap />} Test
+      <Button type="button" variant="outline" onClick={run} disabled={busy} title={t("testTitle")}>
+        {busy ? <Loader2 className="animate-spin" /> : <PlugZap />} {t("test")}
       </Button>
       {result ? (
         <div role="status" className={cn("flex items-start gap-2 rounded-lg p-3 text-sm", result.ok ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive")}>
           {result.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <XCircle className="mt-0.5 size-4 shrink-0" />}
           <span>
-            {result.ok ? "Works" : "Does not work"}: {result.detail}
+            {t("checkResult", { result: result.ok ? t("works") : t("doesNotWork"), detail: result.detail })}
           </span>
         </div>
       ) : null}
@@ -862,8 +885,9 @@ export function useSignInResult() {
     const failed = params.get("sign_in_error");
     if (!done && !failed) return;
     const inChat = window.location.hash.startsWith("#/chat/");
-    if (done) toast.success(inChat ? `${done} is signed in. The conversation goes on.` : `${done} is signed in. Its agents can use it from the next turn.`);
-    if (failed) toast.error(`Sign-in did not work: ${failed}`);
+    const t = tr(connectorsPageMessages);
+    if (done) toast.success(inChat ? t("signedInChat", { name: done }) : t("signedInAgents", { name: done }));
+    if (failed) toast.error(t("signInFailed", { error: failed }));
     window.history.replaceState(null, "", window.location.pathname + window.location.hash);
     void queryClient.invalidateQueries({ queryKey: ["connectors"] });
   }, [queryClient]);
@@ -872,51 +896,55 @@ export function useSignInResult() {
 // A server that gets a token in its own Authorization header: no sign-in, the
 // token is a variable.
 function TokenSignIn({ token }: { token: { variables: string[]; missing: string[] } }) {
+  const t = useT(connectorsPageMessages);
   const names = token.variables;
   const missing = token.missing;
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <KeyRound className="size-4 text-muted-foreground" />
-      <span className="font-medium">Signs in with a token</span>
+      <span className="font-medium">{t("signsInWithToken")}</span>
       {names.length ? (
         <span className="text-muted-foreground">
-          from {names.map((n, i) => (
-            <span key={n}>
-              {i ? ", " : ""}
-              <code>{n}</code>
-            </span>
-          ))}
+          {t.rich("fromNames", {
+            names: names.map((n, i) => (
+              <span key={n}>
+                {i ? ", " : ""}
+                <code>{n}</code>
+              </span>
+            )),
+          })}
         </span>
       ) : null}
       {missing.length ? (
         <span className="text-destructive">
-          not set yet: set {missing.length === 1 ? "it" : "them"} on the Variables page
+          {t("notSetYet", { count: missing.length })}
         </span>
       ) : names.length ? (
-        <span className="text-success">set</span>
+        <span className="text-success">{t("set")}</span>
       ) : null}
     </div>
   );
 }
 
 function SignIn({ c, admin }: { c: Connector; admin: boolean }) {
+  const t = useT(connectorsPageMessages);
   const s = c.sign_in!;
   const perUser = s.mode === "per_user";
   return (
     <div className="space-y-2">
-      {perUser ? <Account c={c} account="mine" label="Your account" state={s.mine} canChange /> : null}
+      {perUser ? <Account c={c} account="mine" label={t("yourAccount")} state={s.mine} canChange /> : null}
       {s.shared ? (
         <Account
           c={c}
           account="shared"
-          label={perUser ? (s.shared_fallback ? "Shared account, for users who have not signed in" : "Shared account (not used)") : "Shared account"}
+          label={perUser ? (s.shared_fallback ? t("sharedForFallback") : t("sharedNotUsed")) : t("sharedAccount")}
           state={s.shared}
           canChange={admin}
         />
       ) : null}
       {admin && perUser ? (
         <p className="text-xs text-muted-foreground">
-          {s.users ?? 0} user{s.users === 1 ? "" : "s"} signed in with their own account.
+          {t("usersSignedIn", { count: s.users ?? 0 })}
         </p>
       ) : null}
     </div>
@@ -936,6 +964,7 @@ function Account({
   state: SignInState | null;
   canChange: boolean;
 }) {
+  const t = useT(connectorsPageMessages);
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
@@ -954,8 +983,8 @@ function Account({
   };
   const signOut = async () => {
     const body =
-      account === "mine" ? "ai-os can no longer use this account for you until you sign in again." : "Its agents lose access until somebody signs in again.";
-    if (!(await confirm({ title: `Sign ${c.id} out?`, body, action: "Sign out", destructive: true }))) return;
+      account === "mine" ? t("signOutMine") : t("signOutShared");
+    if (!(await confirm({ title: t("signOutTitle", { name: c.id }), body, action: t("signOut"), destructive: true }))) return;
     try {
       await api("DELETE", path);
       void queryClient.invalidateQueries({ queryKey: ["connectors"] });
@@ -965,12 +994,12 @@ function Account({
   };
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="text-sm">{label}:</span>
-      <Badge variant={signedIn ? "success" : "warning"}>{signedIn ? "signed in" : expired ? "expired" : "not signed in"}</Badge>
-      {expired ? <span className="text-xs text-muted-foreground">the service ended the session; sign in again</span> : null}
+      <span className="text-sm">{t("label", { label })}</span>
+      <Badge variant={signedIn ? "success" : "warning"}>{signedIn ? t("signedIn") : expired ? t("expired") : t("notSignedIn")}</Badge>
+      {expired ? <span className="text-xs text-muted-foreground">{t("sessionEnded")}</span> : null}
       {signedIn && state?.account ? (
         <span className="text-sm" title={Object.entries(state.account.details).map(([k, v]) => `${k}: ${v}`).join("\n")}>
-          as <span className="font-medium">{state.account.name}</span>
+          {t.rich("asName", { name: <span className="font-medium">{state.account.name}</span> })}
           {Object.values(state.account.details).length ? (
             <span className="text-xs text-muted-foreground"> · {Object.values(state.account.details).join(" · ")}</span>
           ) : null}
@@ -979,9 +1008,9 @@ function Account({
       {signedIn ? (
         <span className="text-xs text-muted-foreground">
           {[
-            state?.by && account === "shared" ? `by ${state.by}` : null,
+            state?.by && account === "shared" ? t("byName", { name: state.by }) : null,
             state?.at ? when(state.at) : null,
-            state?.renewable ? "renews itself" : state?.expires_at ? `until ${when(state.expires_at)}` : null,
+            state?.renewable ? t("renews") : state?.expires_at ? t("until", { time: when(state.expires_at) }) : null,
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -991,11 +1020,11 @@ function Account({
         <>
           <span className="flex-1" />
           <Button size="sm" variant={signedIn ? "outline" : "default"} onClick={start} disabled={busy}>
-            <KeyRound /> {signedIn || expired ? "Sign in again" : "Sign in"}
+            <KeyRound /> {signedIn || expired ? t("signInAgain") : t("signIn")}
           </Button>
           {signedIn || expired ? (
             <Button size="sm" variant="ghost" className="text-destructive" onClick={signOut}>
-              <LogOut /> Sign out
+              <LogOut /> {t("signOut")}
             </Button>
           ) : null}
         </>

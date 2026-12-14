@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { locale, tr, useT } from "@/i18n/i18n";
+import { settingsBackupMessages } from "@/i18n/messages/settings-backup";
 import { api } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { href } from "@/lib/router";
@@ -26,7 +28,7 @@ interface RestoreStatus {
   last: { restored_at: string; backup: BackupContents; kept_in: string } | null;
 }
 
-const stamp = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+const stamp = (iso: string) => new Date(iso).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" });
 
 const sizeOf = (bytes: number) => (bytes > 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.ceil(bytes / 1000)} kB`);
 
@@ -43,9 +45,10 @@ export function BackupPanel() {
 function DownloadCard() {
   const { data: security } = useSecurity();
   const confirm = useConfirm();
+  const t = useT(settingsBackupMessages);
   const [busy, setBusy] = useState(false);
   const download = async () => {
-    if (!(await confirm({ title: "Download a backup?", body: "It holds everyone's conversations, memories and stored secrets, encrypted. The audit trail records the download.", action: "Download" })))
+    if (!(await confirm({ title: t("confirmDownloadTitle"), body: t("confirmDownloadBody"), action: t("confirmDownloadAction") })))
       return;
     setBusy(true);
     try {
@@ -59,7 +62,7 @@ function DownloadCard() {
       link.download = name;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-      toast.success(`Backup downloaded: ${sizeOf(blob.size)}.`);
+      toast.success(t("downloaded", { size: sizeOf(blob.size) }));
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -69,39 +72,35 @@ function DownloadCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Download a backup</CardTitle>
-        <CardDescription>
-          Everything ai-os keeps in its data dir, as one file: users and groups, conversations, memories, approvals, the
-          configuration repository with its history, variables, connector sign-ins and the Claude CLI's sign-ins.
-        </CardDescription>
+        <CardTitle>{t("downloadTitle")}</CardTitle>
+        <CardDescription>{t("downloadDescription")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
         <div className="space-y-1.5">
-          <div className="font-medium">Left out</div>
+          <div className="font-medium">{t("leftOut")}</div>
           <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
-            <li>the logs, and the browsers signed in to the console (everyone signs in again)</li>
-            <li>the Claude CLI's transcripts: past turns cannot be resumed after a restore, conversations stay</li>
-            <li>decrypted copies of secrets, which ai-os writes again when needed</li>
+            <li>{t("leftOutLogs")}</li>
+            <li>{t("leftOutTranscripts")}</li>
+            <li>{t("leftOutDecrypted")}</li>
           </ul>
         </div>
         <div className="space-y-1.5">
-          <div className="font-medium">Encrypted with the secrets key</div>
+          <div className="font-medium">{t("encryptedTitle")}</div>
           <p className="text-muted-foreground">
-            The file opens only with the key in use now
-            {security ? (
-              <>
-                , fingerprint <code className="rounded bg-muted px-1.5 py-0.5 text-foreground">{security.fingerprint}</code>
-              </>
-            ) : null}
-            . Keep that key as long as you keep the backup, even after replacing it under{" "}
-            <a className="underline" href={href("settings", "security")}>
-              Security
-            </a>
-            . The file name ends with the same fingerprint.
+            {t.rich("encryptedText", {
+              fingerprint: security
+                ? t.rich("fingerprintPart", { code: <code className="rounded bg-muted px-1.5 py-0.5 text-foreground">{security.fingerprint}</code> })
+                : null,
+              security: (
+                <a className="underline" href={href("settings", "security")}>
+                  {t("securityLink")}
+                </a>
+              ),
+            })}
           </p>
         </div>
         <Button onClick={download} disabled={busy}>
-          {busy ? <Loader2 className="animate-spin" /> : <Download />} Download backup
+          {busy ? <Loader2 className="animate-spin" /> : <Download />} {t("downloadButton")}
         </Button>
       </CardContent>
     </Card>
@@ -112,7 +111,7 @@ function DownloadCard() {
  * then: signed-in browsers are not in a backup. */
 async function restartForRestore() {
   await api("POST", "/api/restart");
-  toast("Restoring and restarting…");
+  toast(tr(settingsBackupMessages)("restoring"));
   const wait = async () => {
     try {
       const response = await fetch("/api/me");
@@ -131,6 +130,7 @@ function RestoreCard() {
   const { data: security } = useSecurity();
   const queryClient = useQueryClient();
   const confirm = useConfirm();
+  const t = useT(settingsBackupMessages);
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const { data: status } = useQuery({
@@ -149,7 +149,7 @@ function RestoreCard() {
         body: file,
       });
       if (!response.ok) throw new Error((await response.text()) || response.statusText);
-      toast.success("The backup is checked. Look at what it holds, then restore it.");
+      toast.success(t("checked"));
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -169,9 +169,9 @@ function RestoreCard() {
   const restore = async () => {
     if (
       !(await confirm({
-        title: "Restore this backup?",
-        body: "ai-os restarts and replaces its data with the backup's. The data in place now is kept beside it, so this can be undone by hand. Everyone, you too, signs in again.",
-        action: "Restore and restart",
+        title: t("confirmRestoreTitle"),
+        body: t("confirmRestoreBody"),
+        action: t("restoreAndRestart"),
         destructive: true,
       }))
     )
@@ -187,24 +187,22 @@ function RestoreCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Restore from a backup</CardTitle>
-        <CardDescription>
-          The backup is checked first: its key, the archive and every file in it. Restoring happens at a restart, before
-          ai-os reads any data. The data in place is kept, in a folder named <code>.before-restore-</code> and the time, in
-          the data dir.
-        </CardDescription>
+        <CardTitle>{t("restoreTitle")}</CardTitle>
+        <CardDescription>{t.rich("restoreDescription", { folder: <code>.before-restore-</code> })}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
         {status?.last ? (
           <Note icon={<History className="size-4 shrink-0 text-success" />}>
-            Restored on {stamp(status.last.restored_at)} from the backup of {stamp(status.last.backup.created_at)}. The data
-            it replaced is in <code>{status.last.kept_in}</code> in the data dir: remove that folder once everything is as it
-            should be.
+            {t.rich("restoredNote", {
+              restored: stamp(status.last.restored_at),
+              made: stamp(status.last.backup.created_at),
+              folder: <code>{status.last.kept_in}</code>,
+            })}
           </Note>
         ) : null}
         {status?.failure ? (
           <Note icon={<AlertTriangle className="size-4 shrink-0 text-destructive" />}>
-            The last restore did not run, nothing was changed: {status.failure}
+            {t("failedNote", { error: status.failure })}
           </Note>
         ) : null}
         {status?.pending ? (
@@ -222,17 +220,17 @@ function RestoreCard() {
               }}
             />
             <Button variant="outline" onClick={() => input.current?.click()} disabled={busy}>
-              {busy ? <Loader2 className="animate-spin" /> : <Upload />} Choose a backup file
+              {busy ? <Loader2 className="animate-spin" /> : <Upload />} {t("chooseFile")}
             </Button>
           </>
         )}
         {status?.pending ? (
           <div className="flex flex-col-reverse gap-2 sm:flex-row">
             <Button variant="outline" onClick={discard}>
-              Discard
+              {t("discard")}
             </Button>
             <Button variant="destructive" onClick={restore}>
-              {status.confirmed ? "Restart to restore" : "Restore and restart"}
+              {status.confirmed ? t("restartToRestore") : t("restoreAndRestart")}
             </Button>
           </div>
         ) : null}
@@ -251,30 +249,27 @@ function Note({ icon, children }: { icon: ReactNode; children: ReactNode }) {
 }
 
 function Pending({ contents, security }: { contents: BackupContents; security?: SecurityStatus }) {
+  const t = useT(settingsBackupMessages);
   const known = security
     ? contents.key_fingerprint === security.fingerprint
-      ? "the key in use"
-      : "a previous key"
+      ? t("keyInUse")
+      : t("previousKey")
     : null;
   return (
     <div className="space-y-3 rounded-lg border p-3">
       <div className="flex items-center gap-2 font-medium">
-        <CheckCircle2 className="size-4 text-success" /> Checked, ready to restore
+        <CheckCircle2 className="size-4 text-success" /> {t("checkedReady")}
       </div>
       <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-[8rem_minmax(0,1fr)]">
-        <dt className="text-muted-foreground">Made</dt>
-        <dd>
-          {stamp(contents.created_at)}, ai-os {contents.aios_version}
-        </dd>
-        <dt className="text-muted-foreground">Key</dt>
+        <dt className="text-muted-foreground">{t("made")}</dt>
+        <dd>{t("madeValue", { date: stamp(contents.created_at), version: contents.aios_version })}</dd>
+        <dt className="text-muted-foreground">{t("key")}</dt>
         <dd>
           <code className="rounded bg-muted px-1.5 py-0.5">{contents.key_fingerprint}</code>
           {known ? <span className="ml-2 text-muted-foreground">{known}</span> : null}
         </dd>
-        <dt className="text-muted-foreground">Holds</dt>
-        <dd>
-          {contents.files} files, {sizeOf(contents.size)} unpacked
-        </dd>
+        <dt className="text-muted-foreground">{t("holds")}</dt>
+        <dd>{t("holdsValue", { count: contents.files, size: sizeOf(contents.size) })}</dd>
       </dl>
       <div className="flex flex-wrap gap-1.5">
         {Object.entries(contents.folders).map(([name, count]) => (

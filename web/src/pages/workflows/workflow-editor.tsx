@@ -22,6 +22,9 @@ import {
   type WorkflowsData,
 } from "@/lib/api";
 import { prune, SettingsFields } from "@/components/schema-form";
+import { tr, useLanguage, useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { workflowsWorkflowEditorMessages } from "@/i18n/messages/workflows-workflow-editor";
 import { useConfirm } from "@/lib/confirm";
 import { goSaved, href } from "@/lib/router";
 import { RunDialog } from "./run-dialog";
@@ -39,6 +42,7 @@ import {
   findStep,
   freshId,
   ids,
+  kindLabel,
   moveStep,
   newStep,
   removeStep,
@@ -89,6 +93,8 @@ function Editor({
   mayRun: boolean;
   choices: WorkflowChoices;
 }) {
+  const t = useT(workflowsWorkflowEditorMessages);
+  const tc = useT(commonMessages);
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const [saved, setSaved] = useState(initial);
@@ -140,13 +146,13 @@ function Editor({
         if (!r.workflow) throw new Error(r.problems.join("; "));
         doc = { ...r.workflow, id: workflow.id };
       }
-      if (!doc.id.trim()) throw new Error("Give the workflow a name (Settings).");
+      if (!doc.id.trim()) throw new Error(tr(workflowsWorkflowEditorMessages)("nameRequired"));
       if (isNew) await api("POST", "/api/workflows", { workflow: doc });
       else await api("PUT", `/api/workflows/${encodeURIComponent(doc.id)}`, { workflow: doc });
       return doc;
     },
     onSuccess: (doc) => {
-      toast.success(isNew ? "Created." : "Saved.");
+      toast.success(tr(workflowsWorkflowEditorMessages)(isNew ? "created" : "saved"));
       setWorkflow(doc);
       setSaved(doc);
       setYamlDirty(false);
@@ -184,7 +190,7 @@ function Editor({
         step: stepId,
       }),
     onSuccess: (r) => {
-      setTestError(r.ok ? null : (r.error ?? "The test failed."));
+      setTestError(r.ok ? null : (r.error ?? tr(workflowsWorkflowEditorMessages)("testFailed")));
       void queryClient.invalidateQueries({ queryKey: ["workflow-samples", workflow.id] });
     },
     onError: (e) => setTestError(e.message),
@@ -216,17 +222,17 @@ function Editor({
       <PageHeader
         title={
           <span className="inline-flex items-center gap-2">
-            <a href={href("workflows")} aria-label="Back to the workflows" className="text-muted-foreground hover:text-foreground">
+            <a href={href("workflows")} aria-label={t("backToList")} className="text-muted-foreground hover:text-foreground">
               <ArrowLeft className="size-5" />
             </a>
-            {isNew ? "New workflow" : workflow.id}
+            {isNew ? t("newWorkflow") : workflow.id}
           </span>
         }
         description={workflow.description || undefined}
         actions={
           !isNew && mayRun ? (
             <Button variant="outline" onClick={() => setRunning(true)} disabled={dirty}>
-              <Play /> Run
+              <Play /> {t("run")}
             </Button>
           ) : null
         }
@@ -234,10 +240,10 @@ function Editor({
       <div className="mb-4 flex items-center gap-3">
         <Tabs value={view} onValueChange={(v) => void switchView(v as View)}>
           <TabsList>
-            <TabsTrigger value="canvas">Canvas</TabsTrigger>
-            <TabsTrigger value="yaml">YAML</TabsTrigger>
-            <TabsTrigger value="settings">Settings</TabsTrigger>
-            {!isNew ? <TabsTrigger value="runs">Runs</TabsTrigger> : null}
+            <TabsTrigger value="canvas">{t("viewCanvas")}</TabsTrigger>
+            <TabsTrigger value="yaml">{t("viewYaml")}</TabsTrigger>
+            <TabsTrigger value="settings">{t("viewSettings")}</TabsTrigger>
+            {!isNew ? <TabsTrigger value="runs">{t("viewRuns")}</TabsTrigger> : null}
           </TabsList>
         </Tabs>
         {mayEdit && issues.length ? <IssuesBadge issues={issues} onPick={setSelected} /> : null}
@@ -255,15 +261,13 @@ function Editor({
                     size="sm"
                     variant="ghost"
                     onClick={() => setWorkflow((w) => ({ ...w, layout: {} }))}
-                    title="Forget where steps were dragged to and lay them out again"
+                    title={t("tidyTitle")}
                   >
-                    <LayoutGrid /> Tidy up
+                    <LayoutGrid /> {t("tidyUp")}
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Drag a kind of step onto the canvas, then drag from a step's dot to another step to connect them (or
-                  click the dot, then the step). Click a connection to cut it. Delete removes the selected step or
-                  connection. {loose ? <b>{loose} step{loose === 1 ? " is" : "s are"} not connected and do not run.</b> : null}
+                  {t.rich("canvasHelp", { loose: loose ? <b>{t("loose", { count: loose })}</b> : null })}
                 </p>
               </>
             ) : null}
@@ -323,14 +327,8 @@ function Editor({
               <pre className="overflow-x-auto text-xs">{JSON.stringify(step, null, 2)}</pre>
             ) : (
               <div className="space-y-2 text-sm text-muted-foreground">
-                <p>Click a step to {mayEdit ? "edit" : "see"} it.</p>
-                {mayEdit ? (
-                  <p>
-                    A step has one way in (the dot on top) and one way on (the dot below). An <b>If</b> step has two, then
-                    and else; a <b>For each</b> step one for each item. Their dot on the right leads to the step after the
-                    whole block.
-                  </p>
-                ) : null}
+                <p>{mayEdit ? t("clickToEdit") : t("clickToSee")}</p>
+                {mayEdit ? <p>{t.rich("stepHelp", { if: <b>{kindLabel("if")}</b>, foreach: <b>{kindLabel("foreach")}</b> })}</p> : null}
               </div>
             )}
           </Card>
@@ -367,7 +365,7 @@ function Editor({
               ? async (inputs) => {
                   await api("PUT", `${samplesPath}/inputs`, { inputs });
                   void queryClient.invalidateQueries({ queryKey: ["workflow-samples", workflow.id] });
-                  toast.success("Example inputs kept.");
+                  toast.success(tr(workflowsWorkflowEditorMessages)("exampleKept"));
                 }
               : null
           }
@@ -380,7 +378,7 @@ function Editor({
         <SaveBar
           dirty={dirty}
           busy={save.isPending}
-          label={isNew ? "Create" : "Save"}
+          label={isNew ? tc("create") : tc("save")}
           onSave={() => save.mutate()}
           onDiscard={
             isNew
@@ -391,7 +389,7 @@ function Editor({
                   if (view === "yaml") void switchView("canvas");
                 }
           }
-          note="Saved. Each save is a commit in the configuration repository."
+          note={t("saveNote")}
         >
           {!isNew ? (
             <Button
@@ -399,11 +397,11 @@ function Editor({
               variant="ghost"
               className="text-destructive"
               onClick={async () => {
-                if (await confirm({ title: `Delete ${workflow.id}?`, body: "Its runs stay in the list until they expire.", action: "Delete", destructive: true }))
+                if (await confirm({ title: t("deleteTitle", { name: workflow.id }), body: t("deleteBody"), action: tc("delete"), destructive: true }))
                   remove.mutate();
               }}
             >
-              <Trash2 /> Delete
+              <Trash2 /> {tc("delete")}
             </Button>
           ) : null}
         </SaveBar>
@@ -434,7 +432,11 @@ function SettingsView({
   onSampleInputs: ((inputs: Record<string, unknown>) => Promise<void>) | null;
   dirty: boolean;
 }) {
-  const nodes = useMemo(() => dataFor(workflow, samples, null), [workflow, samples]);
+  const t = useT(workflowsWorkflowEditorMessages);
+  const tc = useT(commonMessages);
+  // The language is a dependency: the previews in the data tree are worded in it.
+  const lang = useLanguage();
+  const nodes = useMemo(() => dataFor(workflow, samples, null), [workflow, samples, lang]);
   const [example, setExample] = useState<Record<string, unknown>>(samples?.inputs ?? {});
   useEffect(() => setExample(samples?.inputs ?? {}), [samples?.inputs]);
   const set = (patch: Partial<WorkflowDoc>) => onChange({ ...workflow, ...patch });
@@ -455,84 +457,84 @@ function SettingsView({
       <Card className="space-y-4 p-4">
         {isNew ? (
           <Label>
-            Name
+            {tc("name")}
             <Input
               required
               value={workflow.id}
               onChange={(e) => set({ id: e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, "-") })}
               placeholder="invoice-intake"
             />
-            <Hint>Lower-case letters, digits, - and _.</Hint>
+            <Hint>{t("nameHint")}</Hint>
           </Label>
         ) : (
           <div className="space-y-1">
-            <div className="text-sm font-medium">Name</div>
+            <div className="text-sm font-medium">{tc("name")}</div>
             <div className="flex items-center gap-2">
               <span className="font-mono text-sm">{workflow.id}</span>
               {mayEdit && !dirty ? <RenameButton kind="workflow" name={workflow.id} onRenamed={(name) => goSaved("workflows", name)} /> : null}
             </div>
-            {mayEdit ? <Hint>{dirty ? "Save first to rename it." : "Renaming changes the triggers, workflows and runs that use it too."}</Hint> : null}
+            {mayEdit ? <Hint>{dirty ? t("saveFirst") : t("renameHint")}</Hint> : null}
           </div>
         )}
         <Label>
-          Description
+          {tc("description")}
           <Textarea rows={3} value={workflow.description} onChange={(e) => set({ description: e.target.value })} />
-          <Hint>What it does; agents read it to decide when to start it.</Hint>
+          <Hint>{t("descriptionHint")}</Hint>
         </Label>
         <div className="space-y-1.5">
-          <span className="text-sm font-medium">Result</span>
+          <span className="text-sm font-medium">{t("result")}</span>
           <TemplateField
             className="font-mono"
             value={workflow.output ?? ""}
             onChange={(output) => set({ output: output || null })}
             nodes={nodes}
-            placeholder="the last step's output"
+            placeholder={t("resultPlaceholder")}
           />
-          <Hint>What a run answers: pick a step's output with "data", e.g. {"{{ steps.summary.output }}"}.</Hint>
+          <Hint>{t("resultHint")}</Hint>
         </div>
         <Label>
-          When an agent starts it
+          {t("approval")}
           <NativeSelect value={workflow.approval} onChange={(e) => set({ approval: e.target.value as WorkflowDoc["approval"] })}>
-            <option value="ask">ask first</option>
-            <option value="allow">start without asking</option>
-            <option value="deny">agents may not start it</option>
+            <option value="ask">{t("approvalAsk")}</option>
+            <option value="allow">{t("approvalAllow")}</option>
+            <option value="deny">{t("approvalDeny")}</option>
           </NativeSelect>
         </Label>
         <label className="flex items-center gap-3 text-sm font-medium">
-          <Switch checked={workflow.enabled} onCheckedChange={(enabled) => set({ enabled })} /> Enabled
+          <Switch checked={workflow.enabled} onCheckedChange={(enabled) => set({ enabled })} /> {tc("enabled")}
         </label>
       </Card>
       <div className="space-y-4">
         <Card className="space-y-3 p-4">
-          <div className="font-medium">Who may run it</div>
+          <div className="font-medium">{t("whoMayRun")}</div>
           <AudiencePicker
             value={workflow.available_to.length ? workflow.available_to : null}
             onChange={(v) => set({ available_to: v ?? [] })}
-            what="this workflow"
+            what={t("audienceWhat")}
             groups={choices.groups}
           />
         </Card>
         <Card className="space-y-3 p-4">
-          <div className="font-medium">Inputs</div>
-          <Hint>What a start gives, read as {"{{ inputs.<name> }}"}. A webhook's JSON fields arrive here too.</Hint>
+          <div className="font-medium">{t("inputs")}</div>
+          <Hint>{t("inputsHint")}</Hint>
           {Object.entries(properties).map(([key, spec]) => (
             <div key={key} className="grid grid-cols-[1fr_7rem_auto] items-end gap-2">
               <Label>
                 {key}
                 <Input
                   value={spec.description ?? ""}
-                  placeholder="description"
+                  placeholder={t("inputDescription")}
                   onChange={(e) => setInputs({ ...properties, [key]: { ...spec, description: e.target.value || undefined } }, required)}
                 />
               </Label>
               <NativeSelect value={spec.type ?? "string"} onChange={(e) => setInputs({ ...properties, [key]: { ...spec, type: e.target.value } }, required)}>
-                {INPUT_TYPES.map((t) => (
-                  <option key={t}>{t}</option>
+                {INPUT_TYPES.map((type) => (
+                  <option key={type}>{type}</option>
                 ))}
               </NativeSelect>
               <div className="flex items-center gap-1">
                 <CheckRow
-                  label="required"
+                  label={t("required")}
                   checked={required.has(key)}
                   onChange={(on) => {
                     const next = new Set(required);
@@ -545,7 +547,7 @@ function SettingsView({
                   type="button"
                   size="icon"
                   variant="ghost"
-                  aria-label={`Remove ${key}`}
+                  aria-label={t("removeInput", { name: key })}
                   onClick={() => {
                     const { [key]: _gone, ...rest } = properties;
                     setInputs(rest, required);
@@ -557,7 +559,7 @@ function SettingsView({
             </div>
           ))}
           <div className="flex gap-2">
-            <Input value={newInput} onChange={(e) => setNewInput(e.target.value.replace(/[^A-Za-z0-9_]/g, "_"))} placeholder="new input name" />
+            <Input value={newInput} onChange={(e) => setNewInput(e.target.value.replace(/[^A-Za-z0-9_]/g, "_"))} placeholder={t("newInputName")} />
             <Button
               type="button"
               variant="outline"
@@ -567,17 +569,17 @@ function SettingsView({
                 setNewInput("");
               }}
             >
-              <Plus /> Add
+              <Plus /> {tc("add")}
             </Button>
           </div>
         </Card>
         {Object.keys(properties).length ? (
           <Card className="space-y-3 p-4">
-            <div className="font-medium">Example inputs</div>
-            <Hint>What a step test uses as inputs. Not saved with the workflow, only kept for editing.</Hint>
+            <div className="font-medium">{t("exampleInputs")}</div>
+            <Hint>{t("exampleInputsHint")}</Hint>
             <SettingsFields schema={workflow.inputs} values={example} onChange={setExample} />
             <Button type="button" variant="outline" disabled={!onSampleInputs} onClick={() => void onSampleInputs?.(prune(example))}>
-              Keep as example
+              {t("keepExample")}
             </Button>
           </Card>
         ) : null}
@@ -589,10 +591,11 @@ function SettingsView({
 /** How many things keep the workflow from being saved, listed on hovering: a step's
  * own also show on its block. */
 function IssuesBadge({ issues, onPick }: { issues: WorkflowIssue[]; onPick: (step: string) => void }) {
+  const t = useT(workflowsWorkflowEditorMessages);
   return (
     <div className="group/issues relative">
       <span className="flex cursor-default items-center gap-1.5 rounded-md border border-destructive/40 px-2 py-1 text-xs text-destructive">
-        <AlertTriangle className="size-3.5" /> {issues.length} to fix before saving
+        <AlertTriangle className="size-3.5" /> {t("issues", { count: issues.length })}
       </span>
       <div className="absolute top-full left-0 z-30 hidden w-96 max-w-[80vw] pt-1 group-hover/issues:block">
         <ul className="space-y-1 rounded-md border bg-popover p-2 text-xs text-popover-foreground shadow-md">

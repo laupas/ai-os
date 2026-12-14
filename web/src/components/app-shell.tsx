@@ -27,6 +27,9 @@ import { CommandPalette, shortcut } from "@/components/command-palette";
 import { RestartBanner } from "@/components/restart-banner";
 import { SecurityBanner } from "@/components/security-banner";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { useT } from "@/i18n/i18n";
+import { appShellMessages } from "@/i18n/messages/app-shell";
+import { commonMessages } from "@/i18n/messages/common";
 import { api, type Approval, type GitOverview, type Me, type Permission } from "@/lib/api";
 import { href } from "@/lib/router";
 import { can, useMe } from "@/lib/use-me";
@@ -34,9 +37,14 @@ import { cn } from "@/lib/utils";
 
 const GROUPS = ["Work", "Build", "Operate"] as const;
 
-interface NavItem {
+const GROUP_LABELS = { Work: "groupWork", Build: "groupBuild", Operate: "groupOperate" } as const;
+
+type NavLabel = Extract<keyof (typeof appShellMessages)["en"], `nav${string}`>;
+
+interface NavEntry {
   id: string;
-  label: string;
+  /** The message key of its name; `useNav` hands out the words. */
+  label: NavLabel;
   icon: LucideIcon;
   group: (typeof GROUPS)[number];
   needs?: Permission;
@@ -44,38 +52,45 @@ interface NavItem {
   shows?: (me: Me | undefined) => boolean;
 }
 
-export const NAV: NavItem[] = [
-  { id: "chat", label: "Chat", icon: MessagesSquare, group: "Work" },
-  { id: "voice", label: "Voice", icon: Mic, group: "Work", needs: "voice" },
+interface NavItem extends Omit<NavEntry, "label"> {
+  label: string;
+  /** The group's name in the console's language. */
+  groupLabel: string;
+}
+
+export const NAV: NavEntry[] = [
+  { id: "chat", label: "navChat", icon: MessagesSquare, group: "Work" },
+  { id: "voice", label: "navVoice", icon: Mic, group: "Work", needs: "voice" },
   // Whoever may answer some approval: `approve`, or the right an agent's write needs.
-  { id: "approvals", label: "Approvals", icon: ShieldCheck, group: "Work", shows: (me) => !!me?.approves },
+  { id: "approvals", label: "navApprovals", icon: ShieldCheck, group: "Work", shows: (me) => !!me?.approves },
   // Everyone keeps their own memories; shared and other people's need more.
-  { id: "memories", label: "Memories", icon: Brain, group: "Work", needs: "chat" },
+  { id: "memories", label: "navMemories", icon: Brain, group: "Work", needs: "chat" },
   // Everyone runs the workflows available to them; manage_workflows writes them.
-  { id: "workflows", label: "Workflows", icon: Workflow, group: "Build", needs: "chat" },
-  { id: "agents", label: "Agents", icon: Bot, group: "Build", needs: "manage_agents" },
-  { id: "skills", label: "Skills", icon: Sparkles, group: "Build", needs: "manage_skills" },
+  { id: "workflows", label: "navWorkflows", icon: Workflow, group: "Build", needs: "chat" },
+  { id: "agents", label: "navAgents", icon: Bot, group: "Build", needs: "manage_agents" },
+  { id: "skills", label: "navSkills", icon: Sparkles, group: "Build", needs: "manage_skills" },
   // Everyone who may chat signs in to per-user connectors here; the rest is for manage_connectors.
-  { id: "connectors", label: "Connectors", icon: Plug, group: "Build", needs: "chat" },
-  { id: "triggers", label: "Triggers", icon: CalendarClock, group: "Build", needs: "manage_triggers" },
-  { id: "store", label: "Store", icon: Store, group: "Build", needs: "administer" },
-  { id: "variables", label: "Variables", icon: KeyRound, group: "Operate", needs: "manage_variables" },
+  { id: "connectors", label: "navConnectors", icon: Plug, group: "Build", needs: "chat" },
+  { id: "triggers", label: "navTriggers", icon: CalendarClock, group: "Build", needs: "manage_triggers" },
+  { id: "store", label: "navStore", icon: Store, group: "Build", needs: "administer" },
+  { id: "variables", label: "navVariables", icon: KeyRound, group: "Operate", needs: "manage_variables" },
   // Everyone sees their own numbers; administrators everyone's.
-  { id: "usage", label: "Usage", icon: BarChart3, group: "Operate", needs: "chat" },
-  { id: "audit", label: "Audit", icon: ClipboardList, group: "Operate", needs: "view_logs" },
-  { id: "logs", label: "Logs", icon: ScrollText, group: "Operate", needs: "view_logs" },
-  { id: "health", label: "Health", icon: Activity, group: "Operate", needs: "view_logs" },
-  { id: "settings", label: "Settings", icon: Settings, group: "Operate", needs: "administer" },
+  { id: "usage", label: "navUsage", icon: BarChart3, group: "Operate", needs: "chat" },
+  { id: "audit", label: "navAudit", icon: ClipboardList, group: "Operate", needs: "view_logs" },
+  { id: "logs", label: "navLogs", icon: ScrollText, group: "Operate", needs: "view_logs" },
+  { id: "health", label: "navHealth", icon: Activity, group: "Operate", needs: "view_logs" },
+  { id: "settings", label: "navSettings", icon: Settings, group: "Operate", needs: "administer" },
 ];
 
 /** On a phone these sit in the tab bar at the bottom; everything else is under More. */
 const TABS = ["chat", "voice", "approvals"];
 
-export function useNav() {
+export function useNav(): NavItem[] {
+  const t = useT(appShellMessages);
   const { data: me } = useMe();
   return NAV.filter((item) =>
     item.shows ? item.shows(me) : !item.needs || can(me, item.needs),
-  );
+  ).map((item) => ({ ...item, label: t(item.label), groupLabel: t(GROUP_LABELS[item.group]) }));
 }
 
 function usePending() {
@@ -92,6 +107,7 @@ function usePending() {
 /** The configuration branch ai-os runs, always in view, since switching it
  * changes every agent at once. `compact`: for the icon rail. */
 function RunningBranch({ compact }: { compact?: boolean }) {
+  const t = useT(appShellMessages);
   const { data: me } = useMe();
   const { data } = useQuery({
     queryKey: ["git"],
@@ -104,7 +120,7 @@ function RunningBranch({ compact }: { compact?: boolean }) {
     <a
       href={href("settings", "git")}
       className={cn("flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground", compact ? "flex-col gap-0.5" : "mb-2")}
-      title={`The configuration branch ai-os runs: ${data.current}`}
+      title={t("branchTitle", { branch: data.current })}
     >
       <GitBranch className="size-3.5" />
       <code className={cn(compact && "max-w-12 truncate text-[10px]", data.current === data.protected ? "" : "font-medium text-warning")}>{data.current}</code>
@@ -114,6 +130,7 @@ function RunningBranch({ compact }: { compact?: boolean }) {
 
 /** `rail`: below 1280px only the icons, so a tablet keeps room for the page. */
 function NavList({ current, onPick, rail }: { current: string; onPick?: () => void; rail?: boolean }) {
+  const t = useT(appShellMessages);
   const items = useNav();
   const pending = usePending();
   const groups = GROUPS.map((group) => ({ group, links: items.filter((n) => n.group === group) })).filter((g) => g.links.length);
@@ -122,7 +139,7 @@ function NavList({ current, onPick, rail }: { current: string; onPick?: () => vo
       {groups.map(({ group, links }, i) => (
         <div key={group} className="flex flex-col gap-0.5">
           <div className={cn("px-3 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase", i ? "pt-4" : "pt-1", rail && "hidden xl:block")}>
-            {group}
+            {t(GROUP_LABELS[group])}
           </div>
           {rail && i ? <div className="mx-2 my-2 h-px bg-border xl:hidden" /> : null}
           {links.map(({ id, label, icon: Icon }) => (
@@ -156,6 +173,7 @@ function NavList({ current, onPick, rail }: { current: string; onPick?: () => vo
 
 /** The phone's way around: the pages used most as tabs at the bottom, in reach of the thumb. */
 function TabBar({ current, onMore }: { current: string; onMore: () => void }) {
+  const t = useT(appShellMessages);
   const tabs = useNav().filter((n) => TABS.includes(n.id));
   const pending = usePending();
   const tab = "relative flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium";
@@ -163,7 +181,7 @@ function TabBar({ current, onMore }: { current: string; onMore: () => void }) {
   const more = !TABS.includes(current);
   return (
     // Hidden while the on-screen keyboard is up (`keyboard`, see main.tsx): the page needs the room.
-    <nav aria-label="Main" className="flex shrink-0 border-t bg-background/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden in-[.keyboard]:hidden">
+    <nav aria-label={t("main")} className="flex shrink-0 border-t bg-background/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden in-[.keyboard]:hidden">
       {tabs.map(({ id, label, icon: Icon }) => (
         <a key={id} href={href(id)} className={cn(tab, current === id ? "text-foreground" : "text-muted-foreground")} aria-current={current === id ? "page" : undefined}>
           <span className={pill(current === id)}>
@@ -179,7 +197,7 @@ function TabBar({ current, onMore }: { current: string; onMore: () => void }) {
         <span className={pill(more)}>
           <LayoutGrid className="size-5" />
         </span>
-        More
+        {t("more")}
       </button>
     </nav>
   );
@@ -187,13 +205,14 @@ function TabBar({ current, onMore }: { current: string; onMore: () => void }) {
 
 /** Behind More on a phone: every page not in the tab bar, by group, then the branch and the account. */
 function MoreSheet({ current, open, onOpenChange, onSearch }: { current: string; open: boolean; onOpenChange: (open: boolean) => void; onSearch: () => void }) {
+  const t = useT(appShellMessages);
   const { data: me } = useMe();
   const items = useNav().filter((n) => !TABS.includes(n.id));
   const groups = GROUPS.map((group) => ({ group, links: items.filter((n) => n.group === group) })).filter((g) => g.links.length);
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="bottom" className="gap-0 p-0">
-        <SheetTitle className="sr-only">More</SheetTitle>
+        <SheetTitle className="sr-only">{t("more")}</SheetTitle>
         <div className="flex justify-center pt-2 pb-1">
           <span className="h-1.5 w-10 rounded-full bg-border" />
         </div>
@@ -205,11 +224,11 @@ function MoreSheet({ current, open, onOpenChange, onSearch }: { current: string;
             }}
             className="mx-1 mt-1 flex h-11 w-[calc(100%-0.5rem)] items-center gap-2 rounded-xl bg-muted px-3 text-left text-muted-foreground"
           >
-            <Search className="size-4" /> Go to a page, agent or conversation
+            <Search className="size-4" /> {t("goTo")}
           </button>
           {groups.map(({ group, links }) => (
             <div key={group}>
-              <div className="px-3 pt-3 pb-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase">{group}</div>
+              <div className="px-3 pt-3 pb-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase">{t(GROUP_LABELS[group])}</div>
               <div className="grid grid-cols-2 gap-1">
                 {links.map(({ id, label, icon: Icon }) => (
                   <a
@@ -255,6 +274,8 @@ export function AppShell({ current, hideTabBar, children }: { current: string; h
   const [open, setOpen] = useState(false);
   const [more, setMore] = useState(false);
   const [search, setSearch] = useState(false);
+  const t = useT(appShellMessages);
+  const common = useT(commonMessages);
   const { data: me } = useMe();
   // A link inside the More or account panel (Appearance, the branch) goes to another page: close them.
   useEffect(() => {
@@ -283,12 +304,12 @@ export function AppShell({ current, hideTabBar, children }: { current: string; h
         <div className="px-2 pb-1">
           <button
             onClick={() => setSearch(true)}
-            title={`Go to a page, agent or conversation (${shortcut})`}
-            aria-label="Search"
+            title={t("goToShortcut", { shortcut })}
+            aria-label={common("search")}
             className="flex h-9 w-full items-center justify-center gap-2 rounded-lg border bg-background px-0 text-sm text-muted-foreground transition-colors hover:text-foreground xl:justify-start xl:px-3"
           >
             <Search className="size-4" />
-            <span className="hidden flex-1 text-left xl:inline">Search</span>
+            <span className="hidden flex-1 text-left xl:inline">{common("search")}</span>
             <kbd className="hidden rounded border px-1 font-sans text-[11px] xl:inline">{shortcut}</kbd>
           </button>
         </div>
@@ -306,7 +327,7 @@ export function AppShell({ current, hideTabBar, children }: { current: string; h
               <button
                 className="flex size-9 items-center justify-center rounded-full bg-accent text-sm font-semibold hover:bg-accent/70"
                 onClick={() => setOpen(true)}
-                aria-label="Account"
+                aria-label={t("account")}
                 title={me.name}
               >
                 {me.name.slice(0, 1).toUpperCase()}

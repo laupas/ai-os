@@ -36,6 +36,7 @@ class EngineContainer(containers.DeclarativeContainer):
     sign_in_links = providers.Dependency(default=None)
     relay = providers.Dependency(default=None)  # connectors for turns on a runner
     recorder = providers.Dependency(default=None)  # for a session that is gone
+    languages = providers.Dependency(default=None)
 
     credentials = providers.Singleton(
         ClaudeCredentials,
@@ -54,6 +55,7 @@ class EngineContainer(containers.DeclarativeContainer):
         memories=providers.Singleton(MemoryPromptSection, memories=memories, teams=teams),
         connectors=connectors,
         links=sign_in_links,
+        languages=languages,
     )
     definitions = providers.Singleton(
         AgentDefinitionsBuilder,

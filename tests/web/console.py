@@ -158,6 +158,7 @@ from aios.web.routes.embed_settings_routes import EmbedSettingsRoutes
 from aios.web.routes.embed_sign_in_routes import EmbedSignInRoutes
 from aios.web.routes.files_settings_routes import FilesSettingsRoutes
 from aios.web.routes.history_routes import HistoryRoutes
+from aios.web.routes.language_routes import LanguageRoutes
 from aios.web.routes.log_routes import LogRoutes
 from aios.web.routes.login_routes import LoginRoutes
 from aios.web.routes.memory_routes import MemoryRoutes
@@ -593,6 +594,7 @@ class Console:
                 AppearanceRoutes(
                     Collection(CollectionDefinition(name="appearances", entity=Appearance), w.store)
                 ),
+                LanguageRoutes(w.users),
                 SecurityRoutes(self.secrets_rotation, self.key_source),
                 BackupRoutes(
                     BackupMaker(BackupArchive(self.tmp_path / "data"), self.backup_cipher, w.clock),

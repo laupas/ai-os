@@ -8,6 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api, type AuditEntry } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { locale, useT } from "@/i18n/i18n";
+import { auditPageMessages } from "@/i18n/messages/audit-page";
 
 const TONE = {
   created: "success",
@@ -17,11 +19,12 @@ const TONE = {
 } as const;
 
 const stamp = (iso: string) =>
-  new Date(iso).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  new Date(iso).toLocaleString(locale(), { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** Who changed which setting when: the audit trail (users, variables, sign-ins,
  * git actions) together with the configuration repository's commits. */
 export function AuditPage() {
+  const t = useT(auditPageMessages);
   const { data, error, isLoading, isFetching, refetch } = useQuery({
     queryKey: ["audit"],
     queryFn: () => api<{ entries: AuditEntry[] }>("GET", "/api/audit?limit=5000"),
@@ -29,10 +32,10 @@ export function AuditPage() {
   return (
     <Page className="max-w-6xl">
       <PageHeader
-        title="Audit"
-        description="Who changed what, and when. Configuration in the git repository is read from its history, including commits made on the host."
+        title={t("title")}
+        description={t("description")}
         actions={
-          <Button variant="outline" size="icon" onClick={() => refetch()} aria-label="Reload">
+          <Button variant="outline" size="icon" onClick={() => refetch()} aria-label={t("reload")}>
             <RefreshCw className={cn(isFetching && "animate-spin")} />
           </Button>
         }
@@ -42,16 +45,16 @@ export function AuditPage() {
       {data ? (
         <ListView
           items={data.entries}
-          noun="entries"
+          noun={t("noun")}
           keyOf={(e) => `${e.at}-${e.area}-${e.item}-${e.commit ?? ""}`}
           text={(e) => [e.actor, e.actor_email, e.item, e.detail ?? "", e.fields.join(" ")].join(" ")}
           facets={[
-            { label: "areas", value: (e) => e.area },
-            { label: "actions", value: (e) => e.action, options: ["created", "changed", "deleted", "performed"] },
-            { label: "people", value: (e) => e.actor },
+            { label: t("areas"), value: (e) => e.area },
+            { label: t("actions"), value: (e) => e.action, options: ["created", "changed", "deleted", "performed"] },
+            { label: t("people"), value: (e) => e.actor },
           ]}
           pageSize={50}
-          empty="Nothing recorded yet."
+          empty={t("empty")}
           className="gap-0 divide-y rounded-xl border"
         >
           {(e) => <AuditRow entry={e} />}
@@ -62,6 +65,7 @@ export function AuditPage() {
 }
 
 function AuditRow({ entry: e }: { entry: AuditEntry }) {
+  const t = useT(auditPageMessages);
   const [open, setOpen] = useState(false);
   const diff = useQuery({
     queryKey: ["audit-diff", e.commit],
@@ -79,7 +83,7 @@ function AuditRow({ entry: e }: { entry: AuditEntry }) {
           {e.actor}
         </span>
         <Badge variant={TONE[e.action]} className="md:w-20">
-          {e.action}
+          {t(e.action)}
         </Badge>
       </span>
       <span className="col-start-1 row-start-2 min-w-0 truncate text-sm md:shrink-0">

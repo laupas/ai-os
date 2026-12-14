@@ -178,7 +178,7 @@ async def test_a_voice_note_is_fetched_with_the_token_only_from_slack_and_within
         def is_available(self) -> bool:
             return True
 
-        async def transcribe(self, data: bytes, name: str) -> str:
+        async def transcribe(self, data: bytes, name: str, language: str | None = None) -> str:
             return "heard"
 
     w = World()

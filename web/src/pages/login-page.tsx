@@ -6,6 +6,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input, Label } from "@/components/ui/input";
 import { api, type LoginInfo } from "@/lib/api";
 import { rememberRoute } from "@/lib/router";
+import { useT } from "@/i18n/i18n";
+import { loginPageMessages } from "@/i18n/messages/login-page";
 
 /** Why a single sign-on came back without signing in, from `?login_error=`; read once and taken off the address. */
 function takeLoginError(): string | null {
@@ -21,6 +23,7 @@ function takeLoginError(): string | null {
 
 /** The console's own login page: pick a user, a name and a password, a name and a code sent to one's chat, or single sign-on. */
 export function LoginScreen({ info }: { info: LoginInfo }) {
+  const t = useT(loginPageMessages);
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(takeLoginError);
@@ -35,7 +38,7 @@ export function LoginScreen({ info }: { info: LoginInfo }) {
     try {
       const r = await api<{ ok: boolean; pending?: boolean; detail?: string }>("POST", "/api/login", body);
       if (r.pending) {
-        setSent(r.detail ?? "A code is on its way.");
+        setSent(r.detail ?? t("codeOnItsWay"));
         setBusy(null);
         return;
       }
@@ -54,16 +57,16 @@ export function LoginScreen({ info }: { info: LoginInfo }) {
             <span className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
               <Sparkles className="size-4" />
             </span>
-            Sign in to ai-os
+            {t("title")}
           </CardTitle>
           <CardDescription>
             {info.mode === "pick"
-              ? "Who are you?"
+              ? t("pick")
               : info.mode === "sso"
-                ? "With the account your organisation gave you."
+                ? t("sso")
                 : info.mode === "code"
-                ? "With your name or address; ai-os sends you a code on your chat."
-                : "With your name or address and your console password."}
+                ? t("code")
+                : t("password")}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -74,7 +77,7 @@ export function LoginScreen({ info }: { info: LoginInfo }) {
                   {busy === u.id ? <Loader2 className="animate-spin" /> : <UserIcon />} {u.name}
                 </Button>
               ))}
-              {info.users?.length ? null : <p className="text-sm text-muted-foreground">Nobody has a web account yet.</p>}
+              {info.users?.length ? null : <p className="text-sm text-muted-foreground">{t("nobody")}</p>}
             </div>
           ) : info.mode === "sso" ? (
             <div className="grid gap-2">
@@ -84,8 +87,8 @@ export function LoginScreen({ info }: { info: LoginInfo }) {
                   rememberRoute();
                 }}>
                   <a href={`/api/login/sso/start/${encodeURIComponent(p.id)}`}>
-                    {busy === p.id ? <Loader2 className="animate-spin" /> : p.kind === "oidc" ? <KeyRound /> : <ProviderMark kind={p.kind} />} Sign in
-                    with {p.label}
+                    {busy === p.id ? <Loader2 className="animate-spin" /> : p.kind === "oidc" ? <KeyRound /> : <ProviderMark kind={p.kind} />}{" "}
+                    {t("signInWith", { provider: p.label })}
                   </a>
                 </Button>
               ))}
@@ -99,20 +102,20 @@ export function LoginScreen({ info }: { info: LoginInfo }) {
               }}
             >
               <Label>
-                Name or address
+                {t("nameOrAddress")}
                 <Input autoFocus={!sent} autoComplete="username" value={username} disabled={Boolean(sent)} onChange={(e) => setUsername(e.target.value)} />
               </Label>
               {sent ? (
                 <>
                   <p className="text-sm text-muted-foreground">{sent.charAt(0).toUpperCase() + sent.slice(1)}.</p>
                   <Label>
-                    Code
+                    {t("codeLabel")}
                     <Input autoFocus inputMode="numeric" autoComplete="one-time-code" className="font-mono tracking-widest" value={code} onChange={(e) => setCode(e.target.value)} />
                   </Label>
                 </>
               ) : null}
               <Button type="submit" className="w-full" disabled={busy !== null || !username.trim() || (Boolean(sent) && !code.trim())}>
-                {busy ? <Loader2 className="animate-spin" /> : <LogIn />} {sent ? "Sign in" : "Send me a code"}
+                {busy ? <Loader2 className="animate-spin" /> : <LogIn />} {sent ? t("signIn") : t("sendCode")}
               </Button>
               {sent ? (
                 <Button
@@ -124,7 +127,7 @@ export function LoginScreen({ info }: { info: LoginInfo }) {
                     setCode("");
                   }}
                 >
-                  Another name, or send again
+                  {t("another")}
                 </Button>
               ) : null}
             </form>
@@ -137,15 +140,15 @@ export function LoginScreen({ info }: { info: LoginInfo }) {
               }}
             >
               <Label>
-                Name or address
+                {t("nameOrAddress")}
                 <Input autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} />
               </Label>
               <Label>
-                Password
+                {t("passwordLabel")}
                 <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
               </Label>
               <Button type="submit" className="w-full" disabled={busy !== null || !username.trim() || !password}>
-                {busy ? <Loader2 className="animate-spin" /> : <LogIn />} Sign in
+                {busy ? <Loader2 className="animate-spin" /> : <LogIn />} {t("signIn")}
               </Button>
             </form>
           )}

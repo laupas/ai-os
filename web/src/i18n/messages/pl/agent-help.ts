@@ -1,0 +1,32 @@
+import type { Translation } from "@/i18n/i18n";
+import type { agentHelpMessages } from "@/i18n/messages/agent-help";
+
+export default {
+  page1: "Każda wiadomość trafia najpierw do orkiestratora. Proste sprawy załatwia sam, a resztę przekazuje włączonym agentom swoim narzędziem Task, wybierając ich według opisów.",
+  page2: "Agent widzi tylko to, co przekaże mu orkiestrator, nigdy samą rozmowę, i może używać tylko narzędzi, umiejętności, konektorów i danych przyznanych na jego stronie.",
+  page3: "Wyzwalacz lub osadzony czat może wskazać jednego agenta; wtedy odpowiada on sam, tylko z własnymi uprawnieniami.",
+  description1: "Orkiestrator czyta ten opis, by zdecydować, kiedy przekazać pracę agentowi, więc napisz, do czego służy, i podaj kilka przykładowych próśb, np. \"Używaj do 'co mam w kalendarzu', 'przesuń moje spotkanie o 15'\".",
+  description2: "Dwóch agentów o nakładających się opisach sprawia, że wybór jest zgadywaniem.",
+  model1: "Domyślny używa modelu domyślnego z Ustawienia → Agenci.",
+  model2: "haiku jest szybki i tani przy prostych wyszukiwaniach, sonnet to zwykły wybór, opus do trudnego rozumowania. Większy model kosztuje więcej za turę; Użycie pokazuje, ile wydaje każdy agent.",
+  enabled1: "Wyłączony agent nie jest proponowany orkiestratorowi, a wyzwalacz lub osadzony czat, który go wskazuje, kończy się błędem, dopóki agent nie zostanie znów włączony. Jego ustawienia zostają zachowane. Stali agenci są częścią ai-os i zawsze są włączeni.",
+  builtin1: "Narzędzia, które ma sam Claude: wyszukiwanie i czytanie w sieci, czytanie i zapisywanie plików w folderach dozwolonych w Ustawienia → Pliki (domyślnie żadnych), lista zadań, a dla orkiestratora Task, który przekazuje pracę innym agentom.",
+  builtin2: "Bash jest oferowany tylko agentom działającym na runnerze, nigdy wewnątrz ai-os. Ustawienia → Agenci określa, jakie narzędzia w ogóle może dostać agent.",
+  builtin3: "Obok każdego zaznaczonego narzędzia wybierasz, czy wywołanie najpierw pyta człowieka: Domyślnie postępuje według Ustawienia → Uprawnienia.",
+  skills1: "Umiejętność to zestaw instrukcji, czasem z plikami, który agent wczytuje, gdy zadanie do niego pasuje, np. jak napisać raport w Twoim formacie.",
+  skills2: "Umiejętnościami zarządza się na stronie Umiejętności; zaznacz te, których ten agent może używać.",
+  connectors1: "Konektory łączą ai-os z innymi usługami (poczta, kalendarz, automatyka domowa) i dają agentowi ich narzędzia.",
+  connectors2: "\"każde narzędzie\" przyznaje też narzędzia, które konektor doda później; \"tylko te\" jest bezpieczniejsze dla konektorów, które mogą coś zmieniać lub wysyłać.",
+  connectors3: "Konektor na użytkownika działa tylko dla osób, które zalogowały się do niego w Konektorach; dla innych agent obywa się bez niego.",
+  connectors4: "Konektor {aios} zawiera własne narzędzia ai-os: wiadomości, pytania do człowieka, artefakty, logi, wyszukiwanie w rozmowach.",
+  data1: "Zapisane dane ai-os (użytkownicy, wspomnienia, wyzwalacze, …) są czytane i zapisywane narzędziami danych, które ma każdy agent. Tutaj decydujesz dla każdej kolekcji, co mogą robić.",
+  data2: "Brak dostępu: niewidoczne. Odczyt: tylko oglądanie. Pytaj: każdy zapis czeka na zatwierdzenie przez człowieka. Zapis: zapisy przechodzą bez pytania, chyba że kolekcja zawsze pyta.",
+  data3: "Kolekcje oznaczone jako własne pokazują zawsze tylko dokumenty bieżącego użytkownika i te, które mu udostępniono.",
+  available1: "Kto może rozmawiać z tym agentem bezpośrednio lub korzystać z niego przez orkiestratora we własnych turach. Wybierz grupy, zespoły lub wszystkich.",
+  available2: "Brak wyboru oznacza tylko administratorów. Administratorzy zawsze mogą używać każdego agenta.",
+  runsOn1: "Runner to mały program na innym komputerze (np. Twoim laptopie), który łączy się z ai-os i wykonuje tam tury agentów, z dostępem do tego komputera.",
+  runsOn2: "Agent nie ma wtedy podagentów. Jego konektory dalej działają w ai-os i są do niego przekazywane, więc ich sekrety zostają w ai-os; ai-os nadal decyduje o każdym wywołaniu narzędzia i je zatwierdza.",
+  prompt1: "Instrukcje agenta: jego rola, sposób pracy, czego unikać i jak odpowiadać. Napisz je dla kogoś, kto nic nie wie o tej rozmowie.",
+  prompt2: "{agents} zostaje zastąpione listą włączonych agentów.",
+  prompt3: "Tylko agent, który pierwszy odpowiada w turze (orkiestrator albo agent wskazany przez wyzwalacz lub osadzenie), dostaje zapamiętane preferencje użytkownika; agenci, którym deleguje, nie.",
+} satisfies Translation<typeof agentHelpMessages>;

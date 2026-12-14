@@ -10,6 +10,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CheckRow } from "@/components/ui/checkbox";
 import { Hint, Input, Label, NativeSelect } from "@/components/ui/input";
+import { locale, tr, useT } from "@/i18n/i18n";
+import { isLanguage, LANGUAGES, nativeName, SOURCE } from "@/i18n/languages";
+import { commonMessages } from "@/i18n/messages/common";
+import { settingsSectionsMessages } from "@/i18n/messages/settings-sections";
 import { Switch } from "@/components/ui/switch";
 import { api, type AgentsData, type SettingsSections, type ToolApproval } from "@/lib/api";
 import { useUnsaved } from "@/lib/router";
@@ -21,6 +25,7 @@ import { cn } from "@/lib/utils";
 // saves its own keys and keeps the other's.
 
 type Section = SettingsSections["sections"][string];
+type SectionsKey = keyof (typeof settingsSectionsMessages)["en"];
 
 const isPlain = (v: unknown): v is Values => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -45,7 +50,7 @@ function useSave() {
       void queryClient.invalidateQueries({ queryKey: ["settings-sections"] });
       void queryClient.invalidateQueries({ queryKey: ["settings"] });
       void queryClient.invalidateQueries({ queryKey: ["restart-needed"] });
-      toast.success("Saved and committed. Restart ai-os to apply it.");
+      toast.success(tr(settingsSectionsMessages)("savedCommitted"));
       return true;
     } catch (e) {
       toast.error((e as Error).message);
@@ -56,6 +61,7 @@ function useSave() {
 
 function SectionCard({ title, description, dirty, onSave, children }: { title: string; description: ReactNode; dirty: boolean; onSave: () => void; children: ReactNode }) {
   useUnsaved(dirty);
+  const tc = useT(commonMessages);
   return (
     <Card className="max-w-3xl">
       <CardHeader className="flex-row items-start gap-3">
@@ -64,7 +70,7 @@ function SectionCard({ title, description, dirty, onSave, children }: { title: s
           <CardDescription>{description}</CardDescription>
         </div>
         <Button onClick={onSave} disabled={!dirty}>
-          <Save /> Save
+          <Save /> {tc("save")}
         </Button>
       </CardHeader>
       <CardContent className="space-y-5">{children}</CardContent>
@@ -81,6 +87,7 @@ function Loaded({ children }: { children: (sections: Record<string, Section>) =>
 
 /** Seconds stored, shown in a friendlier unit. */
 function DurationField({ label, hint, seconds, fallback, unit, onChange }: { label: string; hint: string; seconds: number | undefined; fallback: number; unit: "minutes" | "hours"; onChange: (s: number | undefined) => void }) {
+  const t = useT(settingsSectionsMessages);
   const factor = unit === "minutes" ? 60 : 3600;
   const shown = (s: number) => String(Math.round((s / factor) * 100) / 100);
   return (
@@ -96,7 +103,7 @@ function DurationField({ label, hint, seconds, fallback, unit, onChange }: { lab
           value={seconds === undefined ? "" : shown(seconds)}
           onChange={(e) => onChange(e.target.value === "" ? undefined : Math.round(Number(e.target.value) * factor))}
         />
-        <span className="text-sm font-normal text-muted-foreground">{unit}</span>
+        <span className="text-sm font-normal text-muted-foreground">{unit === "minutes" ? t("unitMinutes") : t("unitHours")}</span>
       </span>
       <Hint>{hint}</Hint>
     </Label>
@@ -108,7 +115,7 @@ function DurationField({ label, hint, seconds, fallback, unit, onChange }: { lab
 export function GeneralPanel() {
   return (
     <div className="space-y-3">
-      <Loaded>{(s) => <GeneralForm key={JSON.stringify([s.timezone.value, s.triggers.value])} timezone={s.timezone} triggers={s.triggers} />}</Loaded>
+      <Loaded>{(s) => <GeneralForm key={JSON.stringify([s.timezone.value, s.language.value, s.triggers.value])} timezone={s.timezone} language={s.language} triggers={s.triggers} />}</Loaded>
       <Loaded>{(s) => <RateLimitsCard key={JSON.stringify(s.rate_limits.value)} section={s.rate_limits} />}</Loaded>
       <Loaded>{(s) => <AiNoticeCard key={JSON.stringify(s.ai_notice.value)} section={s.ai_notice} />}</Loaded>
       <Loaded>{(s) => <ApiDocsCard section={s.api_docs} />}</Loaded>
@@ -116,10 +123,12 @@ export function GeneralPanel() {
   );
 }
 
-function GeneralForm({ timezone, triggers }: { timezone: Section; triggers: Section }) {
+function GeneralForm({ timezone, language, triggers }: { timezone: Section; language: Section; triggers: Section }) {
   const [zone, setZone] = useState((timezone.value as string | null) ?? "");
+  const [lang, setLang] = useState((language.value as string | null) ?? "");
   const [trig, setTrig] = useState<Values>(isPlain(triggers.value) ? triggers.value : {});
   const save = useSave();
+  const t = useT(settingsSectionsMessages);
   const zones = useMemo(() => {
     try {
       return Intl.supportedValuesOf("timeZone");
@@ -130,22 +139,24 @@ function GeneralForm({ timezone, triggers }: { timezone: Section; triggers: Sect
   const effective = zone || (timezone.schema.default as string);
   let now = "";
   try {
-    now = new Date().toLocaleString(undefined, { timeZone: effective, weekday: "short", hour: "2-digit", minute: "2-digit" });
+    now = new Date().toLocaleString(locale(), { timeZone: effective, weekday: "short", hour: "2-digit", minute: "2-digit" });
   } catch {
     now = "";
   }
   const zoneDirty = zone !== ((timezone.value as string | null) ?? "");
+  const langDirty = lang !== ((language.value as string | null) ?? "");
   const trigDirty = JSON.stringify(trig) !== JSON.stringify(isPlain(triggers.value) ? triggers.value : {});
   const onSave = () => {
     const changes: Record<string, unknown> = {};
     if (zoneDirty) changes.timezone = zone || null;
+    if (langDirty) changes.language = lang || null;
     if (trigDirty) changes.triggers = Object.keys(trig).length ? trig : null;
     void save(changes);
   };
   return (
-    <SectionCard title="General" description="Time zone and the triggers. Applies at once." dirty={zoneDirty || trigDirty} onSave={onSave}>
+    <SectionCard title={t("generalTitle")} description={t("generalDescription")} dirty={zoneDirty || langDirty || trigDirty} onSave={onSave}>
       <Label>
-        Time zone
+        {t("timeZone")}
         <Input list="aios-timezones" className="max-w-sm" placeholder={timezone.schema.default} value={zone} onChange={(e) => setZone(e.target.value.trim())} />
         <datalist id="aios-timezones">
           {zones.map((z) => (
@@ -153,30 +164,44 @@ function GeneralForm({ timezone, triggers }: { timezone: Section; triggers: Sect
           ))}
         </datalist>
         <Hint>
-          For triggers and the dates agents see. {now ? `Now there: ${now}.` : "Not a time zone this browser knows."}
+          {t("timeZoneHint")} {now ? t("nowThere", { now }) : t("unknownZone")}
         </Hint>
       </Label>
+      <Label>
+        {t("language")}
+        <NativeSelect className="w-auto min-w-56" value={lang} onChange={(e) => setLang(e.target.value)}>
+          <option value="">{t("languageDefault", { language: nativeName(isLanguage(language.schema.default) ? language.schema.default : SOURCE) })}</option>
+          {LANGUAGES.map((l) => (
+            <option key={l.code} value={l.code}>
+              {l.label}
+            </option>
+          ))}
+        </NativeSelect>
+        <Hint>{t("languageHint")}</Hint>
+      </Label>
       <div className="space-y-2">
-        <div className="text-sm font-medium">Triggers</div>
+        <div className="text-sm font-medium">{t("triggers")}</div>
         <SettingsFields schema={only(triggers.schema, ["enabled", "tick_seconds"])} values={trig} onChange={setTrig} />
       </div>
     </SectionCard>
   );
 }
 
-const LIMITS: { key: string; label: string; hint: string }[] = [
-  { key: "messages_per_minute", label: "Messages a minute", hint: "Per person: messages, voice notes and trigger runs, what costs tokens. A group can set its own under Groups." },
-  { key: "reads_per_minute", label: "Reads a minute", hint: "Per person: everything else that only reads." },
-  { key: "writes_per_minute", label: "Changes a minute", hint: "Per person: everything else that changes something." },
-  { key: "login_per_minute", label: "Sign-in requests a minute", hint: "Per address, before signing in: the login page, single sign-on, OAuth returns." },
-  { key: "hooks_per_minute", label: "Webhook calls a minute", hint: "Per address: trigger webhooks." },
-  { key: "hook_failures", label: "Wrong webhook tokens before blocking", hint: "Per address." },
-  { key: "hook_block_minutes", label: "Block for (minutes)", hint: "How long an address that kept sending wrong tokens is refused." },
+// Labels and hints are message keys, translated at render.
+const LIMITS: { key: string; label: SectionsKey; hint: SectionsKey }[] = [
+  { key: "messages_per_minute", label: "limitMessages", hint: "limitMessagesHint" },
+  { key: "reads_per_minute", label: "limitReads", hint: "limitReadsHint" },
+  { key: "writes_per_minute", label: "limitWrites", hint: "limitWritesHint" },
+  { key: "login_per_minute", label: "limitLogin", hint: "limitLoginHint" },
+  { key: "hooks_per_minute", label: "limitHooks", hint: "limitHooksHint" },
+  { key: "hook_failures", label: "limitHookFailures", hint: "limitHookFailuresHint" },
+  { key: "hook_block_minutes", label: "limitHookBlock", hint: "limitHookBlockHint" },
 ];
 
 /** How often the console answers before "too many requests" (429). Applies at once. */
 function RateLimitsCard({ section }: { section: Section }) {
   const queryClient = useQueryClient();
+  const t = useT(settingsSectionsMessages);
   const initial: Values = isPlain(section.value) ? section.value : {};
   const [values, setValues] = useState<Values>(initial);
   const target = section.schema.$ref ? section.schema.$defs[String(section.schema.$ref).split("/").pop()!] : section.schema;
@@ -188,26 +213,26 @@ function RateLimitsCard({ section }: { section: Section }) {
       const clean = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined && v !== ""));
       await api("PUT", "/api/settings/sections/rate_limits", { value: Object.keys(clean).length ? clean : null });
       await queryClient.invalidateQueries({ queryKey: ["settings-sections"] });
-      toast.success("Rate limits saved. They apply at once.");
+      toast.success(t("rateLimitsSaved"));
     } catch (e) {
       toast.error((e as Error).message);
     }
   };
   return (
     <SectionCard
-      title="Rate limits"
-      description="Who asks too often gets 'too many requests' (429) until the minute has passed. Counted per person after signing in, per address before. Applies at once."
+      title={t("rateLimitsTitle")}
+      description={t("rateLimitsDescription")}
       dirty={dirty}
       onSave={() => void save()}
     >
       <label className="flex items-center gap-3 text-sm font-medium">
-        <Switch checked={enabled} onCheckedChange={(on) => setValues((v) => ({ ...v, enabled: on ? undefined : false }))} /> Limit requests
+        <Switch checked={enabled} onCheckedChange={(on) => setValues((v) => ({ ...v, enabled: on ? undefined : false }))} /> {t("limitRequests")}
       </label>
       {enabled ? (
         <div className="grid gap-4 sm:grid-cols-2">
           {LIMITS.map((l) => (
             <Label key={l.key}>
-              {l.label}
+              {t(l.label)}
               <Input
                 type="number"
                 min={1}
@@ -216,7 +241,7 @@ function RateLimitsCard({ section }: { section: Section }) {
                 value={values[l.key] === undefined ? "" : String(values[l.key])}
                 onChange={(e) => setValues((v) => ({ ...v, [l.key]: e.target.value === "" ? undefined : Number(e.target.value) }))}
               />
-              <Hint>{l.hint}</Hint>
+              <Hint>{t(l.hint)}</Hint>
             </Label>
           ))}
         </div>
@@ -230,6 +255,7 @@ function RateLimitsCard({ section }: { section: Section }) {
  * keeps the defaults; off stores an empty footer or `chat_notice: false`. Applies at once. */
 function AiNoticeCard({ section }: { section: Section }) {
   const queryClient = useQueryClient();
+  const t = useT(settingsSectionsMessages);
   const target = section.schema.$ref ? section.schema.$defs[String(section.schema.$ref).split("/").pop()!] : section.schema;
   const fallback = String(target.properties?.message_footer?.default ?? "");
   const chatFallback = String(target.properties?.chat_text?.default ?? AI_NOTICE);
@@ -252,7 +278,7 @@ function AiNoticeCard({ section }: { section: Section }) {
       await api("PUT", "/api/settings/sections/ai_notice", { value: Object.keys(next).length ? next : null });
       await queryClient.invalidateQueries({ queryKey: ["settings-sections"] });
       await queryClient.invalidateQueries({ queryKey: ["me"] });
-      toast.success("AI notice saved. It applies at once.");
+      toast.success(t("aiNoticeSaved"));
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -260,36 +286,36 @@ function AiNoticeCard({ section }: { section: Section }) {
   const preview = (text.trim() || fallback).replaceAll("{user}", "Alice");
   return (
     <SectionCard
-      title="AI notice"
-      description="How people are told that a text comes from an AI, as the EU AI Act asks. Embedded chats always say so themselves. Applies at once."
+      title={t("aiNoticeTitle")}
+      description={t("aiNoticeDescription")}
       dirty={dirty}
       onSave={() => void save()}
     >
       <label className="flex items-center gap-3 text-sm font-medium">
-        <Switch checked={chat} onCheckedChange={setChat} /> Show the notice below the console's chat box
+        <Switch checked={chat} onCheckedChange={setChat} /> {t("chatNoticeSwitch")}
       </label>
       {chat ? (
         <Label>
-          Notice
+          {t("notice")}
           <Input placeholder={chatFallback} value={chatText} onChange={(e) => setChatText(e.target.value)} />
-          <Hint>Shown below the chat box to everyone who chats in the console. Empty keeps the default.</Hint>
+          <Hint>{t("noticeHint")}</Hint>
         </Label>
       ) : (
-        <Hint>Off: the console's chat shows no notice. Embedded chats still do.</Hint>
+        <Hint>{t("chatNoticeOff")}</Hint>
       )}
       <label className="flex items-center gap-3 text-sm font-medium">
-        <Switch checked={on} onCheckedChange={setOn} /> Add a footer to messages agents send (Signal, mail, Teams, Slack)
+        <Switch checked={on} onCheckedChange={setOn} /> {t("footerSwitch")}
       </label>
       {on ? (
         <Label>
-          Footer
+          {t("footer")}
           <Input placeholder={fallback} value={text} onChange={(e) => setText(e.target.value)} />
           <Hint>
-            <code>{"{user}"}</code> is the person the agent works for. Empty keeps the default. Example: <em>{preview}</em>
+            {t.rich("footerHint", { code: <code>{"{user}"}</code>, example: <em>{preview}</em> })}
           </Hint>
         </Label>
       ) : (
-        <Hint>Off: recipients are not told. Only where every one of them knows anyway.</Hint>
+        <Hint>{t("footerOff")}</Hint>
       )}
     </SectionCard>
   );
@@ -299,13 +325,14 @@ function AiNoticeCard({ section }: { section: Section }) {
 function ApiDocsCard({ section }: { section: Section }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
+  const t = useT(settingsSectionsMessages);
   const on = isPlain(section.value) && section.value.enabled === true;
   const toggle = async (enabled: boolean) => {
     setBusy(true);
     try {
       await api("PUT", "/api/settings/sections/api_docs", { value: enabled ? { enabled: true } : null });
       await queryClient.invalidateQueries({ queryKey: ["settings-sections"] });
-      toast.success(enabled ? "API docs are on." : "API docs are off.");
+      toast.success(enabled ? t("apiDocsOn") : t("apiDocsOff"));
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -316,18 +343,16 @@ function ApiDocsCard({ section }: { section: Section }) {
     <Card className="max-w-3xl">
       <CardHeader className="flex-row items-start gap-3">
         <div className="flex-1">
-          <CardTitle>API docs</CardTitle>
-          <CardDescription>
-            Every route of the console's API, with a Swagger page to read and try them (OpenAPI 3.1). Only administrators see it. Applies at once.
-          </CardDescription>
+          <CardTitle>{t("apiDocsTitle")}</CardTitle>
+          <CardDescription>{t("apiDocsDescription")}</CardDescription>
         </div>
-        <Switch checked={on} disabled={busy} onCheckedChange={(v) => void toggle(v)} aria-label="API docs" />
+        <Switch checked={on} disabled={busy} onCheckedChange={(v) => void toggle(v)} aria-label={t("apiDocsTitle")} />
       </CardHeader>
       {on ? (
         <CardContent className="flex flex-wrap gap-2">
           <Button asChild variant="outline" size="sm">
             <a href="/api/docs" target="_blank" rel="noreferrer">
-              <BookOpen /> Open the API docs
+              <BookOpen /> {t("openApiDocs")}
             </a>
           </Button>
           <Button asChild variant="ghost" size="sm">
@@ -343,26 +368,26 @@ function ApiDocsCard({ section }: { section: Section }) {
 
 // ─── Agents ─────────────────────────────────────────────────────────────────
 
-const MODELS = [
-  { value: "", label: "Claude Code default" },
-  { value: "opus", label: "Opus: most capable" },
-  { value: "sonnet", label: "Sonnet: balanced" },
-  { value: "haiku", label: "Haiku: fastest, cheapest" },
+const MODELS: { value: string; label: SectionsKey }[] = [
+  { value: "", label: "modelDefault" },
+  { value: "opus", label: "modelOpus" },
+  { value: "sonnet", label: "modelSonnet" },
+  { value: "haiku", label: "modelHaiku" },
 ];
 
 /** Built-in Claude Code tools that may be offered. Never Bash: the process
  * environment holds every secret, and the server refuses it too. */
-const BUILTIN_TOOLS: [string, string][] = [
-  ["Task", "hand work to another agent"],
-  ["Skill", "use the skills it was given"],
-  ["TodoWrite", "keep a to-do list during a turn"],
-  ["WebSearch", "search the web"],
-  ["WebFetch", "read a web page"],
-  ["Read", "read files"],
-  ["Grep", "search in files"],
-  ["Glob", "find files by name"],
-  ["Edit", "change files"],
-  ["Write", "write files"],
+const BUILTIN_TOOLS: [string, SectionsKey][] = [
+  ["Task", "toolTask"],
+  ["Skill", "toolSkill"],
+  ["TodoWrite", "toolTodoWrite"],
+  ["WebSearch", "toolWebSearch"],
+  ["WebFetch", "toolWebFetch"],
+  ["Read", "toolRead"],
+  ["Grep", "toolGrep"],
+  ["Glob", "toolGlob"],
+  ["Edit", "toolEdit"],
+  ["Write", "toolWrite"],
 ];
 // Only tools FileAccessRule checks; NotebookEdit is not one, so it is not offered.
 const FILE_TOOLS = new Set(["Read", "Grep", "Glob", "Edit", "Write"]);
@@ -376,6 +401,7 @@ function AgentsForm({ section }: { section: Section }) {
   const initial = isPlain(section.value) ? section.value : {};
   const [values, setValues] = useState<Values>(initial);
   const save = useSave();
+  const t = useT(settingsSectionsMessages);
   const schema = section.schema.$ref ? section.schema.$defs[String(section.schema.$ref).split("/").pop()!] : section.schema;
   const defaults: string[] = schema.properties.builtin_tools.default;
   const tools = (values.builtin_tools as string[] | undefined) ?? defaults;
@@ -396,36 +422,33 @@ function AgentsForm({ section }: { section: Section }) {
     set("builtin_tools", JSON.stringify([...all].sort()) === JSON.stringify([...defaults].sort()) ? undefined : all);
   };
   const dirty = JSON.stringify(values) !== JSON.stringify(initial);
-  const offered = [...BUILTIN_TOOLS, ...tools.filter((t) => !BUILTIN_TOOLS.some(([b]) => b === t)).map((t): [string, string] => [t, ""])];
+  const offered: [string, SectionsKey | ""][] = [...BUILTIN_TOOLS, ...tools.filter((t) => !BUILTIN_TOOLS.some(([b]) => b === t)).map((t): [string, ""] => [t, ""])];
   return (
     <SectionCard
-      title="Agents"
-      description="What applies to every agent: the model when an agent names none, the built-in tools any agent may be given, and how long a turn may run. Applies from the next turn."
+      title={t("agentsTitle")}
+      description={t("agentsDescription")}
       dirty={dirty}
       onSave={() => void save({ agent: Object.keys(values).length ? values : null })}
     >
       <Label>
-        Default model
+        {t("defaultModel")}
         <span className="flex flex-wrap gap-2">
           <NativeSelect className="w-auto min-w-56" value={custom ? "custom" : model} onChange={(e) => set("model", e.target.value === "custom" ? "claude-" : e.target.value || undefined)}>
             {MODELS.map((m) => (
               <option key={m.value} value={m.value}>
-                {m.label}
+                {t(m.label)}
               </option>
             ))}
-            <option value="custom">Another model id…</option>
+            <option value="custom">{t("anotherModel")}</option>
           </NativeSelect>
           {custom ? <Input className="w-64 font-mono" value={model} onChange={(e) => set("model", e.target.value.trim() || undefined)} /> : null}
         </span>
-        <Hint>Used by agents that do not set their own model on the Agents page.</Hint>
+        <Hint>{t("defaultModelHint")}</Hint>
       </Label>
 
       <div className="space-y-2">
-        <div className="text-sm font-medium">Built-in tools agents may be given</div>
-        <Hint>
-          The most any agent can get; each agent is then given some of these on the Agents page. Bash is never offered: the process
-          environment holds the secrets. The file tools only reach the folders under <code>files</code> in aios.yaml.
-        </Hint>
+        <div className="text-sm font-medium">{t("builtinTools")}</div>
+        <Hint>{t.rich("builtinToolsHint", { files: <code>files</code> })}</Hint>
         <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
           {offered.map(([tool, what]) => (
             <CheckRow
@@ -435,27 +458,27 @@ function AgentsForm({ section }: { section: Section }) {
               label={
                 <span>
                   <code className="text-xs">{tool}</code>
-                  {what ? <span className="text-muted-foreground"> · {what}</span> : null}
-                  {FILE_TOOLS.has(tool) ? <Badge variant="outline" className="ml-1.5">files</Badge> : null}
+                  {what ? <span className="text-muted-foreground"> · {t(what)}</span> : null}
+                  {FILE_TOOLS.has(tool) ? <Badge variant="outline" className="ml-1.5">{t("filesBadge")}</Badge> : null}
                 </span>
               }
             />
           ))}
         </div>
-        {values.builtin_tools === undefined ? <Hint>The default set.</Hint> : null}
+        {values.builtin_tools === undefined ? <Hint>{t("defaultSet")}</Hint> : null}
       </div>
 
       <DurationField
-        label="Turn time limit"
-        hint="A turn still running after this long is stopped. Time spent waiting for an approval does not count."
+        label={t("turnTimeLimit")}
+        hint={t("turnTimeLimitHint")}
         seconds={values.turn_timeout_seconds as number | undefined}
         fallback={schema.properties.turn_timeout_seconds.default}
         unit="minutes"
         onChange={(s) => set("turn_timeout_seconds", s)}
       />
       <DurationField
-        label="Wait for a busy runner"
-        hint="How long a turn for an agent on a runner waits while every fitting runner is busy. A runner that is not connected is not waited for."
+        label={t("runnerWait")}
+        hint={t("runnerWaitHint")}
         seconds={values.runner_wait_seconds as number | undefined}
         fallback={schema.properties.runner_wait_seconds.default}
         unit="minutes"
@@ -467,10 +490,10 @@ function AgentsForm({ section }: { section: Section }) {
 
 // ─── ai-os's own turns (shown on Runners) ──────────────────────────────────
 
-const SERVER_FIELDS: [string, string, number, string][] = [
-  ["max_parallel_turns", "Turns at once", 1, "Each turn starts a Claude CLI on this server, which takes memory. More wait for a slot: chats first, then workflow steps, then triggers. Turns on a runner do not count."],
-  ["max_queued_turns", "Turns that may wait", 0, "Beyond this a new turn is refused and a webhook answers 503."],
-  ["overflow_after_seconds", "Overflow after (seconds)", 0, "How long a turn waits for its place (a slot here, or the runner of its conversation's last turn) before it goes to a runner that takes overflow, or to the first free slot here."],
+const SERVER_FIELDS: [string, SectionsKey, number, SectionsKey][] = [
+  ["max_parallel_turns", "serverParallel", 1, "serverParallelHint"],
+  ["max_queued_turns", "serverQueued", 0, "serverQueuedHint"],
+  ["overflow_after_seconds", "serverOverflow", 0, "serverOverflowHint"],
 ];
 
 /** How many turns ai-os runs itself, and when they overflow: three keys of the
@@ -484,6 +507,8 @@ function ServerTurnsFields({ section, onDone }: { section: Section; onDone: () =
   const initial = isPlain(section.value) ? section.value : {};
   const [values, setValues] = useState<Values>(initial);
   const [busy, setBusy] = useState(false);
+  const t = useT(settingsSectionsMessages);
+  const tc = useT(commonMessages);
   const schema = section.schema.$ref ? section.schema.$defs[String(section.schema.$ref).split("/").pop()!] : section.schema;
   const set = (key: string, value: number | undefined) =>
     setValues((v) => {
@@ -498,7 +523,7 @@ function ServerTurnsFields({ section, onDone }: { section: Section; onDone: () =
       await api("PUT", "/api/settings/sections/agent", { value: Object.keys(values).length ? values : null });
       void queryClient.invalidateQueries({ queryKey: ["settings-sections"] });
       void queryClient.invalidateQueries({ queryKey: ["settings"] });
-      toast.success("Saved and committed. Applies from the next turn.");
+      toast.success(t("serverSaved"));
       onDone();
     } catch (e) {
       toast.error((e as Error).message);
@@ -516,7 +541,7 @@ function ServerTurnsFields({ section, onDone }: { section: Section; onDone: () =
     >
       {SERVER_FIELDS.map(([key, label, min, hint]) => (
         <Label key={key}>
-          {label}
+          {t(label)}
           <Input
             type="number"
             min={min}
@@ -526,11 +551,11 @@ function ServerTurnsFields({ section, onDone }: { section: Section; onDone: () =
             value={values[key] === undefined ? "" : String(values[key])}
             onChange={(e) => set(key, e.target.value === "" ? undefined : Number(e.target.value))}
           />
-          <Hint>{hint}</Hint>
+          <Hint>{t(hint)}</Hint>
         </Label>
       ))}
       <Button type="submit" disabled={busy || JSON.stringify(values) === JSON.stringify(initial)}>
-        <Save /> Save
+        <Save /> {tc("save")}
       </Button>
     </form>
   );
@@ -571,6 +596,7 @@ export function PermissionsPanel() {
 function ToolLookup({ data }: { data: AgentsData | undefined }) {
   const queryClient = useQueryClient();
   const [running, setRunning] = useState<string[]>([]);
+  const t = useT(settingsSectionsMessages);
   const enabled = (data?.connectors ?? []).filter((c) => c.enabled && c.name !== "aios");
   const unknown = enabled.filter((c) => !c.tools?.length);
   const targets = unknown.length ? unknown : enabled;
@@ -589,20 +615,20 @@ function ToolLookup({ data }: { data: AgentsData | undefined }) {
     );
     void queryClient.invalidateQueries({ queryKey: ["agents"] });
     const failed = results.flatMap((r) => (r.status === "rejected" ? [(r.reason as Error).message] : []));
-    if (failed.length) toast.error(`Not started: ${failed.join("; ")}`);
-    else toast.success("Tools looked up.");
+    if (failed.length) toast.error(t("notStarted", { list: failed.join("; ") }));
+    else toast.success(t("toolsLookedUp"));
   };
   return (
     <Card className="flex max-w-3xl flex-wrap items-center gap-3 p-4">
       <p className="min-w-0 flex-1 text-sm text-muted-foreground">
         {running.length
-          ? `Starting ${running.join(", ")}…`
+          ? t("starting", { names: running.join(", ") })
           : unknown.length
-            ? `The tools of ${unknown.map((c) => c.name).join(", ")} are not known yet: a connector's tools are learnt when it runs.`
-            : "Every connector's tools are known."}
+            ? t("toolsUnknown", { names: unknown.map((c) => c.name).join(", ") })
+            : t("allKnown")}
       </p>
       <Button variant="outline" onClick={look} disabled={running.length > 0}>
-        {running.length ? <Loader2 className="animate-spin" /> : <RefreshCw />} {unknown.length ? "Look up tools" : "Refresh tools"}
+        {running.length ? <Loader2 className="animate-spin" /> : <RefreshCw />} {unknown.length ? t("lookUp") : t("refreshTools")}
       </Button>
     </Card>
   );
@@ -653,6 +679,7 @@ function PermissionsForm({
   };
   const [values, setValues] = useState(initial);
   const save = useSave();
+  const t = useT(settingsSectionsMessages);
   const schema = approval.schema.$ref ? approval.schema.$defs[String(approval.schema.$ref).split("/").pop()!] : approval.schema;
   const migrated = "always" in raw || "deny" in raw || "tools" in raw;
   const dirty = migrated || JSON.stringify(values) !== JSON.stringify(initial);
@@ -663,21 +690,17 @@ function PermissionsForm({
   });
   return (
     <SectionCard
-      title="Permissions"
-      description={
-        <>
-          What every agent may do, unless its own page says otherwise. Never allow and No access here hold for every agent; without the administer right, an agent can only get less. Applies at once.
-        </>
-      }
+      title={t("permissionsTitle")}
+      description={t("permissionsDescription")}
       dirty={dirty}
       onSave={() => void save(body())}
     >
-      {migrated ? <Hint>Partly written the former way, under approval; Save moves it to permissions.</Hint> : null}
+      {migrated ? <Hint>{t("migrated")}</Hint> : null}
       <ToolSettings value={values.tools} known={known} connectors={connectors} onChange={(tools) => setValues((v) => ({ ...v, tools }))} />
       <DataSettings value={values.data} defaults={defaults} onChange={(data) => setValues((v) => ({ ...v, data }))} />
       <DurationField
-        label="Answer within"
-        hint="An approval nobody answers is taken as No after this long."
+        label={t("answerWithin")}
+        hint={t("answerWithinHint")}
         seconds={values.timeout}
         fallback={schema.properties.timeout_seconds.default}
         unit="hours"
@@ -687,7 +710,7 @@ function PermissionsForm({
   );
 }
 
-const APPROVAL_LABEL: Record<ToolApproval, string> = { ask: "ask", allow: "no approval", deny: "never allow" };
+const APPROVAL_LABEL: Record<ToolApproval, SectionsKey> = { ask: "approvalAsk", allow: "approvalAllow", deny: "approvalDeny" };
 
 /** One setting per tool (or `mcp__<connector>__*` for all of a connector's). A tool
  * left out runs without asking, unless a code connector's manifest asks for it. */
@@ -704,6 +727,8 @@ function ToolSettings({
 }) {
   const [draft, setDraft] = useState("");
   const [choice, setChoice] = useState<ToolApproval>("ask");
+  const t = useT(settingsSectionsMessages);
+  const tc = useT(commonMessages);
   const add = () => {
     const name = draft.trim();
     if (!name) return;
@@ -714,24 +739,24 @@ function ToolSettings({
   const state = (name: string) => {
     if (known.has(name)) return null;
     const server = name.startsWith("mcp__") ? name.slice(5).split("__")[0] : null;
-    if (server && !connectors.includes(server)) return "no such connector";
+    if (server && !connectors.includes(server)) return t("noSuchConnector");
     if (name.endsWith("__*")) return null;
-    return "not seen yet";
+    return t("notSeenYet");
   };
   const names = Object.keys(value).sort();
   const offered = [...known, ...connectors.map((c) => `mcp__${c}__*`)].filter((t) => !(t in value)).sort();
   return (
     <div className="space-y-2">
-      <div className="text-sm font-medium">Tools</div>
-      <Hint>Ask: a person with the approve right is asked in Slack, Teams or the console before each call.</Hint>
-      {names.length === 0 ? <div className="text-sm text-muted-foreground">none: every tool runs without asking</div> : null}
+      <div className="text-sm font-medium">{t("tools")}</div>
+      <Hint>{t("toolsHint")}</Hint>
+      {names.length === 0 ? <div className="text-sm text-muted-foreground">{t("noTools")}</div> : null}
       <div className="divide-y rounded-md border">
         {names.map((name) => (
           <div key={name} className="flex flex-wrap items-center gap-2 px-2 py-1.5">
             <code className="min-w-0 flex-1 truncate text-xs">{name}</code>
             {state(name) ? <Badge variant="warning">{state(name)}</Badge> : null}
             <NativeSelect
-              aria-label={`Approval for ${name}`}
+              aria-label={t("approvalFor", { name })}
               className={cn("h-7 w-36 text-xs pointer-coarse:h-9", value[name] === "deny" && "border-destructive", value[name] === "allow" && "border-warning")}
               value={value[name]}
               onChange={(e) => onChange({ ...value, [name]: e.target.value as ToolApproval })}
@@ -746,7 +771,7 @@ function ToolSettings({
               type="button"
               className="rounded p-0.5 text-muted-foreground hover:text-foreground"
               onClick={() => onChange(Object.fromEntries(Object.entries(value).filter(([k]) => k !== name)))}
-              aria-label={`Remove ${name}`}
+              aria-label={t("removeName", { name })}
             >
               <X className="size-3.5" />
             </button>
@@ -760,13 +785,13 @@ function ToolSettings({
           add();
         }}
       >
-        <Input list="approval-tools" className="min-w-0 flex-1 font-mono text-xs md:text-xs" placeholder="mcp__connector__tool, or mcp__connector__*" value={draft} onChange={(e) => setDraft(e.target.value)} />
+        <Input list="approval-tools" className="min-w-0 flex-1 font-mono text-xs md:text-xs" placeholder={t("toolPlaceholder")} value={draft} onChange={(e) => setDraft(e.target.value)} />
         <datalist id="approval-tools">
           {offered.map((t) => (
             <option key={t} value={t} />
           ))}
         </datalist>
-        <NativeSelect aria-label="Approval" className="w-36" value={choice} onChange={(e) => setChoice(e.target.value as ToolApproval)}>
+        <NativeSelect aria-label={t("approval")} className="w-36" value={choice} onChange={(e) => setChoice(e.target.value as ToolApproval)}>
           {(Object.keys(APPROVAL_LABEL) as ToolApproval[]).map((k) => (
             <option key={k} value={k}>
               {APPROVAL_LABEL[k]}
@@ -774,7 +799,7 @@ function ToolSettings({
           ))}
         </NativeSelect>
         <Button type="submit" variant="outline" disabled={!draft.trim()}>
-          <Plus /> Add
+          <Plus /> {tc("add")}
         </Button>
       </form>
     </div>
@@ -805,8 +830,9 @@ interface VoiceState {
   models: VoiceModel[];
 }
 
+// "local" is a message key; the others are product names.
 const PROVIDERS: Record<VoiceState["provider"], string> = {
-  local: "Local, inside ai-os",
+  local: "providerLocal",
   openai: "OpenAI",
   azure: "Azure OpenAI",
 };
@@ -821,6 +847,8 @@ export function VoicePanel() {
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [checked, setChecked] = useState<{ ok: boolean; detail: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const t = useT(settingsSectionsMessages);
+  const tc = useT(commonMessages);
   if (!data) return null;
   const field = (name: string) => data.fields.find((f) => f.variable === name)!;
   const saved = (name: string) => (field(name).secret ? "" : (field(name).value ?? ""));
@@ -839,7 +867,7 @@ export function VoicePanel() {
     try {
       replace(await api<VoiceState>("PUT", "/api/settings/voice", { values: changes }));
       setDraft({});
-      toast.success("Saved. The next recording uses it.");
+      toast.success(t("voiceSaved"));
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -862,7 +890,7 @@ export function VoicePanel() {
     }
   };
   const remove = async (name: string) => {
-    if (!confirm(`Delete the model ${name}? It can be downloaded again.`)) return;
+    if (!confirm(t("deleteModel", { name }))) return;
     try {
       replace(await api<VoiceState>("DELETE", `/api/settings/voice/models/${name}`));
     } catch (e) {
@@ -871,7 +899,13 @@ export function VoicePanel() {
   };
 
   const source = (f: VoiceField) =>
-    f.source === "variable" ? <Badge variant="success">set</Badge> : f.source === "environment" ? <Badge variant="warning">from the environment</Badge> : <Badge variant="secondary">not set</Badge>;
+    f.source === "variable" ? (
+      <Badge variant="success">{t("sourceSet")}</Badge>
+    ) : f.source === "environment" ? (
+      <Badge variant="warning">{t("sourceEnvironment")}</Badge>
+    ) : (
+      <Badge variant="secondary">{t("sourceNotSet")}</Badge>
+    );
   const text = (name: string, label: string, placeholder: string, hint?: ReactNode, className = "font-mono") => {
     const f = field(name);
     return (
@@ -883,7 +917,7 @@ export function VoicePanel() {
           type={f.secret ? "password" : "text"}
           autoComplete="off"
           className={className}
-          placeholder={f.secret ? (f.source === "variable" ? "Set. Leave empty to keep it; type to replace it." : f.source === "environment" ? "Taken from the environment. Type to set it here instead." : placeholder) : placeholder}
+          placeholder={f.secret ? (f.source === "variable" ? t("placeholderSet") : f.source === "environment" ? t("placeholderEnvironment") : placeholder) : placeholder}
           value={current(name)}
           onChange={(e) => set(name, e.target.value)}
         />
@@ -894,46 +928,46 @@ export function VoicePanel() {
 
   return (
     <SectionCard
-      title="Voice"
-      description="Speech to text, for voice notes in Slack and Teams, the microphone in the chats and the voice page. Applies to the next recording, no restart needed."
+      title={t("voiceTitle")}
+      description={t("voiceDescription")}
       dirty={dirty}
       onSave={() => void save()}
     >
       <Label>
         <span className="flex items-center gap-2">
-          Service <code className="text-xs font-normal text-muted-foreground">AIOS_TRANSCRIBE_PROVIDER</code> {source(field("AIOS_TRANSCRIBE_PROVIDER"))}
+          {t("service")} <code className="text-xs font-normal text-muted-foreground">AIOS_TRANSCRIBE_PROVIDER</code> {source(field("AIOS_TRANSCRIBE_PROVIDER"))}
         </span>
         <NativeSelect className="w-64" value={provider} onChange={(e) => set("AIOS_TRANSCRIBE_PROVIDER", e.target.value)}>
           {(Object.keys(PROVIDERS) as VoiceState["provider"][]).map((p) => (
             <option key={p} value={p}>
-              {PROVIDERS[p]}
+              {p === "local" ? t("providerLocal") : PROVIDERS[p]}
             </option>
           ))}
         </NativeSelect>
         <Hint>
           {provider === "local"
-            ? "A Whisper model runs inside ai-os: no recording leaves it and nothing is billed, but it takes the CPU while it writes. The model is not part of ai-os: download it below."
+            ? t("hintLocal")
             : provider === "openai"
-              ? "Recordings go to OpenAI and are billed to the key's account."
-              : "Recordings go to a transcription model deployed in your own Azure account (whisper or gpt-4o-transcribe), billed on the Azure invoice."}
+              ? t("hintOpenai")
+              : t("hintAzure")}
         </Hint>
       </Label>
 
       {provider === "local" ? (
         <div className="space-y-2">
-          <div className="text-sm font-medium">Model</div>
+          <div className="text-sm font-medium">{t("model")}</div>
           <div className="divide-y rounded-lg border">
             {data.models.map((m) => (
               <div key={m.name} className="flex flex-wrap items-center gap-3 px-3 py-2">
-                <input type="radio" name="voice-model" aria-label={`Use ${m.name}`} checked={localModel === m.name} onChange={() => set("AIOS_TRANSCRIBE_LOCAL_MODEL", m.name)} />
+                <input type="radio" name="voice-model" aria-label={t("useModel", { name: m.name })} checked={localModel === m.name} onChange={() => set("AIOS_TRANSCRIBE_LOCAL_MODEL", m.name)} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 text-sm font-medium">
                     <span className="font-mono">{m.name}</span>
-                    {m.state === "ready" ? <Badge variant="success">downloaded</Badge> : m.state === "failed" ? <Badge variant="destructive">failed</Badge> : null}
+                    {m.state === "ready" ? <Badge variant="success">{t("downloaded")}</Badge> : m.state === "failed" ? <Badge variant="destructive">{t("failed")}</Badge> : null}
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    {m.note}, about {m.size_mb >= 1000 ? `${(m.size_mb / 1000).toFixed(1)} GB` : `${m.size_mb} MB`}
-                    {m.state === "downloading" ? ` · downloading, ${m.downloaded_mb} MB so far` : ""}
+                    {t("modelSize", { note: m.note, size: m.size_mb >= 1000 ? `${(m.size_mb / 1000).toFixed(1)} GB` : `${m.size_mb} MB` })}
+                    {m.state === "downloading" ? t("downloadingSoFar", { mb: m.downloaded_mb }) : ""}
                     {m.error ? ` · ${m.error}` : ""}
                   </div>
                 </div>
@@ -941,47 +975,47 @@ export function VoicePanel() {
                   <Loader2 className="size-4 animate-spin text-muted-foreground" />
                 ) : m.state === "ready" ? (
                   <Button size="sm" variant="outline" onClick={() => void remove(m.name)}>
-                    <Trash2 /> Delete
+                    <Trash2 /> {tc("delete")}
                   </Button>
                 ) : (
                   <Button size="sm" variant="outline" onClick={() => void download(m.name)}>
-                    <Download /> Download
+                    <Download /> {t("download")}
                   </Button>
                 )}
               </div>
             ))}
           </div>
-          <Hint>Kept in the data dir (models/whisper), left out of backups. Only the chosen one is used; the others can be deleted.</Hint>
+          <Hint>{t("modelsHint")}</Hint>
         </div>
       ) : null}
 
       {provider === "openai" ? (
         <>
-          {text("OPENAI_API_KEY", "OpenAI API key", "sk-…", "platform.openai.com → API keys.")}
-          {text("AIOS_TRANSCRIBE_OPENAI_MODEL", "Model", "whisper-1", "whisper-1, gpt-4o-transcribe or gpt-4o-mini-transcribe. Empty: whisper-1.", "w-72 font-mono")}
+          {text("OPENAI_API_KEY", t("openaiKey"), "sk-…", t("openaiKeyHint"))}
+          {text("AIOS_TRANSCRIBE_OPENAI_MODEL", t("model"), "whisper-1", t("openaiModelHint"), "w-72 font-mono")}
         </>
       ) : null}
 
       {provider === "azure" ? (
         <>
-          {text("AZURE_OPENAI_ENDPOINT", "Endpoint", "https://<resource>.openai.azure.com", "The resource's endpoint, from the Azure portal (Keys and Endpoint).")}
-          {text("AZURE_OPENAI_API_KEY", "Key", "Key 1 or Key 2 of the resource")}
-          {text("AIOS_TRANSCRIBE_AZURE_DEPLOYMENT", "Deployment", "e.g. whisper", "The name you gave the deployment of whisper or gpt-4o-transcribe.", "w-72 font-mono")}
+          {text("AZURE_OPENAI_ENDPOINT", t("endpoint"), "https://<resource>.openai.azure.com", t("endpointHint"))}
+          {text("AZURE_OPENAI_API_KEY", t("key"), t("keyPlaceholder"))}
+          {text("AIOS_TRANSCRIBE_AZURE_DEPLOYMENT", t("deployment"), t("deploymentPlaceholder"), t("deploymentHint"), "w-72 font-mono")}
         </>
       ) : null}
 
-      {text("AIOS_TRANSCRIBE_LANGUAGE", "Language", "e.g. de", "Two letters (de, en, fr…). Empty: the model finds out itself, which sometimes guesses wrong on short notes.", "w-40 font-mono")}
+      {text("AIOS_TRANSCRIBE_LANGUAGE", t("language"), t("languagePlaceholder"), t("languageVoiceHint"), "w-40 font-mono")}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" onClick={check} disabled={busy || dirty} title={dirty ? "Save first" : undefined}>
-          {busy ? <Loader2 className="animate-spin" /> : <PlugZap />} Test
+        <Button variant="outline" onClick={check} disabled={busy || dirty} title={dirty ? t("saveFirst") : undefined}>
+          {busy ? <Loader2 className="animate-spin" /> : <PlugZap />} {t("test")}
         </Button>
         {checked ? (
           <span className={cn("flex items-center gap-1.5 text-sm", checked.ok ? "text-success" : "text-destructive")}>
             {checked.ok ? <CheckCircle2 className="size-4" /> : <XCircle className="size-4" />} {checked.detail}
           </span>
         ) : (
-          <span className="text-sm text-muted-foreground">{dirty ? "Save, then test." : data.available ? "Ready." : "Not ready yet."}</span>
+          <span className="text-sm text-muted-foreground">{dirty ? t("saveThenTest") : data.available ? t("ready") : t("notReady")}</span>
         )}
       </div>
     </SectionCard>
@@ -990,34 +1024,33 @@ export function VoicePanel() {
 
 // ─── Data permissions ────────────────────────────────────────────────────────────
 
-const ACCESS: Record<string, string> = { none: "No access", read: "Read", ask: "Read, write after a yes", write: "Read and write" };
-const COLLECTION_HINT: Record<string, string> = {
-  users: "people ai-os knows, their accounts and notes",
-  groups: "groups and their rights",
-  conversations: "chats and their messages",
-  approvals: "questions asked and answered",
-  memories: "what agents keep for later",
-  triggers: "runs started on time or by webhook",
+const ACCESS: Record<string, SectionsKey> = { none: "accessNone", read: "accessRead", ask: "accessAsk", write: "accessWrite" };
+const COLLECTION_HINT: Record<string, SectionsKey> = {
+  users: "collectionUsers",
+  groups: "collectionGroups",
+  conversations: "collectionConversations",
+  approvals: "collectionApprovals",
+  memories: "collectionMemories",
+  triggers: "collectionTriggers",
 };
 
 /** One setting per collection of stored data (`data:<name>`), as in aios.yaml: a
  * collection it does not name is No access for every agent. */
 function DataSettings({ value, defaults, onChange }: { value: Record<string, string>; defaults: Record<string, string>; onChange: (v: Record<string, string>) => void }) {
+  const t = useT(settingsSectionsMessages);
   return (
     <div className="space-y-2">
-      <div className="text-sm font-medium">Data</div>
-      <Hint>
-        How far agents reach into ai-os's own data through the data tools: the default every agent has, unless its own page gives it less. Agents, skills, connectors and variables are never reachable: an agent that could change those could grant itself anything.
-      </Hint>
+      <div className="text-sm font-medium">{t("data")}</div>
+      <Hint>{t("dataHint")}</Hint>
       <div className="divide-y rounded-lg border">
         {Object.keys(defaults).map((name) => (
           <div key={name} className="flex flex-wrap items-center gap-3 px-3 py-2">
             <div className="min-w-0 flex-1">
               <div className="text-sm font-medium">{name}</div>
-              <div className="text-xs text-muted-foreground">{COLLECTION_HINT[name] ?? ""}</div>
+              <div className="text-xs text-muted-foreground">{COLLECTION_HINT[name] ? t(COLLECTION_HINT[name]) : ""}</div>
             </div>
             <NativeSelect
-              aria-label={`Data access to ${name}`}
+              aria-label={t("dataAccessTo", { name })}
               className="w-auto min-w-44"
               value={value[name] && value[name] !== "none" ? value[name] : ""}
               onChange={(e) => {
@@ -1027,12 +1060,12 @@ function DataSettings({ value, defaults, onChange }: { value: Record<string, str
                 onChange(next);
               }}
             >
-              <option value="">{ACCESS.none}</option>
+              <option value="">{t(ACCESS.none)}</option>
               {Object.entries(ACCESS)
                 .filter(([k]) => k !== "none")
                 .map(([k, label]) => (
                   <option key={k} value={k}>
-                    {label}
+                    {t(label)}
                   </option>
                 ))}
             </NativeSelect>

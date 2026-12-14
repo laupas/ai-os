@@ -3,6 +3,7 @@ import logging
 from aios.channels.voice_note_download import VoiceNoteDownload
 from aios.conversations.attachment import Attachment
 from aios.conversations.inbound_message import InboundMessage
+from aios.entities.users.language import Language
 from aios.transcription.transcriber import Transcriber
 from aios.users.voice_gate import VoiceGate
 
@@ -30,6 +31,10 @@ class TeamsVoiceNotes:
         """Whether its sender may have a voice note transcribed (`VoiceGate`)."""
         return self._gate.allows(message.sender)
 
+    def language(self, message: InboundMessage) -> Language:
+        """The sender's language, for what is said back about their voice note."""
+        return self._gate.language_of(message.sender)
+
     def may_be_told(self, message: InboundMessage) -> bool:
         """Whether to tell the sender why their voice note was not listened to."""
         return self._gate.may_be_told(message.sender)
@@ -45,6 +50,7 @@ class TeamsVoiceNotes:
         if audio is None or audio.url is None or not self._transcriber.is_available():
             return message, None
         data = await self._download.fetch(audio.url)
-        transcript = await self._transcriber.transcribe(data, audio.name)
+        language = self._gate.chosen_language_of(message.sender)
+        transcript = await self._transcriber.transcribe(data, audio.name, language)
         text = f"{message.text}\n{transcript}".strip()
         return message.model_copy(update={"text": text}), transcript

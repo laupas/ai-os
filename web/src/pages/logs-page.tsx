@@ -7,11 +7,16 @@ import { NativeSelect } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { logsPageMessages } from "@/i18n/messages/logs-page";
 
 const tone = (line: string) =>
   / (ERROR|CRITICAL) /.test(line) ? "text-destructive" : / WARNING /.test(line) ? "text-warning" : "";
 
 export function LogsPage() {
+  const t = useT(logsPageMessages);
+  const tc = useT(commonMessages);
   const [level, setLevel] = useState("WARNING");
   const [hours, setHours] = useState("24");
   const [follow, setFollow] = useState(false);
@@ -23,7 +28,7 @@ export function LogsPage() {
   return (
     <Page className="max-w-6xl">
       <PageHeader
-        title="Logs"
+        title={t("title")}
         actions={
           <>
             <NativeSelect className="w-32" value={level} onChange={(e) => setLevel(e.target.value)}>
@@ -34,14 +39,14 @@ export function LogsPage() {
             <NativeSelect className="w-32" value={hours} onChange={(e) => setHours(e.target.value)}>
               {[1, 6, 24, 72, 168].map((h) => (
                 <option key={h} value={h}>
-                  last {h} h
+                  {t("lastHours", { hours: h })}
                 </option>
               ))}
             </NativeSelect>
             <label className="flex items-center gap-2 text-sm">
-              <Switch checked={follow} onCheckedChange={setFollow} /> follow
+              <Switch checked={follow} onCheckedChange={setFollow} /> {t("follow")}
             </label>
-            <Button variant="outline" size="icon" onClick={() => refetch()} aria-label="Reload">
+            <Button variant="outline" size="icon" onClick={() => refetch()} aria-label={t("reload")}>
               <RefreshCw className={cn(isFetching && "animate-spin")} />
             </Button>
           </>
@@ -56,8 +61,8 @@ export function LogsPage() {
               </div>
             ))
           : data
-            ? "Nothing at this level."
-            : "Loading…"}
+            ? t("nothing")
+            : tc("loading")}
       </pre>
     </Page>
   );

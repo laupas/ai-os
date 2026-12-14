@@ -1,0 +1,32 @@
+import type { Translation } from "@/i18n/i18n";
+import type { agentHelpMessages } from "@/i18n/messages/agent-help";
+
+export default {
+  page1: "Chaque message va d'abord à l'orchestrateur. Il répond lui-même aux choses simples et confie le reste aux agents activés avec son outil Task, en les choisissant d'après leurs descriptions.",
+  page2: "Un agent ne voit que ce que l'orchestrateur lui transmet, jamais la conversation elle-même, et ne peut utiliser que les outils, compétences, connecteurs et données accordés sur sa page.",
+  page3: "Un déclencheur ou un chat intégré peut nommer un agent ; celui-ci répond alors seul, avec ses seules autorisations.",
+  description1: "L'orchestrateur lit ceci pour décider quand confier du travail à l'agent : dites à quoi il sert et donnez quelques exemples de demandes, p. ex. \"À utiliser pour 'qu'y a-t-il dans mon agenda', 'déplace mon rendez-vous de 15 h'\".",
+  description2: "Deux agents aux descriptions qui se recoupent font du choix une devinette.",
+  model1: "Par défaut utilise le modèle par défaut de Paramètres → Agents.",
+  model2: "haiku est rapide et bon marché pour les recherches simples, sonnet le choix habituel, opus pour les raisonnements difficiles. Un modèle plus grand coûte plus par tour ; Utilisation montre ce que chaque agent dépense.",
+  enabled1: "Un agent désactivé n'est pas proposé à l'orchestrateur, et un déclencheur ou un chat intégré qui le nomme échoue jusqu'à ce qu'il soit réactivé. Ses paramètres sont conservés. Les agents fixes font partie d'ai-os et sont toujours activés.",
+  builtin1: "Les outils fournis avec Claude lui-même : chercher et lire sur le web, lire et écrire des fichiers dans les dossiers que Paramètres → Fichiers autorise (aucun par défaut), une liste de tâches, et pour l'orchestrateur Task, qui confie du travail à d'autres agents.",
+  builtin2: "Bash n'est proposé qu'aux agents qui tournent sur un runner, jamais dans ai-os. Paramètres → Agents définit quels outils un agent peut recevoir.",
+  builtin3: "À côté de chaque outil coché, vous choisissez si un appel demande d'abord à une personne : Par défaut suit Paramètres → Autorisations.",
+  skills1: "Une compétence est un ensemble d'instructions, parfois avec des fichiers, que l'agent charge quand une tâche y correspond, p. ex. comment rédiger un rapport dans votre format.",
+  skills2: "Les compétences se gèrent sur la page Compétences ; cochez celles que cet agent peut utiliser.",
+  connectors1: "Les connecteurs relient ai-os à d'autres services (mail, agenda, domotique) et donnent leurs outils à l'agent.",
+  connectors2: "\"tous les outils\" accorde aussi les outils qu'un connecteur ajoute plus tard ; \"seulement ceux-ci\" est plus sûr pour les connecteurs qui peuvent modifier ou envoyer des choses.",
+  connectors3: "Un connecteur par utilisateur ne fonctionne que pour les personnes qui s'y sont connectées sous Connecteurs ; pour les autres, l'agent s'en passe.",
+  connectors4: "Le connecteur {aios} contient les outils propres à ai-os : messages, questions à une personne, artefacts, journaux, recherche dans les conversations.",
+  data1: "Les données stockées d'ai-os (utilisateurs, mémoires, déclencheurs, …) sont lues et écrites avec les outils de données, que chaque agent possède. Ceci décide, par collection, ce qu'ils peuvent faire.",
+  data2: "Aucun accès : invisible. Lecture : consulter seulement. Demander : chaque écriture attend l'approbation d'une personne. Écriture : les écritures passent sans demander, sauf si la collection demande toujours.",
+  data3: "Les collections marquées comme possédées ne montrent jamais que les documents de l'utilisateur actuel et ceux partagés avec lui.",
+  available1: "Qui peut parler directement à cet agent, ou le faire utiliser par l'orchestrateur dans ses propres tours. Choisissez des groupes, des équipes, ou tout le monde.",
+  available2: "Rien de choisi signifie administrateurs seulement. Les administrateurs peuvent toujours utiliser tous les agents.",
+  runsOn1: "Un runner est un petit programme sur un autre ordinateur (p. ex. votre portable) qui se connecte à ai-os et y exécute des tours d'agent, avec accès à cet ordinateur.",
+  runsOn2: "L'agent n'a alors pas de sous-agents. Ses connecteurs continuent de tourner dans ai-os et lui sont relayés, si bien que leurs secrets restent dans ai-os ; ai-os décide et approuve toujours chaque appel d'outil.",
+  prompt1: "Les instructions de l'agent : son rôle, sa façon de travailler, ce qu'il doit éviter et comment répondre. Écrivez-les pour quelqu'un qui ne sait rien de cette conversation.",
+  prompt2: "{agents} est remplacé par la liste des agents activés.",
+  prompt3: "Seul l'agent qui répond en premier à un tour (l'orchestrateur, ou l'agent qu'un déclencheur ou une intégration nomme) reçoit les préférences mémorisées de l'utilisateur ; les agents auxquels il délègue, non.",
+} satisfies Translation<typeof agentHelpMessages>;

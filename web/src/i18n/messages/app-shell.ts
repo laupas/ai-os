@@ -1,0 +1,30 @@
+import { defineMessages } from "@/i18n/i18n";
+
+/** English, the source. The other languages are in ./<language>/app-shell.ts. */
+export const appShellMessages = defineMessages("app-shell", {
+  groupWork: "Work",
+  groupBuild: "Build",
+  groupOperate: "Operate",
+  navChat: "Chat",
+  navVoice: "Voice",
+  navApprovals: "Approvals",
+  navMemories: "Memories",
+  navWorkflows: "Workflows",
+  navAgents: "Agents",
+  navSkills: "Skills",
+  navConnectors: "Connectors",
+  navTriggers: "Triggers",
+  navStore: "Store",
+  navVariables: "Variables",
+  navUsage: "Usage",
+  navAudit: "Audit",
+  navLogs: "Logs",
+  navHealth: "Health",
+  navSettings: "Settings",
+  branchTitle: "The configuration branch ai-os runs: {branch}",
+  main: "Main",
+  more: "More",
+  goTo: "Go to a page, agent or conversation",
+  goToShortcut: "Go to a page, agent or conversation ({shortcut})",
+  account: "Account",
+});

@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { Toaster } from "sonner";
 import { App } from "./App";
 import { ViewportDebug } from "./components/viewport-debug";
+import { language, loadLanguage } from "@/i18n/i18n";
 import { ConfirmProvider } from "./lib/confirm";
 import { applyTheme } from "./lib/theme";
 import "./index.css";
@@ -46,14 +47,17 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1 } },
 });
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <ConfirmProvider>
-        <App />
-        <ViewportDebug />
-        <Toaster position="top-center" richColors closeButton />
-      </ConfirmProvider>
-    </QueryClientProvider>
-  </StrictMode>,
+// The language's texts first, so the page does not open in English and then switch.
+void loadLanguage(language()).then(() =>
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <ConfirmProvider>
+          <App />
+          <ViewportDebug />
+          <Toaster position="top-center" richColors closeButton />
+        </ConfirmProvider>
+      </QueryClientProvider>
+    </StrictMode>,
+  ),
 );

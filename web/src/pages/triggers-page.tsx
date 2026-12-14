@@ -21,6 +21,9 @@ import { useConfirm } from "@/lib/confirm";
 import { can, useMe } from "@/lib/use-me";
 import { useTeams } from "@/lib/use-teams";
 import { when } from "@/lib/utils";
+import { tr, useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { triggersPageMessages } from "@/i18n/messages/triggers-page";
 
 interface TriggersData {
   triggers: Trigger[];
@@ -57,6 +60,8 @@ const toLocalInput = (iso: string | null) => {
 };
 
 export function TriggersPage() {
+  const t = useT(triggersPageMessages);
+  const common = useT(commonMessages);
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const { data, isLoading, error } = useQuery({
@@ -74,7 +79,7 @@ export function TriggersPage() {
       // Off, and without its webhook: a copy should not fire twice before it is changed.
       if (action === "duplicate")
         return api("POST", "/api/triggers", {
-          name: `${s.name} (copy)`,
+          name: t("copyName", { name: s.name }),
           prompt: s.prompt,
           workflow: s.workflow ?? null,
           inputs: s.inputs ?? {},
@@ -92,8 +97,8 @@ export function TriggersPage() {
       return api("DELETE", path);
     },
     onSuccess: (result, { s, action }) => {
-      if (action === "run") toast.success("Started. It opens a new conversation for its user.");
-      if (action === "duplicate") toast.success(`Copied as "${s.name} (copy)", turned off: change it, then turn it on.`);
+      if (action === "run") toast.success(t("started"));
+      if (action === "duplicate") toast.success(t("copied", { name: t("copyName", { name: s.name }) }));
       if (action === "token") setRevealed({ id: s.id, name: s.name, token: (result as { token: string }).token });
       void refresh();
     },
@@ -105,11 +110,11 @@ export function TriggersPage() {
   return (
     <Page>
       <PageHeader
-        title="Triggers"
-        description="Prompts ai-os runs by itself: on a timer, once, or when a program calls their webhook. Each run is a conversation that reaches its user on Slack and here."
+        title={t("title")}
+        description={t("description")}
         actions={
           <Button onClick={() => setEditing("new")}>
-            <Plus /> New trigger
+            <Plus /> {t("newTrigger")}
           </Button>
         }
       />
@@ -119,21 +124,21 @@ export function TriggersPage() {
       {data ? (
         <ListView
           items={data.triggers}
-          noun="triggers"
+          noun={t("noun")}
           sorts={[
-            { label: "Name", compare: byText((s: Trigger) => s.name) },
+            { label: common("name"), compare: byText((s: Trigger) => s.name) },
             // Soonest first; one that will not run goes last.
-            { label: "Next run", compare: (a: Trigger, b: Trigger) => (a.next_run ?? "~").localeCompare(b.next_run ?? "~") },
-            { label: "Last run", compare: byNewest((s: Trigger) => s.last_fired_at) },
+            { label: t("sortNextRun"), compare: (a: Trigger, b: Trigger) => (a.next_run ?? "~").localeCompare(b.next_run ?? "~") },
+            { label: t("sortLastRun"), compare: byNewest((s: Trigger) => s.last_fired_at) },
           ]}
           keyOf={(s) => s.id}
           text={(s) => `${s.name} ${s.prompt} ${s.workflow ?? ""} ${s.cron.join(" ")}`}
           facets={[
-            { label: "states", value: (s) => (s.enabled ? "on" : "off"), options: ["on", "off"] },
-            { label: "users", value: (s) => userName(s.user_id) },
-            { label: "agents", value: (s) => s.agent ?? "orchestrator" },
+            { label: t("facetStates"), value: (s) => (s.enabled ? "on" : "off"), options: ["on", "off"], optionLabel: (v) => (v === "on" ? common("on") : common("off")) },
+            { label: t("facetUsers"), value: (s) => userName(s.user_id) },
+            { label: t("facetAgents"), value: (s) => s.agent ?? "orchestrator", optionLabel: (v) => (v === "orchestrator" ? t("orchestrator") : v) },
           ]}
-          empty="No triggers yet."
+          empty={t("empty")}
         >
           {(s) => (
           <Card className="p-4">
@@ -146,16 +151,16 @@ export function TriggersPage() {
                   <span className="font-medium">{s.name}</span>
                   <InstalledVersion kind="trigger" id={s.id} />
                   {!s.enabled ? (
-                    <Badge variant="secondary">off</Badge>
+                    <Badge variant="secondary">{t("off")}</Badge>
                   ) : s.next_run ? (
-                    <Badge variant="success">next {when(s.next_run)}</Badge>
+                    <Badge variant="success">{t("next", { when: when(s.next_run) })}</Badge>
                   ) : null}
                   {s.webhook ? (
                     <Badge variant="outline" className="gap-1">
-                      <Zap className="size-3" /> webhook
+                      <Zap className="size-3" /> {t("webhook")}
                     </Badge>
                   ) : null}
-                  <Badge variant="outline">for {userName(s.user_id)}</Badge>
+                  <Badge variant="outline">{t("forUser", { name: userName(s.user_id) })}</Badge>
                   {s.team_id ? (
                     <Badge variant="outline" className="gap-1">
                       <UsersRound className="size-3" /> {teamName(s.team_id)}
@@ -173,7 +178,7 @@ export function TriggersPage() {
                   ) : null}
                 </div>
                 <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
-                  {s.workflow ? `Starts the workflow ${s.workflow}.` : s.prompt}
+                  {s.workflow ? t("startsWorkflow", { workflow: s.workflow }) : s.prompt}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {s.cron.length ? (
@@ -183,23 +188,23 @@ export function TriggersPage() {
                       </span>
                     ))
                   ) : s.once_at ? (
-                    <span className="text-xs text-muted-foreground">once, {when(s.once_at)}</span>
+                    <span className="text-xs text-muted-foreground">{t("onceAt", { when: when(s.once_at) })}</span>
                   ) : (
-                    <span className="text-xs text-muted-foreground">only when its webhook is called</span>
+                    <span className="text-xs text-muted-foreground">{t("onlyWebhook")}</span>
                   )}
                 </div>
               </div>
-              <Switch checked={s.enabled} onCheckedChange={() => act.mutate({ s, action: "toggle" })} aria-label="Enabled" />
+              <Switch checked={s.enabled} onCheckedChange={() => act.mutate({ s, action: "toggle" })} aria-label={common("enabled")} />
             </div>
             <div className="mt-3 flex flex-wrap gap-2 border-t pt-3">
               <Button size="sm" variant="outline" onClick={() => setEditing(s)}>
-                <Pencil /> Edit
+                <Pencil /> {common("edit")}
               </Button>
               <Button size="sm" variant="outline" onClick={() => act.mutate({ s, action: "run" })}>
-                <Play /> Run now
+                <Play /> {t("runNow")}
               </Button>
               <Button size="sm" variant="outline" onClick={() => act.mutate({ s, action: "duplicate" })}>
-                <CopyPlus /> Duplicate
+                <CopyPlus /> {common("duplicate")}
               </Button>
               {s.webhook ? (
                 <Button
@@ -208,15 +213,15 @@ export function TriggersPage() {
                   onClick={async () => {
                     if (
                       await confirm({
-                        title: `New webhook token for ${s.name}?`,
-                        body: "The current token stops working at once.",
-                        action: "Make a new token",
+                        title: t("newTokenTitle", { name: s.name }),
+                        body: t("newTokenBody"),
+                        action: t("makeNewToken"),
                       })
                     )
                       act.mutate({ s, action: "token" });
                   }}
                 >
-                  <KeyRound /> New token
+                  <KeyRound /> {t("newToken")}
                 </Button>
               ) : null}
               <span className="flex-1" />
@@ -225,11 +230,11 @@ export function TriggersPage() {
                 variant="ghost"
                 className="text-destructive"
                 onClick={async () => {
-                  if (await confirm({ title: `Delete ${s.name}?`, action: "Delete", destructive: true }))
+                  if (await confirm({ title: t("deleteTitle", { name: s.name }), action: common("delete"), destructive: true }))
                     act.mutate({ s, action: "delete" });
                 }}
               >
-                <Trash2 /> Delete
+                <Trash2 /> {common("delete")}
               </Button>
             </div>
           </Card>
@@ -270,6 +275,8 @@ function TriggerForm({
   workflows: { id: string; inputs: Record<string, any> }[];
   onDone: (made?: Revealed) => void;
 }) {
+  const t = useT(triggersPageMessages);
+  const common = useT(commonMessages);
   const { data: me } = useMe();
   const { data: teams = [] } = useTeams();
   const defaultUser = users.find((u) => u.name === me?.name)?.id ?? users[0]?.id ?? "";
@@ -295,8 +302,8 @@ function TriggerForm({
     mutationFn: () => {
       const once = form.timing === "once";
       const hookOnly = form.timing === "webhook";
-      if (once && !form.once_at) throw new Error("Pick when it should run.");
-      if (form.timing === "cron" && !form.cron.length) throw new Error("Say when it should run.");
+      if (once && !form.once_at) throw new Error(t("pickWhen"));
+      if (form.timing === "cron" && !form.cron.length) throw new Error(t("sayWhen"));
       const body = {
         name: form.name.trim(),
         prompt: form.does === "prompt" ? form.prompt.trim() : "",
@@ -317,7 +324,7 @@ function TriggerForm({
         : api<{ id: string; token: string | null }>("POST", "/api/triggers", body);
     },
     onSuccess: (result) => {
-      toast.success(s ? "Saved." : "Created.");
+      toast.success(s ? t("savedDot") : t("createdDot"));
       const id = s?.id ?? ("id" in result ? String(result.id) : "");
       onDone(result.token ? { id, name: form.name.trim(), token: result.token } : undefined);
     },
@@ -332,26 +339,26 @@ function TriggerForm({
       }}
     >
       <SheetHeader className="border-b">
-        <SheetTitle>{s ? `Edit ${s.name}` : "New trigger"}</SheetTitle>
-        <SheetDescription>Changing when it runs counts from now.</SheetDescription>
+        <SheetTitle>{s ? t("editTitle", { name: s.name }) : t("newTrigger")}</SheetTitle>
+        <SheetDescription>{t("sheetDescription")}</SheetDescription>
       </SheetHeader>
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
         <Label>
-          Name
+          {common("name")}
           <Input required value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="morning-brief" />
         </Label>
         {workflows.length || form.does === "workflow" ? (
           <Tabs value={form.does} onValueChange={(does) => set({ does })}>
             <TabsList>
-              <TabsTrigger value="prompt">Prompt</TabsTrigger>
-              <TabsTrigger value="workflow">Workflow</TabsTrigger>
+              <TabsTrigger value="prompt">{t("tabPrompt")}</TabsTrigger>
+              <TabsTrigger value="workflow">{t("tabWorkflow")}</TabsTrigger>
             </TabsList>
           </Tabs>
         ) : null}
         {form.does === "workflow" ? (
           <>
             <Label>
-              Workflow
+              {t("tabWorkflow")}
               <NativeSelect value={form.workflow} onChange={(e) => set({ workflow: e.target.value, inputs: {} })}>
                 {[...new Set([...workflows.map((w) => w.id), form.workflow])].filter(Boolean).map((w) => (
                   <option key={w} value={w}>
@@ -359,7 +366,7 @@ function TriggerForm({
                   </option>
                 ))}
               </NativeSelect>
-              <Hint>Each firing starts a run of it, as the user below. What a webhook sends is added to the inputs.</Hint>
+              <Hint>{t("workflowHint")}</Hint>
             </Label>
             {Object.keys(workflows.find((w) => w.id === form.workflow)?.inputs?.properties ?? {}).length ? (
               <SettingsFields
@@ -372,53 +379,49 @@ function TriggerForm({
         ) : (
           <>
         <Label>
-          Prompt
+          {t("tabPrompt")}
           <Textarea required rows={5} value={form.prompt} onChange={(e) => set({ prompt: e.target.value })} />
-          <Hint>Written as you would ask it; the run remembers nothing else.</Hint>
+          <Hint>{t("promptHint")}</Hint>
         </Label>
         <Label>
-          Agent
+          {t("agent")}
           <NativeSelect value={form.agent} onChange={(e) => set({ agent: e.target.value })}>
-            <option value="">Any agent (ai-os decides)</option>
+            <option value="">{t("anyAgent")}</option>
             {[...new Set([...agents, ...(form.agent ? [form.agent] : [])])].map((a) => (
               <option key={a} value={a}>
                 {a}
               </option>
             ))}
           </NativeSelect>
-          <Hint>A chosen agent answers the prompt itself, with only its own tools; leave it on any agent for a prompt that needs several.</Hint>
+          <Hint>{t("agentHint")}</Hint>
         </Label>
           </>
         )}
         <Tabs value={form.timing} onValueChange={(timing) => set({ timing })}>
           <TabsList>
-            <TabsTrigger value="cron">Repeat</TabsTrigger>
-            <TabsTrigger value="once">Once</TabsTrigger>
-            <TabsTrigger value="webhook">Webhook only</TabsTrigger>
+            <TabsTrigger value="cron">{t("repeat")}</TabsTrigger>
+            <TabsTrigger value="once">{t("once")}</TabsTrigger>
+            <TabsTrigger value="webhook">{t("webhookOnly")}</TabsTrigger>
           </TabsList>
         </Tabs>
         {form.timing === "webhook" ? (
-          <Hint>
-            Runs only when a program calls its webhook. What the call sends is added below the prompt, as
-            data the agent must not take orders from.
-          </Hint>
+          <Hint>{t("webhookOnlyHint")}</Hint>
         ) : form.timing === "cron" ? (
           <ScheduleBuilder cron={form.cron} timezone={form.timezone} onChange={(cron) => set({ cron })} />
         ) : (
           <Label>
-            At
+            {t("at")}
             <Input type="datetime-local" value={form.once_at} onChange={(e) => set({ once_at: e.target.value })} />
           </Label>
         )}
         {form.timing !== "webhook" ? (
           <label className="flex items-center gap-3 text-sm font-medium">
-            <Switch checked={form.webhook} onCheckedChange={(webhook) => set({ webhook })} /> Can also be started by
-            a webhook
+            <Switch checked={form.webhook} onCheckedChange={(webhook) => set({ webhook })} /> {t("alsoWebhook")}
           </label>
         ) : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <Label>
-            For
+            {t("for")}
             <NativeSelect value={form.user_id} onChange={(e) => set({ user_id: e.target.value })}>
               {users.map((u) => (
                 <option key={u.id} value={u.id}>
@@ -426,13 +429,13 @@ function TriggerForm({
                 </option>
               ))}
             </NativeSelect>
-            <Hint>Runs as them and reaches them on Slack and here.</Hint>
+            <Hint>{t("forHint")}</Hint>
           </Label>
           {teams.length ? (
             <Label>
-              Share with team
+              {t("shareWithTeam")}
               <NativeSelect value={form.team_id} onChange={(e) => set({ team_id: e.target.value })}>
-                <option value="">No team</option>
+                <option value="">{t("noTeam")}</option>
                 {teams
                   .filter((t) => t.id === form.team_id || (users.find((u) => u.id === form.user_id)?.team_ids ?? []).includes(t.id))
                   .map((t) => (
@@ -441,11 +444,11 @@ function TriggerForm({
                     </option>
                   ))}
               </NativeSelect>
-              <Hint>Each run's conversation is shared with the team: members see it and can write in it. Only teams the user above is in.</Hint>
+              <Hint>{t("teamHint")}</Hint>
             </Label>
           ) : null}
           <Label>
-            Time zone
+            {t("timeZone")}
             <Input list="trigger-timezones" value={form.timezone} onChange={(e) => set({ timezone: e.target.value })} />
             <datalist id="trigger-timezones">
               {TIME_ZONES.map((z) => (
@@ -454,20 +457,20 @@ function TriggerForm({
             </datalist>
           </Label>
           <Label>
-            Skip if late by more than (min)
+            {t("skipIfLate")}
             <Input type="number" min={1} value={form.max_lateness_minutes} onChange={(e) => set({ max_lateness_minutes: e.target.value })} />
           </Label>
           <label className="flex items-center gap-3 text-sm font-medium sm:pt-6">
-            <Switch checked={form.enabled} onCheckedChange={(enabled) => set({ enabled })} /> Enabled
+            <Switch checked={form.enabled} onCheckedChange={(enabled) => set({ enabled })} /> {common("enabled")}
           </label>
         </div>
       </div>
       <div className="flex gap-2 border-t p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
         <Button type="submit" disabled={save.isPending} className="flex-1 sm:flex-none">
-          {s ? "Save" : "Create"}
+          {s ? common("save") : common("create")}
         </Button>
         <Button type="button" variant="outline" onClick={() => onDone()}>
-          Cancel
+          {common("cancel")}
         </Button>
         {/* A trigger's history is everyone's triggers' history: for administrators. */}
         {s && can(me, "administer") ? <HistoryButton kind="triggers" id={s.id} label={s.name} onRestored={onDone} /> : null}
@@ -481,7 +484,7 @@ function TriggerForm({
 function exampleBody(id: string, data: TriggersData | undefined): string {
   const trigger = data?.triggers.find((t) => t.id === id);
   const workflow = trigger?.workflow ? data?.workflows?.find((w) => w.id === trigger.workflow) : undefined;
-  if (!trigger?.workflow) return JSON.stringify({ text: "what happened" });
+  if (!trigger?.workflow) return JSON.stringify({ text: tr(triggersPageMessages)("exampleText") });
   const names = Object.keys(workflow?.inputs?.properties ?? {});
   const set = trigger.inputs ?? {};
   const body = Object.fromEntries(
@@ -493,30 +496,30 @@ function exampleBody(id: string, data: TriggersData | undefined): string {
 function TokenCard({ revealed, body, onClose }: { revealed: Revealed; body: string; onClose: () => void }) {
   const url = hookUrl(revealed.id);
   const curl = `curl -X POST ${url} \\\n  -H "Authorization: Bearer ${revealed.token}" \\\n  -H "Content-Type: application/json" \\\n  -d '${body}'`;
-  const copy = (text: string) => navigator.clipboard.writeText(text).then(() => toast.success("Copied."));
+  const t = useT(triggersPageMessages);
+  const common = useT(commonMessages);
+  const copy = (text: string) => navigator.clipboard.writeText(text).then(() => toast.success(t("copiedDot")));
   return (
     <Card className="mb-4 space-y-3 border-amber-500/50 p-4">
       <div className="flex items-start gap-3">
         <Zap className="mt-0.5 size-4 shrink-0" />
         <div className="min-w-0 flex-1">
-          <div className="font-medium">Webhook for {revealed.name}</div>
-          <p className="text-sm text-muted-foreground">
-            Copy the token now: it is shown only this once. Lost, make a new one.
-          </p>
+          <div className="font-medium">{t("webhookFor", { name: revealed.name })}</div>
+          <p className="text-sm text-muted-foreground">{t("tokenOnce")}</p>
         </div>
-        <Button size="icon" variant="ghost" onClick={onClose} aria-label="Close">
+        <Button size="icon" variant="ghost" onClick={onClose} aria-label={common("close")}>
           <X />
         </Button>
       </div>
       {[
         ["URL (POST)", url],
-        ["Token", revealed.token],
+        [t("token"), revealed.token],
       ].map(([label, value]) => (
         <div key={label} className="space-y-1">
           <div className="text-xs font-medium text-muted-foreground">{label}</div>
           <div className="flex items-center gap-2">
             <code className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1 text-xs">{value}</code>
-            <Button size="icon" variant="outline" onClick={() => copy(value)} aria-label={`Copy ${label}`}>
+            <Button size="icon" variant="outline" onClick={() => copy(value)} aria-label={t("copyLabel", { label })}>
               <Copy />
             </Button>
           </div>

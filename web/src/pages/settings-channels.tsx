@@ -8,6 +8,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
+import { useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { settingsChannelsMessages } from "@/i18n/messages/settings-channels";
 import { api, type ChannelSetting, type SetupProblem, type SetupStep } from "@/lib/api";
 import { href } from "@/lib/router";
 import { cn } from "@/lib/utils";
@@ -20,18 +23,19 @@ export function ChannelsPanel() {
     queryKey: ["settings-channels"],
     queryFn: () => api<{ channels: ChannelSetting[] }>("GET", "/api/settings/channels"),
   });
+  const t = useT(settingsChannelsMessages);
   if (isLoading) return <Loading />;
   if (error || !data) return <ErrorBox error={error} />;
   return (
     <div className="max-w-3xl space-y-3">
       <p className="text-sm text-muted-foreground">
-        Where ai-os can be talked to, and where agents can send messages. Tokens and numbers are stored as Variables (a secret one
-        encrypted); a value in the environment (.env) is used when none is set here. Changes apply after a restart. Who gets a message
-        where is each user's channel account, under{" "}
-        <a className="underline" href={href("settings", "users")}>
-          Users
-        </a>
-        .
+        {t.rich("intro", {
+          users: (
+            <a className="underline" href={href("settings", "users")}>
+              {t("usersLink")}
+            </a>
+          ),
+        })}
       </p>
       {data.channels.map((c) => (
         <ChannelCard key={JSON.stringify(c)} channel={c} />
@@ -42,6 +46,8 @@ export function ChannelsPanel() {
 
 function ChannelCard({ channel: c }: { channel: ChannelSetting }) {
   const queryClient = useQueryClient();
+  const t = useT(settingsChannelsMessages);
+  const tc = useT(commonMessages);
   const initialValues = () => Object.fromEntries(c.fields.filter((f) => !f.secret && f.source === "variable").map((f) => [f.variable, f.value ?? ""]));
   const [enabled, setEnabled] = useState(c.enabled);
   const [values, setValues] = useState<Record<string, string>>(initialValues);
@@ -61,7 +67,7 @@ function ChannelCard({ channel: c }: { channel: ChannelSetting }) {
       queryClient.setQueryData(["settings-channels"], state);
       void queryClient.invalidateQueries({ queryKey: ["restart-needed"] });
       void queryClient.invalidateQueries({ queryKey: ["settings"] });
-      toast.success(`${c.title} saved. Restart ai-os to apply it.`);
+      toast.success(t("saved", { title: c.title }));
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -89,27 +95,27 @@ function ChannelCard({ channel: c }: { channel: ChannelSetting }) {
             {c.title}
             {c.capabilities.includes("chat") ? (
               <Badge variant="secondary">
-                <MessageSquare /> chat
+                <MessageSquare /> {t("chat")}
               </Badge>
             ) : null}
             {c.capabilities.includes("send") ? (
               <Badge variant="secondary">
-                <Send /> sends
+                <Send /> {t("sends")}
               </Badge>
             ) : null}
             {c.capabilities.includes("webhook") ? (
               <Badge variant="secondary">
-                <Webhook /> posts
+                <Webhook /> {t("posts")}
               </Badge>
             ) : null}
-            {c.running ? <Badge variant="success">running</Badge> : null}
-            {pending ? <Badge variant="warning">{c.enabled ? "on after a restart" : "off after a restart"}</Badge> : null}
+            {c.running ? <Badge variant="success">{t("running")}</Badge> : null}
+            {pending ? <Badge variant="warning">{c.enabled ? t("onAfterRestart") : t("offAfterRestart")}</Badge> : null}
           </CardTitle>
           <CardDescription>{c.description}</CardDescription>
         </div>
         <label className="flex items-center gap-2 text-sm">
-          {enabled ? "On" : "Off"}
-          <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={`${c.title} on`} />
+          {enabled ? tc("on") : tc("off")}
+          <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={t("switchLabel", { title: c.title })} />
         </label>
       </CardHeader>
       {c.fields.length || c.checkable || dirty || c.setup.length ? (
@@ -128,11 +134,11 @@ function ChannelCard({ channel: c }: { channel: ChannelSetting }) {
           ))}
           <div className="flex flex-wrap items-center gap-2">
             <Button onClick={save} disabled={!dirty || busy !== null}>
-              {busy === "save" ? <Loader2 className="animate-spin" /> : <Save />} Save
+              {busy === "save" ? <Loader2 className="animate-spin" /> : <Save />} {tc("save")}
             </Button>
             {c.checkable ? (
-              <Button variant="outline" onClick={check} disabled={busy !== null} title="Try the values, typed or stored, without sending anything">
-                {busy === "check" ? <Loader2 className="animate-spin" /> : <PlugZap />} Test
+              <Button variant="outline" onClick={check} disabled={busy !== null} title={t("tryValues")}>
+                {busy === "check" ? <Loader2 className="animate-spin" /> : <PlugZap />} {t("test")}
               </Button>
             ) : null}
           </div>
@@ -143,8 +149,8 @@ function ChannelCard({ channel: c }: { channel: ChannelSetting }) {
             >
               {checked.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <XCircle className="mt-0.5 size-4 shrink-0" />}
               <span>
-                {checked.ok ? "Works" : "Does not work"}: {checked.detail}
-                {checked.ok && Object.keys(typed).length ? ". Not saved yet." : null}
+                {checked.ok ? t("works", { detail: checked.detail }) : t("doesNotWork", { detail: checked.detail })}
+                {checked.ok && Object.keys(typed).length ? t("notSavedYet") : null}
               </span>
             </div>
           ) : null}
@@ -158,10 +164,11 @@ function ChannelCard({ channel: c }: { channel: ChannelSetting }) {
 
 /** The steps on the provider's side and the usual problems, folded away until asked for. */
 function SetupGuide({ title, steps, problems }: { title: string; steps: SetupStep[]; problems: SetupProblem[] }) {
+  const t = useT(settingsChannelsMessages);
   return (
     <details className="group rounded-lg border bg-muted/30 text-sm">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 font-medium">
-        <BookOpen className="size-4" /> How to set up {title}
+        <BookOpen className="size-4" /> {t("howToSetUp", { title })}
       </summary>
       <div className="space-y-4 px-3 pb-3">
         <ol className="list-decimal space-y-3 pl-5 text-muted-foreground">
@@ -190,7 +197,7 @@ function SetupGuide({ title, steps, problems }: { title: string; steps: SetupSte
         {problems.length ? (
           <div className="space-y-2">
             <div className="flex items-center gap-2 font-medium">
-              <LifeBuoy className="size-4" /> Common problems
+              <LifeBuoy className="size-4" /> {t("commonProblems")}
             </div>
             <dl className="space-y-2">
               {problems.map((problem) => (

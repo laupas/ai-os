@@ -1,17 +1,20 @@
 import { Braces, ChevronDown, ChevronRight } from "lucide-react";
 import { useRef, useState } from "react";
 import { Input, Textarea } from "@/components/ui/input";
+import { useT } from "@/i18n/i18n";
+import { workflowsDataFieldMessages } from "@/i18n/messages/workflows-data-field";
 import { cn } from "@/lib/utils";
 import type { DataNode } from "./data-paths";
 
 function Branch({ node, onPick, depth }: { node: DataNode; onPick: (path: string) => void; depth: number }) {
+  const t = useT(workflowsDataFieldMessages);
   const [open, setOpen] = useState(depth === 0);
   const inner = node.children.length > 0;
   return (
     <li>
       <div className="flex items-center gap-1" style={{ paddingLeft: depth * 12 }}>
         {inner ? (
-          <button type="button" className="text-muted-foreground" onClick={() => setOpen(!open)} aria-label={open ? "Collapse" : "Expand"}>
+          <button type="button" className="text-muted-foreground" onClick={() => setOpen(!open)} aria-label={open ? t("collapse") : t("expand")}>
             {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
           </button>
         ) : (
@@ -36,6 +39,7 @@ function Branch({ node, onPick, depth }: { node: DataNode; onPick: (path: string
 /** A button that opens the data a template can use, as a tree with the example
  * values; a click hands on the value's path. */
 export function DataButton({ nodes, onPick, className }: { nodes: DataNode[]; onPick: (path: string) => void; className?: string }) {
+  const t = useT(workflowsDataFieldMessages);
   const [open, setOpen] = useState(false);
   return (
     <div className={cn("relative", className)}>
@@ -43,15 +47,15 @@ export function DataButton({ nodes, onPick, className }: { nodes: DataNode[]; on
         type="button"
         className="flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
         onClick={() => setOpen(!open)}
-        title="Insert a value from the inputs or an earlier step"
+        title={t("insertTitle")}
       >
-        <Braces className="size-3" /> data
+        <Braces className="size-3" /> {t("data")}
       </button>
       {open ? (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
           <div className="absolute right-0 z-50 mt-1 max-h-80 w-80 overflow-auto rounded-md border bg-popover p-2 text-xs text-popover-foreground shadow-lg">
-            <p className="mb-1 text-muted-foreground">Click a value to insert it. Values come from tests and the last run.</p>
+            <p className="mb-1 text-muted-foreground">{t("pickHint")}</p>
             <ul>
               {nodes.map((n) => (
                 <Branch

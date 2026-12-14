@@ -10,7 +10,10 @@ import { cn } from "@/lib/utils";
 import { Markdown } from "@/pages/chat/markdown";
 import { AskCard } from "@/pages/chat/message-views";
 import { matchOption } from "@/pages/voice/option-matcher";
-import { languageOf, Speaker, type Language } from "@/pages/voice/speaker";
+import { Speaker } from "@/pages/voice/speaker";
+import { language, locale, tr, useT } from "@/i18n/i18n";
+import { LANGUAGES, nativeName, type Language } from "@/i18n/languages";
+import { voicePageMessages } from "@/i18n/messages/voice-page";
 import { VoiceListener, type ListenerStats } from "@/pages/voice/voice-listener";
 
 type Phase = "off" | "listening" | "hearing" | "transcribing" | "thinking" | "speaking" | "answering";
@@ -28,43 +31,50 @@ interface Ask {
   answered?: string;
 }
 
-/** What a transcription service makes of silence or a cough. */
-const NOISE = /^(untertitel.*|vielen dank\.?|vielen dank fürs zuschauen\.?|thank you\.?|thanks for watching\.?|you\.?|\W*)$/i;
+/** What a transcription service makes of silence or a cough, in the console's languages. */
+const NOISE =
+  /^(untertitel.*|vielen dank\.?|vielen dank fürs zuschauen\.?|thank you\.?|thanks for watching\.?|you\.?|sous-titr.*|merci d'avoir regardé.*|sottotitoli.*|grazie per la visione.*|napisy.*|dziękuję za (uwagę|obejrzenie).*|\W*)$/i;
 /** Said to cut ai-os off, not to tell it anything. */
-const STOP = /^\W*(stopp?|halt|ruhe|okay|ok|danke|schon gut|stop it|that's enough)\W*$/i;
+const STOP =
+  /^\W*(stopp?|halt|ruhe|okay|ok|danke|schon gut|stop it|that's enough|arrête|arrete|ça suffit|ca suffit|merci|basta|fermati|ferma|grazie|dość|dosc|przestań|przestan|dzięki|dzieki|dziękuję)\W*$/i;
 /** "Stopp, what about tomorrow?": the command is what follows. */
-const LEADING_STOP = /^\W*(stopp?|halt)\b[\s,.!?:;-]*/i;
+const LEADING_STOP = /^\W*(stopp?|halt|arrête|arrete|basta)\b[\s,.!?:;-]*/i;
 /** A sentence is complete once whitespace follows its end. */
 const SENTENCE_END = /[.!?…:](?=\s)|\n/g;
 
-const LABELS: Record<Phase, string> = {
-  off: "Tap to start talking",
-  listening: "Listening",
-  hearing: "Hearing you, tap to send",
-  transcribing: "Transcribing",
-  thinking: "Thinking, talk or tap to stop",
-  speaking: "Speaking, talk or tap to interrupt",
-  answering: "Answer by voice, or tap an option",
+const LABELS: Record<Phase, "labelOff" | "labelListening" | "labelHearing" | "labelTranscribing" | "labelThinking" | "labelSpeaking" | "labelAnswering"> = {
+  off: "labelOff",
+  listening: "labelListening",
+  hearing: "labelHearing",
+  transcribing: "labelTranscribing",
+  thinking: "labelThinking",
+  speaking: "labelSpeaking",
+  answering: "labelAnswering",
 };
 
-function either(options: string[], language: Language): string {
-  const or = language === "de" ? " oder " : " or ";
-  return options.length < 2 ? options.join("") : `${options.slice(0, -1).join(", ")}${or}${options.at(-1)}`;
+/** A greeting in each language, for trying a voice out: in the voice's language, not the console's. */
+const SAMPLES: Record<Language, string> = {
+  en: "Hello, I am ai-os.",
+  de: "Hallo, ich bin ai-os.",
+  fr: "Bonjour, je suis ai-os.",
+  it: "Ciao, sono ai-os.",
+  pl: "Cześć, jestem ai-os.",
+};
+
+/** "A, B or C" in the console's language. */
+function either(options: string[]): string {
+  return new Intl.ListFormat(locale(), { type: "disjunction" }).format(options);
 }
 
 /** The question as it is read out: options it does not name are added, and a
- * permission says that it needs a tap. */
+ * permission says that it needs a tap. Spoken in the console's language, the one
+ * agents answer in. */
 function spokenQuestion(ask: Ask): string {
-  const de = languageOf(ask.question) === "de";
-  if (!ask.voiceAnswerable) {
-    return de
-      ? `Ich brauche deine Freigabe. ${ask.question} Bitte tippe auf deine Antwort.`
-      : `I need your approval. ${ask.question} Please tap your answer.`;
-  }
+  const t = tr(voicePageMessages);
+  if (!ask.voiceAnswerable) return t("needApproval", { question: ask.question });
   const named = ask.options.every((o) => ask.question.toLowerCase().includes(o.toLowerCase()));
   if (named) return ask.question;
-  const lang = de ? "de" : "en";
-  return `${ask.question} ${de ? "Zur Wahl" : "Options"}: ${either(ask.options, lang)}.`;
+  return t("withOptions", { question: ask.question, options: either(ask.options) });
 }
 
 /** Talking with ai-os hands-free: listen, transcribe, answer, read the answer aloud,
@@ -73,6 +83,7 @@ function spokenQuestion(ask: Ask): string {
  * question is read out and may be answered by voice; permission for a tool is read
  * out but waits for a tap. */
 export function VoicePage() {
+  const t = useT(voicePageMessages);
   useFavicon("/static/voice-icon.svg");
   const { data: status, error: statusError } = useQuery({
     queryKey: ["voice"],
@@ -128,7 +139,7 @@ export function VoicePage() {
   /** Says something now, whatever the reply's state, and then listens in `next`. */
   const sayThen = useCallback(
     (text: string, next: Phase) => {
-      speaker.current.say(text, languageOf(text));
+      speaker.current.say(text, language());
       setPhase("speaking");
       listener.current?.listen("interrupt");
       speaker.current.whenIdle(() => {
@@ -155,16 +166,10 @@ export function VoicePage() {
 
   const answerByVoice = useCallback(
     async (ask: Ask, text: string) => {
-      const de = languageOf(ask.question) === "de";
-      if (!ask.voiceAnswerable) {
-        return sayThen(de ? "Das musst du bitte antippen." : "Please tap your answer for this one.", "thinking");
-      }
+      const say = tr(voicePageMessages);
+      if (!ask.voiceAnswerable) return sayThen(say("tapThisOne"), "thinking");
       const option = matchOption(text, ask.options, ask.question);
-      if (option === null) {
-        const lang = de ? "de" : "en";
-        const again = de ? "Das habe ich nicht verstanden. Zur Wahl" : "I did not get that. Options";
-        return sayThen(`${again}: ${either(ask.options, lang)}.`, "answering");
-      }
+      if (option === null) return sayThen(say("notUnderstood", { options: either(ask.options) }), "answering");
       try {
         await api("POST", `/api/approvals/${encodeURIComponent(ask.id)}`, { answer: option, voice: true });
         answered(ask, option);
@@ -327,7 +332,7 @@ export function VoicePage() {
       listen();
     } catch (e) {
       l.close();
-      setError(`No microphone: ${(e as Error).message}`);
+      setError(tr(voicePageMessages)("noMicrophone", { error: (e as Error).message }));
     }
   };
 
@@ -374,9 +379,9 @@ export function VoicePage() {
 
   const supported = VoiceListener.supported() && Speaker.supported();
   const unavailable = !supported
-    ? "This browser cannot record audio or speak."
+    ? t("cannotRecord")
     : status && !status.available
-      ? "Transcription is not set up on the server (Settings → Voice)."
+      ? t("noTranscription")
       : statusError
         ? (statusError as Error).message
         : null;
@@ -386,17 +391,17 @@ export function VoicePage() {
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b px-4 py-2">
-        <h1 className="flex-1 text-lg font-semibold">Voice</h1>
+        <h1 className="flex-1 text-lg font-semibold">{t("title")}</h1>
         {conversationId ? (
           <a className="text-xs text-muted-foreground underline" href={href("chat", conversationId)}>
-            Open in chat
+            {t("openInChat")}
           </a>
         ) : null}
-        <Button size="sm" variant="ghost" onClick={() => setShowVoices((s) => !s)} title="Voices">
+        <Button size="sm" variant="ghost" onClick={() => setShowVoices((s) => !s)} title={t("voices")}>
           <Settings2 className="size-4" />
         </Button>
         <Button size="sm" variant="outline" onClick={restart} disabled={entries.length === 0}>
-          <Plus className="size-4" /> New
+          <Plus className="size-4" /> {t("new")}
         </Button>
       </div>
 
@@ -405,9 +410,7 @@ export function VoicePage() {
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         <div className="mx-auto max-w-2xl space-y-3">
           {entries.length === 0 && !streamed ? (
-            <p className="pt-10 text-center text-sm text-muted-foreground">
-              Start, then just talk. ai-os answers out loud and listens again when it is done.
-            </p>
+            <p className="pt-10 text-center text-sm text-muted-foreground">{t("intro")}</p>
           ) : null}
           {entries.map((e, i) =>
             e.role === "user" ? (
@@ -450,7 +453,7 @@ export function VoicePage() {
               type="button"
               onClick={() => void tap()}
               className="relative flex size-24 items-center justify-center rounded-full"
-              aria-label={LABELS[phase]}
+              aria-label={t(LABELS[phase])}
             >
               <span
                 className="absolute inset-0 rounded-full bg-primary/20 transition-transform duration-75"
@@ -465,10 +468,10 @@ export function VoicePage() {
                 <Icon className={cn("size-8", busy && "animate-spin")} />
               </span>
             </button>
-            <p className="text-sm text-muted-foreground">{phase === "thinking" && step ? step : LABELS[phase]}</p>
+            <p className="text-sm text-muted-foreground">{phase === "thinking" && step ? step : t(LABELS[phase])}</p>
             {phase !== "off" ? (
               <Button size="sm" variant="ghost" onClick={end}>
-                End
+                {t("end")}
               </Button>
             ) : null}
           </>
@@ -478,8 +481,9 @@ export function VoicePage() {
   );
 }
 
-/** Which of the device's voices reads German and English replies. */
+/** Which of the device's voices reads replies in each language. */
 function VoiceChoice({ speaker, listener }: { speaker: Speaker; listener: VoiceListener | null }) {
+  const t = useT(voicePageMessages);
   const [, refresh] = useState(0);
   const [stats, setStats] = useState<ListenerStats | null>(null);
   useEffect(() => {
@@ -492,14 +496,13 @@ function VoiceChoice({ speaker, listener }: { speaker: Speaker; listener: VoiceL
     speechSynthesis.addEventListener("voiceschanged", update);
     return () => speechSynthesis.removeEventListener("voiceschanged", update);
   }, []);
-  const samples: Record<Language, string> = { de: "Hallo, ich bin ai-os.", en: "Hello, I am ai-os." };
   return (
     <div className="space-y-2 border-b bg-muted/30 px-4 py-3 text-sm">
-      {(["de", "en"] as const).map((lang) => {
+      {LANGUAGES.map(({ code: lang }) => {
         const voices = Speaker.voices(lang);
         return (
           <div key={lang} className="flex items-center gap-2">
-            <span className="w-16 text-muted-foreground">{lang === "de" ? "German" : "English"}</span>
+            <span className="w-20 text-muted-foreground">{nativeName(lang)}</span>
             <select
               className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1"
               value={chosen[lang] ?? voices[0]?.voiceURI ?? ""}
@@ -514,21 +517,25 @@ function VoiceChoice({ speaker, listener }: { speaker: Speaker; listener: VoiceL
                 </option>
               ))}
             </select>
-            <Button size="sm" variant="outline" onClick={() => speaker.say(samples[lang], lang)}>
-              Test
+            <Button size="sm" variant="outline" onClick={() => speaker.say(SAMPLES[lang], lang)}>
+              {t("test")}
             </Button>
           </div>
         );
       })}
       {stats ? (
         <p className="font-mono text-xs text-muted-foreground">
-          level {stats.level.toFixed(3)} · background {stats.background.toFixed(3)} · threshold {stats.threshold.toFixed(3)} ·{" "}
-          {stats.mode}
-          {stats.recording ? " · recording" : ""}
+          {t("stats", {
+            level: stats.level.toFixed(3),
+            background: stats.background.toFixed(3),
+            threshold: stats.threshold.toFixed(3),
+            mode: stats.mode === "interrupt" ? t("modeInterrupt") : t("modeNormal"),
+          })}
+          {stats.recording ? t("recording") : ""}
         </p>
       ) : null}
       <p className="text-xs text-muted-foreground">
-        Better voices: on Apple devices, download a Premium or Enhanced voice under Settings, Accessibility, Spoken Content.
+        {t("betterVoices")}
       </p>
     </div>
   );

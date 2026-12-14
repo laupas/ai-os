@@ -1,22 +1,26 @@
 import { Badge } from "@/components/ui/badge";
 import { Hint, Input, Label } from "@/components/ui/input";
+import { useT } from "@/i18n/i18n";
+import { variableFieldInputMessages } from "@/i18n/messages/variable-field-input";
 import type { VariableFieldRow } from "@/lib/api";
 
-const SOURCE: Record<string, string> = {
-  variable: "set",
-  environment: "from the environment",
-  default: "default",
+// Message keys of where a value comes from.
+const SOURCE: Record<string, "sourceVariable" | "sourceEnvironment" | "sourceDefault"> = {
+  variable: "sourceVariable",
+  environment: "sourceEnvironment",
+  default: "sourceDefault",
 };
 
 /** One value a channel or a code connector needs: where it comes from now, and a
  * field to type a new one. A secret one is never shown; empty keeps what is set. */
 export function VariableFieldInput({ field: f, value, onChange }: { field: VariableFieldRow; value: string; onChange: (v: string) => void }) {
+  const t = useT(variableFieldInputMessages);
   const placeholder =
     f.secret && f.source === "variable"
-      ? "Set. Leave empty to keep it; type to replace it."
+      ? t("secretSet")
       : f.source === "environment"
         ? f.secret
-          ? "Taken from the environment. Type to set it here instead."
+          ? t("secretEnv")
           : (f.value ?? "")
         : f.source === "default"
           ? (f.value ?? f.placeholder)
@@ -27,9 +31,9 @@ export function VariableFieldInput({ field: f, value, onChange }: { field: Varia
         {f.label}
         <code className="text-xs font-normal text-muted-foreground">{f.variable}</code>
         {f.source ? (
-          <Badge variant={f.source === "environment" ? "warning" : f.source === "variable" ? "success" : "secondary"}>{SOURCE[f.source]}</Badge>
+          <Badge variant={f.source === "environment" ? "warning" : f.source === "variable" ? "success" : "secondary"}>{SOURCE[f.source] ? t(SOURCE[f.source]) : f.source}</Badge>
         ) : f.required ? (
-          <Badge variant="destructive">not set</Badge>
+          <Badge variant="destructive">{t("notSet")}</Badge>
         ) : null}
       </span>
       <Input

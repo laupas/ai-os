@@ -1,0 +1,31 @@
+import type { Translation } from "@/i18n/i18n";
+import type { storeUpdateButtonMessages } from "@/i18n/messages/store-update-button";
+
+export default {
+  keptConnector: "Wer ihn hat, ob er an ist, sein Anmeldemodus, seine Anmeldungen und seine Variablen bleiben, wie sie sind.",
+  keptAgent: "Wer ihn hat und ob er an ist, bleibt, wie es ist; Prompt, Modell, Tools, Skills und Connectors kommen aus der Vorlage.",
+  keptSkill: "Agenten, denen er zugeteilt ist, behalten ihn.",
+  keptWorkflow: "Wer ihn ausführen darf, ob er an ist und ob Agenten ihn ungefragt starten, bleibt, wie es ist; seine Schritte kommen aus der Vorlage.",
+  kindAgent: "Agent",
+  kindSkill: "Skill",
+  kindConnector: "Connector",
+  kindTrigger: "Trigger",
+  kindWorkflow: "Workflow",
+  isNow: "{id} ist jetzt {version}.",
+  theTemplate: "die Vorlage",
+  theTemplateNamed: "die Vorlage {name}",
+  linked: "{id} ist mit dem Store verknüpft.",
+  linkBody: "{id} bleibt genau, wie es ist. Es wird als {kind} {id}{offered} aus {source} erfasst, zeigt so, woher es kommt, und bekommt die Updates dieser Quelle angeboten. Wurde es hier geändert, ersetzt ein späteres Update diese Änderungen.",
+  linkTitle: "{id} mit dem Store verknüpfen?",
+  link: "Verknüpfen",
+  linking: "Wird verknüpft…",
+  linkToStore: "Mit Store verknüpfen",
+  updateTo: "Auf {version} aktualisieren",
+  reinstall: "Neu installieren",
+  updateTitle: "{id} aktualisieren?",
+  reinstallTitle: "{id} neu installieren?",
+  replaceBody: "Das ersetzt {id} durch {from} aus {source} und damit jede Änderung, die hier daran gemacht wurde.",
+  codeConnector: "Es ist ein Code-Connector: Sein Code wird erneut aus der Quelle kopiert und läuft auf diesem Server.",
+  runsProgram: "Es startet ein Programm aus seiner Quelle auf diesem Server.",
+  updating: "Wird aktualisiert…",
+} satisfies Translation<typeof storeUpdateButtonMessages>;

@@ -3,6 +3,8 @@ import { CornerDownLeft, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNav } from "@/components/app-shell";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { useT } from "@/i18n/i18n";
+import { commandPaletteMessages } from "@/i18n/messages/command-palette";
 import { api, type ConversationSummary } from "@/lib/api";
 import { href } from "@/lib/router";
 import { cn, when } from "@/lib/utils";
@@ -23,6 +25,7 @@ export const shortcut = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘K" : "
 /** ⌘K (Ctrl K): go to a page, a settings section, an agent or a conversation by typing
  * part of its name. Only what the user may open is offered. */
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const t = useT(commandPaletteMessages);
   const nav = useNav();
   const may = (id: string) => nav.some((n) => n.id === id);
   // The same queries as the pages, so their data is shared rather than fetched twice.
@@ -47,22 +50,22 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     const needle = query.trim().toLowerCase();
     const matches = (text: string) => !needle || text.toLowerCase().includes(needle);
     const pages: Hit[] = [
-      ...nav.map((n) => ({ group: "Pages", label: n.label, hint: n.group, to: href(n.id) })),
-      { group: "Pages", label: "Appearance", hint: "Account", to: href("appearance") },
-    ].filter((p) => matches(`${p.label} ${p.label === "Appearance" ? "theme colour color dark light" : ""}`));
+      ...nav.map((n) => ({ group: t("pages"), label: n.label, hint: n.groupLabel, to: href(n.id) })),
+      { group: t("pages"), label: t("appearance"), hint: t("account"), to: href("appearance") },
+    ].filter((p) => matches(`${p.label} ${p.to === href("appearance") ? `${t("appearanceWords")} theme colour color dark light language` : ""}`));
     const sections: Hit[] = may("settings")
       ? SECTIONS.flatMap((g) => g.items)
           .filter((s) => needle && matches(`settings ${s.label}`))
-          .map((s) => ({ group: "Settings", label: s.label, hint: "Settings", to: href("settings", s.id) }))
+          .map((s) => ({ group: t("settings"), label: s.label, hint: t("settings"), to: href("settings", s.id) }))
       : [];
     const agentHits: Hit[] = (agents.data?.agents ?? [])
       .filter((a) => needle && matches(`${a.name} ${a.description}`))
-      .map((a) => ({ group: "Agents", label: a.name, hint: a.model ?? undefined, to: href("agents", a.name) }));
+      .map((a) => ({ group: t("agents"), label: a.name, hint: a.model ?? undefined, to: href("agents", a.name) }));
     const chats: Hit[] = (conversations.data?.conversations ?? [])
       .filter((c) => matches([c.title, c.preview, c.agent, ...c.participants].filter(Boolean).join(" ")))
-      .map((c) => ({ group: needle ? "Conversations" : "Recent conversations", label: c.title || c.preview || "(no messages)", hint: when(c.last_at || c.updated_at), to: href("chat", c.id) }));
+      .map((c) => ({ group: needle ? t("conversations") : t("recentConversations"), label: c.title || c.preview || t("noMessages"), hint: when(c.last_at || c.updated_at), to: href("chat", c.id) }));
     return [pages, sections, agentHits, chats].flatMap((group) => group.slice(0, PER_GROUP));
-  }, [query, nav, agents.data, conversations.data]);
+  }, [query, nav, agents.data, conversations.data, t]);
 
   const current = Math.min(active, Math.max(0, hits.length - 1));
   useEffect(() => {
@@ -78,7 +81,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl gap-0 overflow-hidden p-0 sm:top-[12vh] sm:translate-y-0" aria-describedby={undefined}>
-        <DialogTitle className="sr-only">Go to</DialogTitle>
+        <DialogTitle className="sr-only">{t("goTo")}</DialogTitle>
         <div className="flex items-center gap-2 border-b px-4">
           <Search className="size-4 shrink-0 text-muted-foreground" />
           <input
@@ -100,8 +103,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
                 pick(hits[current]);
               }
             }}
-            placeholder="Go to a page, agent or conversation"
-            aria-label="Go to"
+            placeholder={t("placeholder")}
+            aria-label={t("goTo")}
             role="combobox"
             aria-expanded="true"
             aria-controls="command-results"
@@ -110,7 +113,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           />
         </div>
         <div ref={list} id="command-results" role="listbox" className="max-h-[min(26rem,55dvh)] overflow-y-auto p-2">
-          {hits.length === 0 ? <p className="px-3 py-6 text-center text-sm text-muted-foreground">Nothing found.</p> : null}
+          {hits.length === 0 ? <p className="px-3 py-6 text-center text-sm text-muted-foreground">{t("nothingFound")}</p> : null}
           {hits.map((hit, i) => (
             <div key={`${hit.group}-${hit.to}`}>
               {i === 0 || hits[i - 1].group !== hit.group ? (
@@ -136,9 +139,9 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           ))}
         </div>
         <div className="hidden gap-4 border-t px-4 py-2 text-xs text-muted-foreground sm:flex">
-          <span>↑ ↓ to move</span>
-          <span>Enter to open</span>
-          <span>Esc to close</span>
+          <span>{t("toMove")}</span>
+          <span>{t("toOpen")}</span>
+          <span>{t("toClose")}</span>
         </div>
       </DialogContent>
     </Dialog>

@@ -24,9 +24,12 @@ import {
 } from "@xyflow/react";
 import { AlertTriangle, Bot, Loader2, Play, Repeat, Send, ShieldQuestion, Split, Webhook, Workflow, X, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useLanguage, useT } from "@/i18n/i18n";
+import { workflowsWorkflowCanvasMessages } from "@/i18n/messages/workflows-workflow-canvas";
 import type { StepKind, StepStatus, WorkflowStep } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { KIND_LABEL, KINDS, START, branchesOf, descendants, kindOf, summary, walk, type Handle as StepHandle } from "./steps";
+import { stepStatusLabel } from "./run-status-badge";
+import { kindLabel, KINDS, START, branchesOf, descendants, kindOf, summary, walk, type Handle as StepHandle } from "./steps";
 
 const W = 260;
 const H = 76;
@@ -98,6 +101,7 @@ function Out({ id, position, left, label }: { id: StepHandle; position: Position
 }
 
 function StepNode({ data }: NodeProps<Node<StepData>>) {
+  const t = useT(workflowsWorkflowCanvasMessages);
   const kind = kindOf(data.step);
   const Icon = KIND_ICON[kind];
   const state = data.state;
@@ -116,11 +120,11 @@ function StepNode({ data }: NodeProps<Node<StepData>>) {
       <Handle id="in" type="target" position={Position.Top} className={handleClass} />
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
         <Icon className="size-3.5" />
-        <span>{KIND_LABEL[kind]}</span>
-        {data.loose ? <span className="rounded bg-muted px-1 text-[10px]">not connected</span> : null}
+        <span>{kindLabel(kind)}</span>
+        {data.loose ? <span className="rounded bg-muted px-1 text-[10px]">{t("notConnected")}</span> : null}
         <span className="ml-auto flex items-center gap-1">
           {state?.status === "running" ? <Loader2 className="size-3 animate-spin" /> : null}
-          {state && state.total > 1 ? `${state.done}/${state.total}` : state?.status}
+          {state && state.total > 1 ? `${state.done}/${state.total}` : state ? stepStatusLabel(state.status) : null}
         </span>
       </div>
       {data.problems.length ? (
@@ -141,14 +145,14 @@ function StepNode({ data }: NodeProps<Node<StepData>>) {
       <div className="truncate text-xs text-muted-foreground">{summary(data.step) || " "}</div>
       {kind === "if" ? (
         <>
-          <Out id="then" position={Position.Bottom} left="30%" label="then" />
-          <Out id="else" position={Position.Bottom} left="70%" label="else" />
-          <Out id="after" position={Position.Right} label="after" />
+          <Out id="then" position={Position.Bottom} left="30%" label={t("then")} />
+          <Out id="else" position={Position.Bottom} left="70%" label={t("else")} />
+          <Out id="after" position={Position.Right} label={t("after")} />
         </>
       ) : kind === "foreach" ? (
         <>
-          <Out id="each" position={Position.Bottom} left="50%" label="each" />
-          <Out id="after" position={Position.Right} label="after" />
+          <Out id="each" position={Position.Bottom} left="50%" label={t("each")} />
+          <Out id="after" position={Position.Right} label={t("after")} />
         </>
       ) : (
         <Out id="next" position={Position.Bottom} />
@@ -158,9 +162,10 @@ function StepNode({ data }: NodeProps<Node<StepData>>) {
 }
 
 function StartNode() {
+  const t = useT(workflowsWorkflowCanvasMessages);
   return (
     <div className="flex items-center gap-1.5 rounded-full border bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">
-      <Play className="size-3" /> Start
+      <Play className="size-3" /> {t("start")}
       <Handle id="start" type="source" position={Position.Bottom} className={handleClass} />
     </div>
   );
@@ -176,6 +181,7 @@ function FrameNode({ data }: NodeProps<Node<{ label: string }>>) {
 
 /** An edge that, once clicked, offers to cut it. */
 function StepEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, markerEnd, selected, data }: EdgeProps<Edge<EdgeData>>) {
+  const t = useT(workflowsWorkflowCanvasMessages);
   const [path, x, y] = getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
   return (
     <>
@@ -184,7 +190,7 @@ function StepEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targ
         <EdgeLabelRenderer>
           <button
             type="button"
-            title="Cut this connection"
+            title={t("cut")}
             onClick={data.onCut}
             className="nodrag nopan absolute flex size-6 items-center justify-center rounded-full border bg-background text-destructive shadow-sm hover:bg-destructive/10"
             style={{ transform: `translate(-50%, -50%) translate(${x}px, ${y}px)`, pointerEvents: "all" }}
@@ -297,6 +303,9 @@ const NOTHING: string[] = [];
 
 function Canvas({ steps, unconnected = NONE, layout = NO_LAYOUT, states = NO_STATES, problems = NO_PROBLEMS, selected, onSelect, edit, className }: CanvasProps) {
   const flow = useReactFlow();
+  const t = useT(workflowsWorkflowCanvasMessages);
+  // The nodes are rebuilt when the language changes: their labels and summaries are worded in it.
+  const lang = useLanguage();
   const box = useRef<HTMLDivElement>(null);
   const editable = Boolean(edit);
   const editRef = useRef(edit);
@@ -329,7 +338,7 @@ function Canvas({ steps, unconnected = NONE, layout = NO_LAYOUT, states = NO_STA
         id: `${step.id}::frame`,
         type: "frame",
         position: { x: left, y: top },
-        data: { label: `each ${step.item ?? "item"} of ${step.id}` },
+        data: { label: t("frame", { item: step.item ?? "item", step: step.id }) },
         style: { width: right - left, height: bottom - top },
         draggable: false,
         selectable: false,
@@ -369,7 +378,8 @@ function Canvas({ steps, unconnected = NONE, layout = NO_LAYOUT, states = NO_STA
       });
     }
     return out;
-  }, [every, steps, placed, states, selected, problems, inFlow, editable]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [every, steps, placed, states, selected, problems, inFlow, editable, lang]);
 
   const derivedEdges = useMemo(() => {
     const out: Edge<EdgeData>[] = [];
@@ -540,6 +550,7 @@ function Canvas({ steps, unconnected = NONE, layout = NO_LAYOUT, states = NO_STA
 
 /** The kinds of step, to drag onto the canvas or click to add. */
 export function StepPalette({ onAdd }: { onAdd: (kind: StepKind) => void }) {
+  const t = useT(workflowsWorkflowCanvasMessages);
   return (
     <div className="flex flex-wrap gap-1">
       {KINDS.map((kind) => {
@@ -554,10 +565,10 @@ export function StepPalette({ onAdd }: { onAdd: (kind: StepKind) => void }) {
               e.dataTransfer.effectAllowed = "copy";
             }}
             onClick={() => onAdd(kind)}
-            title="Drag onto the canvas, or click to add it beside the flow"
+            title={t("paletteTitle")}
             className="flex cursor-grab items-center gap-1.5 rounded-md border bg-background px-2 py-1 text-xs shadow-sm hover:bg-muted active:cursor-grabbing"
           >
-            <Icon className="size-3.5" /> {KIND_LABEL[kind]}
+            <Icon className="size-3.5" /> {kindLabel(kind)}
           </button>
         );
       })}

@@ -1,14 +1,19 @@
 import asyncio
 
-from aios.conversations.gateway import NOT_ALLOWED, STOPPED
+from aios.channels.phrase import Phrase
+from aios.channels.phrases import Phrases
 from aios.conversations.inbound_message import InboundMessage
 from aios.engine.turn_request import TurnRequest
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.conversations.message_role import MessageRole
 from aios.entities.users.channel_account import ChannelAccount
+from aios.entities.users.language import Language
 from aios.progress.progress_event import ProgressEvent
 from tests.fakes.fake_engine import FakeEngine
 from tests.fakes.world import World
+
+NOT_ALLOWED = Phrases.text(Phrase.NOT_ALLOWED, Language.EN)
+STOPPED = Phrases.text(Phrase.STOPPED, Language.EN)
 
 BINDING = ChannelBinding(channel="fake", address="room", thread="t1")
 

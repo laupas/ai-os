@@ -2,9 +2,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, FileText, History, Loader2, LogIn, LogOut, Plus, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { AI_NOTICE, AiNotice } from "@/components/ai-notice";
+import { AiNotice } from "@/components/ai-notice";
 import { ErrorBox } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { locale, useT } from "@/i18n/i18n";
+import { embedAppMessages } from "@/i18n/messages/embed-app";
 import type { ArtifactRef, ConversationSummary } from "@/lib/api";
 import { Composer } from "@/pages/chat/composer";
 import { ActivityCard, AskCard, ImageSource, MessageView, StreamingView } from "@/pages/chat/message-views";
@@ -24,8 +26,7 @@ import {
 import { usePageContext } from "./page-context";
 
 // Always shown to visitors (EU AI Act, Art. 50(1)): not configurable, since an
-// embed's title and greeting can say anything.
-const EMBED_NOTICE = `You are chatting with an AI assistant. ${AI_NOTICE}`;
+// embed's title and greeting can say anything. The text is `notice` in embedAppMessages.
 const CURRENT_KEY = `aios-embed-conversation:${EMBED}`;
 
 function storedConversation(): string | null {
@@ -101,6 +102,7 @@ function Centered({ children }: { children: React.ReactNode }) {
 
 /** Starts a handoff, opens the console to confirm it, and waits for the token. */
 function SignIn({ info, onSignedIn }: { info: EmbedInfo; onSignedIn: () => void }) {
+  const t = useT(embedAppMessages);
   const [handoff, setHandoff] = useState<Handoff | null>(null);
   const [blocked, setBlocked] = useState(false);
   const windowRef = useRef<Window | null>(null);
@@ -165,25 +167,25 @@ function SignIn({ info, onSignedIn }: { info: EmbedInfo; onSignedIn: () => void 
         </span>
         <h1 className="text-lg font-semibold">{info.title}</h1>
         {info.greeting ? <p className="text-sm text-muted-foreground">{info.greeting}</p> : null}
-        <p className="max-w-sm text-xs text-muted-foreground">{EMBED_NOTICE}</p>
+        <p className="max-w-sm text-xs text-muted-foreground">{t("notice")}</p>
         {handoff ? (
           <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">Sign in in the window that opened and type this code there:</p>
+            <p className="text-sm text-muted-foreground">{t("typeCode")}</p>
             <div className="font-mono text-2xl tracking-[0.3em]">{handoff.code}</div>
             {blocked && link ? (
               <Button asChild variant="outline" size="sm">
                 <a href={link} target="_blank" rel="opener">
-                  <ExternalLink /> Open the sign-in window
+                  <ExternalLink /> {t("openWindow")}
                 </a>
               </Button>
             ) : null}
             <p className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
-              <Loader2 className="size-3.5 animate-spin" /> Waiting for the sign-in…
+              <Loader2 className="size-3.5 animate-spin" /> {t("waiting")}
             </p>
           </div>
         ) : (
           <Button onClick={start}>
-            <LogIn /> Sign in
+            <LogIn /> {t("signIn")}
           </Button>
         )}
       </div>
@@ -192,6 +194,7 @@ function SignIn({ info, onSignedIn }: { info: EmbedInfo; onSignedIn: () => void 
 }
 
 function Chat({ info, page, anonymous }: { info: EmbedInfo; page: Record<string, unknown>; anonymous: boolean }) {
+  const t = useT(embedAppMessages);
   const queryClient = useQueryClient();
   const [current, setCurrent] = useState<string | null>(storedConversation);
   const [listing, setListing] = useState(false);
@@ -242,14 +245,14 @@ function Chat({ info, page, anonymous }: { info: EmbedInfo; page: Record<string,
         }
       >
         {info.appearance.show_header ? <span className="min-w-0 flex-1 truncate font-semibold">{info.title}</span> : null}
-        <Button variant="ghost" size="icon-sm" title="Conversations" onClick={() => setListing(!listing)}>
+        <Button variant="ghost" size="icon-sm" title={t("conversations")} onClick={() => setListing(!listing)}>
           <History />
         </Button>
-        <Button variant="ghost" size="icon-sm" title="New conversation" onClick={() => choose(null)}>
+        <Button variant="ghost" size="icon-sm" title={t("newConversation")} onClick={() => choose(null)}>
           <Plus />
         </Button>
         {anonymous ? null : (
-          <Button variant="ghost" size="icon-sm" title="Sign out" onClick={signOut}>
+          <Button variant="ghost" size="icon-sm" title={t("signOut")} onClick={signOut}>
             <LogOut />
           </Button>
         )}
@@ -266,15 +269,15 @@ function Chat({ info, page, anonymous }: { info: EmbedInfo; page: Record<string,
           transcribe={transcribe}
         />
       ) : null}
-      {!listing && current ? <AiNotice text={EMBED_NOTICE} /> : null}
+      {!listing && current ? <AiNotice text={t("notice")} /> : null}
       {listing || current ? null : (
         <>
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
             <span className="flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
               <Sparkles className="size-6" />
             </span>
-            <p className="max-w-sm text-sm text-muted-foreground">{info.greeting || `Ask ${info.title}.`}</p>
-            <p className="max-w-sm text-xs text-muted-foreground">{EMBED_NOTICE}</p>
+            <p className="max-w-sm text-sm text-muted-foreground">{info.greeting || t("ask", { title: info.title })}</p>
+            <p className="max-w-sm text-xs text-muted-foreground">{t("notice")}</p>
           </div>
           <Composer
             onSend={start}
@@ -290,13 +293,14 @@ function Chat({ info, page, anonymous }: { info: EmbedInfo; page: Record<string,
 }
 
 function ConversationList({ current, onChoose }: { current: string | null; onChoose: (id: string) => void }) {
+  const t = useT(embedAppMessages);
   const list = useQuery({
     queryKey: ["embed-conversations"],
     queryFn: () => embedApi<{ conversations: ConversationSummary[] }>("GET", "/conversations"),
   });
   if (list.error) return <ErrorBox error={list.error} />;
   if (!list.data) return <Centered><Loader2 className="size-5 animate-spin" /></Centered>;
-  if (!list.data.conversations.length) return <Centered><p className="text-sm text-muted-foreground">No conversations yet.</p></Centered>;
+  if (!list.data.conversations.length) return <Centered><p className="text-sm text-muted-foreground">{t("noConversations")}</p></Centered>;
   return (
     <ul className="flex-1 divide-y overflow-y-auto">
       {list.data.conversations.map((c) => (
@@ -305,8 +309,8 @@ function ConversationList({ current, onChoose }: { current: string | null; onCho
             className={`w-full px-4 py-3 text-left hover:bg-muted/50 ${c.id === current ? "bg-muted/60" : ""}`}
             onClick={() => onChoose(c.id)}
           >
-            <div className="truncate text-sm font-medium">{c.title || c.preview || "Conversation"}</div>
-            <div className="text-xs text-muted-foreground">{new Date(c.last_at ?? c.updated_at).toLocaleString()}</div>
+            <div className="truncate text-sm font-medium">{c.title || c.preview || t("conversation")}</div>
+            <div className="text-xs text-muted-foreground">{new Date(c.last_at ?? c.updated_at).toLocaleString(locale())}</div>
           </button>
         </li>
       ))}
@@ -329,6 +333,7 @@ function Thread({
   images: boolean;
   transcribe?: (audio: Blob) => Promise<string>;
 }) {
+  const t = useT(embedAppMessages);
   const live = useLiveConversation(id, embedSource);
   const imageSource = useCallback(
     (imageId: string) => embedBlobUrl(`/conversations/${encodeURIComponent(id)}/images/${encodeURIComponent(imageId)}`),
@@ -364,7 +369,7 @@ function Thread({
     // A visitor answers nothing: an administrator may, in the console, or it is refused when it times out.
     anonymous ? (
       <div key={a.id} className="rounded-xl border border-warning/60 bg-warning/5 p-3 text-sm text-muted-foreground">
-        Waiting for an administrator to allow a step…
+        {t("waitingForAdmin")}
       </div>
     ) : (
     <AskCard
@@ -392,7 +397,7 @@ function Thread({
           {live.steps.length ? <ActivityCard steps={live.steps} running={live.running} onStop={stop} /> : null}
           {live.streamed.trim() ? <StreamingView text={live.streamed} /> : null}
           {live.running && !live.steps.length && !live.streamed.trim() ? (
-            <div className="flex gap-1 py-2" aria-label="Working">
+            <div className="flex gap-1 py-2" aria-label={t("working")}>
               {[0, 150, 300].map((delay) => (
                 <span key={delay} className="size-2 animate-bounce rounded-full bg-muted-foreground/60" style={{ animationDelay: `${delay}ms` }} />
               ))}

@@ -9,15 +9,18 @@ from aios.engine.context_prompt_section import ContextPromptSection
 from aios.engine.memory_prompt_section import MemoryPromptSection
 from aios.engine.opening_prompt_section import OpeningPromptSection
 from aios.engine.turn_request import TurnRequest
+from aios.entities.users.language import Language
+from aios.users.user_language import UserLanguage
 
 
 class SystemPromptBuilder:
     """The main agent's prompt from the agent catalog (the orchestrator's, or that of
     the agent the conversation was started with), plus who is talking, where and when,
     the connectors this turn goes without because the user has not signed in to them,
-    where the conversation was started (`ContextPromptSection`), the message it
-    began with if ai-os sent one on someone's behalf (`OpeningPromptSection`), and what
-    `MemoryPromptSection` takes from the memories."""
+    the language to write in (`UserLanguage`), where the conversation was started
+    (`ContextPromptSection`), the message it began with if ai-os sent one on someone's
+    behalf (`OpeningPromptSection`), and what `MemoryPromptSection` takes from the
+    memories."""
 
     def __init__(
         self,
@@ -29,7 +32,9 @@ class SystemPromptBuilder:
         context: ContextPromptSection | None = None,
         links: SignInLinks | None = None,
         opening: OpeningPromptSection | None = None,
+        languages: UserLanguage | None = None,
     ) -> None:
+        self._languages = languages or UserLanguage(lambda: Language.EN)
         self._opening = opening or OpeningPromptSection()
         self._links = links or SignInLinks(None)
         self._context = context or ContextPromptSection()
@@ -49,6 +54,7 @@ class SystemPromptBuilder:
             f"- You are talking with {request.user.name} (user id {request.user.id}).",
             f"- Channel: {request.binding.channel}, address {request.binding.address}.",
             f"- Local time: {now.strftime('%A %Y-%m-%d %H:%M')} ({zone.key}).",
+            self._language_line(request),
         ]
         if request.voice:
             lines.append(
@@ -68,6 +74,14 @@ class SystemPromptBuilder:
         if context is None or context.visitor is None:
             lines += self._memories.lines(request.user, request.text)
         return "\n".join(lines) + "\n"
+
+    def _language_line(self, request: TurnRequest) -> str:
+        language = self._languages.of(request.user).english_name
+        return (
+            f"- {request.user.name}'s language is {language}: write to them in {language}, "
+            "including on a trigger's run and in what you ask them. If they write to you in "
+            "another language, answer in that one."
+        )
 
     def _sign_in(self, request: TurnRequest, unavailable: list[str]) -> list[str]:
         """The connectors this turn goes without, and how the user signs in to them:

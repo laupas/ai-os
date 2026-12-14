@@ -1,0 +1,31 @@
+import type { Translation } from "@/i18n/i18n";
+import type { voicePageMessages } from "@/i18n/messages/voice-page";
+
+export default {
+  labelOff: "Tippe, um zu sprechen",
+  labelListening: "Hört zu",
+  labelHearing: "Hört dich, tippe zum Senden",
+  labelTranscribing: "Schreibt mit",
+  labelThinking: "Denkt nach, sprich oder tippe zum Stoppen",
+  labelSpeaking: "Spricht, sprich oder tippe zum Unterbrechen",
+  labelAnswering: "Antworte per Stimme oder tippe auf eine Option",
+  needApproval: "Ich brauche deine Freigabe. {question} Bitte tippe auf deine Antwort.",
+  withOptions: "{question} Zur Wahl: {options}.",
+  tapThisOne: "Das musst du bitte antippen.",
+  notUnderstood: "Das habe ich nicht verstanden. Zur Wahl: {options}.",
+  noMicrophone: "Kein Mikrofon: {error}",
+  cannotRecord: "Dieser Browser kann weder Ton aufnehmen noch sprechen.",
+  noTranscription: "Die Transkription ist auf dem Server nicht eingerichtet (Einstellungen → Spracheingabe).",
+  title: "Stimme",
+  openInChat: "Im Chat öffnen",
+  voices: "Stimmen",
+  new: "Neu",
+  intro: "Starte und sprich einfach. ai-os antwortet laut und hört wieder zu, wenn es fertig ist.",
+  end: "Beenden",
+  test: "Testen",
+  stats: "Pegel {level} · Hintergrund {background} · Schwelle {threshold} · {mode}",
+  modeNormal: "normal",
+  modeInterrupt: "Unterbrechen",
+  recording: " · nimmt auf",
+  betterVoices: "Bessere Stimmen: Lade auf Apple-Geräten eine Premium- oder erweiterte Stimme unter Einstellungen, Bedienungshilfen, Gesprochene Inhalte.",
+} satisfies Translation<typeof voicePageMessages>;

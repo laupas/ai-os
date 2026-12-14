@@ -35,7 +35,7 @@ class AudioTranscription:
     def available(self) -> bool:
         return self._transcriber.is_available()
 
-    async def respond(self, request: web.Request) -> web.Response:
+    async def respond(self, request: web.Request, language: str | None = None) -> web.Response:
         if not self._transcriber.is_available():
             raise web.HTTPServiceUnavailable(text="transcription is not set up (Settings → Voice)")
         extension = EXTENSIONS.get(request.content_type)
@@ -47,7 +47,7 @@ class AudioTranscription:
         if not audio:
             raise web.HTTPBadRequest(text="no audio")
         try:
-            text = await self._transcriber.transcribe(audio, f"speech.{extension}")
+            text = await self._transcriber.transcribe(audio, f"speech.{extension}", language)
         except Exception as exc:
             log.warning("transcription failed: %s", exc)
             raise web.HTTPBadGateway(text="transcription failed") from exc

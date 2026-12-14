@@ -2,6 +2,8 @@ import { Plus, Search } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { tr, useT } from "@/i18n/i18n";
+import { configReferenceMessages } from "@/i18n/messages/config-reference";
 
 type Schema = Record<string, any>;
 
@@ -22,10 +24,11 @@ function resolve(schema: Schema, defs: Schema): Schema {
 }
 
 function typeOf(s: Schema): string {
+  const t = tr(configReferenceMessages);
   if (s.enum) return (s.enum as string[]).join(" | ");
-  if (s.type === "array") return `list of ${s.items?.type ?? "items"}`;
-  if (s.type === "object") return "map";
-  return String(s.type ?? "value");
+  if (s.type === "array") return t("listOf", { type: s.items?.type ?? t("items") });
+  if (s.type === "object") return t("map");
+  return String(s.type ?? t("value"));
 }
 
 /** Every key of aios.yaml, from the model ai-os reads it with: a leaf per setting,
@@ -52,6 +55,7 @@ const doc = (text?: string) => text?.replace(/\s*\n\s*/g, " ");
 /** The keys aios.yaml can have, next to its editor: what each is, its default, and
  * a button that writes it in with that default for you to change. */
 export function ConfigReference({ schema, onInsert }: { schema: Schema; onInsert: (path: string[], value: unknown) => void }) {
+  const t = useT(configReferenceMessages);
   const [filter, setFilter] = useState("");
   const needle = filter.trim().toLowerCase();
   const keys = keysOf(schema, schema.$defs ?? {}).filter(
@@ -61,22 +65,22 @@ export function ConfigReference({ schema, onInsert }: { schema: Schema; onInsert
     <div className="space-y-3">
       <div className="relative">
         <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input className="pl-9" placeholder="Find a key" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <Input className="pl-9" placeholder={t("findKey")} value={filter} onChange={(e) => setFilter(e.target.value)} />
       </div>
       <div className="divide-y rounded-xl border">
         {keys.map((k) => (
           <div key={k.path.join(".")} className="space-y-1 p-3">
             <div className="flex items-start gap-2">
               <code className="min-w-0 flex-1 text-xs font-medium break-all">{k.path.join(".")}</code>
-              <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => onInsert(k.path, k.default ?? null)} title="Write it into aios.yaml with its default">
-                <Plus className="size-3" /> insert
+              <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => onInsert(k.path, k.default ?? null)} title={t("insertTitle")}>
+                <Plus className="size-3" /> {t("insert")}
               </Button>
             </div>
             <div className="text-xs text-muted-foreground">
               {k.type}
               {k.default !== undefined ? (
                 <>
-                  {" · default "}
+                  {t("default")}
                   <code className="break-all">{shown(k.default)}</code>
                 </>
               ) : null}

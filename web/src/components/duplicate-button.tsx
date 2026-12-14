@@ -4,6 +4,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Hint, Input, Label } from "@/components/ui/input";
+import { useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { duplicateButtonMessages } from "@/i18n/messages/duplicate-button";
 
 const NAME = /^[a-z][a-z0-9_-]{0,40}$/;
 
@@ -20,16 +23,18 @@ export function DuplicateButton({
   create: (name: string) => Promise<unknown>;
   onDone?: (name: string) => void;
 }) {
+  const t = useT(duplicateButtonMessages);
+  const common = useT(commonMessages);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     const chosen = name.trim();
-    if (!NAME.test(chosen)) return toast.error("A name is lower-case letters, digits, - and _.");
+    if (!NAME.test(chosen)) return toast.error(t("badName"));
     setBusy(true);
     try {
       await create(chosen);
-      toast.success(`${chosen} is a copy of ${original}.`);
+      toast.success(t("copied", { name: chosen, original }));
       setOpen(false);
       onDone?.(chosen);
     } catch (e) {
@@ -49,7 +54,7 @@ export function DuplicateButton({
           setOpen(true);
         }}
       >
-        <CopyPlus /> Duplicate
+        <CopyPlus /> {common("duplicate")}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-md">
@@ -61,22 +66,22 @@ export function DuplicateButton({
             }}
           >
             <div className="space-y-1">
-              <DialogTitle>Duplicate {original}</DialogTitle>
+              <DialogTitle>{t("title", { original })}</DialogTitle>
               <DialogDescription>
-                A new {what} with everything {original} has, under a name of its own. It is not linked to {original} afterwards, nor to the Store.
+                {t("description", { what, original })}
               </DialogDescription>
             </div>
             <Label>
-              Name
+              {common("name")}
               <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus spellCheck={false} />
-              <Hint>Lower-case letters, digits, - and _.</Hint>
+              <Hint>{t("nameHint")}</Hint>
             </Label>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-                Cancel
+                {common("cancel")}
               </Button>
               <Button type="submit" disabled={busy}>
-                <CopyPlus /> {busy ? "Copying…" : "Duplicate"}
+                <CopyPlus /> {busy ? t("copying") : common("duplicate")}
               </Button>
             </div>
           </form>

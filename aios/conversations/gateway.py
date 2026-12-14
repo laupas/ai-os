@@ -3,6 +3,8 @@ import logging
 
 from aios.approvals.approval_service import ApprovalService
 from aios.channels.channel_directory import ChannelDirectory
+from aios.channels.phrase import Phrase
+from aios.channels.phrases import Phrases
 from aios.conversations.conversation_continuer import ConversationContinuer
 from aios.conversations.conversation_delivery import ConversationDelivery
 from aios.conversations.conversation_event import ConversationEvent
@@ -29,18 +31,17 @@ from aios.entities.conversations.conversation import Conversation
 from aios.entities.conversations.message_role import MessageRole
 from aios.entities.conversations.stored_image import StoredImage
 from aios.entities.users.channel_account import ChannelAccount
+from aios.entities.users.language import Language
 from aios.entities.users.permission import Permission
 from aios.entities.users.user import User
 from aios.progress.progress_event import ProgressEvent
 from aios.storage.collection import Collection
 from aios.users.account_index import AccountIndex
 from aios.users.authorizer import Authorizer
+from aios.users.user_language import UserLanguage
 
 log = logging.getLogger(__name__)
 
-NOT_ALLOWED = "Sorry, you are not allowed to use ai-os."
-STOPPED = "Stopped."
-NO_IMAGE = "I could not open that image."
 MAX_IMAGES = 10
 
 
@@ -71,7 +72,9 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
         observers: list[ConversationObserver] | None = None,
         delivery: ConversationDelivery | None = None,
         images: ImageStore | None = None,
+        languages: UserLanguage | None = None,
     ) -> None:
+        self._languages = languages or UserLanguage(lambda: Language.EN)
         self._users = users
         self._authorizer = authorizer
         self._resolver = resolver
@@ -91,7 +94,9 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
             log.warning(
                 "refused message from %s:%s", message.sender.channel, message.sender.address
             )
-            await self._channels.get(message.binding.channel).send(message.binding, NOT_ALLOWED)
+            await self._channels.get(message.binding.channel).send(
+                message.binding, Phrases.text(Phrase.NOT_ALLOWED, self._languages.of(None))
+            )
             return
         known = self._resolver.find(message.binding)
         if (
@@ -189,7 +194,7 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
         conversation = await self._resolver.resolve(binding, user)
         kept, unreadable = await self._keep_images(conversation.id, images or [])
         if unreadable and not kept and not text.strip():
-            await self._reply(conversation.id, NO_IMAGE, binding.channel)
+            await self._reply(conversation.id, self._phrase(Phrase.NO_IMAGE, user), binding.channel)
             return None
         await self._recorder.record(
             conversation.id,
@@ -216,7 +221,9 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
                 current = asyncio.current_task()
                 if current is not None and current.cancelling():
                     raise  # we are shutting down, not a Stop from the user
-                await self._reply(conversation.id, STOPPED, binding.channel)
+                await self._reply(
+                    conversation.id, self._phrase(Phrase.STOPPED, user), binding.channel
+                )
                 return None
             finally:
                 self._canceller.forget(conversation.id)
@@ -244,6 +251,9 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
             return text
         note = "🖼️ 1 image" if len(images) == 1 else f"🖼️ {len(images)} images"
         return f"{text}\n{note}".strip()
+
+    def _phrase(self, phrase: Phrase, user: User) -> str:
+        return Phrases.text(phrase, self._languages.of(user))
 
     def _chat_user(self, sender: ChannelAccount) -> User | None:
         user = AccountIndex.user_of(self._users, sender.channel, sender.address)

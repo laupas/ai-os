@@ -12,11 +12,14 @@ import { Input } from "@/components/ui/input";
 import { api, type ChatAgent, type ConversationSummary } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { go, href } from "@/lib/router";
-import { AiNotice } from "@/components/ai-notice";
+import { AI_NOTICE, AiNotice } from "@/components/ai-notice";
 import { useMe } from "@/lib/use-me";
 import { useTeams } from "@/lib/use-teams";
 import { cn, when } from "@/lib/utils";
 import { transcribe, useVoiceAvailable } from "@/lib/transcribe";
+import { tr, useT } from "@/i18n/i18n";
+import { chatPageMessages } from "@/i18n/messages/chat-page";
+import { commonMessages } from "@/i18n/messages/common";
 import { Composer } from "./composer";
 import { ActivityCard, ImageSource, AskCard, MessageView, StreamingView } from "./message-views";
 import { useLiveConversation } from "./use-live-conversation";
@@ -38,6 +41,7 @@ export function ChatPage({ id }: { id?: string }) {
 }
 
 function ConversationList({ current }: { current?: string }) {
+  const t = useT(chatPageMessages);
   const { data: me } = useMe();
   const { data, isLoading, error } = useQuery({
     queryKey: ["conversations"],
@@ -49,14 +53,14 @@ function ConversationList({ current }: { current?: string }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <div className="flex items-center gap-2 border-b px-4 py-3">
-        <h2 className="flex-1 font-semibold">Conversations</h2>
-        <Button size="icon-sm" variant="ghost" onClick={() => setPrune(true)} aria-label="Clean up" title="Delete old conversations">
+        <h2 className="flex-1 font-semibold">{t("conversations")}</h2>
+        <Button size="icon-sm" variant="ghost" onClick={() => setPrune(true)} aria-label={t("cleanUp")} title={t("deleteOld")}>
           <Eraser />
         </Button>
         {me?.chat ? (
           <Button size="sm" asChild>
             <a href={href("chat", "new")}>
-              <MessageSquarePlus /> New
+              <MessageSquarePlus /> {t("new")}
             </a>
           </Button>
         ) : null}
@@ -67,16 +71,16 @@ function ConversationList({ current }: { current?: string }) {
         {data ? (
           <ListView
             items={data.conversations}
-            noun="conversations"
+            noun={t("noun")}
             keyOf={(c) => c.id}
             text={(c) => [c.title, c.preview, c.agent, ...c.participants].filter(Boolean).join(" ")}
             facets={[
-              { label: "channels", value: (c) => c.channels },
-              { label: "agents", value: (c) => c.agent ?? "orchestrator" },
-              { label: "people", value: (c) => c.participants },
-              { label: "sharing", value: (c) => ((c.team_ids ?? []).length ? "shared with a team" : "not shared") },
+              { label: t("facetChannels"), value: (c) => c.channels },
+              { label: t("facetAgents"), value: (c) => c.agent ?? "orchestrator" },
+              { label: t("facetPeople"), value: (c) => c.participants },
+              { label: t("facetSharing"), value: (c) => ((c.team_ids ?? []).length ? t("sharedWithTeamValue") : t("notShared")) },
             ]}
-            empty="No conversations yet."
+            empty={t("empty")}
             // minmax(0, 1fr): a grid column otherwise grows to the longest title,
             // which then no longer truncates and widens the page on a phone.
             className="-mx-4 grid-cols-[minmax(0,1fr)] gap-0 border-t"
@@ -87,7 +91,7 @@ function ConversationList({ current }: { current?: string }) {
                 className={cn("block min-w-0 border-b px-4 py-3 transition-colors hover:bg-accent/50", c.id === current && "bg-accent")}
               >
                 <div className="flex items-baseline gap-2">
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium">{c.title || c.preview || "(no messages)"}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium">{c.title || c.preview || t("noMessages")}</span>
                   <span className="shrink-0 text-xs text-muted-foreground">{when(c.last_at || c.updated_at)}</span>
                 </div>
                 <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -101,7 +105,7 @@ function ConversationList({ current }: { current?: string }) {
                       {ch}
                     </Badge>
                   ))}
-                  {(c.team_ids ?? []).length ? <UsersRound className="size-3 shrink-0" aria-label="Shared with a team" /> : null}
+                  {(c.team_ids ?? []).length ? <UsersRound className="size-3 shrink-0" aria-label={t("sharedWithTeam")} /> : null}
                   <span className="truncate">{c.participants.join(", ")}</span>
                 </div>
               </a>
@@ -115,12 +119,14 @@ function ConversationList({ current }: { current?: string }) {
 }
 
 function PruneDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const t = useT(chatPageMessages);
+  const common = useT(commonMessages);
   const queryClient = useQueryClient();
   const [days, setDays] = useState("30");
   const mutation = useMutation({
     mutationFn: () => api<{ deleted: number }>("POST", "/api/conversations/prune", { days: Number(days) }),
     onSuccess: ({ deleted }) => {
-      toast.success(`Deleted ${deleted} conversation${deleted === 1 ? "" : "s"}.`);
+      toast.success(tr(chatPageMessages)("deleted", { count: deleted }));
       void queryClient.invalidateQueries({ queryKey: ["conversations"] });
       onOpenChange(false);
     },
@@ -129,17 +135,17 @@ function PruneDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (ope
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogTitle>Clean up conversations</DialogTitle>
-        <DialogDescription>Delete every conversation you can see with nothing new for a number of days.</DialogDescription>
+        <DialogTitle>{t("cleanUpTitle")}</DialogTitle>
+        <DialogDescription>{t("cleanUpDescription")}</DialogDescription>
         <div className="flex items-center gap-2 text-sm">
-          Older than <Input type="number" min={1} value={days} onChange={(e) => setDays(e.target.value)} className="w-24" /> days
+          {t.rich("olderThan", { days: <Input type="number" min={1} value={days} onChange={(e) => setDays(e.target.value)} className="w-24" /> })}
         </div>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {common("cancel")}
           </Button>
           <Button variant="destructive" onClick={() => mutation.mutate()} disabled={!(Number(days) >= 1) || mutation.isPending}>
-            Delete
+            {common("delete")}
           </Button>
         </div>
       </DialogContent>
@@ -148,11 +154,12 @@ function PruneDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (ope
 }
 
 function ThreadHeader({ title, sub, actions }: { title: string; sub?: React.ReactNode; actions?: React.ReactNode }) {
+  const common = useT(commonMessages);
   return (
     <div className="flex shrink-0 items-center gap-2 border-b bg-background/80 px-2 backdrop-blur md:px-4">
       <div className="flex h-[3.25rem] min-w-0 flex-1 items-center gap-1 md:h-14">
         <Button variant="ghost" size="icon" className="md:hidden" asChild>
-          <a href={href("chat")} aria-label="Back">
+          <a href={href("chat")} aria-label={common("back")}>
             <ArrowLeft />
           </a>
         </Button>
@@ -169,6 +176,7 @@ function ThreadHeader({ title, sub, actions }: { title: string; sub?: React.Reac
 const ORCHESTRATOR = "orchestrator";
 
 function NewConversation() {
+  const t = useT(chatPageMessages);
   const { data: me } = useMe();
   const queryClient = useQueryClient();
   const { data: agentList } = useQuery({
@@ -196,16 +204,16 @@ function NewConversation() {
   };
   return (
     <>
-      <ThreadHeader title="New conversation" />
+      <ThreadHeader title={t("newConversation")} />
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
         <span className="flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
           <Sparkles className="size-6" />
         </span>
-        <h2 className="text-lg font-semibold">How can ai-os help{me ? `, ${me.name}` : ""}?</h2>
+        <h2 className="text-lg font-semibold">{me ? t("howCanHelpName", { name: me.name }) : t("howCanHelp")}</h2>
         <p className="line-clamp-3 max-w-sm text-sm text-muted-foreground">
           {direct
-            ? `${chosen?.description ?? ""} This conversation stays with ${agent}.`
-            : "ai-os hands your request to the right agent. Pick one below to talk to it directly."}
+            ? `${chosen?.description ?? ""} ${t("staysWith", { agent })}`
+            : t("handsOver")}
         </p>
       </div>
       {me?.chat ? (
@@ -215,7 +223,7 @@ function NewConversation() {
             images
             transcribe={voice ? transcribe : undefined}
             autoFocus
-            placeholder={direct ? `Message ${agent}…` : undefined}
+            placeholder={direct ? t("messageAgent", { agent }) : undefined}
             toolbar={
               agentList && agentList.agents.length > 1 ? (
                 <label
@@ -225,18 +233,18 @@ function NewConversation() {
                   )}
                 >
                   <Bot className="size-3.5" />
-                  {direct ? agent : "Any agent"}
+                  {direct ? agent : t("anyAgent")}
                   <ChevronDown className="size-3" />
                   {/* The native picker: a wheel on a phone, a list on a desktop. */}
                   <select
-                    aria-label="Talk to"
+                    aria-label={t("talkTo")}
                     value={agent}
                     onChange={(e) => setAgent(e.target.value)}
                     className="absolute inset-0 cursor-pointer opacity-0"
                   >
                     {agentList.agents.map((a) => (
                       <option key={a.name} value={a.name}>
-                        {a.name === ORCHESTRATOR ? "Any agent (ai-os decides)" : a.name}
+                        {a.name === ORCHESTRATOR ? t("anyAgentDecides") : a.name}
                       </option>
                     ))}
                   </select>
@@ -244,11 +252,11 @@ function NewConversation() {
               ) : null
             }
           />
-          {me.ai_notice ? <AiNotice text={me.ai_notice} /> : null}
+          {me.ai_notice ? <AiNotice text={me.ai_notice === AI_NOTICE ? undefined : me.ai_notice} /> : null}
         </>
       ) : (
         <p className="p-4 text-center text-sm text-muted-foreground">
-          Chatting here needs <code>web</code> in the <code>channels</code> of config.yaml.
+          {t.rich("needsWeb", { web: <code>web</code>, channels: <code>channels</code> })}
         </p>
       )}
     </>
@@ -256,6 +264,7 @@ function NewConversation() {
 }
 
 function Thread({ id }: { id: string }) {
+  const t = useT(chatPageMessages);
   const { data: me } = useMe();
   const live = useLiveConversation(id);
   const voice = useVoiceAvailable();
@@ -302,7 +311,7 @@ function Thread({ id }: { id: string }) {
     }
   };
   const remove = async () => {
-    if (!(await confirm({ title: "Delete this conversation?", body: "Its history is deleted for good.", action: "Delete", destructive: true })))
+    if (!(await confirm({ title: t("deleteTitle"), body: t("deleteBody"), action: tr(commonMessages)("delete"), destructive: true })))
       return;
     try {
       await api("DELETE", `/api/conversations/${encodeURIComponent(id)}`);
@@ -319,12 +328,12 @@ function Thread({ id }: { id: string }) {
   return (
     <>
       <ThreadHeader
-        title={c?.title || first?.text.slice(0, 80) || "Conversation"}
-        sub={c ? `${c.agent ? `with ${c.agent} · ` : ""}${c.channels.join(" · ")} · ${c.participants.join(", ")}` : undefined}
+        title={c?.title || first?.text.slice(0, 80) || t("conversation")}
+        sub={c ? `${c.agent ? `${t("withAgent", { agent: c.agent })} · ` : ""}${c.channels.join(" · ")} · ${c.participants.join(", ")}` : undefined}
         actions={
           <>
             {c ? <ShareButton key={c.id} id={c.id} teamIds={c.team_ids ?? []} /> : null}
-            <Button variant="ghost" size="icon" onClick={remove} aria-label="Delete conversation">
+            <Button variant="ghost" size="icon" onClick={remove} aria-label={t("deleteConversation")}>
               <Trash2 />
             </Button>
           </>
@@ -361,7 +370,7 @@ function Thread({ id }: { id: string }) {
           {live.steps.length ? <ActivityCard steps={live.steps} running={live.running} onStop={stop} /> : null}
           {live.streamed.trim() ? <StreamingView text={live.streamed} /> : null}
           {live.running && !live.steps.length && !live.streamed.trim() ? (
-            <div className="flex gap-1 py-2" aria-label="Working">
+            <div className="flex gap-1 py-2" aria-label={t("working")}>
               {[0, 150, 300].map((delay) => (
                 <span key={delay} className="size-2 animate-bounce rounded-full bg-muted-foreground/60" style={{ animationDelay: `${delay}ms` }} />
               ))}
@@ -372,19 +381,19 @@ function Thread({ id }: { id: string }) {
       </div>
       {away ? (
         <Button variant="outline" size="sm" className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full shadow-md" onClick={toBottom}>
-          <ArrowDown /> {live.running ? "Jump to latest" : "Back to the end"}
+          <ArrowDown /> {live.running ? t("jumpToLatest") : t("backToEnd")}
         </Button>
       ) : null}
       </div>
       {c?.writable ? (
         <>
           <Composer onSend={send} onStop={stop} busy={live.running} images transcribe={voice ? transcribe : undefined} />
-          {me?.ai_notice ? <AiNotice text={me.ai_notice} /> : null}
+          {me?.ai_notice ? <AiNotice text={me.ai_notice === AI_NOTICE ? undefined : me.ai_notice} /> : null}
         </>
       ) : null}
       {c && !c.writable ? (
         <div className="border-t p-3 text-center text-xs text-muted-foreground">
-          <Badge variant="outline">read-only</Badge> the web channel is not enabled in config.yaml
+          <Badge variant="outline">{t("readOnly")}</Badge> {t("webNotEnabled")}
         </div>
       ) : null}
     </>
@@ -393,6 +402,8 @@ function Thread({ id }: { id: string }) {
 
 /** Shares the conversation with teams of the caller's: their members see it, with its artifacts, and may write in it. */
 function ShareButton({ id, teamIds }: { id: string; teamIds: string[] }) {
+  const t = useT(chatPageMessages);
+  const common = useT(commonMessages);
   const queryClient = useQueryClient();
   const { data: teams = [] } = useTeams();
   const [open, setOpen] = useState(false);
@@ -408,7 +419,7 @@ function ShareButton({ id, teamIds }: { id: string; teamIds: string[] }) {
       const result = await api<{ team_ids: string[] }>("PUT", `/api/conversations/${encodeURIComponent(id)}/teams`, { team_ids: [...chosen] });
       setShared(result.team_ids);
       void queryClient.invalidateQueries({ queryKey: ["conversations"] });
-      toast.success(result.team_ids.length ? "Shared." : "No longer shared.");
+      toast.success(result.team_ids.length ? tr(chatPageMessages)("shared") : tr(chatPageMessages)("noLongerShared"));
       setOpen(false);
     } catch (error) {
       toast.error((error as Error).message);
@@ -426,43 +437,40 @@ function ShareButton({ id, teamIds }: { id: string; teamIds: string[] }) {
           setChosen(new Set(shared));
           setOpen(true);
         }}
-        aria-label="Share with a team"
-        title={shared.length ? "Shared with a team" : "Share with a team"}
+        aria-label={t("shareWithTeam")}
+        title={shared.length ? t("sharedWithTeam") : t("shareWithTeam")}
       >
         <UsersRound />
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-md">
-          <DialogTitle>Share with a team</DialogTitle>
-          <DialogDescription>
-            Members of a chosen team see this conversation and its documents, and may write in it. The agent knows everything said and looked up in it so
-            far, so share only what the team may see.
-          </DialogDescription>
+          <DialogTitle>{t("shareWithTeam")}</DialogTitle>
+          <DialogDescription>{t("shareDescription")}</DialogDescription>
           <div>
-            {teams.map((t) => (
+            {teams.map((team) => (
               <CheckRow
-                key={t.id}
-                label={t.name}
-                hint={t.members.map((m) => m.name).join(", ") || undefined}
-                checked={chosen.has(t.id)}
+                key={team.id}
+                label={team.name}
+                hint={team.members.map((m) => m.name).join(", ") || undefined}
+                checked={chosen.has(team.id)}
                 onChange={(on) => {
                   const next = new Set(chosen);
-                  if (on) next.add(t.id);
-                  else next.delete(t.id);
+                  if (on) next.add(team.id);
+                  else next.delete(team.id);
                   setChosen(next);
                 }}
               />
             ))}
-            {others.map((t) => (
+            {others.map((other) => (
               <CheckRow
-                key={t}
-                label={t}
-                hint="not a team of yours: you can only take it away"
-                checked={chosen.has(t)}
+                key={other}
+                label={other}
+                hint={t("notYourTeam")}
+                checked={chosen.has(other)}
                 onChange={(on) => {
                   const next = new Set(chosen);
-                  if (on) next.add(t);
-                  else next.delete(t);
+                  if (on) next.add(other);
+                  else next.delete(other);
                   setChosen(next);
                 }}
               />
@@ -470,10 +478,10 @@ function ShareButton({ id, teamIds }: { id: string; teamIds: string[] }) {
           </div>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setOpen(false)}>
-              Cancel
+              {common("cancel")}
             </Button>
             <Button onClick={() => void save()} disabled={busy}>
-              Save
+              {common("save")}
             </Button>
           </div>
         </DialogContent>

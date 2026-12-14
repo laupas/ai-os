@@ -44,6 +44,7 @@ class ToolsContainer(containers.DeclarativeContainer):
     say in approvals, its rule goes into `approval_rules`."""
 
     users = providers.Dependency()
+    languages = providers.Dependency(default=None)
     teams = providers.Dependency(default=None)
     authorizer = providers.Dependency()
     senders = providers.Dependency()
@@ -79,6 +80,8 @@ class ToolsContainer(containers.DeclarativeContainer):
         recorder=recorder,
         opener=opener,
         footer=providers.Singleton(MessageFooter, notice=ai_notice),
+        users=users,
+        languages=languages,
     )
     send_webhook = providers.Singleton(
         SendWebhookTool, destinations=webhooks, poster=webhook_poster, recorder=recorder

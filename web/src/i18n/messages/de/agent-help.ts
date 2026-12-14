@@ -1,0 +1,32 @@
+import type { Translation } from "@/i18n/i18n";
+import type { agentHelpMessages } from "@/i18n/messages/agent-help";
+
+export default {
+  page1: "Jede Nachricht geht zuerst an den Orchestrator. Einfaches beantwortet er selbst, den Rest gibt er mit seinem Task-Tool an die aktivierten Agenten weiter und wählt sie nach ihren Beschreibungen aus.",
+  page2: "Ein Agent sieht nur, was ihm der Orchestrator übergibt, nie die Unterhaltung selbst, und darf nur die Tools, Skills, Connectors und Daten nutzen, die ihm auf seiner Seite erlaubt sind.",
+  page3: "Ein Trigger oder ein eingebetteter Chat kann einen Agenten nennen; dieser antwortet dann allein, nur mit seinen eigenen Berechtigungen.",
+  description1: "Der Orchestrator liest dies, um zu entscheiden, wann er dem Agenten Arbeit übergibt. Sag also, wofür er da ist, und gib ein paar Beispielanfragen, z. B. \"Verwenden für 'was steht in meinem Kalender', 'verschieb meinen Termin um 15 Uhr'\".",
+  description2: "Zwei Agenten mit sich überschneidenden Beschreibungen machen die Wahl zum Ratespiel.",
+  model1: "Standard verwendet das Standardmodell aus Einstellungen → Agenten.",
+  model2: "haiku ist schnell und günstig für einfache Abfragen, sonnet die übliche Wahl, opus für schwieriges Denken. Ein grösseres Modell kostet mehr pro Durchgang; Nutzung zeigt, was jeder Agent ausgibt.",
+  enabled1: "Ein ausgeschalteter Agent wird dem Orchestrator nicht angeboten, und ein Trigger oder eingebetteter Chat, der ihn nennt, schlägt fehl, bis er wieder eingeschaltet ist. Seine Einstellungen bleiben erhalten. Feste Agenten gehören zu ai-os und sind immer eingeschaltet.",
+  builtin1: "Tools, die Claude selbst mitbringt: im Web suchen und lesen, Dateien in den Ordnern lesen und schreiben, die Einstellungen → Dateien erlaubt (standardmässig keine), eine Todo-Liste und für den Orchestrator Task, das Arbeit an andere Agenten übergibt.",
+  builtin2: "Bash wird nur Agenten angeboten, die auf einem Runner laufen, nie innerhalb von ai-os. Einstellungen → Agenten legt fest, welche Tools ein Agent überhaupt bekommen darf.",
+  builtin3: "Neben jedem angekreuzten Tool wählst du, ob ein Aufruf zuerst eine Person fragt: Standard folgt Einstellungen → Berechtigungen.",
+  skills1: "Ein Skill ist eine Sammlung von Anweisungen, manchmal mit Dateien, die der Agent lädt, wenn eine Aufgabe dazu passt, z. B. wie ein Bericht in deinem Format geschrieben wird.",
+  skills2: "Skills werden auf der Seite Skills verwaltet; kreuze die an, die dieser Agent nutzen darf.",
+  connectors1: "Connectors verbinden ai-os mit anderen Diensten (Mail, Kalender, Hausautomation) und geben dem Agenten deren Tools.",
+  connectors2: "\"jedes Tool\" erlaubt auch Tools, die ein Connector später hinzufügt; \"nur diese\" ist sicherer bei Connectors, die etwas ändern oder senden können.",
+  connectors3: "Ein Connector pro Benutzer funktioniert nur für Personen, die sich unter Connectors bei ihm angemeldet haben; für andere kommt der Agent ohne ihn aus.",
+  connectors4: "Der Connector {aios} enthält die eigenen Tools von ai-os: Nachrichten, Fragen an eine Person, Artefakte, Logs, Suche in Unterhaltungen.",
+  data1: "Die gespeicherten Daten von ai-os (Benutzer, Erinnerungen, Trigger, …) werden mit den Daten-Tools gelesen und geschrieben, die jeder Agent hat. Hier wird pro Sammlung festgelegt, was sie dürfen.",
+  data2: "Kein Zugriff: unsichtbar. Lesen: nur ansehen. Fragen: jedes Schreiben wartet auf die Freigabe einer Person. Schreiben: Schreibvorgänge gehen ohne Nachfrage durch, ausser die Sammlung fragt immer.",
+  data3: "Als eigen markierte Sammlungen zeigen immer nur die Dokumente des aktuellen Benutzers und die mit ihm geteilten.",
+  available1: "Wer direkt mit diesem Agenten sprechen oder ihn vom Orchestrator in den eigenen Durchgängen nutzen lassen darf. Wähle Gruppen, Teams oder alle.",
+  available2: "Nichts gewählt heisst nur Administratoren. Administratoren können immer jeden Agenten nutzen.",
+  runsOn1: "Ein Runner ist ein kleines Programm auf einem anderen Computer (z. B. deinem Laptop), das sich mit ai-os verbindet und dort Agenten-Durchgänge ausführt, mit Zugriff auf diesen Computer.",
+  runsOn2: "Der Agent hat dann keine Subagenten. Seine Connectors laufen weiter in ai-os und werden an ihn weitergeleitet, damit ihre Geheimnisse in ai-os bleiben; ai-os entscheidet und genehmigt weiterhin jeden Tool-Aufruf.",
+  prompt1: "Die Anweisungen des Agenten: seine Rolle, wie er arbeitet, was er vermeiden soll und wie er antwortet. Schreib sie für jemanden, der nichts über diese Unterhaltung weiss.",
+  prompt2: "{agents} wird durch die Liste der aktivierten Agenten ersetzt.",
+  prompt3: "Nur der Agent, der einen Durchgang zuerst beantwortet (der Orchestrator oder der Agent, den ein Trigger oder eine Einbettung nennt), bekommt die gemerkten Vorlieben des Benutzers; Agenten, an die er delegiert, nicht.",
+} satisfies Translation<typeof agentHelpMessages>;

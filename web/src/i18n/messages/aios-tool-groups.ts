@@ -1,0 +1,19 @@
+import { defineMessages } from "@/i18n/i18n";
+
+/** English, the source. The other languages are in ./<language>/aios-tool-groups.ts. */
+export const aiosToolGroupsMessages = defineMessages("aios-tool-groups", {
+  searchLabel: "Search conversations",
+  searchHint: "Search the current user's earlier conversations.",
+  askLabel: "Ask the user",
+  askHint: "Put a question with choices to the user and wait for the answer.",
+  sendLabel: "Send messages",
+  sendHint: "Message people on a channel, or call a webhook. May ask for approval first.",
+  artifactsLabel: "Create artifacts",
+  artifactsHint: "Make a file or page the user can open.",
+  logsLabel: "Read logs",
+  logsHint: "Read ai-os's own log.",
+  configLabel: "Change configuration",
+  configHint: "List and read agents, skills, triggers and the like; a change always asks an administrator.",
+  otherLabel: "Other",
+  someOf: "({on} of {total})",
+});

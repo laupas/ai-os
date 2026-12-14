@@ -3,8 +3,11 @@ import { ErrorBox, Loading } from "@/components/page";
 import { lazy, Suspense, useEffect } from "react";
 import { restoreRoute, useRoute } from "@/lib/router";
 import { loadAccountAppearance } from "@/lib/theme";
+import { applyAccountLanguage } from "@/lib/language";
 import { useLogin } from "@/lib/use-login";
 import { useMe } from "@/lib/use-me";
+import { useT } from "@/i18n/i18n";
+import { appMessages } from "@/i18n/messages/app";
 import { AgentsPage } from "@/pages/agents-page";
 import { AppearancePage } from "@/pages/appearance-page";
 import { ApprovalsPage } from "@/pages/approvals-page";
@@ -29,8 +32,12 @@ import { SkillsPage } from "@/pages/skills-page";
 const WorkflowsPage = lazy(() => import("@/pages/workflows/workflows-page").then((m) => ({ default: m.WorkflowsPage })));
 
 export function App() {
+  const t = useT(appMessages);
   const me = useMe();
   const email = me.data?.email;
+  useEffect(() => {
+    if (me.data) applyAccountLanguage(me.data);
+  }, [me.data]);
   useEffect(() => {
     if (!email) return;
     void loadAccountAppearance();
@@ -50,7 +57,7 @@ export function App() {
     return (
       <div className="flex h-dvh items-center justify-center p-6">
         <div className="max-w-sm space-y-2 text-center">
-          <h1 className="text-lg font-semibold">Not signed in to ai-os</h1>
+          <h1 className="text-lg font-semibold">{t("notSignedIn")}</h1>
           <ErrorBox error={me.error} />
         </div>
       </div>

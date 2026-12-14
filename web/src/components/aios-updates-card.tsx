@@ -8,6 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Hint, Input, Label } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { useT } from "@/i18n/i18n";
+import { aiosUpdatesCardMessages } from "@/i18n/messages/aios-updates-card";
+import { commonMessages } from "@/i18n/messages/common";
 import { api, type AiosUpdatesSettings, type AiosUpdatesStatus, type SettingsSections } from "@/lib/api";
 import { useUnsaved } from "@/lib/router";
 import { when } from "@/lib/utils";
@@ -36,6 +39,8 @@ export function AiosUpdatesCard() {
 }
 
 function Form({ saved, status }: { saved: AiosUpdatesSettings; status: AiosUpdatesStatus }) {
+  const t = useT(aiosUpdatesCardMessages);
+  const common = useT(commonMessages);
   const queryClient = useQueryClient();
   const before = { ...DEFAULTS, ...saved };
   const [enabled, setEnabled] = useState(before.enabled);
@@ -53,7 +58,7 @@ function Form({ saved, status }: { saved: AiosUpdatesSettings; status: AiosUpdat
   const save = useMutation({
     mutationFn: () => api("PUT", "/api/settings/sections/aios_updates", { value }),
     onSuccess: () => {
-      toast.success("Saved and committed. Applies at once.");
+      toast.success(t("savedCommitted"));
       refetch();
     },
     onError: (e) => toast.error(e.message),
@@ -64,8 +69,8 @@ function Form({ saved, status }: { saved: AiosUpdatesSettings; status: AiosUpdat
       queryClient.setQueryData(["aios-updates"], s);
       const last = s.last;
       if (last?.error) toast.error(last.error);
-      else if (last?.newer) toast.success(`ai-os ${last.latest} is available.`);
-      else toast.success("ai-os is up to date.");
+      else if (last?.newer) toast.success(t("isAvailable", { version: last.latest }));
+      else toast.success(t("upToDateToast"));
     },
     onError: (e) => toast.error(e.message),
   });
@@ -74,35 +79,32 @@ function Form({ saved, status }: { saved: AiosUpdatesSettings; status: AiosUpdat
     <Card className="space-y-4 p-4">
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex-1">
-          <div className="font-medium">ai-os updates</div>
+          <div className="font-medium">{t("title")}</div>
           <p className="text-sm text-muted-foreground">
-            Asks GitHub for the newest ai-os and tells the owners (Slack, Teams) once per version. It does not update by itself: ai-os cannot replace its own
-            container.
+            {t("description")}
           </p>
         </div>
         <Button size="sm" variant="outline" onClick={() => check.mutate()} disabled={check.isPending}>
-          {check.isPending ? <Loader2 className="animate-spin" /> : <RefreshCw />} Check now
+          {check.isPending ? <Loader2 className="animate-spin" /> : <RefreshCw />} {t("checkNow")}
         </Button>
         <Button size="sm" onClick={() => save.mutate()} disabled={!dirty || cron.length === 0 || !value.repo || save.isPending}>
-          <Save /> Save
+          <Save /> {common("save")}
         </Button>
       </div>
 
       <div className="space-y-2 rounded-lg border p-3 text-sm">
         <div className="flex flex-wrap items-center gap-2">
-          <span>
-            This is <span className="font-medium">ai-os {status.current}</span>.
-          </span>
+          <span>{t.rich("thisIs", { version: <span className="font-medium">ai-os {status.current}</span> })}</span>
           {last?.newer ? (
-            <Badge variant="warning">{last.latest} is available</Badge>
+            <Badge variant="warning">{t("badgeAvailable", { version: last.latest })}</Badge>
           ) : last?.latest ? (
-            <Badge variant="success">up to date</Badge>
+            <Badge variant="success">{t("upToDate")}</Badge>
           ) : last?.error ? (
-            <Badge variant="destructive">not checked</Badge>
+            <Badge variant="destructive">{t("notChecked")}</Badge>
           ) : null}
           {last?.newer && last.url ? (
             <a className="inline-flex items-center gap-1 text-primary underline underline-offset-2" href={last.url} target="_blank" rel="noreferrer">
-              What is new <ExternalLink className="size-3" />
+              {t("whatIsNew")} <ExternalLink className="size-3" />
             </a>
           ) : null}
         </div>
@@ -110,30 +112,30 @@ function Form({ saved, status }: { saved: AiosUpdatesSettings; status: AiosUpdat
         {last?.newer && last.notes ? <pre className="max-h-48 overflow-auto font-sans text-xs whitespace-pre-wrap text-muted-foreground">{last.notes}</pre> : null}
         {last?.newer && status.hint ? (
           <p className="text-muted-foreground">
-            To update: <code className="rounded bg-muted px-1 py-0.5 text-xs">{status.hint}</code>
+            {t.rich("toUpdate", { command: <code className="rounded bg-muted px-1 py-0.5 text-xs">{status.hint}</code> })}
           </p>
         ) : null}
         <div className="flex flex-wrap gap-2">
-          {status.enabled && status.next_run_at ? <Badge variant="secondary">next {when(status.next_run_at)}</Badge> : <Badge variant="outline">not scheduled</Badge>}
-          {last ? <Badge variant="outline">last checked {when(last.checked_at)}</Badge> : null}
+          {status.enabled && status.next_run_at ? <Badge variant="secondary">{t("next", { when: when(status.next_run_at) })}</Badge> : <Badge variant="outline">{t("notScheduled")}</Badge>}
+          {last ? <Badge variant="outline">{t("lastChecked", { when: when(last.checked_at) })}</Badge> : null}
         </div>
       </div>
 
       <label className="flex items-center gap-2 text-sm">
-        <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Check on a schedule" /> Check on a schedule
+        <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={t("onSchedule")} /> {t("onSchedule")}
       </label>
       <ScheduleFields schedule={schedule} onChange={setSchedule} />
 
       <div className="grid gap-3 sm:grid-cols-2">
         <Label>
-          Repository
+          {t("repository")}
           <Input value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="laupas/ai-os" spellCheck={false} />
-          <Hint>owner/name on GitHub: its newest release, or the version on its default branch. A fork names its own.</Hint>
+          <Hint>{t("repositoryHint")}</Hint>
         </Label>
         <Label>
-          How this installation is updated
+          {t("howUpdated")}
           <Input value={hint} onChange={(e) => setHint(e.target.value)} placeholder="docker compose pull && docker compose up -d" spellCheck={false} />
-          <Hint>Optional; told with the news.</Hint>
+          <Hint>{t("howUpdatedHint")}</Hint>
         </Label>
       </div>
     </Card>

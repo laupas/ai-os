@@ -65,6 +65,7 @@ from aios.web.routes.files_settings_routes import FilesSettingsRoutes
 from aios.web.routes.git_routes import GitRoutes
 from aios.web.routes.health_routes import HealthRoutes
 from aios.web.routes.history_routes import HistoryRoutes
+from aios.web.routes.language_routes import LanguageRoutes
 from aios.web.routes.load_routes import LoadRoutes
 from aios.web.routes.log_routes import LogRoutes
 from aios.web.routes.login_routes import LoginRoutes
@@ -399,6 +400,7 @@ class WebContainer(containers.DeclarativeContainer):
             sessions=sessions,
         ),
         providers.Singleton(AppearanceRoutes, appearances=appearances),
+        providers.Singleton(LanguageRoutes, users=users),
         providers.Singleton(SecurityRoutes, rotation=secrets_rotation, source=secrets_key_source),
         providers.Singleton(
             BackupRoutes,

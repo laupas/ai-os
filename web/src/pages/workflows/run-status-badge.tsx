@@ -1,6 +1,8 @@
 import { Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import type { RunStatus } from "@/lib/api";
+import { tr, useT } from "@/i18n/i18n";
+import { workflowsRunStatusBadgeMessages } from "@/i18n/messages/workflows-run-status-badge";
+import type { RunStatus, StepStatus } from "@/lib/api";
 
 const VARIANT = {
   running: "secondary",
@@ -10,19 +12,22 @@ const VARIANT = {
   cancelled: "outline",
 } as const;
 
-const LABEL: Record<RunStatus, string> = {
-  running: "running",
-  waiting: "waiting for an answer",
-  done: "done",
-  failed: "failed",
-  cancelled: "stopped",
-};
+const STEP_LABEL = {
+  running: "stepRunning",
+  waiting: "stepWaiting",
+  done: "stepDone",
+  failed: "stepFailed",
+} as const satisfies Record<StepStatus, string>;
+
+/** How a step did, in a word ("running", "waiting", ...). */
+export const stepStatusLabel = (status: StepStatus): string => tr(workflowsRunStatusBadgeMessages)(STEP_LABEL[status]);
 
 export function RunStatusBadge({ status }: { status: RunStatus }) {
+  const t = useT(workflowsRunStatusBadgeMessages);
   return (
     <Badge variant={VARIANT[status]} className="gap-1">
       {status === "running" ? <Loader2 className="size-3 animate-spin" /> : null}
-      {LABEL[status]}
+      {t(status)}
     </Badge>
   );
 }
@@ -38,4 +43,4 @@ export function took(start: string, end: string | null): string {
 
 /** "4 steps · 1m 12s": how much a run did and how long it took (so far). */
 export const runSummary = (steps: number, start: string, end: string | null) =>
-  `${steps} step${steps === 1 ? "" : "s"} · ${took(start, end)}${end ? "" : " so far"}`;
+  tr(workflowsRunStatusBadgeMessages)(end ? "summary" : "summarySoFar", { count: steps, took: took(start, end) });

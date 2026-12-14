@@ -5,11 +5,16 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
 import { href } from "@/lib/router";
+import { useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { connectorSignInPageMessages } from "@/i18n/messages/connector-sign-in-page";
 
 /** Where an agent's sign-in link leads (#/sign-in/<connector>/<conversation>): signs
  * the user in to the connector with their own account straight away. The server
  * then sends the browser to that conversation, which goes on by itself. */
 export function ConnectorSignInPage({ connector = "", conversation = "" }: { connector?: string; conversation?: string }) {
+  const t = useT(connectorSignInPageMessages);
+  const tc = useT(commonMessages);
   const [error, setError] = useState<Error | null>(null);
   const started = useRef(false);
   const start = async () => {
@@ -33,24 +38,24 @@ export function ConnectorSignInPage({ connector = "", conversation = "" }: { con
       <Card className="w-full max-w-sm">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <KeyRound className="size-5" /> Sign in to {connector}
+            <KeyRound className="size-5" /> {t("title", { connector })}
           </CardTitle>
-          <CardDescription>With your own account. Afterwards the conversation goes on by itself.</CardDescription>
+          <CardDescription>{t("description")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {error ? (
             <>
               <ErrorBox error={error} />
               <div className="flex gap-2">
-                <Button onClick={() => void start()}>Try again</Button>
+                <Button onClick={() => void start()}>{tc("retry")}</Button>
                 <Button variant="outline" asChild>
-                  <a href={href("connectors")}>Connectors</a>
+                  <a href={href("connectors")}>{t("connectors")}</a>
                 </Button>
               </div>
             </>
           ) : (
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" /> Opening the sign-in…
+              <Loader2 className="size-4 animate-spin" /> {t("opening")}
             </p>
           )}
         </CardContent>

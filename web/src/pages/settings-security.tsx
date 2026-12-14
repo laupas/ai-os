@@ -7,6 +7,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { settingsSecurityMessages } from "@/i18n/messages/settings-security";
 import { api } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { useSecurity, type HandedKey, type SecurityStatus } from "@/lib/use-security";
@@ -28,51 +31,47 @@ export function SecurityPanel() {
 }
 
 function KeyStatus({ status }: { status: SecurityStatus }) {
+  const t = useT(settingsSecurityMessages);
   const moving = status.previous_fingerprints.length > 0;
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Secrets key</CardTitle>
-        <CardDescription>
-          Encrypts the secrets ai-os stores: secret variables, connector sign-ins and the configuration remote's key. It is
-          shown by its fingerprint only, which tells keys apart without giving anything away.
-        </CardDescription>
+        <CardTitle>{t("keyTitle")}</CardTitle>
+        <CardDescription>{t("keyDescription")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
-        <Row label="In use">
+        <Row label={t("inUse")}>
           <code className="rounded bg-muted px-1.5 py-0.5 font-medium">{status.fingerprint}</code>{" "}
           {status.origin === "setting" ? (
-            <Badge variant="secondary">from AIOS_SECRETS_KEY</Badge>
+            <Badge variant="secondary">{t("fromSetting")}</Badge>
           ) : (
-            <Badge variant="destructive">from the data dir</Badge>
+            <Badge variant="destructive">{t("fromDataDir")}</Badge>
           )}
         </Row>
         {moving ? (
-          <Row label="Previous">
+          <Row label={t("previous")}>
             {status.previous_fingerprints.map((f) => (
               <code key={f} className="mr-1 rounded bg-muted px-1.5 py-0.5">
                 {f}
               </code>
             ))}
             <span className="text-muted-foreground">
-              {status.on_previous ? `${status.on_previous} still on it: they move at the next start.` : "Nothing needs it any more: remove AIOS_SECRETS_KEY_PREVIOUS and restart."}
+              {status.on_previous ? t("stillOnPrevious", { count: status.on_previous }) : t("previousUnused")}
             </span>
           </Row>
         ) : null}
-        <Row label="Secrets">
+        <Row label={t("secrets")}>
           {status.unreadable.length === 0 ? (
             <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="size-4 text-success" /> {status.total} stored, every one opened by this key.
+              <CheckCircle2 className="size-4 text-success" /> {t("allOpened", { count: status.total })}
             </span>
           ) : (
             <span className="space-y-1">
               <span className="flex items-center gap-1.5 text-destructive">
-                <AlertTriangle className="size-4" /> {status.unreadable.length} of {status.total} cannot be opened by any key:
+                <AlertTriangle className="size-4" /> {t("unreadable", { count: status.unreadable.length, total: status.total })}
               </span>
               <span className="block text-muted-foreground">{status.unreadable.join(", ")}</span>
-              <span className="block text-muted-foreground">
-                Set the key they were stored with as AIOS_SECRETS_KEY_PREVIOUS and restart, or enter them again.
-              </span>
+              <span className="block text-muted-foreground">{t("unreadableFix")}</span>
             </span>
           )}
         </Row>
@@ -94,8 +93,9 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 function MoveKey({ status }: { status: SecurityStatus }) {
   const [shown, setShown] = useState<HandedKey | null>(null);
   const confirm = useConfirm();
+  const t = useT(settingsSecurityMessages);
   const reveal = async () => {
-    if (!(await confirm({ title: "Show the secrets key?", body: "Anyone who sees it can read the stored secrets in any copy of the data. The audit trail records that you looked.", action: "Show" })))
+    if (!(await confirm({ title: t("confirmShowTitle"), body: t("confirmShowBody"), action: t("confirmShowAction") })))
       return;
     try {
       setShown(await api<HandedKey>("POST", "/api/security/data-dir-key"));
@@ -107,27 +107,23 @@ function MoveKey({ status }: { status: SecurityStatus }) {
     <Card className="border-warning/60">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <AlertTriangle className="size-4 text-warning" /> Move the key out of the data dir
+          <AlertTriangle className="size-4 text-warning" /> {t("moveTitle")}
         </CardTitle>
-        <CardDescription>
-          An older ai-os generated this key into the data dir, so every copy of it (a backup, a snapshot) can open the
-          secrets. Put the same key into AIOS_SECRETS_KEY: nothing has to be encrypted again, and ai-os removes the file at
-          the next start. Without the setting, the next version of ai-os does not start.
-        </CardDescription>
+        <CardDescription>{t("moveDescription")}</CardDescription>
       </CardHeader>
       <CardContent>
         <Steps
           steps={[
-            "Show the key and save it in your password manager.",
-            "Set it as AIOS_SECRETS_KEY where ai-os runs (.env, the cloud's app settings).",
-            `Restart ai-os. This page then shows the same fingerprint, ${status.fingerprint}, from AIOS_SECRETS_KEY.`,
+            t("moveStep1"),
+            t("moveStep2"),
+            t("moveStep3", { fingerprint: status.fingerprint }),
           ]}
         />
         <Button className="mt-4" variant="outline" onClick={reveal}>
-          <KeyRound /> Show the key
+          <KeyRound /> {t("showKey")}
         </Button>
       </CardContent>
-      <KeyDialog handed={shown} onClose={() => setShown(null)} title="The key in the data dir" />
+      <KeyDialog handed={shown} onClose={() => setShown(null)} title={t("dataDirKeyTitle")} />
     </Card>
   );
 }
@@ -138,8 +134,9 @@ function ReplaceKey({ status }: { status: SecurityStatus }) {
   const [busy, setBusy] = useState(false);
   const confirm = useConfirm();
   const queryClient = useQueryClient();
+  const t = useT(settingsSecurityMessages);
   const generate = async () => {
-    if (!(await confirm({ title: "Generate a new key?", body: "It is shown once and not kept by ai-os. Nothing changes until you set it as AIOS_SECRETS_KEY and restart.", action: "Generate" })))
+    if (!(await confirm({ title: t("confirmGenerateTitle"), body: t("confirmGenerateBody"), action: t("confirmGenerateAction") })))
       return;
     setBusy(true);
     try {
@@ -154,31 +151,24 @@ function ReplaceKey({ status }: { status: SecurityStatus }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Replace the key</CardTitle>
-        <CardDescription>
-          When the key may have leaked, or as routine. ai-os moves every stored secret onto the new key at the next start;
-          until then nothing changes, and an interrupted start simply continues at the next one.
-        </CardDescription>
+        <CardTitle>{t("replaceTitle")}</CardTitle>
+        <CardDescription>{t("replaceDescription")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
         <Steps
           steps={[
-            "Generate a new key below and save it in your password manager.",
-            `Where ai-os runs, set AIOS_SECRETS_KEY to the new key, and AIOS_SECRETS_KEY_PREVIOUS to the current one (fingerprint ${status.fingerprint}).`,
-            "Restart ai-os. This page then shows the new fingerprint, and every secret on it.",
-            "Remove AIOS_SECRETS_KEY_PREVIOUS and restart once more. Keep the old key only as long as you keep backups made with it.",
+            t("replaceStep1"),
+            t("replaceStep2", { fingerprint: status.fingerprint }),
+            t("replaceStep3"),
+            t("replaceStep4"),
           ]}
         />
-        <p className="rounded-lg bg-muted p-3 text-muted-foreground">
-          After a leak: a new key protects what is encrypted from now on. If someone had the old key and a copy of the data,
-          the secrets themselves are exposed: renew them where they come from (API keys, tokens, passwords) and enter them
-          again, and sign in to the connectors again.
-        </p>
+        <p className="rounded-lg bg-muted p-3 text-muted-foreground">{t("afterLeak")}</p>
         <Button onClick={generate} disabled={busy}>
-          {busy ? <Loader2 className="animate-spin" /> : <KeyRound />} Generate a new key
+          {busy ? <Loader2 className="animate-spin" /> : <KeyRound />} {t("generate")}
         </Button>
       </CardContent>
-      <KeyDialog handed={handed} onClose={() => setHanded(null)} title="Your new secrets key" />
+      <KeyDialog handed={handed} onClose={() => setHanded(null)} title={t("newKeyTitle")} />
     </Card>
   );
 }
@@ -195,30 +185,32 @@ function Steps({ steps }: { steps: string[] }) {
 
 /** Shows a key once; closed, it is gone from the page. */
 function KeyDialog({ handed, onClose, title }: { handed: HandedKey | null; onClose: () => void; title: string }) {
+  const t = useT(settingsSecurityMessages);
+  const tc = useT(commonMessages);
   const copy = async () => {
     if (!handed) return;
     try {
       await navigator.clipboard.writeText(handed.key);
-      toast.success("Copied. Paste it into your password manager.");
+      toast.success(t("copiedToast"));
     } catch {
-      toast.error("Copying is not allowed here: select the key and copy it.");
+      toast.error(t("copyNotAllowed"));
     }
   };
   return (
     <Dialog open={handed !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>Shown this once. Save it in your password manager before you close this.</DialogDescription>
+        <DialogDescription>{t("shownOnce")}</DialogDescription>
         <code className="block rounded-lg border bg-muted p-3 font-mono text-sm break-all select-all">{handed?.key}</code>
         <div className="text-sm text-muted-foreground">
-          Fingerprint <code className="rounded bg-muted px-1.5 py-0.5 text-foreground">{handed?.fingerprint}</code>
+          {t.rich("fingerprint", { code: <code className="rounded bg-muted px-1.5 py-0.5 text-foreground">{handed?.fingerprint}</code> })}
         </div>
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variant="outline" onClick={onClose}>
-            I have saved it
+            {t("savedIt")}
           </Button>
           <Button onClick={copy}>
-            <Copy /> Copy
+            <Copy /> {tc("copy")}
           </Button>
         </div>
       </DialogContent>

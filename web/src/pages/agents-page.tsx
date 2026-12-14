@@ -4,7 +4,7 @@ import { RenameButton } from "@/components/rename-button";
 import { Fragment, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { byText, ListView } from "@/components/list-view";
-import { AUDIENCE_KINDS, AudienceBadge, audienceKind } from "@/components/audience-badge";
+import { AUDIENCE_KINDS, AudienceBadge, audienceKind, audienceKindLabel } from "@/components/audience-badge";
 import { ErrorBox, Loading, Page, PageHeader } from "@/components/page";
 import { HistoryButton } from "@/components/history-button";
 import { DuplicateButton } from "@/components/duplicate-button";
@@ -17,7 +17,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { CheckRow } from "@/components/ui/checkbox";
 import { HelpTip } from "@/components/ui/help-tip";
 import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
-import { AGENT_HELP } from "@/pages/agent-help";
+import { AgentHelp } from "@/pages/agent-help";
 import { Switch } from "@/components/ui/switch";
 import { AudiencePicker } from "@/components/audience-picker";
 import { AiosToolGroups } from "@/pages/aios-tool-groups";
@@ -26,16 +26,19 @@ import { useConfirm } from "@/lib/confirm";
 import { goSaved, href } from "@/lib/router";
 import { can, useMe } from "@/lib/use-me";
 import { cn } from "@/lib/utils";
+import { tr, useT } from "@/i18n/i18n";
+import { agentsPageMessages } from "@/i18n/messages/agents-page";
+import { commonMessages } from "@/i18n/messages/common";
 
 // Which agent may use which built-in tool, skill and connector. ai-os enforces it in
 // code on every tool call; a change applies to the next turn, no restart.
 
 const MODELS = ["", "sonnet", "opus", "haiku"];
-const HOST_ACCESS: { value: HostAccess; label: string }[] = [
-  { value: "sandbox", label: "sandbox: only its own folder, Bash sandboxed" },
-  { value: "files", label: "files: also the runner's shared folders" },
-  { value: "shell", label: "shell: Bash on the computer" },
-  { value: "full", label: "full: everything the runner's user may do" },
+const HOST_ACCESS: { value: HostAccess; label: "hostSandbox" | "hostFiles" | "hostShell" | "hostFull" }[] = [
+  { value: "sandbox", label: "hostSandbox" },
+  { value: "files", label: "hostFiles" },
+  { value: "shell", label: "hostShell" },
+  { value: "full", label: "hostFull" },
 ];
 const RANK: HostAccess[] = ["sandbox", "files", "shell", "full"];
 const labelsOf = (text: string) => [...new Set(text.split(/[\s,]+/).map((t) => t.trim()).filter(Boolean))];
@@ -44,17 +47,20 @@ export const useAgents = (options?: { enabled?: boolean }) =>
   useQuery({ queryKey: ["agents"], queryFn: () => api<AgentsData>("GET", "/api/agents"), ...options });
 
 function AgentBadges({ a }: { a: Agent }) {
+  const t = useT(agentsPageMessages);
   return (
     <>
-      {a.fixed ? <Badge variant="secondary">fixed</Badge> : null}
-      {!a.enabled ? <Badge variant="destructive">off</Badge> : null}
-      {a.runs_on?.length ? <Badge variant="outline" title={`Runs on a runner with: ${a.runs_on.join(", ")}`}>runner · {a.runs_on.join(", ")}</Badge> : null}
+      {a.fixed ? <Badge variant="secondary">{t("fixed")}</Badge> : null}
+      {!a.enabled ? <Badge variant="destructive">{t("off")}</Badge> : null}
+      {a.runs_on?.length ? <Badge variant="outline" title={t("runsOnTitle", { labels: a.runs_on.join(", ") })}>{t("runnerBadge", { labels: a.runs_on.join(", ") })}</Badge> : null}
       {a.name ? <InstalledVersion kind="agent" id={a.name} /> : null}
     </>
   );
 }
 
 export function AgentsPage({ name }: { name?: string }) {
+  const t = useT(agentsPageMessages);
+  const c = useT(commonMessages);
   const { data, isLoading, error } = useAgents();
   // Raised after a Store update, so the form starts again from what is saved.
   const [loaded, setLoaded] = useState(0);
@@ -67,32 +73,32 @@ export function AgentsPage({ name }: { name?: string }) {
       <PageHeader
         title={
           <span className="inline-flex items-center gap-2">
-            Agents <HelpTip label="About agents">{AGENT_HELP.page}</HelpTip>
+            {t("title")} <HelpTip label={t("aboutAgents")}><AgentHelp topic="page" /></HelpTip>
           </span>
         }
-        description="The orchestrator answers every turn and delegates to the enabled agents. Each agent may use only what is granted here."
+        description={t("description")}
         actions={
           <Button asChild>
             <a href={href("agents", "new")}>
-              <Plus /> New agent
+              <Plus /> {t("newAgent")}
             </a>
           </Button>
         }
       />
       <ListView
         items={data.agents}
-        noun="agents"
+        noun={t("noun")}
         keyOf={(a) => a.name}
         text={(a) => `${a.name} ${a.description}`}
         facets={[
-          { label: "states", value: (a) => (a.enabled ? "on" : "off"), options: ["on", "off"] },
-          { label: "models", value: (a) => a.model || "default" },
-          { label: "skills", value: (a) => a.skills },
-          { label: "connectors", value: (a) => Object.keys(a.connectors) },
+          { label: t("facetStates"), value: (a) => (a.enabled ? "on" : "off"), options: ["on", "off"], optionLabel: (v) => (v === "on" ? c("on") : c("off")) },
+          { label: t("facetModels"), value: (a) => a.model || "default", optionLabel: (v) => (v === "default" ? t("defaultOption") : v) },
+          { label: t("facetSkills"), value: (a) => a.skills },
+          { label: t("facetConnectors"), value: (a) => Object.keys(a.connectors) },
           // The orchestrator answers everyone, whatever its list says.
-          { label: "audiences", value: (a) => (a.name === data.orchestrator ? "everyone" : audienceKind(a.available_to)), options: AUDIENCE_KINDS },
+          { label: t("facetAudiences"), value: (a) => (a.name === data.orchestrator ? "everyone" : audienceKind(a.available_to)), options: AUDIENCE_KINDS, optionLabel: audienceKindLabel },
         ]}
-        sorts={[{ label: "Name", compare: byText((a: Agent) => a.name) }]}
+        sorts={[{ label: c("name"), compare: byText((a: Agent) => a.name) }]}
         className="md:grid-cols-2"
       >
         {(a) => (
@@ -110,16 +116,16 @@ export function AgentsPage({ name }: { name?: string }) {
                   </div>
                   <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{a.description}</p>
                   <div className="mt-2 flex flex-wrap gap-1.5 text-xs text-muted-foreground">
-                    <Badge variant="outline">{a.model || "default model"}</Badge>
-                    {a.builtin_tools.length ? <Badge variant="outline">{a.builtin_tools.length} tools</Badge> : null}
+                    <Badge variant="outline">{a.model || t("defaultModel")}</Badge>
+                    {a.builtin_tools.length ? <Badge variant="outline">{t("toolCount", { count: a.builtin_tools.length })}</Badge> : null}
                     {a.skills.map((s) => (
                       <Badge key={s} variant="secondary">
                         {s}
                       </Badge>
                     ))}
-                    {Object.entries(a.connectors).map(([c, t]) => (
-                      <Badge key={c} variant={configured.has(c) ? "outline" : "destructive"} title={configured.has(c) ? "" : "not configured"}>
-                        {c} · {t === null ? "all" : t.length}
+                    {Object.entries(a.connectors).map(([name, tools]) => (
+                      <Badge key={name} variant={configured.has(name) ? "outline" : "destructive"} title={configured.has(name) ? "" : t("notConfigured")}>
+                        {name} · {tools === null ? t("all") : tools.length}
                       </Badge>
                     ))}
                   </div>
@@ -137,6 +143,8 @@ export function AgentsPage({ name }: { name?: string }) {
 type Grant = { on: boolean; all: boolean; tools: string[]; text: string };
 
 function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; onReload: () => void }) {
+  const t = useT(agentsPageMessages);
+  const common = useT(commonMessages);
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const isNew = name === "new";
@@ -283,25 +291,25 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
 
   const save = useMutation({
     mutationFn: async () => {
-      if (!a) throw new Error("no such agent");
+      if (!a) throw new Error(t("noSuchAgent"));
       const body = toBody(form, a);
       if (isNew) return api("POST", "/api/agents", { ...body, name: form.name.trim() });
       return api("PUT", `/api/agents/${encodeURIComponent(a.name)}`, body);
     },
     onSuccess: () => {
-      toast.success("Saved. Applies to the next turn.");
+      toast.success(t("savedNextTurn"));
       void queryClient.invalidateQueries({ queryKey: ["agents"] });
       if (isNew) goSaved("agents", form.name.trim());
     },
     onError: (e) => toast.error(e.message),
   });
 
-  if (!a) return <ErrorBox error={new Error("no such agent")} />;
+  if (!a) return <ErrorBox error={new Error(t("noSuchAgent"))} />;
   const remove = async () => {
     const ok = await confirm({
-      title: `Delete ${a.name}?`,
-      body: "Conversations and triggers that go straight to it stop working.",
-      action: "Delete",
+      title: t("deleteTitle", { name: a.name }),
+      body: t("deleteBody"),
+      action: common("delete"),
       destructive: true,
     });
     if (!ok) return;
@@ -318,11 +326,11 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
     <Page className="max-w-3xl">
       <div className="flex items-center gap-2">
         <Button variant="ghost" size="icon" asChild>
-          <a href={href("agents")} aria-label="Back">
+          <a href={href("agents")} aria-label={common("back")}>
             <ArrowLeft />
           </a>
         </Button>
-        <h1 className="text-xl font-semibold">{isNew ? "New agent" : a.name}</h1>
+        <h1 className="text-xl font-semibold">{isNew ? t("newAgent") : a.name}</h1>
         {!isNew && !a.fixed ? <RenameButton kind="agent" name={a.name} size="icon" onRenamed={(name) => goSaved("agents", name)} /> : null}
         <AgentBadges a={a} />
         {isNew ? null : (
@@ -330,7 +338,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
             <StoreUpdateButton kind="agent" id={a.name} onDone={onReload} />
             {a.fixed ? null : (
               <DuplicateButton
-                what="agent"
+                what={t("duplicateWhat")}
                 original={a.name}
                 create={(copy) =>
                   api("POST", "/api/agents", {
@@ -368,34 +376,34 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
           <CardContent className="space-y-4 pt-4 md:pt-5">
             {isNew ? (
               <Label>
-                Name
-                <Input required pattern="[a-z][a-z0-9-]*" placeholder="lower-case, e.g. travel" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                {common("name")}
+                <Input required pattern="[a-z][a-z0-9-]*" placeholder={t("namePlaceholder")} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
               </Label>
             ) : null}
             <Label>
               <span className="inline-flex items-center gap-1.5">
-                Description <HelpTip label="About the description">{AGENT_HELP.description}</HelpTip>
+                {common("description")} <HelpTip label={t("aboutDescription")}><AgentHelp topic="description" /></HelpTip>
               </span>
               <Textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-              <Hint>How the orchestrator decides when to delegate to it.</Hint>
+              <Hint>{t("descriptionHint")}</Hint>
             </Label>
             <div className="flex flex-wrap items-end gap-4">
               <Label className="w-44">
                 <span className="inline-flex items-center gap-1.5">
-                  Model <HelpTip label="About the model">{AGENT_HELP.model}</HelpTip>
+                  {t("model")} <HelpTip label={t("aboutModel")}><AgentHelp topic="model" /></HelpTip>
                 </span>
                 <NativeSelect value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })}>
                   {[...new Set([...MODELS, a.model || ""])].map((m) => (
                     <option key={m} value={m}>
-                      {m || "default"}
+                      {m || t("defaultOption")}
                     </option>
                   ))}
                 </NativeSelect>
               </Label>
               <label className="flex h-9 items-center gap-3 text-sm font-medium">
                 <Switch checked={a.fixed || form.enabled} disabled={a.fixed} onCheckedChange={(enabled) => setForm({ ...form, enabled })} />
-                Enabled{a.fixed ? " (fixed)" : ""}
-                <HelpTip label="About enabled">{AGENT_HELP.enabled}</HelpTip>
+                {a.fixed ? t("enabledFixed") : common("enabled")}
+                <HelpTip label={t("aboutEnabled")}><AgentHelp topic="enabled" /></HelpTip>
               </label>
             </div>
           </CardContent>
@@ -403,14 +411,14 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-1.5">
-              Built-in tools <HelpTip label="About built-in tools">{AGENT_HELP.builtin}</HelpTip>
+              {t("builtinTools")} <HelpTip label={t("aboutBuiltin")}><AgentHelp topic="builtin" /></HelpTip>
             </CardTitle>
-            <CardDescription>{APPROVAL_HINT}</CardDescription>
+            <CardDescription>{t("approvalHint")}</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-x-8 sm:grid-cols-2">
-            {offered.map((t) => (
-              <ToolCell key={t} approval={form.builtin.has(t) ? pick(t) : null}>
-                <CheckRow label={t} checked={form.builtin.has(t)} onChange={(on) => setForm({ ...form, builtin: toggle(form.builtin, t, on) })} />
+            {offered.map((tool) => (
+              <ToolCell key={tool} approval={form.builtin.has(tool) ? pick(tool) : null}>
+                <CheckRow label={tool} checked={form.builtin.has(tool)} onChange={(on) => setForm({ ...form, builtin: toggle(form.builtin, tool, on) })} />
               </ToolCell>
             ))}
           </CardContent>
@@ -418,11 +426,11 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-1.5">
-              Skills <HelpTip label="About skills">{AGENT_HELP.skills}</HelpTip>
+              {t("skills")} <HelpTip label={t("aboutSkills")}><AgentHelp topic="skills" /></HelpTip>
             </CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-x-4 sm:grid-cols-3">
-            {data.skills.length ? null : <span className="text-sm text-muted-foreground">none</span>}
+            {data.skills.length ? null : <span className="text-sm text-muted-foreground">{common("none")}</span>}
             {data.skills.map((s) => (
               <CheckRow key={s.name} label={s.name} checked={form.skills.has(s.name)} onChange={(on) => setForm({ ...form, skills: toggle(form.skills, s.name, on) })} />
             ))}
@@ -431,9 +439,9 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-1.5">
-              Connectors <HelpTip label="About connectors">{AGENT_HELP.connectors}</HelpTip>
+              {t("connectors")} <HelpTip label={t("aboutConnectors")}><AgentHelp topic="connectors" /></HelpTip>
             </CardTitle>
-            <CardDescription>Every tool, or only the ones ticked. {APPROVAL_HINT}</CardDescription>
+            <CardDescription>{t("connectorsDescription", { hint: t("approvalHint") })}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {connectorList.map((c) => {
@@ -445,17 +453,17 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
                     label={<span className="font-medium">{c.name}</span>}
                     checked={g.on}
                     onChange={(on) => setGrant(c.name, { on })}
-                    hint={c.missing ? (admin ? "not configured" : "granted by an administrator; kept") : c.enabled ? undefined : "switched off"}
+                    hint={c.missing ? (admin ? t("notConfigured") : t("grantedKept")) : c.enabled ? undefined : t("switchedOff")}
                   />
                   {g.on ? (
                     <div className="mt-2 space-y-2 pl-6">
                       <ToolCell approval={g.all ? pick(`mcp__${c.name}__*`) : null}>
                         <div className="flex gap-4 text-sm">
                           <label className="flex items-center gap-2">
-                            <input type="radio" checked={g.all} onChange={() => setGrant(c.name, { all: true })} /> every tool
+                            <input type="radio" checked={g.all} onChange={() => setGrant(c.name, { all: true })} /> {t("everyTool")}
                           </label>
                           <label className="flex items-center gap-2">
-                            <input type="radio" checked={!g.all} onChange={() => setGrant(c.name, { all: false })} /> only these
+                            <input type="radio" checked={!g.all} onChange={() => setGrant(c.name, { all: false })} /> {t("onlyThese")}
                           </label>
                         </div>
                       </ToolCell>
@@ -467,24 +475,24 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
                             onChange={(ts, on) =>
                               setGrant(c.name, { tools: on ? [...new Set([...g.tools, ...ts])] : g.tools.filter((x) => !ts.includes(x)) })
                             }
-                            renderTool={(t) => (
-                              <ToolCell key={t} approval={g.tools.includes(t) ? pick(`mcp__${c.name}__${t}`) : null}>
+                            renderTool={(tool) => (
+                              <ToolCell key={tool} approval={g.tools.includes(tool) ? pick(`mcp__${c.name}__${tool}`) : null}>
                                 <CheckRow
-                                  label={<code className="text-xs break-all">{t}</code>}
-                                  checked={g.tools.includes(t)}
-                                  onChange={(on) => setGrant(c.name, { tools: on ? [...g.tools, t] : g.tools.filter((x) => x !== t) })}
+                                  label={<code className="text-xs break-all">{tool}</code>}
+                                  checked={g.tools.includes(tool)}
+                                  onChange={(on) => setGrant(c.name, { tools: on ? [...g.tools, tool] : g.tools.filter((x) => x !== tool) })}
                                 />
                               </ToolCell>
                             )}
                           />
                         ) : tools.length ? (
                           <div className="grid gap-x-8 sm:grid-cols-2">
-                            {tools.map((t) => (
-                              <ToolCell key={t} approval={g.tools.includes(t) ? pick(`mcp__${c.name}__${t}`) : null}>
+                            {tools.map((tool) => (
+                              <ToolCell key={tool} approval={g.tools.includes(tool) ? pick(`mcp__${c.name}__${tool}`) : null}>
                                 <CheckRow
-                                  label={<code className="text-xs break-all">{t}</code>}
-                                  checked={g.tools.includes(t)}
-                                  onChange={(on) => setGrant(c.name, { tools: on ? [...g.tools, t] : g.tools.filter((x) => x !== t) })}
+                                  label={<code className="text-xs break-all">{tool}</code>}
+                                  checked={g.tools.includes(tool)}
+                                  onChange={(on) => setGrant(c.name, { tools: on ? [...g.tools, tool] : g.tools.filter((x) => x !== tool) })}
                                 />
                               </ToolCell>
                             ))}
@@ -493,7 +501,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
                           <Input
                             value={g.text}
                             onChange={(e) => setGrant(c.name, { text: e.target.value })}
-                            placeholder="tool names, comma separated (none seen yet)"
+                            placeholder={t("toolNamesPlaceholder")}
                           />
                         )
                       ) : null}
@@ -509,15 +517,15 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-1.5">
-              Available to <HelpTip label="About available to">{AGENT_HELP.available}</HelpTip>
+              {t("availableTo")} <HelpTip label={t("aboutAvailable")}><AgentHelp topic="available" /></HelpTip>
             </CardTitle>
             <CardDescription>
-              {isOrchestrator ? "The orchestrator is everyone's: it answers every message. Limit the agents it hands work to instead." : "Who may talk to this agent, or have it work for them."}
+              {isOrchestrator ? t("orchestratorEveryone") : t("whoMayTalk")}
             </CardDescription>
           </CardHeader>
           {isOrchestrator ? null : (
             <CardContent>
-              <AudiencePicker value={form.available} onChange={(v) => setForm((f) => ({ ...f, available: v }))} what="this agent" groups={data.groups} />
+              <AudiencePicker value={form.available} onChange={(v) => setForm((f) => ({ ...f, available: v }))} what={t("thisAgent")} groups={data.groups} />
             </CardContent>
           )}
         </Card>
@@ -525,35 +533,37 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-1.5">
-              Runs on <HelpTip label="About runs on">{AGENT_HELP.runsOn}</HelpTip>
+              {t("runsOn")} <HelpTip label={t("aboutRunsOn")}><AgentHelp topic="runsOn" /></HelpTip>
             </CardTitle>
               <CardDescription>
-                Empty: in ai-os itself. With labels, it runs on a connected{" "}
-                <a className="underline" href={href("settings", "runners")}>
-                  runner
-                </a>{" "}
-                that has every one of them, and the orchestrator hands it work with run_remote_agent. Only an administrator changes this.
+                {t.rich("runsOnDescription", {
+                  runner: (
+                    <a className="underline" href={href("settings", "runners")}>
+                      {t("runnerLink")}
+                    </a>
+                  ),
+                })}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <Label>
-                Runner labels
+                {t("runnerLabels")}
                 <Input
                   disabled={!admin}
-                  placeholder="e.g. mac, home"
+                  placeholder={t("runnerLabelsPlaceholder")}
                   value={form.runsOn}
                   onChange={(e) => setForm({ ...form, runsOn: e.target.value })}
                 />
-                <Hint>Comma separated; a runner's name works as the label runner:&lt;name&gt;.</Hint>
+                <Hint>{t("runnerLabelsHint")}</Hint>
               </Label>
               {labelsOf(form.runsOn).length ? (
                 <Label>
-                  Access to the runner's computer
+                  {t("hostAccess")}
                   <NativeSelect disabled={!admin} value={form.hostAccess} onChange={(e) => setForm({ ...form, hostAccess: e.target.value as HostAccess })}>
                     {levels.map((h) => (
                       <option key={h.value} value={h.value}>
-                        {h.label}
-                        {ceiling >= 0 && RANK.indexOf(h.value) > ceiling ? " (more than any fitting runner allows)" : ""}
+                        {t(h.label)}
+                        {ceiling >= 0 && RANK.indexOf(h.value) > ceiling ? t("moreThanAllowed") : ""}
                       </option>
                     ))}
                   </NativeSelect>
@@ -561,9 +571,9 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
                     {runners === undefined
                       ? null
                       : fitting.length
-                        ? `Runners with these labels: ${fitting.map((r) => `${r.name} (up to ${r.max_host_access})`).join(", ")}. On each, the lower of the two applies. `
-                        : "No runner has all these labels yet, so nothing limits the choice here; the runner's own limit applies once there is one. "}
-                    Bash, ticked under Built-in tools, asks before each command unless set to No ask. Its connectors run in ai-os and are relayed to it there; what they return passes through that computer.
+                        ? t("fittingRunners", { list: fitting.map((r) => t("runnerUpTo", { name: r.name, level: r.max_host_access })).join(", ") })
+                        : t("noFittingRunner")}
+                    {t("bashHint")}
                   </Hint>
                 </Label>
               ) : null}
@@ -573,7 +583,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-1.5">
-              Prompt <HelpTip label="About prompt">{AGENT_HELP.prompt}</HelpTip>
+              {t("prompt")} <HelpTip label={t("aboutPrompt")}><AgentHelp topic="prompt" /></HelpTip>
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -582,20 +592,20 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         </Card>
         {readOnly ? (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm text-muted-foreground">A fixed agent: only an administrator changes it.</span>
+            <span className="text-sm text-muted-foreground">{t("fixedReadOnly")}</span>
             <HistoryButton kind="agents" id={a.name} />
           </div>
         ) : (
           <SaveBar
             dirty={dirty}
             busy={save.isPending}
-            label={isNew ? "Create" : "Save"}
+            label={isNew ? common("create") : common("save")}
             onDiscard={() => setForm(fresh())}
-            note="Applies to the next turn."
+            note={t("appliesNextTurn")}
           >
             {!isNew && !a.fixed ? (
               <Button type="button" variant="ghost" className="text-destructive" onClick={remove}>
-                Delete
+                {common("delete")}
               </Button>
             ) : null}
             {isNew ? null : <HistoryButton kind="agents" id={a.name} />}
@@ -613,9 +623,8 @@ type Fallback = ToolApproval | "mixed";
  * configuration changes), whatever is set here. */
 const RULED = new Set(["send_message", "send_webhook", "data_put", "data_delete", "config_put", "config_delete"].map((t) => `mcp__aios__${t}`));
 
-const SHORT: Record<Fallback, string> = { ask: "ask", allow: "no ask", deny: "denied", mixed: "per tool" };
-const SAYS: Record<Fallback, string> = { ask: "asks", allow: "runs without asking", deny: "denied", mixed: "as set per tool" };
-const APPROVAL_HINT = "Next to a ticked tool: whether a call asks a person first. Default follows Settings → Permissions.";
+const SHORT = { ask: "shortAsk", allow: "shortAllow", deny: "shortDeny", mixed: "shortMixed" } as const satisfies Record<Fallback, string>;
+const SAYS = { ask: "saysAsk", allow: "saysAllow", deny: "saysDeny", mixed: "saysMixed" } as const satisfies Record<Fallback, string>;
 
 /** A tool's row: the tick on the left, its approval in a column of its own, so the
  * dropdowns line up whether a tool is ticked or not. */
@@ -632,37 +641,39 @@ function ToolCell({ approval, children }: { approval: ReactNode; children: React
  * Approvals says; the tooltip tells what that is), Ask, or No ask. A tool denied
  * there for every agent says so instead. */
 function ApprovalPick({ tool, value, fallback, admin, onChange }: { tool: string; value: ToolApproval | undefined; fallback: Fallback; admin: boolean; onChange: (v: ToolApproval | "") => void }) {
+  const t = useT(agentsPageMessages);
   if (fallback === "deny") {
     return (
-      <span className="block text-center text-xs text-destructive" title="Denied under Settings → Permissions, for every agent">
-        denied
+      <span className="block text-center text-xs text-destructive" title={t("deniedTitle")}>
+        {t("deniedShort")}
       </span>
     );
   }
   const ruled = RULED.has(tool) && (value ?? fallback) === "allow";
-  const title = `Default: ${SAYS[fallback]}.${ruled ? " ai-os's own rule for this tool may still ask." : ""}`;
+  const title = `${t("defaultSays", { says: t(SAYS[fallback]) })}${ruled ? t("ruledMayAsk") : ""}`;
   return (
     <NativeSelect
-      aria-label={`Approval for ${tool}`}
+      aria-label={t("approvalFor", { tool })}
       title={title}
       className={cn("h-7 w-full pr-6 pl-2 text-xs pointer-coarse:h-9", value === "ask" && "border-primary", value === "allow" && "border-warning")}
       value={value ?? ""}
       onChange={(e) => onChange(e.target.value as ToolApproval | "")}
     >
-      <option value="">Default: {SHORT[fallback]}</option>
-      <option value="ask">Ask</option>
+      <option value="">{t("defaultOptionValue", { value: t(SHORT[fallback]) })}</option>
+      <option value="ask">{t("ask")}</option>
       <option value="allow" disabled={!admin && value !== "allow"}>
-        No ask
+        {t("noAsk")}
       </option>
     </NativeSelect>
   );
 }
 
-const DATA_LABEL: Record<DataAccess, string> = { none: "No access", read: "Read", ask: "Read, write after a yes", write: "Read and write" };
+const DATA_LABEL = { none: "dataNone", read: "dataRead", ask: "dataAsk", write: "dataWrite" } as const satisfies Record<DataAccess, string>;
+// Called at render, so the language is the current one.
 const WRITE_ASKS: Record<DataReachRow["approval"], (approver: string) => string> = {
   none: () => "",
-  shared: (p) => `A write to a document shared with others still asks (${p}).`,
-  always: (p) => `Every write still asks (${p}).`,
+  shared: (p) => tr(agentsPageMessages)("writeAsksShared", { approver: p }),
+  always: (p) => tr(agentsPageMessages)("writeAsksAlways", { approver: p }),
 };
 
 /** What this agent may do with each collection of stored data. Not set, a
@@ -680,19 +691,23 @@ function DataAccessCard({
   admin: boolean;
   onChange: (key: string, value: DataAccess | "") => void;
 }) {
+  const t = useT(agentsPageMessages);
   const rank = (v: DataAccess) => DATA_ACCESS.indexOf(v);
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-1.5">
-          Data access <HelpTip label="About data access">{AGENT_HELP.data}</HelpTip>
+          {t("dataAccess")} <HelpTip label={t("aboutData")}><AgentHelp topic="data" /></HelpTip>
         </CardTitle>
         <CardDescription>
-          What this agent may do with ai-os's stored data through its data tools. The default is what{" "}
-          <a className="underline" href={href("settings", "permissions")}>
-            Settings → Permissions
-          </a>{" "}
-          give every agent; No access there holds for every agent.{admin ? "" : " You can only give an agent less than the default."}
+          {t.rich("dataDescription", {
+            link: (
+              <a className="underline" href={href("settings", "permissions")}>
+                {t("settingsPermissions")}
+              </a>
+            ),
+          })}
+          {admin ? "" : t("onlyLess")}
         </CardDescription>
       </CardHeader>
       <CardContent className="divide-y">
@@ -700,7 +715,7 @@ function DataAccessCard({
           const key = `data:${r.collection}`;
           const own = values[key];
           const blocked = r.global === "none";
-          const owned = r.owned ? "Only the current user's documents and those shared with them. " : "";
+          const owned = r.owned ? t("ownedOnly") : "";
           const effective = blocked ? "none" : (own ?? r.global);
           const asks = effective === "write" ? WRITE_ASKS[r.approval](r.approver) : "";
           return (
@@ -708,27 +723,27 @@ function DataAccessCard({
               <div className="min-w-0 text-sm">
                 <code>{r.collection}</code>
                 <span className={cn("ml-2 text-xs", own && !blocked ? "font-medium text-primary" : "text-muted-foreground")}>
-                  {blocked ? "No access for every agent (Settings)" : own ? `overrides the default (${DATA_LABEL[r.global]})` : "default applies"}
+                  {blocked ? t("blockedEveryone") : own ? t("overridesDefault", { label: t(DATA_LABEL[r.global]) }) : t("defaultApplies")}
                 </span>
                 {owned || asks ? <span className="block text-xs text-muted-foreground">{`${owned}${asks}`}</span> : null}
               </div>
               {r.configurable ? (
                 <NativeSelect
-                  aria-label={`Data access to ${r.collection}`}
+                  aria-label={t("dataAccessTo", { collection: r.collection })}
                   className={cn("h-7 w-full pr-6 pl-2 text-xs pointer-coarse:h-9", own && !blocked && "border-primary")}
                   value={own ?? ""}
                   disabled={blocked}
                   onChange={(e) => onChange(key, e.target.value as DataAccess | "")}
                 >
-                  <option value="">Default: {DATA_LABEL[r.global]}</option>
+                  <option value="">{t("defaultOptionValue", { value: t(DATA_LABEL[r.global]) })}</option>
                   {DATA_ACCESS.map((v) => (
                     <option key={v} value={v} disabled={!admin && rank(v) > rank(r.global) && own !== v}>
-                      {DATA_LABEL[v]}
+                      {t(DATA_LABEL[v])}
                     </option>
                   ))}
                 </NativeSelect>
               ) : (
-                <span className="text-xs text-muted-foreground">{DATA_LABEL[r.global]} (fixed)</span>
+                <span className="text-xs text-muted-foreground">{t("fixedValue", { label: t(DATA_LABEL[r.global]) })}</span>
               )}
             </div>
           );
@@ -741,13 +756,17 @@ function DataAccessCard({
 /** A code connector's settings where an agent uses it: read here, changed on the
  * connector, the locked ones never by an agent. */
 function ConnectorSettings({ name, settings, locked }: { name: string; settings: Record<string, unknown>; locked: string[] }) {
+  const t = useT(agentsPageMessages);
   return (
     <div className="rounded-md border bg-muted/30 p-2 text-xs">
       <div className="mb-1 text-muted-foreground">
-        Settings, changed on the{" "}
-        <a className="underline" href={href("connectors")}>
-          {name} connector
-        </a>
+        {t.rich("settingsChangedOn", {
+          link: (
+            <a className="underline" href={href("connectors")}>
+              {t("connectorLink", { name })}
+            </a>
+          ),
+        })}
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
         {Object.entries(settings).map(([k, v]) => (
@@ -755,7 +774,7 @@ function ConnectorSettings({ name, settings, locked }: { name: string; settings:
             <dt className="text-muted-foreground">{k.replace(/_/g, " ")}</dt>
             <dd className="font-mono">
               {typeof v === "object" ? JSON.stringify(v) : String(v)}
-              {locked.includes(k) ? <span className="ml-2 font-sans text-muted-foreground">(locked)</span> : null}
+              {locked.includes(k) ? <span className="ml-2 font-sans text-muted-foreground">{t("locked")}</span> : null}
             </dd>
           </Fragment>
         ))}

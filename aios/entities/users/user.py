@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field
 
 from aios.entities.users.channel_account import ChannelAccount
+from aios.entities.users.language import Language
 
 
 class User(BaseModel):
@@ -18,6 +19,9 @@ class User(BaseModel):
     """Read, never written. Older form: roles, which became groups of the same id. Moved into
     `group_ids` at the next start (`GroupsMigration`)."""
     notes: str | None = None
+    language: Language | None = None
+    """The language of the console for them, and the one ai-os writes to them in. None:
+    the installation's (`language` in aios.yaml)."""
 
     def has_account(self, channel: str, address: str) -> bool:
         return any(a.channel == channel and a.address == address for a in self.accounts)

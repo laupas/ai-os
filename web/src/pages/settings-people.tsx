@@ -11,16 +11,20 @@ import { CheckRow } from "@/components/ui/checkbox";
 import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { api, type ChannelAccount, type GroupDoc, type PasswordState, type Settings, type TeamDoc, type User } from "@/lib/api";
+import { useT } from "@/i18n/i18n";
+import { LANGUAGES } from "@/i18n/languages";
+import { commonMessages } from "@/i18n/messages/common";
+import { settingsPeopleMessages } from "@/i18n/messages/settings-people";
 import { useConfirm } from "@/lib/confirm";
 import { useMe } from "@/lib/use-me";
 
 const CHANNELS = ["slack", "teams", "web", "signal", "mail"];
-const ADDRESS_HINT: Record<string, string> = {
-  slack: "Slack member id, e.g. U0123ABCDEF",
-  teams: "Microsoft Entra object id (Entra admin center → Users → the user), e.g. 1b2c3d4e-…",
-  web: "the address they sign in to the console with (login proxy, or name for the console's own login)",
-  signal: "phone number with country code, e.g. +15551234567",
-  mail: "mail address",
+const ADDRESS_HINT: Record<string, "hintSlack" | "hintTeams" | "hintWeb" | "hintSignal" | "hintMail"> = {
+  slack: "hintSlack",
+  teams: "hintTeams",
+  web: "hintWeb",
+  signal: "hintSignal",
+  mail: "hintMail",
 };
 
 // The settings API takes each document as JSON text.
@@ -32,6 +36,8 @@ function useRefresh() {
 }
 
 export function UsersPanel({ data }: { data: Settings }) {
+  const t = useT(settingsPeopleMessages);
+  const c = useT(commonMessages);
   const [editing, setEditing] = useState<User | "new" | null>(null);
   const groupName = (id: string) => data.groups.find((g) => g.id === id)?.name ?? id;
   const teamName = (id: string) => data.teams.find((t) => t.id === id)?.name ?? id;
@@ -40,23 +46,23 @@ export function UsersPanel({ data }: { data: Settings }) {
     <div className="space-y-3">
       <div className="flex flex-wrap items-start gap-3">
         <p className="min-w-0 flex-1 text-sm text-muted-foreground">
-          Who ai-os talks to and sends to. Changes apply at once. Kept in the data dir, not in the configuration repository.
+          {t("usersIntro")}
         </p>
         <Button onClick={() => setEditing("new")}>
-          <Plus /> New user
+          <Plus /> {t("newUser")}
         </Button>
       </div>
       <ListView
         items={data.users}
-        noun="people"
+        noun={t("people")}
         keyOf={(u) => u.id}
         text={(u) => `${u.name} ${u.aliases.join(" ")} ${u.accounts.map((a) => a.address).join(" ")}`}
         facets={[
-          { label: "groups", value: (u) => (u.group_ids.length ? u.group_ids.map(groupName) : "no group") },
-          { label: "teams", value: (u) => ((u.team_ids ?? []).length ? u.team_ids.map(teamName) : "no team") },
-          { label: "channels", value: (u) => u.accounts.map((a) => a.channel) },
+          { label: t("facetGroups"), id: "groups", value: (u) => (u.group_ids.length ? u.group_ids.map(groupName) : t("noGroup")) },
+          { label: t("facetTeams"), id: "teams", value: (u) => ((u.team_ids ?? []).length ? u.team_ids.map(teamName) : t("noTeam")) },
+          { label: t("facetChannels"), id: "channels", value: (u) => u.accounts.map((a) => a.channel) },
         ]}
-        empty="No users yet."
+        empty={t("noUsers")}
       >
         {(u) => (
         <Card className="p-4">
@@ -72,14 +78,14 @@ export function UsersPanel({ data }: { data: Settings }) {
                     {groupName(g)}
                   </Badge>
                 ))}
-                {(u.team_ids ?? []).map((t) => (
-                  <Badge key={`team:${t}`} variant="secondary">
-                    <Users className="size-3" /> {teamName(t)}
+                {(u.team_ids ?? []).map((team) => (
+                  <Badge key={`team:${team}`} variant="secondary">
+                    <Users className="size-3" /> {teamName(team)}
                   </Badge>
                 ))}
-                {chats(u) ? null : <span className="text-xs text-muted-foreground">in no group that chats: cannot use ai-os</span>}
+                {chats(u) ? null : <span className="text-xs text-muted-foreground">{t("cannotUse")}</span>}
               </div>
-              {u.aliases.length ? <p className="text-xs text-muted-foreground">also {u.aliases.join(", ")}</p> : null}
+              {u.aliases.length ? <p className="text-xs text-muted-foreground">{t("alsoKnown", { names: u.aliases.join(", ") })}</p> : null}
               <div className="mt-1 flex flex-wrap gap-1.5">
                 {u.accounts.map((a, i) => (
                   <code key={i} className="rounded bg-muted px-1.5 py-0.5 text-xs">
@@ -89,7 +95,7 @@ export function UsersPanel({ data }: { data: Settings }) {
               </div>
             </div>
             <Button size="sm" variant="outline" onClick={() => setEditing(u)}>
-              <Pencil /> Edit
+              <Pencil /> {c("edit")}
             </Button>
           </div>
         </Card>
@@ -105,6 +111,8 @@ export function UsersPanel({ data }: { data: Settings }) {
 }
 
 function UserForm({ user: u, groups, teams, onDone }: { user: User | null; groups: GroupDoc[]; teams: TeamDoc[]; onDone: () => void }) {
+  const t = useT(settingsPeopleMessages);
+  const c = useT(commonMessages);
   const refresh = useRefresh();
   const confirm = useConfirm();
   const { data: me } = useMe();
@@ -115,6 +123,8 @@ function UserForm({ user: u, groups, teams, onDone }: { user: User | null; group
   const [groupIds, setGroupIds] = useState(new Set(u?.group_ids ?? (groups.some((g) => g.id === "member") ? ["member"] : [])));
   const [teamIds, setTeamIds] = useState(new Set(u?.team_ids ?? []));
   const [notes, setNotes] = useState(u?.notes ?? "");
+  // Their own choice is kept as it is, so saving here never drops it; null follows the installation.
+  const [language, setLanguage] = useState<string | null>(u?.language ?? null);
   const [busy, setBusy] = useState(false);
   const isMe = u !== null && me?.name === u.name;
   const setAccount = (i: number, patch: Partial<ChannelAccount>) =>
@@ -130,10 +140,11 @@ function UserForm({ user: u, groups, teams, onDone }: { user: User | null; group
         group_ids: [...groupIds],
         team_ids: [...teamIds],
         notes: notes.trim() || null,
+        language: language || null,
       };
       if (u) await send("PUT", `/api/settings/users/${encodeURIComponent(u.id)}`, body);
       else await send("POST", "/api/settings/users", body);
-      toast.success("Saved.");
+      toast.success(t("saved"));
       refresh();
       onDone();
     } catch (e) {
@@ -144,7 +155,7 @@ function UserForm({ user: u, groups, teams, onDone }: { user: User | null; group
   };
   const remove = async () => {
     if (!u) return;
-    if (!(await confirm({ title: `Delete ${u.name}?`, body: "Their conversations stay; they can no longer chat or be messaged.", action: "Delete", destructive: true })))
+    if (!(await confirm({ title: t("deleteUserTitle", { name: u.name }), body: t("deleteUserBody"), action: c("delete"), destructive: true })))
       return;
     try {
       await api("DELETE", `/api/settings/users/${encodeURIComponent(u.id)}`);
@@ -163,52 +174,52 @@ function UserForm({ user: u, groups, teams, onDone }: { user: User | null; group
       }}
     >
       <SheetHeader className="border-b">
-        <SheetTitle>{u ? u.name : "New user"}</SheetTitle>
-        <SheetDescription>Applies at once.</SheetDescription>
+        <SheetTitle>{u ? u.name : t("newUser")}</SheetTitle>
+        <SheetDescription>{t("appliesAtOnce")}</SheetDescription>
       </SheetHeader>
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
         <Label>
-          Name
-          <Input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Anna Muster" />
+          {c("name")}
+          <Input required value={name} onChange={(e) => setName(e.target.value)} placeholder={t("namePlaceholder")} />
         </Label>
         <Label>
-          Also known as
-          <Input value={aliases} onChange={(e) => setAliases(e.target.value)} placeholder="Anna, Mama" />
-          <Hint>Comma separated: names people use for them in a message ("tell Mama…").</Hint>
+          {t("aliases")}
+          <Input value={aliases} onChange={(e) => setAliases(e.target.value)} placeholder={t("aliasesPlaceholder")} />
+          <Hint>{t("aliasesHint")}</Hint>
         </Label>
         <div className="space-y-2">
-          <div className="text-sm font-medium">Accounts</div>
+          <div className="text-sm font-medium">{t("accounts")}</div>
           {accounts.map((a, i) => (
             <div key={i} className="flex items-start gap-2">
               <NativeSelect className="w-28 shrink-0" value={CHANNELS.includes(a.channel) ? a.channel : "other"} onChange={(e) => setAccount(i, { channel: e.target.value === "other" ? "" : e.target.value })}>
-                {CHANNELS.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
+                {CHANNELS.map((ch) => (
+                  <option key={ch} value={ch}>
+                    {ch}
                   </option>
                 ))}
-                <option value="other">other…</option>
+                <option value="other">{t("other")}</option>
               </NativeSelect>
               {!CHANNELS.includes(a.channel) ? (
-                <Input className="w-24 shrink-0" value={a.channel} onChange={(e) => setAccount(i, { channel: e.target.value })} placeholder="channel" />
+                <Input className="w-24 shrink-0" value={a.channel} onChange={(e) => setAccount(i, { channel: e.target.value })} placeholder={t("channelPlaceholder")} />
               ) : null}
-              <Input className="min-w-0 flex-1 font-mono text-xs" value={a.address} onChange={(e) => setAccount(i, { address: e.target.value })} placeholder={ADDRESS_HINT[a.channel] ?? "address"} />
-              <Button type="button" size="icon-sm" variant="ghost" onClick={() => setAccounts(accounts.filter((_, j) => j !== i))} aria-label="Remove account">
+              <Input className="min-w-0 flex-1 font-mono text-xs" value={a.address} onChange={(e) => setAccount(i, { address: e.target.value })} placeholder={ADDRESS_HINT[a.channel] ? t(ADDRESS_HINT[a.channel]) : t("addressPlaceholder")} />
+              <Button type="button" size="icon-sm" variant="ghost" onClick={() => setAccounts(accounts.filter((_, j) => j !== i))} aria-label={t("removeAccount")}>
                 <X />
               </Button>
             </div>
           ))}
           <Button type="button" size="sm" variant="outline" onClick={() => setAccounts([...accounts, { channel: "signal", address: "" }])}>
-            <Plus /> Add account
+            <Plus /> {t("addAccount")}
           </Button>
-          <Hint>How ai-os recognises them when they write, and how it reaches them.</Hint>
+          <Hint>{t("accountsHint")}</Hint>
         </div>
         <div>
-          <div className="mb-1 text-sm font-medium">Groups</div>
+          <div className="mb-1 text-sm font-medium">{t("groups")}</div>
           {groups.map((g) => (
             <CheckRow
               key={g.id}
               label={g.name}
-              hint={g.permissions.join(", ") || "no rights"}
+              hint={g.permissions.join(", ") || t("noRights")}
               checked={groupIds.has(g.id)}
               onChange={(on) => {
                 const next = new Set(groupIds);
@@ -218,51 +229,63 @@ function UserForm({ user: u, groups, teams, onDone }: { user: User | null; group
               }}
             />
           ))}
-          <Hint>Their rights, and the agents and connectors they may use, come from these groups. Everybody is in Everyone too.</Hint>
+          <Hint>{t("groupsHint")}</Hint>
         </div>
         {teams.length ? (
           <div>
-            <div className="mb-1 text-sm font-medium">Teams</div>
-            {teams.map((t) => (
+            <div className="mb-1 text-sm font-medium">{t("teams")}</div>
+            {teams.map((team) => (
               <CheckRow
-                key={t.id}
-                label={t.name}
-                hint={t.description || undefined}
-                checked={teamIds.has(t.id)}
+                key={team.id}
+                label={team.name}
+                hint={team.description || undefined}
+                checked={teamIds.has(team.id)}
                 onChange={(on) => {
                   const next = new Set(teamIds);
-                  if (on) next.add(t.id);
-                  else next.delete(t.id);
+                  if (on) next.add(team.id);
+                  else next.delete(team.id);
                   setTeamIds(next);
                 }}
               />
             ))}
-            <Hint>What they share: the team's memories, conversations shared with it, and agents and connectors made available to it. No rights.</Hint>
+            <Hint>{t("teamsHint")}</Hint>
           </div>
         ) : null}
         <Label>
-          Notes
-          <Textarea rows={3} className="font-sans" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Who they are, for the agents: relationship, language, …" />
+          {t("language")}
+          <NativeSelect value={language ?? ""} onChange={(e) => setLanguage(e.target.value || null)}>
+            <option value="">{t("languageDefault")}</option>
+            {LANGUAGES.map((l) => (
+              <option key={l.code} value={l.code}>
+                {l.label}
+              </option>
+            ))}
+          </NativeSelect>
+          <Hint>{t("languageHint")}</Hint>
+        </Label>
+        <Label>
+          {t("notes")}
+          <Textarea rows={3} className="font-sans" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("notesPlaceholder")} />
         </Label>
         {u ? <PasswordSection user={u} isMe={isMe} /> : null}
         {u ? (
           <div>
-            <div className="mb-1 text-sm font-medium">Signed in</div>
+            <div className="mb-1 text-sm font-medium">{t("signedIn")}</div>
             <SessionsList userId={u.id} />
           </div>
         ) : null}
       </div>
       <div className="flex gap-2 border-t p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
         <Button type="submit" disabled={busy || !name.trim()} className="flex-1 sm:flex-none">
-          {u ? "Save" : "Create"}
+          {u ? c("save") : c("create")}
         </Button>
         <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
+          {c("cancel")}
         </Button>
         <span className="flex-1" />
         {u && !isMe ? (
           <Button type="button" variant="ghost" className="text-destructive" onClick={remove}>
-            <Trash2 /> Delete
+            <Trash2 /> {c("delete")}
           </Button>
         ) : null}
       </div>
@@ -272,6 +295,8 @@ function UserForm({ user: u, groups, teams, onDone }: { user: User | null; group
 
 /** The user's password for the console's own login (`web.auth.mode: password`). Never shown, only set or removed. */
 function PasswordSection({ user, isMe }: { user: User; isMe: boolean }) {
+  const t = useT(settingsPeopleMessages);
+  const c = useT(commonMessages);
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const { data } = useQuery({ queryKey: ["passwords"], queryFn: () => api<PasswordState>("GET", "/api/passwords") });
@@ -293,53 +318,54 @@ function PasswordSection({ user, isMe }: { user: User; isMe: boolean }) {
     }
   };
   const remove = async () => {
-    if (!(await confirm({ title: `Remove ${user.name}'s password?`, body: "With the password login, they can no longer sign in to the console.", action: "Remove", destructive: true })))
+    if (!(await confirm({ title: t("removePasswordTitle", { name: user.name }), body: t("removePasswordBody"), action: c("remove"), destructive: true })))
       return;
-    await run(() => api("DELETE", path), "Password removed.");
+    await run(() => api("DELETE", path), t("passwordRemoved"));
   };
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm font-medium">
-        <KeyRound className="size-4" /> Console password
-        <Badge variant={has ? "secondary" : "outline"}>{has ? "set" : "none"}</Badge>
+        <KeyRound className="size-4" /> {t("consolePassword")}
+        <Badge variant={has ? "secondary" : "outline"}>{has ? t("passwordSet") : t("passwordNone")}</Badge>
       </div>
       {isMe && has ? (
-        <Hint>Change your own under your name at the bottom of the menu: that asks for the current one.</Hint>
+        <Hint>{t("changeOwnHint")}</Hint>
       ) : (
         <div className="flex gap-2">
-          <Input type="password" autoComplete="new-password" className="min-w-0 flex-1" placeholder={has ? "new password" : "at least 8 characters"} value={password} onChange={(e) => setPassword(e.target.value)} />
+          <Input type="password" autoComplete="new-password" className="min-w-0 flex-1" placeholder={has ? t("newPassword") : t("atLeast8")} value={password} onChange={(e) => setPassword(e.target.value)} />
           <Button
             type="button"
             variant="outline"
             disabled={busy || password.length < 8}
-            onClick={() => void run(() => api("PUT", isMe ? "/api/me/password" : path, { password }), "Password set. Their other browsers are signed out.")}
+            onClick={() => void run(() => api("PUT", isMe ? "/api/me/password" : path, { password }), t("passwordSetDone"))}
           >
-            Set
+            {t("set")}
           </Button>
           {has && !isMe ? (
             <Button type="button" variant="ghost" className="text-destructive" disabled={busy} onClick={() => void remove()}>
-              Remove
+              {c("remove")}
             </Button>
           ) : null}
         </div>
       )}
-      <Hint>For signing in when the console uses its own name-and-password login (Settings → Login). Needs a web account above.</Hint>
+      <Hint>{t("passwordHint")}</Hint>
     </div>
   );
 }
 
 export function GroupsPanel({ data }: { data: Settings }) {
+  const t = useT(settingsPeopleMessages);
+  const c = useT(commonMessages);
   const [editing, setEditing] = useState<GroupDoc | "new" | null>(null);
   const membersOf = (g: GroupDoc) => data.users.filter((u) => u.group_ids.includes(g.id));
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-start gap-3">
         <p className="min-w-0 flex-1 text-sm text-muted-foreground">
-          Groups are how people get rights: a group has permissions, every member has them, and agents and connectors are made available to groups. In
-          the configuration repository; who is in a group is kept with each user.
+          {t("groupsIntro")}
         </p>
         <Button onClick={() => setEditing("new")}>
-          <Plus /> New group
+          <Plus /> {t("newGroup")}
         </Button>
       </div>
       <Card className="p-4">
@@ -349,24 +375,24 @@ export function GroupsPanel({ data }: { data: Settings }) {
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium">Everyone</span>
+              <span className="font-medium">{c("everyone")}</span>
               <code className="text-xs text-muted-foreground">everyone</code>
-              <Badge variant="secondary">built in</Badge>
+              <Badge variant="secondary">{t("builtIn")}</Badge>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              Everybody is in it, {data.users.length} people now. It grants no rights; make an agent or connector available to everyone with it.
+              {t("everyoneDescription", { count: data.users.length })}
             </p>
           </div>
         </div>
       </Card>
       <ListView
         items={data.groups}
-        noun="groups"
+        noun={t("groupsNoun")}
         param="g."
         keyOf={(g) => g.id}
         text={(g) => `${g.name} ${g.id} ${g.description}`}
-        facets={[{ label: "rights", value: (g) => (g.permissions.length ? g.permissions : "no rights") }]}
-        empty="No groups yet."
+        facets={[{ label: t("facetRights"), id: "rights", value: (g) => (g.permissions.length ? g.permissions : t("noRights")) }]}
+        empty={t("noGroups")}
       >
         {(g) => {
           const members = membersOf(g);
@@ -385,22 +411,26 @@ export function GroupsPanel({ data }: { data: Settings }) {
                         {p}
                       </Badge>
                     ))}
-                    {g.messages_per_minute ? <Badge variant="outline">{g.messages_per_minute} messages/min</Badge> : null}
+                    {g.messages_per_minute ? <Badge variant="outline">{t("messagesPerMinuteBadge", { count: g.messages_per_minute })}</Badge> : null}
                   </div>
                   {g.description ? <p className="text-xs text-muted-foreground">{g.description}</p> : null}
                   <p className="mt-1 text-xs text-muted-foreground">
                     {members.length === 0
-                      ? "No members"
+                      ? t("noMembers")
                       : members.length <= 5
-                        ? `Members: ${members.map((u) => u.name).join(", ")}`
-                        : `${members.length} members: ${members
-                            .slice(0, 3)
-                            .map((u) => u.name)
-                            .join(", ")} and ${members.length - 3} more`}
+                        ? t("membersList", { names: members.map((u) => u.name).join(", ") })
+                        : t("membersMore", {
+                            count: members.length,
+                            names: members
+                              .slice(0, 3)
+                              .map((u) => u.name)
+                              .join(", "),
+                            more: members.length - 3,
+                          })}
                   </p>
                 </div>
                 <Button size="sm" variant="outline" onClick={() => setEditing(g)}>
-                  <Pencil /> Edit
+                  <Pencil /> {c("edit")}
                 </Button>
               </div>
             </Card>
@@ -417,6 +447,8 @@ export function GroupsPanel({ data }: { data: Settings }) {
 }
 
 function GroupForm({ group: g, data, onDone }: { group: GroupDoc | null; data: Settings; onDone: () => void }) {
+  const t = useT(settingsPeopleMessages);
+  const c = useT(commonMessages);
   const refresh = useRefresh();
   const confirm = useConfirm();
   const [name, setName] = useState(g?.name ?? "");
@@ -459,7 +491,7 @@ function GroupForm({ group: g, data, onDone }: { group: GroupDoc | null; data: S
         const groupIds = is ? [...u.group_ids, id] : u.group_ids.filter((x) => x !== id);
         await send("PUT", `/api/settings/users/${encodeURIComponent(u.id)}`, { ...u, group_ids: groupIds });
       }
-      toast.success("Saved.");
+      toast.success(t("saved"));
       refresh();
       onDone();
     } catch (e) {
@@ -471,7 +503,7 @@ function GroupForm({ group: g, data, onDone }: { group: GroupDoc | null; data: S
   };
   const remove = async () => {
     if (!g) return;
-    if (!(await confirm({ title: `Delete the group ${g.name}?`, action: "Delete", destructive: true }))) return;
+    if (!(await confirm({ title: t("deleteGroupTitle", { name: g.name }), action: c("delete"), destructive: true }))) return;
     try {
       await api("DELETE", `/api/settings/groups/${encodeURIComponent(g.id)}`);
       refresh();
@@ -489,58 +521,55 @@ function GroupForm({ group: g, data, onDone }: { group: GroupDoc | null; data: S
       }}
     >
       <SheetHeader className="border-b">
-        <SheetTitle>{g ? g.name : "New group"}</SheetTitle>
-        <SheetDescription>{g ? `id ${g.id} · applies at once` : "Applies at once."}</SheetDescription>
+        <SheetTitle>{g ? g.name : t("newGroup")}</SheetTitle>
+        <SheetDescription>{g ? t("idAppliesAtOnce", { id: g.id }) : t("appliesAtOnce")}</SheetDescription>
       </SheetHeader>
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
         <Label>
-          Name
-          <Input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Family" />
-          {g ? null : <Hint>The id is made from the name and cannot change later.</Hint>}
+          {c("name")}
+          <Input required value={name} onChange={(e) => setName(e.target.value)} placeholder={t("groupNamePlaceholder")} />
+          {g ? null : <Hint>{t("idHint")}</Hint>}
         </Label>
         <Label>
-          Description
-          <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Who is in it, and why" />
+          {c("description")}
+          <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t("groupDescriptionPlaceholder")} />
         </Label>
         <div>
-          <div className="mb-1 text-sm font-medium">Rights</div>
+          <div className="mb-1 text-sm font-medium">{t("rights")}</div>
           {data.permissions.map((p) => (
             <CheckRow key={p} label={<code>{p}</code>} hint={data.permission_descriptions?.[p]} checked={permissions.has(p)} onChange={(on) => setPermissions(toggle(permissions, p, on))} />
           ))}
-          <Hint>Every member has these. At least one person must stay in a group with administer.</Hint>
+          <Hint>{t("rightsHint")}</Hint>
         </div>
         <Label>
-          Messages per minute
-          <Input type="number" min={1} className="w-32" placeholder="general" value={perMinute} onChange={(e) => setPerMinute(e.target.value)} />
-          <Hint>
-            How many messages, voice notes and trigger runs a member may start a minute: what costs tokens. Empty: the general limit under Settings,
-            General. In several groups, the most generous one counts.
-          </Hint>
+          {t("messagesPerMinute")}
+          <Input type="number" min={1} className="w-32" placeholder={t("general")} value={perMinute} onChange={(e) => setPerMinute(e.target.value)} />
+          <Hint>{t("messagesPerMinuteHint")}</Hint>
         </Label>
         <div className="space-y-2">
           <div className="text-sm font-medium">
-            Members <span className="font-normal text-muted-foreground">({members.size})</span>
+            {t("members")} <span className="font-normal text-muted-foreground">({members.size})</span>
           </div>
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or address" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("searchPlaceholder")} />
           <div className="max-h-80 overflow-y-auto rounded-md border px-2">
             {people.map((u) => (
               <CheckRow key={u.id} label={u.name} checked={members.has(u.id)} onChange={(on) => setMembers(toggle(members, u.id, on))} />
             ))}
-            {people.length === 0 ? <p className="py-2 text-xs text-muted-foreground">Nobody matches.</p> : null}
+            {people.length === 0 ? <p className="py-2 text-xs text-muted-foreground">{t("nobodyMatches")}</p> : null}
           </div>
         </div>
       </div>
       <div className="flex gap-2 border-t p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
         <Button type="submit" disabled={busy || !name.trim()} className="flex-1 sm:flex-none">
-          {g ? "Save" : "Create"}
+          {g ? c("save") : c("create")}
         </Button>
         <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
+          {c("cancel")}
         </Button>
         <span className="flex-1" />
         {g ? (
-          <Button type="button" variant="ghost" className="text-destructive" onClick={remove} disabled={before.size > 0} title={before.size ? "Take the members out first" : undefined}>
-            <Trash2 /> Delete
+          <Button type="button" variant="ghost" className="text-destructive" onClick={remove} disabled={before.size > 0} title={before.size ? t("takeMembersOut") : undefined}>
+            <Trash2 /> {c("delete")}
           </Button>
         ) : null}
       </div>

@@ -1,0 +1,32 @@
+import type { Translation } from "@/i18n/i18n";
+import type { agentHelpMessages } from "@/i18n/messages/agent-help";
+
+export default {
+  page1: "Ogni messaggio va prima all'orchestratore. Risponde da solo alle cose semplici e passa il resto agli agenti attivi con il suo strumento Task, scegliendoli in base alle loro descrizioni.",
+  page2: "Un agente vede solo ciò che l'orchestratore gli passa, mai la conversazione stessa, e può usare solo gli strumenti, le skill, i connettori e i dati concessi nella sua pagina.",
+  page3: "Un trigger o una chat incorporata può nominare un agente; questo risponde allora da solo, solo con i propri permessi.",
+  description1: "L'orchestratore legge questo testo per decidere quando passare lavoro all'agente, quindi di' a cosa serve e dai qualche richiesta d'esempio, p. es. \"Usare per 'cosa c'è nel mio calendario', 'sposta il mio appuntamento delle 15'\".",
+  description2: "Due agenti con descrizioni che si sovrappongono rendono la scelta un tirare a indovinare.",
+  model1: "Predefinito usa il modello predefinito di Impostazioni → Agenti.",
+  model2: "haiku è veloce ed economico per ricerche semplici, sonnet la scelta abituale, opus per i ragionamenti difficili. Un modello più grande costa di più per turno; Utilizzo mostra quanto spende ogni agente.",
+  enabled1: "Un agente spento non viene offerto all'orchestratore, e un trigger o una chat incorporata che lo nomina fallisce finché non viene riacceso. Le sue impostazioni restano. Gli agenti fissi fanno parte di ai-os e sono sempre accesi.",
+  builtin1: "Strumenti forniti con Claude stesso: cercare e leggere sul web, leggere e scrivere file nelle cartelle consentite da Impostazioni → File (nessuna di default), una lista di cose da fare e, per l'orchestratore, Task, che passa lavoro ad altri agenti.",
+  builtin2: "Bash viene offerto solo agli agenti che girano su un runner, mai dentro ai-os. Impostazioni → Agenti stabilisce quali strumenti un agente può ricevere.",
+  builtin3: "Accanto a ogni strumento spuntato scegli se una chiamata chiede prima a una persona: Predefinito segue Impostazioni → Permessi.",
+  skills1: "Una skill è un insieme di istruzioni, a volte con file, che l'agente carica quando un compito corrisponde, p. es. come scrivere un rapporto nel tuo formato.",
+  skills2: "Le skill si gestiscono nella pagina Skill; spunta quelle che questo agente può usare.",
+  connectors1: "I connettori collegano ai-os ad altri servizi (posta, calendario, domotica) e danno all'agente i loro strumenti.",
+  connectors2: "\"ogni strumento\" concede anche gli strumenti che un connettore aggiunge in seguito; \"solo questi\" è più sicuro per connettori che possono modificare o inviare cose.",
+  connectors3: "Un connettore per utente funziona solo per chi vi ha eseguito l'accesso in Connettori; per gli altri l'agente ne fa a meno.",
+  connectors4: "Il connettore {aios} contiene gli strumenti propri di ai-os: messaggi, domande a una persona, artefatti, log, ricerca nelle conversazioni.",
+  data1: "I dati salvati di ai-os (utenti, memorie, trigger, …) si leggono e scrivono con gli strumenti dati, che ogni agente ha. Qui si decide per ogni raccolta cosa possono fare.",
+  data2: "Nessun accesso: invisibile. Lettura: solo guardare. Chiedi: ogni scrittura attende l'approvazione di una persona. Scrittura: le scritture passano senza chiedere, a meno che la raccolta chieda sempre.",
+  data3: "Le raccolte segnate come proprie mostrano sempre solo i documenti dell'utente attuale e quelli condivisi con lui.",
+  available1: "Chi può parlare direttamente con questo agente, o farlo usare dall'orchestratore nei propri turni. Scegli gruppi, team o tutti.",
+  available2: "Nessuna scelta significa solo amministratori. Gli amministratori possono sempre usare ogni agente.",
+  runsOn1: "Un runner è un piccolo programma su un altro computer (p. es. il tuo portatile) che si collega ad ai-os ed esegue lì i turni degli agenti, con accesso a quel computer.",
+  runsOn2: "L'agente allora non ha sottoagenti. I suoi connettori continuano a girare in ai-os e gli vengono inoltrati, così i loro segreti restano in ai-os; ai-os decide e approva comunque ogni chiamata a uno strumento.",
+  prompt1: "Le istruzioni dell'agente: il suo ruolo, come lavora, cosa evitare e come rispondere. Scrivile per qualcuno che non sa nulla di questa conversazione.",
+  prompt2: "{agents} viene sostituito dall'elenco degli agenti attivi.",
+  prompt3: "Solo l'agente che risponde per primo a un turno (l'orchestratore, o l'agente nominato da un trigger o da un'incorporazione) riceve le preferenze memorizzate dell'utente; gli agenti a cui delega no.",
+} satisfies Translation<typeof agentHelpMessages>;

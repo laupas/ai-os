@@ -1,16 +1,21 @@
+import { tr } from "@/i18n/i18n";
+import { workflowsStepsMessages } from "@/i18n/messages/workflows-steps";
 import type { StepKind, WorkflowDoc, WorkflowStep } from "@/lib/api";
 
 export const KINDS: StepKind[] = ["agent", "webhook", "send_message", "approve", "if", "foreach", "workflow"];
 
-export const KIND_LABEL: Record<StepKind, string> = {
-  agent: "Agent",
-  webhook: "Webhook",
-  send_message: "Message",
-  approve: "Approve",
-  if: "If",
-  foreach: "For each",
-  workflow: "Workflow",
-};
+const KIND_KEY = {
+  agent: "kindAgent",
+  webhook: "kindWebhook",
+  send_message: "kindSendMessage",
+  approve: "kindApprove",
+  if: "kindIf",
+  foreach: "kindForeach",
+  workflow: "kindWorkflow",
+} as const satisfies Record<StepKind, string>;
+
+/** A kind of step as people read it, in the console's language. */
+export const kindLabel = (kind: StepKind): string => tr(workflowsStepsMessages)(KIND_KEY[kind]);
 
 export function kindOf(step: WorkflowStep): StepKind {
   return KINDS.find((k) => step[k] !== undefined && step[k] !== null) ?? "agent";
@@ -161,10 +166,11 @@ export function within(outer: WorkflowStep, inner: string): boolean {
 /** Why a connection from `source` to `target` would not work; null when it would.
  * It takes `target` and the steps after it, so none of them may hold `source`. */
 export function connectionProblem(workflow: WorkflowDoc, source: string, target: string): string | null {
-  if (source === target) return "A step cannot follow itself.";
+  const t = tr(workflowsStepsMessages);
+  if (source === target) return t("followsItself");
   const place = locate(workflow, target);
-  if (!place) return "No such step.";
-  if (source !== START && place.list.slice(place.index).some((s) => within(s, source))) return "That would make a loop.";
+  if (!place) return t("noSuchStep");
+  if (source !== START && place.list.slice(place.index).some((s) => within(s, source))) return t("makesLoop");
   return null;
 }
 
@@ -212,21 +218,22 @@ export function descendants(step: WorkflowStep): string[] {
 
 /** One line that says what a step does, for the canvas. */
 export function summary(step: WorkflowStep): string {
+  const t = tr(workflowsStepsMessages);
   switch (kindOf(step)) {
     case "agent":
       return `${step.agent}: ${step.prompt ?? ""}`;
     case "webhook":
-      return `post to ${step.webhook}`;
+      return t("summaryWebhook", { webhook: String(step.webhook) });
     case "send_message":
-      return `to ${step.send_message?.to} via ${step.send_message?.via}`;
+      return t("summaryMessage", { to: String(step.send_message?.to), via: String(step.send_message?.via) });
     case "approve":
       return step.approve ?? "";
     case "if":
-      return `if ${step.if}`;
+      return t("summaryIf", { condition: String(step.if) });
     case "foreach":
-      return `each ${step.item ?? "item"} in ${step.foreach}`;
+      return t("summaryForeach", { item: step.item ?? "item", list: String(step.foreach) });
     case "workflow":
-      return `run ${step.workflow}`;
+      return t("summaryWorkflow", { workflow: String(step.workflow) });
   }
 }
 

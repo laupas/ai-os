@@ -8,6 +8,9 @@ import { Card } from "@/components/ui/card";
 import { CheckRow } from "@/components/ui/checkbox";
 import { Hint, Input, Label, NativeSelect } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { locale, tr, useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { storeUpdatesCardMessages } from "@/i18n/messages/store-updates-card";
 import { api, type SettingsSections, type StoreUpdateOutcome, type StoreUpdatesSettings, type StoreUpdatesStatus } from "@/lib/api";
 import { useUnsaved } from "@/lib/router";
 import { when } from "@/lib/utils";
@@ -16,7 +19,8 @@ import { when } from "@/lib/utils";
 // section (a commit, applied at once), plus its state from /api/store/updates.
 
 const DEFAULT_CRON = ["0 6 * * *"];
-const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+/** The days of the week from Sunday (0), named in the console's language when shown. */
+const dayNames = () => [0, 1, 2, 3, 4, 5, 6].map((d) => new Intl.DateTimeFormat(locale(), { weekday: "long" }).format(new Date(2024, 0, 7 + d)));
 
 type Repeat = "daily" | "weekly" | "hours" | "custom";
 export interface Schedule {
@@ -69,6 +73,8 @@ export function StoreUpdatesCard() {
 }
 
 function Form({ saved, status }: { saved: StoreUpdatesSettings; status: StoreUpdatesStatus }) {
+  const t = useT(storeUpdatesCardMessages);
+  const common = useT(commonMessages);
   const queryClient = useQueryClient();
   const [enabled, setEnabled] = useState(saved.enabled ?? false);
   const [schedule, setSchedule] = useState(() => parseSchedule(saved.cron ?? DEFAULT_CRON));
@@ -91,7 +97,7 @@ function Form({ saved, status }: { saved: StoreUpdatesSettings; status: StoreUpd
   const save = useMutation({
     mutationFn: () => api("PUT", "/api/settings/sections/store_updates", { value }),
     onSuccess: () => {
-      toast.success("Saved and committed. Applies at once.");
+      toast.success(t("savedCommitted"));
       refetch();
     },
     onError: (e) => toast.error(e.message),
@@ -101,7 +107,7 @@ function Form({ saved, status }: { saved: StoreUpdatesSettings; status: StoreUpd
     onSuccess: (s) => {
       queryClient.setQueryData(["store", "updates"], s);
       refetch();
-      toast.success(s.last ? summary(s.last) : "Checked.");
+      toast.success(s.last ? summary(s.last) : t("checked"));
     },
     onError: (e) => toast.error(e.message),
   });
@@ -109,37 +115,37 @@ function Form({ saved, status }: { saved: StoreUpdatesSettings; status: StoreUpd
     <Card className="space-y-4 p-4">
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex-1">
-          <div className="font-medium">Scheduled updates</div>
+          <div className="font-medium">{t("title")}</div>
           <p className="text-sm text-muted-foreground">
-            Fetches the sources on a schedule and tells the owners (Slack, Teams) about newer versions of what was installed from them, or installs them.
+            {t("description")}
           </p>
         </div>
         <Button size="sm" variant="outline" onClick={() => check.mutate()} disabled={check.isPending}>
-          {check.isPending ? <Loader2 className="animate-spin" /> : <RefreshCw />} Check now
+          {check.isPending ? <Loader2 className="animate-spin" /> : <RefreshCw />} {t("checkNow")}
         </Button>
         <Button size="sm" onClick={() => save.mutate()} disabled={!dirty || cron.length === 0 || save.isPending}>
-          <Save /> Save
+          <Save /> {common("save")}
         </Button>
       </div>
 
       <label className="flex items-center gap-2 text-sm">
-        <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Check on a schedule" /> Check on a schedule
+        <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={t("onSchedule")} /> {t("onSchedule")}
       </label>
 
       <ScheduleFields schedule={schedule} onChange={setSchedule} />
 
       <Label>
-        When there is a newer version
+        {t("whenNewer")}
         <NativeSelect className="max-w-sm" value={mode} onChange={(e) => setMode(e.target.value as "notify" | "update")}>
-          <option value="notify">Tell the owners</option>
-          <option value="update">Install it, then tell the owners</option>
+          <option value="notify">{t("notify")}</option>
+          <option value="update">{t("install")}</option>
         </NativeSelect>
-        <Hint>An update keeps who has an item, whether it is on and its own settings, as Update does. One whose new version asks for a variable with no value yet is left for you.</Hint>
+        <Hint>{t("modeHint")}</Hint>
       </Label>
       {mode === "update" ? (
         <CheckRow
-          label="Also install code connectors"
-          hint="They are programs that run on this server; without this they are only reported."
+          label={t("includeCode")}
+          hint={t("includeCodeHint")}
           checked={includeCode}
           onChange={setIncludeCode}
         />
@@ -147,8 +153,8 @@ function Form({ saved, status }: { saved: StoreUpdatesSettings; status: StoreUpd
 
       <div className="space-y-1 border-t pt-3 text-sm">
         <div className="flex flex-wrap gap-2">
-          {status.enabled && status.next_run_at ? <Badge variant="secondary">next {when(status.next_run_at)}</Badge> : <Badge variant="outline">not scheduled</Badge>}
-          {status.last ? <Badge variant="outline">last checked {when(status.last.checked_at)}</Badge> : null}
+          {status.enabled && status.next_run_at ? <Badge variant="secondary">{t("next", { when: when(status.next_run_at) })}</Badge> : <Badge variant="outline">{t("notScheduled")}</Badge>}
+          {status.last ? <Badge variant="outline">{t("lastChecked", { when: when(status.last.checked_at) })}</Badge> : null}
         </div>
         {status.last ? <LastRun outcome={status.last} /> : null}
       </div>
@@ -158,25 +164,26 @@ function Form({ saved, status }: { saved: StoreUpdatesSettings; status: StoreUpd
 
 /** How often a check runs: every day, week or few hours, or cron expressions. */
 export function ScheduleFields({ schedule, onChange }: { schedule: Schedule; onChange: (s: Schedule) => void }) {
+  const t = useT(storeUpdatesCardMessages);
   const set = (patch: Partial<Schedule>) => onChange({ ...schedule, ...patch });
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2">
         <Label>
-          How often
+          {t("howOften")}
           <NativeSelect value={schedule.repeat} onChange={(e) => set({ repeat: e.target.value as Repeat })}>
-            <option value="daily">Every day</option>
-            <option value="weekly">Every week</option>
-            <option value="hours">Every few hours</option>
-            <option value="custom">Cron expression</option>
+            <option value="daily">{t("everyDay")}</option>
+            <option value="weekly">{t("everyWeek")}</option>
+            <option value="hours">{t("everyFewHours")}</option>
+            <option value="custom">{t("cronExpression")}</option>
           </NativeSelect>
         </Label>
         {schedule.repeat === "weekly" ? (
           <Label>
-            On
+            {t("on")}
             <NativeSelect value={schedule.day} onChange={(e) => set({ day: Number(e.target.value) })}>
-              {DAYS.map((d, i) => (
-                <option key={d} value={i}>
+              {dayNames().map((d, i) => (
+                <option key={i} value={i}>
                   {d}
                 </option>
               ))}
@@ -185,17 +192,17 @@ export function ScheduleFields({ schedule, onChange }: { schedule: Schedule; onC
         ) : null}
         {schedule.repeat === "daily" || schedule.repeat === "weekly" ? (
           <Label>
-            At
+            {t("at")}
             <Input type="time" className="w-36" value={schedule.time} onChange={(e) => e.target.value && set({ time: e.target.value })} />
           </Label>
         ) : null}
         {schedule.repeat === "hours" ? (
           <Label>
-            Every
+            {t("every")}
             <NativeSelect value={schedule.hours} onChange={(e) => set({ hours: Number(e.target.value) })}>
               {[1, 2, 3, 4, 6, 8, 12].map((n) => (
                 <option key={n} value={n}>
-                  {n} hour{n > 1 ? "s" : ""}
+                  {t("nHours", { count: n })}
                 </option>
               ))}
             </NativeSelect>
@@ -203,7 +210,7 @@ export function ScheduleFields({ schedule, onChange }: { schedule: Schedule; onC
         ) : null}
         {schedule.repeat === "custom" ? (
           <Label className="sm:col-span-2">
-            Cron
+            {t("cron")}
             <textarea
               spellCheck={false}
               rows={2}
@@ -212,35 +219,39 @@ export function ScheduleFields({ schedule, onChange }: { schedule: Schedule; onC
               value={schedule.custom}
               onChange={(e) => set({ custom: e.target.value })}
             />
-            <Hint>Five fields, one expression per line; the earliest next one runs.</Hint>
+            <Hint>{t("cronHint")}</Hint>
           </Label>
         ) : null}
       </div>
-      <Hint>Times are in the time zone under Settings → General.</Hint>
+      <Hint>{t("timezoneHint")}</Hint>
     </>
   );
 }
 
 function summary(o: StoreUpdateOutcome): string {
-  const parts = [
-    [Object.keys(o.updated).length, "updated"],
-    [Object.keys(o.available).length, "available"],
-    [Object.keys(o.skipped).length, "left for you"],
-    [Object.keys(o.failed).length, "failed"],
-  ].filter(([n]) => n) as [number, string][];
-  return parts.length ? parts.map(([n, w]) => `${n} ${w}`).join(", ") : "Everything is up to date.";
+  const t = tr(storeUpdatesCardMessages);
+  const parts = (
+    [
+      [Object.keys(o.updated).length, "nUpdated"],
+      [Object.keys(o.available).length, "nAvailable"],
+      [Object.keys(o.skipped).length, "nLeft"],
+      [Object.keys(o.failed).length, "nFailed"],
+    ] as [number, "nUpdated" | "nAvailable" | "nLeft" | "nFailed"][]
+  ).filter(([n]) => n);
+  return parts.length ? parts.map(([n, w]) => t(w, { count: n })).join(", ") : t("allUpToDate");
 }
 
 function LastRun({ outcome }: { outcome: StoreUpdateOutcome }) {
+  const t = useT(storeUpdatesCardMessages);
   const rows: [string, Record<string, string>, string][] = [
-    ["Updated", outcome.updated, "text-foreground"],
-    ["Available", outcome.available, "text-foreground"],
-    ["Left for you", outcome.skipped, "text-muted-foreground"],
-    ["Failed", outcome.failed, "text-destructive"],
-    ["Sources not fetched", outcome.source_errors, "text-destructive"],
+    [t("rowUpdated"), outcome.updated, "text-foreground"],
+    [t("rowAvailable"), outcome.available, "text-foreground"],
+    [t("rowLeft"), outcome.skipped, "text-muted-foreground"],
+    [t("rowFailed"), outcome.failed, "text-destructive"],
+    [t("rowSources"), outcome.source_errors, "text-destructive"],
   ];
   const shown = rows.filter(([, items]) => Object.keys(items).length);
-  if (!shown.length) return <p className="text-muted-foreground">Everything is up to date.</p>;
+  if (!shown.length) return <p className="text-muted-foreground">{t("allUpToDate")}</p>;
   return (
     <div className="space-y-1">
       {shown.map(([title, items, tone]) => (

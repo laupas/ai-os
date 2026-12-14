@@ -3,6 +3,9 @@ import { createContext, Fragment, type ReactNode, useContext, useEffect, useId, 
 import { Button } from "@/components/ui/button";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { schemaFormMessages } from "@/i18n/messages/schema-form";
 
 // A form drawn from a JSON schema, for a code connector's settings. It edits the
 // values that are *set*: an empty field is a key left out, so its default applies,
@@ -31,6 +34,7 @@ const OptionsContext = createContext<((list: string) => Promise<Options>) | null
 /** The choices for `list`, asked once per form; a datalist for the inputs that
  * offer them, and why there are none when the connector could not say. */
 function useOptionList(list: unknown): { id?: string; node: ReactNode } {
+  const t = useT(schemaFormMessages);
   const load = useContext(OptionsContext);
   const id = useId();
   const [state, setState] = useState<Options | null>(null);
@@ -58,7 +62,7 @@ function useOptionList(list: unknown): { id?: string; node: ReactNode } {
             </option>
           ))}
         </datalist>
-        {state?.error ? <p className="text-xs text-muted-foreground">No choices to offer: {state.error}</p> : null}
+        {state?.error ? <p className="text-xs text-muted-foreground">{t("noChoices", { error: state.error })}</p> : null}
       </>
     ),
   };
@@ -244,6 +248,7 @@ function Field({
   required?: boolean;
   locked?: boolean;
 }) {
+  const t = useT(schemaFormMessages);
   const { schema, nullable } = resolve(raw, defs);
   const value = values[name];
   const update = (v: unknown) => onChange(set(values, name, v));
@@ -256,12 +261,12 @@ function Field({
           {required ? <span className="text-destructive"> *</span> : null}
         </span>
         {locked ? (
-          <span className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground" title="Only changed here, by an administrator; agents cannot">
-            <Lock className="size-3" /> locked for agents
+          <span className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground" title={t("lockedTitle")}>
+            <Lock className="size-3" /> {t("locked")}
           </span>
         ) : null}
         {isSet && !required ? (
-          <button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => update(undefined)} title="Back to the default" aria-label={`Reset ${name}`}>
+          <button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => update(undefined)} title={t("backToDefault")} aria-label={t("reset", { name })}>
             <RotateCcw className="size-3.5" />
           </button>
         ) : null}
@@ -289,12 +294,14 @@ function Control(props: { schema: Schema; nullable: boolean; defs: Schema; value
 }
 
 function Plain({ schema, nullable, defs, value, onChange }: { schema: Schema; nullable: boolean; defs: Schema; value: unknown; onChange: (v: unknown) => void }): ReactNode {
+  const t = useT(schemaFormMessages);
+  const common = useT(commonMessages);
   const fallback = schema.default;
   const widget = schema["x-widget"];
   if (schema.enum) {
     return (
       <NativeSelect className="w-auto min-w-48" value={shown(value)} onChange={(e) => onChange(e.target.value || undefined)}>
-        <option value="">default{fallback != null ? ` (${fallback})` : ""}</option>
+        <option value="">{fallback != null ? t("defaultWith", { value: String(fallback) }) : t("default")}</option>
         {(schema.enum as string[]).map((o) => (
           <option key={o}>{o}</option>
         ))}
@@ -340,7 +347,7 @@ function Plain({ schema, nullable, defs, value, onChange }: { schema: Schema; nu
     if (widget === "textarea") {
       return <Textarea rows={4} placeholder={shown(fallback)} value={shown(value)} onChange={(e) => onChange(e.target.value || undefined)} />;
     }
-    return <Text schema={schema} placeholder={nullable && fallback == null ? "not set" : shown(fallback)} value={shown(value)} onChange={onChange} />;
+    return <Text schema={schema} placeholder={nullable && fallback == null ? t("notSet") : shown(fallback)} value={shown(value)} onChange={onChange} />;
   }
   if (schema.type === "array") {
     const items = resolve(schema.items ?? {}, defs).schema;
@@ -355,7 +362,7 @@ function Plain({ schema, nullable, defs, value, onChange }: { schema: Schema; nu
     if (nullable && !isPlain(value)) {
       return (
         <Button size="sm" variant="outline" onClick={() => onChange({})}>
-          <Plus /> Configure
+          <Plus /> {t("configure")}
         </Button>
       );
     }
@@ -364,13 +371,13 @@ function Plain({ schema, nullable, defs, value, onChange }: { schema: Schema; nu
         <ObjectFields schema={schema} defs={defs} values={isPlain(value) ? value : {}} onChange={onChange} />
         {nullable ? (
           <Button size="sm" variant="ghost" className="text-destructive" onClick={() => onChange(undefined)}>
-            <Trash2 /> Remove
+            <Trash2 /> {common("remove")}
           </Button>
         ) : null}
       </div>
     );
   }
-  return <p className="text-xs text-muted-foreground">Edit this one on the JSON tab.</p>;
+  return <p className="text-xs text-muted-foreground">{t("editOnJson")}</p>;
 }
 
 /** One line of text, with the connector's choices offered when the schema names a list. */
@@ -386,7 +393,8 @@ function Text({ schema, placeholder, value, onChange }: { schema: Schema; placeh
 
 /** A list of strings, one per line. Empty means the default list. */
 function Lines({ value, fallback, onChange }: { value: string[] | undefined; fallback: unknown; onChange: (v: unknown) => void }) {
-  const placeholder = Array.isArray(fallback) && fallback.length ? fallback.join("\n") : "one per line";
+  const t = useT(schemaFormMessages);
+  const placeholder = Array.isArray(fallback) && fallback.length ? fallback.join("\n") : t("onePerLine");
   // Tall enough for the default list too, which is the placeholder while nothing is set.
   const lines = value?.length ? value.length + 1 : placeholder.split("\n").length;
   return (
@@ -404,6 +412,8 @@ function Lines({ value, fallback, onChange }: { value: string[] | undefined; fal
 
 /** A dict of plain values: one row per key. */
 function DictRows({ schema, value, fallback, onChange }: { schema: Schema; value: Values; fallback: unknown; onChange: (v: unknown) => void }) {
+  const t = useT(schemaFormMessages);
+  const common = useT(commonMessages);
   const entries = Object.entries(value);
   const write = (next: [string, unknown][]) => onChange(next.length ? Object.fromEntries(next) : undefined);
   // Nothing set means the default map applies. Editing starts from it, or adding one
@@ -413,11 +423,11 @@ function DictRows({ schema, value, fallback, onChange }: { schema: Schema; value
   return (
     <div className="space-y-2">
       {entries.length === 0 && isPlain(fallback) && Object.keys(fallback).length ? (
-        <p className="text-xs text-muted-foreground">Default: {Object.entries(fallback).map(([k, v]) => `${k} = ${v}`).join(", ")}</p>
+        <p className="text-xs text-muted-foreground">{t("defaultMap", { entries: Object.entries(fallback).map(([k, v]) => `${k} = ${v}`).join(", ") })}</p>
       ) : null}
       {entries.map(([k, v], i) => (
         <div key={i} className="flex gap-2">
-          <Input className="w-48" placeholder="key" value={k} onChange={(e) => write(entries.map((x, j) => (j === i ? [e.target.value, x[1]] : x)))} />
+          <Input className="w-48" placeholder={t("key")} value={k} onChange={(e) => write(entries.map((x, j) => (j === i ? [e.target.value, x[1]] : x)))} />
           {schema.enum ? (
             <NativeSelect className="flex-1" value={shown(v)} onChange={(e) => write(entries.map((x, j) => (j === i ? [x[0], e.target.value] : x)))}>
               {(schema.enum as string[]).map((o) => (
@@ -429,12 +439,12 @@ function DictRows({ schema, value, fallback, onChange }: { schema: Schema; value
               className="flex-1"
               list={offered.id}
               type={schema.type === "number" || schema.type === "integer" ? "number" : "text"}
-              placeholder="value"
+              placeholder={t("value")}
               value={shown(v)}
               onChange={(e) => write(entries.map((x, j) => (j === i ? [x[0], schema.type === "string" ? e.target.value : Number(e.target.value)] : x)))}
             />
           )}
-          <Button size="icon" variant="ghost" onClick={() => write(entries.filter((_, j) => j !== i))} aria-label="Remove">
+          <Button size="icon" variant="ghost" onClick={() => write(entries.filter((_, j) => j !== i))} aria-label={common("remove")}>
             <Trash2 />
           </Button>
         </div>
@@ -442,11 +452,11 @@ function DictRows({ schema, value, fallback, onChange }: { schema: Schema; value
       {entries.length ? offered.node : null}
       {defaults.length ? (
         <Button size="sm" variant="outline" onClick={() => write(defaults)}>
-          <Pencil /> Change
+          <Pencil /> {t("change")}
         </Button>
       ) : (
         <Button size="sm" variant="outline" onClick={() => write([...entries, ["", schema.enum ? schema.enum[0] : ""]])}>
-          <Plus /> Add
+          <Plus /> {common("add")}
         </Button>
       )}
     </div>
@@ -455,6 +465,7 @@ function DictRows({ schema, value, fallback, onChange }: { schema: Schema; value
 
 /** A list of objects, each its own small form. */
 function ObjectList({ schema, defs, value, onChange }: { schema: Schema; defs: Schema; value: Values[]; onChange: (v: unknown) => void }) {
+  const common = useT(commonMessages);
   const write = (next: Values[]) => onChange(next.length ? next : undefined);
   return (
     <div className="space-y-2">
@@ -463,13 +474,13 @@ function ObjectList({ schema, defs, value, onChange }: { schema: Schema; defs: S
           <div className="min-w-0 flex-1">
             <ObjectFields schema={schema} defs={defs} values={item} onChange={(v) => write(value.map((x, j) => (j === i ? v : x)))} />
           </div>
-          <Button size="icon" variant="ghost" onClick={() => write(value.filter((_, j) => j !== i))} aria-label="Remove">
+          <Button size="icon" variant="ghost" onClick={() => write(value.filter((_, j) => j !== i))} aria-label={common("remove")}>
             <Trash2 />
           </Button>
         </div>
       ))}
       <Button size="sm" variant="outline" onClick={() => write([...value, {}])}>
-        <Plus /> Add
+        <Plus /> {common("add")}
       </Button>
     </div>
   );

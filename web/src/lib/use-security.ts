@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { can, useMe } from "@/lib/use-me";
+import { tr } from "@/i18n/i18n";
+import { useSecurityMessages } from "@/i18n/messages/use-security";
 
 /** The secrets key in use and the secrets it opens (Settings → Security). */
 export interface SecurityStatus {
@@ -31,10 +33,9 @@ export function useSecurity() {
 /** What needs an administrator, in one sentence; null when nothing does. */
 export function securityProblem(status: SecurityStatus | undefined): string | null {
   if (!status) return null;
-  if (status.origin === "data_dir") return "The secrets key is in the data dir, where every copy of the data carries it. Move it into AIOS_SECRETS_KEY.";
-  if (status.unreadable.length)
-    return `${status.unreadable.length} stored secret${status.unreadable.length === 1 ? "" : "s"} cannot be opened with the key in use.`;
-  if (status.previous_fingerprints.length && !status.on_previous)
-    return "Every secret is on the new key: remove AIOS_SECRETS_KEY_PREVIOUS and restart.";
+  const t = tr(useSecurityMessages);
+  if (status.origin === "data_dir") return t("dataDir");
+  if (status.unreadable.length) return t("unreadable", { count: status.unreadable.length });
+  if (status.previous_fingerprints.length && !status.on_previous) return t("rotated");
   return null;
 }

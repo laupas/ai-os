@@ -2,6 +2,8 @@ import { ArrowUp, Loader2, Mic, Paperclip, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { tr, useT } from "@/i18n/i18n";
+import { chatComposerMessages } from "@/i18n/messages/chat-composer";
 import { cn } from "@/lib/utils";
 import { isImage, MAX_IMAGES, type PendingImage, prepareImage } from "./image-files";
 import { VoiceRecorder } from "./voice-recorder";
@@ -19,7 +21,7 @@ export function Composer({
   onStop,
   busy,
   autoFocus,
-  placeholder = "Message ai-os…",
+  placeholder,
   toolbar,
   images: imagesAllowed = false,
   transcribe,
@@ -35,6 +37,7 @@ export function Composer({
   images?: boolean;
   transcribe?: (audio: Blob) => Promise<string>;
 }) {
+  const t = useT(chatComposerMessages);
   const [text, setText] = useState("");
   const [images, setImages] = useState<PendingImage[]>([]);
   const [preparing, setPreparing] = useState(0);
@@ -67,7 +70,7 @@ export function Composer({
     const wanted = files.filter(isImage);
     if (!wanted.length) return;
     const room = MAX_IMAGES - kept.current.length - preparing;
-    if (wanted.length > room) toast.error(`At most ${MAX_IMAGES} images per message.`);
+    if (wanted.length > room) toast.error(tr(chatComposerMessages)("tooManyImages", { count: MAX_IMAGES }));
     const taken = wanted.slice(0, Math.max(0, room));
     setPreparing((n) => n + taken.length);
     for (const file of taken) {
@@ -75,7 +78,7 @@ export function Composer({
         const image = await prepareImage(file);
         setImages((current) => [...current, image]);
       } catch (error) {
-        toast.error(`${file.name || "Image"}: ${(error as Error).message}`);
+        toast.error(`${file.name || tr(chatComposerMessages)("image")}: ${(error as Error).message}`);
       } finally {
         setPreparing((n) => n - 1);
       }
@@ -133,7 +136,7 @@ export function Composer({
       setRecording("on");
     } catch (error) {
       next.cancel();
-      toast.error(`Microphone: ${(error as Error).message}`);
+      toast.error(tr(chatComposerMessages)("microphone", { error: (error as Error).message }));
     }
   };
 
@@ -174,7 +177,7 @@ export function Composer({
                 <button
                   type="button"
                   onClick={() => drop(i)}
-                  aria-label={`Remove ${image.name}`}
+                  aria-label={t("removeImage", { name: image.name })}
                   className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-sm hover:text-foreground"
                 >
                   <X className="size-3" />
@@ -202,7 +205,7 @@ export function Composer({
                   event.target.value = "";
                 }}
               />
-              <Button size="icon" variant="ghost" className="rounded-full text-muted-foreground" onClick={() => picker.current?.click()} aria-label="Add images" title="Add images (or paste or drop them)">
+              <Button size="icon" variant="ghost" className="rounded-full text-muted-foreground" onClick={() => picker.current?.click()} aria-label={t("addImages")} title={t("addImagesHint")}>
                 <Paperclip />
               </Button>
             </>
@@ -211,7 +214,7 @@ export function Composer({
             ref={ref}
             rows={1}
             value={text}
-            placeholder={recording === "on" ? "Listening… tap the microphone to finish" : placeholder}
+            placeholder={recording === "on" ? t("listening") : (placeholder ?? t("placeholder"))}
             onChange={(event) => setText(event.target.value)}
             onPaste={
               imagesAllowed
@@ -238,18 +241,18 @@ export function Composer({
               className={cn("rounded-full", recording === "on" ? "animate-pulse" : "text-muted-foreground")}
               onClick={() => void toggleRecording()}
               disabled={recording === "transcribing"}
-              aria-label={recording === "on" ? "Stop dictating" : "Dictate"}
-              title={recording === "on" ? "Stop and put the text in the box" : "Dictate"}
+              aria-label={recording === "on" ? t("stopDictating") : t("dictate")}
+              title={recording === "on" ? t("stopAndInsert") : t("dictate")}
             >
               {recording === "transcribing" ? <Loader2 className="animate-spin" /> : recording === "on" ? <Square className="size-3.5" /> : <Mic />}
             </Button>
           ) : null}
           {busy && onStop ? (
-            <Button size="icon" variant="outline" className="rounded-full" onClick={onStop} aria-label="Stop">
+            <Button size="icon" variant="outline" className="rounded-full" onClick={onStop} aria-label={t("stop")}>
               <Square className="size-3.5" />
             </Button>
           ) : null}
-          <Button size="icon" className="rounded-full" onClick={() => void send()} disabled={!canSend} aria-label="Send">
+          <Button size="icon" className="rounded-full" onClick={() => void send()} disabled={!canSend} aria-label={t("send")}>
             <ArrowUp />
           </Button>
         </div>

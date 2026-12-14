@@ -1,0 +1,32 @@
+import { defineMessages } from "@/i18n/i18n";
+
+/** English, the source. The other languages are in ./<language>/agent-help.ts. */
+export const agentHelpMessages = defineMessages("agent-help", {
+  page1: "Every message goes to the orchestrator first. It answers simple things itself and hands the rest to the enabled agents with its Task tool, choosing by their descriptions.",
+  page2: "An agent sees only what the orchestrator passes it, never the conversation itself, and may use only the tools, skills, connectors and data granted on its page.",
+  page3: "A trigger or an embedded chat can name one agent; it then answers alone, with only its own grants.",
+  description1: "The orchestrator reads this to decide when to hand work to the agent, so say what it is for and give a few example requests, e.g. \"Use for 'what's on my calendar', 'move my 3 pm'\".",
+  description2: "Two agents with overlapping descriptions make the choice a guess.",
+  model1: "Default uses the default model from Settings → Agents.",
+  model2: "haiku is fast and cheap for simple lookups, sonnet the usual choice, opus for hard reasoning. A bigger model costs more per turn; Usage shows what each agent spends.",
+  enabled1: "A switched-off agent is not offered to the orchestrator, and a trigger or embedded chat that names it fails until it is on again. Its settings are kept. Fixed agents are part of ai-os and always on.",
+  builtin1: "Tools that come with Claude itself: searching and reading the web, reading and writing files in the folders Settings → Files allows (none by default), a todo list, and for the orchestrator Task, which hands work to other agents.",
+  builtin2: "Bash is offered only to agents that run on a runner, never inside ai-os. Settings → Agents sets which tools any agent may be given.",
+  builtin3: "Next to each ticked tool you choose whether a call asks a person first: Default follows Settings → Permissions.",
+  skills1: "A skill is a set of instructions, and sometimes files, that the agent loads when a task matches it, e.g. how to write a report in your format.",
+  skills2: "Skills are managed on the Skills page; tick the ones this agent may use.",
+  connectors1: "Connectors link ai-os to other services (mail, calendar, home automation) and give the agent their tools.",
+  connectors2: "\"every tool\" also grants tools a connector adds later; \"only these\" is safer for connectors that can change or send things.",
+  connectors3: "A per-user connector works only for people who signed in to it under Connectors; for others the agent goes without it.",
+  connectors4: "The {aios} connector holds ai-os's own tools: messages, questions to a person, artifacts, logs, conversation search.",
+  data1: "ai-os's stored data (users, memories, triggers, …) is read and written with the data tools, which every agent has. This decides per collection what they may do.",
+  data2: "No access: invisible. Read: look only. Ask: every write waits for a person's approval. Write: writes go through without asking, unless the collection always asks.",
+  data3: "Collections marked as owned only ever show the current user's documents and those shared with them.",
+  available1: "Who may talk to this agent directly, or have the orchestrator use it in their turns. Pick groups, teams, or everyone.",
+  available2: "Nothing picked means administrators only. Administrators can always use every agent.",
+  runsOn1: "A runner is a small program on another computer (e.g. your laptop) that connects to ai-os and runs agent turns there, with access to that computer.",
+  runsOn2: "The agent then has no subagents. Its connectors keep running in ai-os and are relayed to it, so their secrets stay in ai-os; ai-os still decides and approves every tool call.",
+  prompt1: "The agent's instructions: its role, how it works, what to avoid and how to answer. Write it for someone who knows nothing about this conversation.",
+  prompt2: "{agents} is replaced by the list of enabled agents.",
+  prompt3: "Only the agent answering a turn first (the orchestrator, or the agent a trigger or embed names) gets the user's remembered preferences; agents it delegates to do not.",
+});

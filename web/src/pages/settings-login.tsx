@@ -8,6 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CheckRow } from "@/components/ui/checkbox";
 import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
+import { useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { settingsLoginMessages, type SettingsLoginKey } from "@/i18n/messages/settings-login";
 import { api, isPowerful, type Settings } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -39,94 +42,95 @@ interface Tried {
 /** One field of a mode: the key in `web.auth`, and how to ask for it. */
 interface FieldSpec {
   key: string;
-  label: string;
-  hint?: string;
+  label: SettingsLoginKey;
+  hint?: SettingsLoginKey;
+  /** A literal example, shown as it is. */
   placeholder?: string;
+  /** A placeholder in words, translated. */
+  placeholderKey?: SettingsLoginKey;
   lines?: boolean;
 }
 
-const SESSION_DAYS: FieldSpec = { key: "session_days", label: "Stay signed in for (days)", placeholder: "30", hint: "How long a browser stays signed in before it asks again." };
-const IDLE: FieldSpec = { key: "idle_minutes", label: "Sign out after inactivity (minutes)", placeholder: "never", hint: "A browser without a request for this long is signed out. Empty: only after the days above." };
+const SESSION_DAYS: FieldSpec = { key: "session_days", label: "sessionDays", placeholder: "30", hint: "sessionDaysHint" };
+const IDLE: FieldSpec = { key: "idle_minutes", label: "idle", placeholderKey: "idlePlaceholder", hint: "idleHint" };
 
-const MODES: { mode: Exclude<Mode, "dev">; title: string; body: string; icon: typeof Cloud; fields: FieldSpec[]; warning?: string }[] = [
+const MODES: { mode: Exclude<Mode, "dev">; title: SettingsLoginKey; body: SettingsLoginKey; icon: typeof Cloud; fields: FieldSpec[]; warning?: SettingsLoginKey }[] = [
   {
     mode: "pick",
-    title: "No login: pick a user",
-    body: "The console asks who you are and lists everyone with a web account. No password.",
+    title: "modePickTitle",
+    body: "modePickBody",
     icon: Users,
     fields: [SESSION_DAYS, IDLE],
-    warning:
-      "Anyone who can open the console can act as anyone, administrators included. Only for a network where everyone is trusted, never on the internet without a proxy in front.",
+    warning: "modePickWarning",
   },
   {
     mode: "password",
-    title: "Name and password",
-    body: "The console's own login page. Each user's password is set under People, or by themselves.",
+    title: "modePasswordTitle",
+    body: "modePasswordBody",
     icon: LockKeyhole,
     fields: [SESSION_DAYS, IDLE],
-    warning: "Set your own password first (Settings → People → you), or saving is refused. Put the console behind https: a password sent over plain http can be read on the way.",
+    warning: "modePasswordWarning",
   },
   {
     mode: "code",
-    title: "Code by chat",
-    body: "The console asks for your name and sends a one-time code to your Slack, Teams, Signal or mail. No passwords to manage.",
+    title: "modeCodeTitle",
+    body: "modeCodeBody",
     icon: MessageSquareLock,
     fields: [SESSION_DAYS, IDLE],
-    warning: "Whoever can read someone's chat can sign in as them. Saving is refused unless ai-os can reach you on an enabled channel.",
+    warning: "modeCodeWarning",
   },
   {
     mode: "sso",
-    title: "Single sign-on",
-    body: "Sign in with Microsoft 365, Google or any OpenID Connect provider. ai-os does the sign-in itself, no proxy needed.",
+    title: "modeSsoTitle",
+    body: "modeSsoBody",
     icon: ShieldCheck,
     fields: [SESSION_DAYS, IDLE],
-    warning:
-      "Each person gets in with the address the provider vouches for, which must be their web account under People. Set the client secret as a Variable first, or saving is refused.",
+    warning: "modeSsoWarning",
   },
   {
     mode: "cloudflare",
-    title: "Cloudflare Access",
-    body: "Access signs every request it lets through; ai-os checks that token itself.",
+    title: "modeCloudflareTitle",
+    body: "modeCloudflareBody",
     icon: Cloud,
     fields: [
-      { key: "team_domain", label: "Team domain", placeholder: "example.cloudflareaccess.com", hint: "Zero Trust → Settings → Custom pages: your team domain." },
-      { key: "audience", label: "Application audience (AUD) tag", hint: "Access → Applications → the ai-os application → Overview." },
+      { key: "team_domain", label: "teamDomain", placeholder: "example.cloudflareaccess.com", hint: "teamDomainHint" },
+      { key: "audience", label: "audienceTag", hint: "audienceTagHint" },
     ],
   },
   {
     mode: "jwt",
-    title: "Signed token (JWT)",
-    body: "Any login proxy that forwards a signed token: oauth2-proxy, Authentik, Pomerium, …",
+    title: "modeJwtTitle",
+    body: "modeJwtBody",
     icon: KeyRound,
     fields: [
-      { key: "header", label: "Header with the token", placeholder: "X-Auth-Request-Access-Token" },
-      { key: "jwks_url", label: "Keys (JWKS) address", placeholder: "https://auth.example.com/.well-known/jwks.json" },
-      { key: "issuer", label: "Issuer", placeholder: "https://auth.example.com/" },
-      { key: "audience", label: "Audience" },
-      { key: "email_claim", label: "Claim with the address", placeholder: "email" },
+      { key: "header", label: "tokenHeader", placeholder: "X-Auth-Request-Access-Token" },
+      { key: "jwks_url", label: "jwksUrl", placeholder: "https://auth.example.com/.well-known/jwks.json" },
+      { key: "issuer", label: "issuer", placeholder: "https://auth.example.com/" },
+      { key: "audience", label: "audience" },
+      { key: "email_claim", label: "emailClaim", placeholder: "email" },
     ],
   },
   {
     mode: "header",
-    title: "Trusted header",
-    body: "A proxy that forwards the address as a plain header: Authelia, Traefik forward-auth, …",
+    title: "modeHeaderTitle",
+    body: "modeHeaderBody",
     icon: Network,
     fields: [
-      { key: "header", label: "Header with the address", placeholder: "Remote-Email" },
+      { key: "header", label: "addressHeader", placeholder: "Remote-Email" },
       {
         key: "trusted_proxies",
-        label: "Proxy addresses",
+        label: "proxyAddresses",
         lines: true,
         placeholder: "172.18.0.0/16",
-        hint: "Addresses or networks (CIDR) the proxy connects from, one per line. A plain header is believed only from these, or with the secret below.",
+        hint: "proxyAddressesHint",
       },
       {
         key: "secret_env",
-        label: "Environment variable with a shared secret",
+        label: "secretEnv",
         placeholder: "AIOS_PROXY_SECRET",
-        hint: "The variable's name, never its value: aios.yaml is in git.",
+        hint: "secretEnvHint",
       },
-      { key: "secret_header", label: "Header carrying that secret", placeholder: "X-Aios-Proxy-Secret" },
+      { key: "secret_header", label: "secretHeader", placeholder: "X-Aios-Proxy-Secret" },
     ],
   },
 ];
@@ -142,6 +146,8 @@ export function LoginPanel() {
 }
 
 function LoginForm({ data }: { data: WebAuthState }) {
+  const t = useT(settingsLoginMessages);
+  const c = useT(commonMessages);
   const queryClient = useQueryClient();
   const initial: Auth = data.auth && data.auth.mode !== "dev" ? data.auth : { mode: "cloudflare" };
   const [auth, setAuth] = useState<Auth>(initial);
@@ -187,7 +193,7 @@ function LoginForm({ data }: { data: WebAuthState }) {
       void queryClient.invalidateQueries({ queryKey: ["settings-web-auth"] });
       void queryClient.invalidateQueries({ queryKey: ["restart-needed"] });
       void queryClient.invalidateQueries({ queryKey: ["settings"] });
-      toast.success(`Saved: ${r.detail}. Restart ai-os to apply it.`);
+      toast.success(t("savedRestart", { detail: r.detail }));
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -199,11 +205,8 @@ function LoginForm({ data }: { data: WebAuthState }) {
     return (
       <Card className="max-w-3xl">
         <CardHeader>
-          <CardTitle>Console login</CardTitle>
-          <CardDescription>
-            This ai-os runs in <code>dev</code> mode: every request is {String(data.auth.dev_email)}. That is for your own machine only, and is
-            changed in aios.yaml.
-          </CardDescription>
+          <CardTitle>{t("consoleLogin")}</CardTitle>
+          <CardDescription>{t.rich("devMode", { dev: <code>dev</code>, email: String(data.auth.dev_email) })}</CardDescription>
         </CardHeader>
       </Card>
     );
@@ -212,17 +215,13 @@ function LoginForm({ data }: { data: WebAuthState }) {
   return (
     <Card className="max-w-3xl">
       <CardHeader>
-        <CardTitle>Console login</CardTitle>
-        <CardDescription>
-          How the console learns who is asking: from its own login page, or from a login proxy in front of it whose word ai-os checks. A new
-          setting is first tried, and only saved if you ({data.you}) could still get in. Applies after a restart.
-        </CardDescription>
+        <CardTitle>{t("consoleLogin")}</CardTitle>
+        <CardDescription>{t("description", { you: data.you })}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         {data.older_form ? (
           <p className="rounded-lg bg-muted/60 p-3 text-sm">
-            aios.yaml has this in the older form (<code>access_team_domain</code>, <code>access_aud</code>); saving writes it as{" "}
-            <code>web.auth</code>, with the same meaning.
+            {t.rich("olderForm", { team: <code>access_team_domain</code>, aud: <code>access_aud</code>, auth: <code>web.auth</code> })}
           </p>
         ) : null}
         <div role="radiogroup" className="grid gap-3 sm:grid-cols-3">
@@ -241,16 +240,16 @@ function LoginForm({ data }: { data: WebAuthState }) {
                 className={cn("flex flex-col gap-1.5 rounded-lg border p-3 text-left transition-colors hover:bg-muted/50", selected && "border-primary ring-2 ring-primary/30")}
               >
                 <span className="flex items-center gap-2 text-sm font-medium">
-                  <m.icon className="size-4" /> {m.title}
-                  {m.mode === data.auth?.mode ? <Badge variant="secondary">in use</Badge> : null}
+                  <m.icon className="size-4" /> {t(m.title)}
+                  {m.mode === data.auth?.mode ? <Badge variant="secondary">{t("inUse")}</Badge> : null}
                 </span>
-                <span className="text-xs text-muted-foreground">{m.body}</span>
+                <span className="text-xs text-muted-foreground">{t(m.body)}</span>
               </button>
             );
           })}
         </div>
 
-        {spec.warning ? <p className="rounded-lg bg-warning/15 p-3 text-sm">{spec.warning}</p> : null}
+        {spec.warning ? <p className="rounded-lg bg-warning/15 p-3 text-sm">{t(spec.warning)}</p> : null}
 
         {auth.mode === "sso" ? (
           <ProvidersEditor
@@ -263,19 +262,19 @@ function LoginForm({ data }: { data: WebAuthState }) {
 
         {spec.fields.map((f) => (
           <Label key={f.key}>
-            {f.label}
+            {t(f.label)}
             {f.lines ? (
               <Textarea
                 rows={3}
                 className="font-mono text-xs md:text-xs"
-                placeholder={f.placeholder}
+                placeholder={f.placeholderKey ? t(f.placeholderKey) : f.placeholder}
                 value={((auth[f.key] as string[] | undefined) ?? []).join("\n")}
                 onChange={(e) => set(f.key, e.target.value.split("\n").map((l) => l.trim()).filter(Boolean))}
               />
             ) : (
-              <Input className="font-mono" placeholder={f.placeholder} value={String(auth[f.key] ?? "")} onChange={(e) => set(f.key, e.target.value)} />
+              <Input className="font-mono" placeholder={f.placeholderKey ? t(f.placeholderKey) : f.placeholder} value={String(auth[f.key] ?? "")} onChange={(e) => set(f.key, e.target.value)} />
             )}
-            {f.hint ? <Hint>{f.hint}</Hint> : null}
+            {f.hint ? <Hint>{t(f.hint)}</Hint> : null}
           </Label>
         ))}
 
@@ -284,31 +283,29 @@ function LoginForm({ data }: { data: WebAuthState }) {
             value={auth}
             set={set}
             withDomains
-            hint="Instead of refusing an address the proxy lets through and nobody has, ai-os makes a user with it. Only addresses in these domains: ai-os cannot see whom your proxy lets in."
+            hint={t("proxyNewPeopleHint")}
           />
         ) : null}
 
         <Label>
-          Public address
+          {t("publicAddress")}
           <Input className="font-mono" placeholder="https://ai-os.example.com" value={publicUrl} onChange={(e) => setPublicUrl(e.target.value)} />
-          <Hint>Where browsers reach the console, for connector sign-ins and single sign-on. Empty: taken from each request.</Hint>
+          <Hint>{t("publicAddressHint")}</Hint>
         </Label>
-        <Hint>
-          Port {data.port}: fixed here, since a proxy in front may send to it; change it in aios.yaml.
-        </Hint>
+        <Hint>{t("portHint", { port: String(data.port) })}</Hint>
 
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" onClick={check} disabled={busy !== null}>
-            {busy === "check" ? <Loader2 className="animate-spin" /> : <PlugZap />} Test with this browser
+            {busy === "check" ? <Loader2 className="animate-spin" /> : <PlugZap />} {t("testBrowser")}
           </Button>
           <Button onClick={save} disabled={!dirty || busy !== null}>
-            {busy === "save" ? <Loader2 className="animate-spin" /> : <Save />} Save
+            {busy === "save" ? <Loader2 className="animate-spin" /> : <Save />} {c("save")}
           </Button>
         </div>
         {tried ? (
           <div role="status" className={cn("flex items-start gap-2 rounded-lg p-3 text-sm", tried.ok ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive")}>
             {tried.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <XCircle className="mt-0.5 size-4 shrink-0" />}
-            <span>{tried.ok ? `Works: ${tried.detail}.` : `Would not work: ${tried.detail}.`}</span>
+            <span>{tried.ok ? t("works", { detail: tried.detail }) : t("wouldNotWork", { detail: tried.detail })}</span>
           </div>
         ) : null}
       </CardContent>
@@ -327,24 +324,24 @@ const PROVIDER_FIELDS: Record<ProviderKind, FieldSpec[]> = {
   microsoft: [
     {
       key: "tenant",
-      label: "Tenant",
-      placeholder: "example.com or the directory id",
-      hint: "Entra ID → Overview: the tenant id, or a domain of it. consumers for personal Microsoft accounts. Accounts of any organisation (common) are not accepted.",
+      label: "tenant",
+      placeholderKey: "tenantPlaceholder",
+      hint: "tenantHint",
     },
-    { key: "client_id", label: "Application (client) id", hint: "Entra ID → App registrations → New registration, platform Web." },
+    { key: "client_id", label: "appClientId", hint: "appClientIdHint" },
   ],
-  google: [{ key: "client_id", label: "Client id", placeholder: "….apps.googleusercontent.com", hint: "Google Cloud → APIs & Services → Credentials → OAuth client id, type Web application." }],
+  google: [{ key: "client_id", label: "clientId", placeholder: "….apps.googleusercontent.com", hint: "googleClientIdHint" }],
   oidc: [
-    { key: "issuer", label: "Issuer", placeholder: "https://auth.example.com/application/o/ai-os/", hint: "Where /.well-known/openid-configuration is found: Authentik, Keycloak, Okta, Auth0, Zitadel, …" },
-    { key: "client_id", label: "Client id" },
+    { key: "issuer", label: "issuer", placeholder: "https://auth.example.com/application/o/ai-os/", hint: "oidcIssuerHint" },
+    { key: "client_id", label: "clientId" },
   ],
 };
 
 const COMMON_FIELDS: FieldSpec[] = [
-  { key: "client_secret_variable", label: "Variable with the client secret", hint: "Its name; set the secret itself under Variables. Never in aios.yaml, which is in git." },
-  { key: "domains", label: "Only these domains", lines: true, placeholder: "example.com", hint: "One per line. Empty: any address the provider vouches for that is someone's web account." },
-  { key: "label", label: "Button text", placeholder: "Microsoft", hint: "After \"Sign in with\". Empty: the provider's name." },
-  { key: "id", label: "Id", placeholder: "work", hint: "Only needed for two sign-ins of the same kind." },
+  { key: "client_secret_variable", label: "secretVariable", hint: "secretVariableHint" },
+  { key: "domains", label: "onlyDomains", lines: true, placeholder: "example.com", hint: "onlyDomainsHint" },
+  { key: "label", label: "buttonText", placeholder: "Microsoft", hint: "buttonTextHint" },
+  { key: "id", label: "id", placeholder: "work", hint: "idHint" },
 ];
 
 function cleanProvider(p: Provider): Provider {
@@ -357,11 +354,13 @@ function cleanProvider(p: Provider): Provider {
 }
 
 function ProvidersEditor({ providers, seen, onChange, callback }: { providers: Provider[]; seen: Record<string, string[]>; onChange: (p: Provider[]) => void; callback: string }) {
+  const t = useT(settingsLoginMessages);
+  const c = useT(commonMessages);
   const update = (i: number, key: string, value: unknown) => onChange(providers.map((p, j) => (j === i ? { ...p, [key]: value } : p)));
   return (
     <div className="space-y-3">
       <div className="rounded-lg bg-muted/60 p-3 text-sm">
-        Register this redirect address with each provider:
+        {t("redirectRegister")}
         <code className="mt-1 block break-all font-mono text-xs">{callback}</code>
       </div>
       {providers.map((p, i) => {
@@ -371,24 +370,24 @@ function ProvidersEditor({ providers, seen, onChange, callback }: { providers: P
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-medium">{kind.title}</span>
               <Button variant="ghost" size="sm" onClick={() => onChange(providers.filter((_, j) => j !== i))}>
-                <Trash2 /> Remove
+                <Trash2 /> {c("remove")}
               </Button>
             </div>
             {[...PROVIDER_FIELDS[p.kind], ...COMMON_FIELDS].map((f) => (
               <Label key={f.key}>
-                {f.label}
+                {t(f.label)}
                 {f.lines ? (
                   <Textarea
                     rows={2}
                     className="font-mono text-xs md:text-xs"
-                    placeholder={f.placeholder}
+                    placeholder={f.placeholderKey ? t(f.placeholderKey) : f.placeholder}
                     value={((p[f.key] as string[] | undefined) ?? []).join("\n")}
                     onChange={(e) => update(i, f.key, e.target.value.split("\n").map((l) => l.trim()).filter(Boolean))}
                   />
                 ) : (
-                  <Input className="font-mono" placeholder={f.placeholder} value={String(p[f.key] ?? "")} onChange={(e) => update(i, f.key, e.target.value)} />
+                  <Input className="font-mono" placeholder={f.placeholderKey ? t(f.placeholderKey) : f.placeholder} value={String(p[f.key] ?? "")} onChange={(e) => update(i, f.key, e.target.value)} />
                 )}
-                {f.hint ? <Hint>{f.hint}</Hint> : null}
+                {f.hint ? <Hint>{t(f.hint)}</Hint> : null}
               </Label>
             ))}
             <GroupMap
@@ -400,7 +399,7 @@ function ProvidersEditor({ providers, seen, onChange, callback }: { providers: P
             <NewPeople
               value={p}
               set={(key, value) => update(i, key, value)}
-              hint="Instead of refusing an address nobody has, ai-os makes a user with it. Needs Only these domains, unless a Microsoft tenant of your own limits who can sign in."
+              hint={t("providerNewPeopleHint")}
             />
           </div>
         );
@@ -418,17 +417,18 @@ function ProvidersEditor({ providers, seen, onChange, callback }: { providers: P
 
 /** Whether, and as what, someone a login vouches for and nobody has yet becomes a user. */
 function NewPeople({ value, set, hint, withDomains }: { value: Record<string, unknown>; set: (key: string, value: unknown) => void; hint: string; withDomains?: boolean }) {
+  const t = useT(settingsLoginMessages);
   // Groups such a user may go into: those that chat and hold no powerful right (the server checks it again).
   const { data: settings } = useQuery({ queryKey: ["settings"], queryFn: () => api<Settings>("GET", "/api/settings") });
   const groups = (settings?.groups ?? []).filter((g) => g.permissions.includes("chat") && !isPowerful(g.permissions));
   const on = value.create_users === true;
   return (
     <div className="space-y-2 rounded-lg bg-muted/40 p-3">
-      <CheckRow label="Add new people on their first sign-in" checked={on} onChange={(v) => set("create_users", v || undefined)} />
+      <CheckRow label={t("addNewPeople")} checked={on} onChange={(v) => set("create_users", v || undefined)} />
       <Hint>{hint}</Hint>
       {on && withDomains ? (
         <Label>
-          Only these domains
+          {t("onlyDomains")}
           <Textarea
             rows={2}
             className="font-mono text-xs md:text-xs"
@@ -436,20 +436,20 @@ function NewPeople({ value, set, hint, withDomains }: { value: Record<string, un
             value={((value.domains as string[] | undefined) ?? []).join("\n")}
             onChange={(e) => set("domains", e.target.value.split("\n").map((l) => l.trim()).filter(Boolean))}
           />
-          <Hint>One per line.</Hint>
+          <Hint>{t("onePerLine")}</Hint>
         </Label>
       ) : null}
       {on ? (
         <Label>
-          Their group
+          {t("theirGroup")}
           <NativeSelect className="max-w-xs" value={String(value.default_group ?? "member")} onChange={(e) => set("default_group", e.target.value === "member" ? undefined : e.target.value)}>
-            {(groups.length ? groups : [{ id: "member", name: "Members" }]).map((g) => (
+            {(groups.length ? groups : [{ id: "member", name: t("members") }]).map((g) => (
               <option key={g.id} value={g.id}>
                 {g.name}
               </option>
             ))}
           </NativeSelect>
-          <Hint>Only groups that can chat and hold no powerful right (administer, manage users, manage connectors). Change someone's groups later under Users.</Hint>
+          <Hint>{t("theirGroupHint")}</Hint>
         </Label>
       ) : null}
     </div>
@@ -469,6 +469,8 @@ function GroupMap({
   set: (key: string, value: unknown) => void;
   patch: (values: Record<string, unknown>) => void;
 }) {
+  const t = useT(settingsLoginMessages);
+  const c = useT(commonMessages);
   const { data: settings } = useQuery({ queryKey: ["settings"], queryFn: () => api<Settings>("GET", "/api/settings") });
   // Groups with a powerful right are never filled from a token (the server refuses them too).
   const groups = (settings?.groups ?? []).filter((g) => !isPowerful(g.permissions));
@@ -487,18 +489,16 @@ function GroupMap({
   };
   const listId = `seen-${String(p.id ?? p.kind)}`;
   if (p.kind === "google") {
-    return <Hint>Google sends no groups in its sign-in, so people's groups are set under Users.</Hint>;
+    return <Hint>{t("googleNoGroups")}</Hint>;
   }
   return (
     <div className="space-y-2 rounded-lg bg-muted/40 p-3">
-      <div className="text-sm font-medium">Groups from {p.kind === "microsoft" ? "Microsoft" : "the provider"}</div>
+      <div className="text-sm font-medium">{p.kind === "microsoft" ? t("groupsFromMicrosoft") : t("groupsFromProvider")}</div>
       <Label>
-        Claim with the groups
+        {t("groupsClaim")}
         <Input className="max-w-xs font-mono" placeholder="groups" value={String(p.groups_claim ?? "")} onChange={(e) => set("groups_claim", e.target.value || undefined)} />
         <Hint>
-          {p.kind === "microsoft"
-            ? "roles for app roles (recommended: readable names you define in the app registration), groups for Entra groups (their object ids)."
-            : "Usually groups."}
+          {p.kind === "microsoft" ? t("groupsClaimHintMicrosoft") : t("groupsClaimHintOther")}
         </Hint>
       </Label>
       <datalist id={listId}>
@@ -511,13 +511,13 @@ function GroupMap({
           <Input
             className="min-w-0 flex-1 font-mono text-xs"
             list={listId}
-            placeholder="value in the token"
+            placeholder={t("valuePlaceholder")}
             value={value}
             onChange={(e) => write(map.map((m, k) => (k === j ? [e.target.value, m[1]] : m)))}
           />
-          <span className="text-sm text-muted-foreground">puts them in</span>
+          <span className="text-sm text-muted-foreground">{t("putsThemIn")}</span>
           <NativeSelect className="w-40" value={group} onChange={(e) => write(map.map((m, k) => (k === j ? [m[0], e.target.value] : m)))}>
-            <optgroup label="Groups">
+            <optgroup label={t("groups")}>
               {groups.map((g) => (
                 <option key={g.id} value={`group:${g.id}`}>
                   {g.name}
@@ -525,28 +525,26 @@ function GroupMap({
               ))}
             </optgroup>
             {teams.length ? (
-              <optgroup label="Teams">
-                {teams.map((t) => (
-                  <option key={t.id} value={`team:${t.id}`}>
-                    Team {t.name}
+              <optgroup label={t("teams")}>
+                {teams.map((team) => (
+                  <option key={team.id} value={`team:${team.id}`}>
+                    {t("teamName", { name: team.name })}
                   </option>
                 ))}
               </optgroup>
             ) : null}
           </NativeSelect>
-          <Button type="button" size="icon-sm" variant="ghost" aria-label="Remove" onClick={() => write(map.filter((_, k) => k !== j))}>
+          <Button type="button" size="icon-sm" variant="ghost" aria-label={c("remove")} onClick={() => write(map.filter((_, k) => k !== j))}>
             <Trash2 />
           </Button>
         </div>
       ))}
       <Button type="button" size="sm" variant="outline" onClick={() => write([...map, [seen.find((v) => !map.some((m) => m[0] === v)) ?? "", `group:${groups[0]?.id ?? "member"}`]])}>
-        <Plus /> Map a group
+        <Plus /> {t("mapGroup")}
       </Button>
       <Hint>
-        {seen.length ? `Seen lately: ${seen.join(", ")}. ` : "Values appear here once someone has signed in. "}
-        On every sign-in a mapped group or team is added when the token has its value and taken away when it has not; groups and teams given by hand
-        under Users stay.
-        Groups that administer ai-os, manage users or manage connectors are never filled this way.
+        {seen.length ? t("seenLately", { values: seen.join(", ") }) : t("noneSeen")}
+        {t("mapHint")}
       </Hint>
     </div>
   );

@@ -1,0 +1,30 @@
+import type { Translation } from "@/i18n/i18n";
+import type { appShellMessages } from "@/i18n/messages/app-shell";
+
+export default {
+  groupWork: "Lavoro",
+  groupBuild: "Costruire",
+  groupOperate: "Gestione",
+  navChat: "Chat",
+  navVoice: "Voce",
+  navApprovals: "Approvazioni",
+  navMemories: "Memorie",
+  navWorkflows: "Workflow",
+  navAgents: "Agenti",
+  navSkills: "Skill",
+  navConnectors: "Connettori",
+  navTriggers: "Trigger",
+  navStore: "Store",
+  navVariables: "Variabili",
+  navUsage: "Utilizzo",
+  navAudit: "Audit",
+  navLogs: "Log",
+  navHealth: "Stato",
+  navSettings: "Impostazioni",
+  branchTitle: "Il branch di configurazione che ai-os esegue: {branch}",
+  main: "Principale",
+  more: "Altro",
+  goTo: "Vai a una pagina, un agente o una conversazione",
+  goToShortcut: "Vai a una pagina, un agente o una conversazione ({shortcut})",
+  account: "Account",
+} satisfies Translation<typeof appShellMessages>;

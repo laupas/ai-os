@@ -2,6 +2,9 @@
 // phone photo of several megabytes goes up as a few hundred kilobytes. The server
 // checks and scales them again; this only saves the upload.
 
+import { tr } from "@/i18n/i18n";
+import { chatImageFilesMessages } from "@/i18n/messages/chat-image-files";
+
 /** Claude's useful maximum; larger images are scaled down by the model anyway. */
 const MAX_SIDE = 1568;
 export const MAX_IMAGES = 10;
@@ -27,22 +30,22 @@ export async function prepareImage(file: File): Promise<PendingImage> {
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext("2d");
-  if (!context) throw new Error("this browser cannot prepare images");
+  if (!context) throw new Error(tr(chatImageFilesMessages)("cannotPrepare"));
   context.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
   // A PNG (a screenshot) keeps sharp text and transparency; anything else is a photo.
   const type = file.type === "image/png" ? "image/png" : "image/jpeg";
   const blob = await new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("could not read the image"))), type, 0.9),
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(tr(chatImageFilesMessages)("cannotRead")))), type, 0.9),
   );
-  return { data: await base64(blob), preview: URL.createObjectURL(blob), name: file.name || "image" };
+  return { data: await base64(blob), preview: URL.createObjectURL(blob), name: file.name || tr(chatImageFilesMessages)("defaultName") };
 }
 
 async function base64(blob: Blob): Promise<string> {
   const url = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error ?? new Error("could not read the image"));
+    reader.onerror = () => reject(reader.error ?? new Error(tr(chatImageFilesMessages)("cannotRead")));
     reader.readAsDataURL(blob);
   });
   return url.slice(url.indexOf(",") + 1);

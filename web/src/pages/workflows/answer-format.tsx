@@ -3,18 +3,20 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Hint, Input, NativeSelect, Textarea } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useT } from "@/i18n/i18n";
+import { workflowsAnswerFormatMessages } from "@/i18n/messages/workflows-answer-format";
 import { schemaOf } from "./data-paths";
 
 type Mode = "text" | "choice" | "fields" | "json";
 type Schema = Record<string, any> | undefined;
 
 const TYPES = [
-  ["string", "text"],
-  ["number", "number"],
-  ["integer", "whole number"],
-  ["boolean", "yes / no"],
-  ["array", "list"],
-  ["object", "object"],
+  ["string", "typeString"],
+  ["number", "typeNumber"],
+  ["integer", "typeInteger"],
+  ["boolean", "typeBoolean"],
+  ["array", "typeArray"],
+  ["object", "typeObject"],
 ] as const;
 
 function modeOf(schema: Schema): Mode {
@@ -25,7 +27,7 @@ function modeOf(schema: Schema): Mode {
     schema.type === "object" &&
     props &&
     Object.keys(schema).every((k) => ["type", "properties", "required"].includes(k)) &&
-    Object.values(props).every((p) => Object.keys(p).every((k) => k === "type") && TYPES.some(([t]) => t === p.type))
+    Object.values(props).every((p) => Object.keys(p).every((k) => k === "type") && TYPES.some(([type]) => type === p.type))
   )
     return "fields";
   return "json";
@@ -46,6 +48,7 @@ export function AnswerFormat({
   /** Adds an If after the step that goes by the answer. */
   onBranch: (choices: string[]) => void;
 }) {
+  const t = useT(workflowsAnswerFormatMessages);
   const [mode, setMode] = useState<Mode>(modeOf(schema));
   useEffect(() => setMode(modeOf(schema)), [schema]);
   const choices: string[] = Array.isArray(schema?.enum) ? schema!.enum.map(String) : [];
@@ -70,10 +73,10 @@ export function AnswerFormat({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-medium">The answer is</span>
+        <span className="text-sm font-medium">{t("answerIs")}</span>
         {hasSample ? (
-          <Button type="button" size="sm" variant="ghost" onClick={fromSample} title="Take the fields from what the step answered">
-            <Wand2 /> From the example
+          <Button type="button" size="sm" variant="ghost" onClick={fromSample} title={t("fromExampleTitle")}>
+            <Wand2 /> {t("fromExample")}
           </Button>
         ) : null}
       </div>
@@ -87,13 +90,13 @@ export function AnswerFormat({
         }}
       >
         <TabsList>
-          <TabsTrigger value="text">Text</TabsTrigger>
-          <TabsTrigger value="choice">One of</TabsTrigger>
-          <TabsTrigger value="fields">Fields</TabsTrigger>
-          <TabsTrigger value="json">Schema</TabsTrigger>
+          <TabsTrigger value="text">{t("modeText")}</TabsTrigger>
+          <TabsTrigger value="choice">{t("modeChoice")}</TabsTrigger>
+          <TabsTrigger value="fields">{t("modeFields")}</TabsTrigger>
+          <TabsTrigger value="json">{t("modeJson")}</TabsTrigger>
         </TabsList>
       </Tabs>
-      {mode === "text" ? <Hint>Whatever the agent writes.</Hint> : null}
+      {mode === "text" ? <Hint>{t("textHint")}</Hint> : null}
       {mode === "choice" ? (
         <>
           <Textarea
@@ -105,10 +108,10 @@ export function AnswerFormat({
             }}
             placeholder={"test1\ntest2"}
           />
-          <Hint>One per line. The agent must answer with exactly one of them; that answer is the output.</Hint>
+          <Hint>{t("choiceHint")}</Hint>
           {choices.length > 1 ? (
             <Button type="button" size="sm" variant="outline" onClick={() => onBranch(choices)}>
-              <Split /> Branch on the answer
+              <Split /> {t("branch")}
             </Button>
           ) : null}
         </>
@@ -124,19 +127,19 @@ export function AnswerFormat({
               <NativeSelect value={spec.type ?? "string"} onChange={(e) => setFields(fields.map((f, j) => (j === i ? [f[0], { type: e.target.value }] : f)))}>
                 {TYPES.map(([value, label]) => (
                   <option key={value} value={value}>
-                    {label}
+                    {t(label)}
                   </option>
                 ))}
               </NativeSelect>
-              <Button type="button" size="icon" variant="ghost" aria-label={`Remove ${name}`} onClick={() => setFields(fields.filter((_, j) => j !== i))}>
+              <Button type="button" size="icon" variant="ghost" aria-label={t("removeField", { name })} onClick={() => setFields(fields.filter((_, j) => j !== i))}>
                 <Trash2 />
               </Button>
             </div>
           ))}
           <Button type="button" size="sm" variant="outline" onClick={() => setFields([...fields, [`field_${fields.length + 1}`, { type: "string" }]])}>
-            <Plus /> Field
+            <Plus /> {t("field")}
           </Button>
-          <Hint>The agent answers with these fields; later steps read them as steps.&lt;id&gt;.output.&lt;field&gt;.</Hint>
+          <Hint>{t("fieldsHint")}</Hint>
         </div>
       ) : null}
       {mode === "json" ? (
@@ -156,7 +159,7 @@ export function AnswerFormat({
               }
             }}
           />
-          {problem ? <span className="text-xs text-destructive">Not JSON: {problem}</span> : <Hint>A JSON schema, for anything the other choices do not cover.</Hint>}
+          {problem ? <span className="text-xs text-destructive">{t("notJson", { problem })}</span> : <Hint>{t("jsonHint")}</Hint>}
         </>
       ) : null}
     </div>

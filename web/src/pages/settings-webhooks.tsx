@@ -11,6 +11,9 @@ import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/inpu
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { api, type WebhookDestination } from "@/lib/api";
+import { tr, useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { settingsWebhooksMessages } from "@/i18n/messages/settings-webhooks";
 import { useConfirm } from "@/lib/confirm";
 import { href } from "@/lib/router";
 import { cn } from "@/lib/utils";
@@ -27,6 +30,8 @@ const DEFAULT_FIELDS = {
 /** The webhook channel's destinations, inside its card in Settings → Channels.
  * Unlike the channel's switch, a destination applies at once. */
 export function WebhookDestinations() {
+  const t = useT(settingsWebhooksMessages);
+  const c = useT(commonMessages);
   const { data, isLoading, error } = useQuery({
     queryKey: ["webhooks"],
     queryFn: () => api<Listing>("GET", "/api/webhooks"),
@@ -37,9 +42,9 @@ export function WebhookDestinations() {
   return (
     <div className="space-y-2 border-t pt-4">
       <div className="flex items-center gap-2">
-        <span className="flex-1 text-sm font-medium">Destinations</span>
+        <span className="flex-1 text-sm font-medium">{t("destinations")}</span>
         <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
-          <Plus /> New destination
+          <Plus /> {t("newDestination")}
         </Button>
       </div>
       {data.destinations.length ? (
@@ -50,15 +55,15 @@ export function WebhookDestinations() {
                 <span className="font-medium">{d.name}</span>
                 <Badge variant="outline">{d.method}</Badge>
                 <Badge variant={d.approval === "allow" ? "warning" : d.approval === "deny" ? "destructive" : "secondary"}>
-                  {d.approval === "ask" ? "asks first" : d.approval === "allow" ? "no approval" : "agents refused"}
+                  {d.approval === "ask" ? t("asksFirst") : d.approval === "allow" ? t("noApproval") : t("agentsRefused")}
                 </Badge>
-                {d.enabled ? null : <Badge variant="secondary">off</Badge>}
+                {d.enabled ? null : <Badge variant="secondary">{t("off")}</Badge>}
               </div>
               {d.description ? <p className="text-sm text-muted-foreground">{d.description}</p> : null}
               <p className="truncate font-mono text-xs text-muted-foreground">{d.url}</p>
               {d.missing.length ? (
                 <p className="flex items-center gap-1 text-xs text-destructive">
-                  <TriangleAlert className="size-3" /> Not set:{" "}
+                  <TriangleAlert className="size-3" /> {t("notSet")}{" "}
                   <a className="underline" href={href("variables")}>
                     {d.missing.join(", ")}
                   </a>
@@ -66,12 +71,12 @@ export function WebhookDestinations() {
               ) : null}
             </div>
             <Button size="sm" variant="outline" onClick={() => setEditing(d)}>
-              <Pencil /> Edit
+              <Pencil /> {c("edit")}
             </Button>
           </div>
         ))
       ) : (
-        <p className="text-sm text-muted-foreground">No destinations yet.</p>
+        <p className="text-sm text-muted-foreground">{t("noDestinations")}</p>
       )}
       <Sheet open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
         <SheetContent side="right" className="gap-0 p-0 sm:max-w-2xl">
@@ -93,7 +98,7 @@ function sampleFields(schemaText: string): string {
     const sample = Object.fromEntries(
       Object.entries(properties as Record<string, { type?: string }>).map(([k, p]) => [
         k,
-        p.type === "number" || p.type === "integer" ? 0 : p.type === "boolean" ? false : "Test from ai-os",
+        p.type === "number" || p.type === "integer" ? 0 : p.type === "boolean" ? false : tr(settingsWebhooksMessages)("sampleValue"),
       ]),
     );
     return JSON.stringify(sample, null, 2);
@@ -103,6 +108,8 @@ function sampleFields(schemaText: string): string {
 }
 
 function DestinationForm({ destination: d, onDone }: { destination: WebhookDestination | null; onDone: () => void }) {
+  const t = useT(settingsWebhooksMessages);
+  const c = useT(commonMessages);
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const [name, setName] = useState("");
@@ -127,14 +134,14 @@ function DestinationForm({ destination: d, onDone }: { destination: WebhookDesti
     try {
       parsedFields = JSON.parse(fields);
     } catch {
-      return "Fields is not valid JSON.";
+      return t("fieldsNotJson");
     }
     let parsedBody: unknown = null;
     if (format === "json") {
       try {
         parsedBody = JSON.parse(body);
       } catch {
-        return "Body is not valid JSON; choose Text to send it as written.";
+        return t("bodyNotJson");
       }
     } else if (format === "text") parsedBody = body;
     return {
@@ -156,7 +163,7 @@ function DestinationForm({ destination: d, onDone }: { destination: WebhookDesti
     try {
       if (d) await api("PUT", `/api/webhooks/${encodeURIComponent(d.name)}`, value);
       else await api("POST", "/api/webhooks", { ...value, name: name.trim() });
-      toast.success("Saved. Applies to the next turn.");
+      toast.success(t("savedNextTurn"));
       void queryClient.invalidateQueries({ queryKey: ["webhooks"] });
       onDone();
     } catch (e) {
@@ -173,7 +180,7 @@ function DestinationForm({ destination: d, onDone }: { destination: WebhookDesti
     try {
       sampleFieldsValue = JSON.parse(sample);
     } catch {
-      return setTested({ ok: false, detail: "the sample fields are not valid JSON" });
+      return setTested({ ok: false, detail: t("sampleNotJson") });
     }
     setBusy("test");
     setTested(null);
@@ -193,7 +200,7 @@ function DestinationForm({ destination: d, onDone }: { destination: WebhookDesti
 
   const remove = async () => {
     if (!d) return;
-    const ok = await confirm({ title: `Delete ${d.name}?`, body: "Agents can no longer post to it.", action: "Delete", destructive: true });
+    const ok = await confirm({ title: t("deleteTitle", { name: d.name }), body: t("deleteBody"), action: c("delete"), destructive: true });
     if (!ok) return;
     try {
       await api("DELETE", `/api/webhooks/${encodeURIComponent(d.name)}`);
@@ -214,29 +221,29 @@ function DestinationForm({ destination: d, onDone }: { destination: WebhookDesti
     >
       <SheetHeader className="border-b">
         <SheetTitle className="flex items-center gap-2">
-          {d ? d.name : "New destination"}
+          {d ? d.name : t("newDestination")}
           {d ? <RenameButton kind="webhook" name={d.name} size="icon" onRenamed={() => onDone()} /> : null}
         </SheetTitle>
         <SheetDescription>
-          {"{{field}}"} is a value the agent gives, ${"{NAME}"} the Variable NAME. Applies to the next turn.
+          {t("sheetDescription")}
         </SheetDescription>
       </SheetHeader>
       <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
         {d ? null : (
           <Label>
-            Name
+            {c("name")}
             <Input required pattern="[a-z][a-z0-9\-]*" value={name} onChange={(e) => setName(e.target.value)} placeholder="n8n-alerts" />
-            <Hint>Lower-case letters, digits and dashes. Agents pick the destination by it.</Hint>
+            <Hint>{t("nameHint")}</Hint>
           </Label>
         )}
         <Label>
-          What it is for
-          <Textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Posts an alert into the family Teams channel." />
-          <Hint>Agents read this to decide when to use it.</Hint>
+          {t("whatFor")}
+          <Textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t("whatForPlaceholder")} />
+          <Hint>{t("whatForHint")}</Hint>
         </Label>
         <div className="flex gap-2">
           <Label className="w-28 shrink-0">
-            Method
+            {t("method")}
             <NativeSelect value={method} onChange={(e) => setMethod(e.target.value as WebhookDestination["method"])}>
               {["POST", "PUT", "PATCH", "GET"].map((m) => (
                 <option key={m}>{m}</option>
@@ -248,9 +255,9 @@ function DestinationForm({ destination: d, onDone }: { destination: WebhookDesti
             <Input required className="font-mono text-xs" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://n8n.example.com/webhook/${N8N_HOOK_ID}" />
           </Label>
         </div>
-        <Hint className="-mt-2">A field in the URL is percent-encoded. A token in the URL belongs in a Variable: ${"{NAME}"}.</Hint>
+        <Hint className="-mt-2">{t("urlHint")}</Hint>
         <div className="space-y-1.5">
-          <div className="text-sm font-medium">Headers</div>
+          <div className="text-sm font-medium">{t("headers")}</div>
           {headers.map(([k, v], i) => (
             <div key={i} className="flex gap-2">
               <Input
@@ -265,18 +272,18 @@ function DestinationForm({ destination: d, onDone }: { destination: WebhookDesti
                 placeholder="Bearer ${HOOK_TOKEN}"
                 onChange={(e) => setHeaders((all) => all.map((h, j) => (j === i ? [h[0], e.target.value] : h)))}
               />
-              <Button type="button" size="icon" variant="ghost" aria-label="Remove header" onClick={() => setHeaders((all) => all.filter((_, j) => j !== i))}>
+              <Button type="button" size="icon" variant="ghost" aria-label={t("removeHeader")} onClick={() => setHeaders((all) => all.filter((_, j) => j !== i))}>
                 <Trash2 />
               </Button>
             </div>
           ))}
           <Button type="button" size="sm" variant="outline" onClick={() => setHeaders((all) => [...all, ["", ""]])}>
-            <Plus /> Header
+            <Plus /> {t("header")}
           </Button>
-          <Hint className="block">A literal secret in a header whose name says so (key, token, auth…) is moved into a Variable when saved.</Hint>
+          <Hint className="block">{t("headersHint")}</Hint>
         </div>
         <Label>
-          Fields
+          {t("fields")}
           <Textarea
             spellCheck={false}
             rows={8}
@@ -285,16 +292,16 @@ function DestinationForm({ destination: d, onDone }: { destination: WebhookDesti
             onChange={(e) => setFields(e.target.value)}
             onBlur={() => setSample((s) => (s.trim() === "{}" || !s.trim() ? sampleFields(fields) : s))}
           />
-          <Hint>JSON schema of what the agent fills in: one property per field, with a description the agent reads.</Hint>
+          <Hint>{t("fieldsHint")}</Hint>
         </Label>
         {method === "GET" ? null : (
           <div className="space-y-1.5">
             <div className="flex items-center gap-2">
-              <span className="flex-1 text-sm font-medium">Body</span>
-              <NativeSelect className="w-28" value={format} onChange={(e) => setFormat(e.target.value as BodyFormat)} aria-label="Body format">
+              <span className="flex-1 text-sm font-medium">{t("body")}</span>
+              <NativeSelect className="w-28" value={format} onChange={(e) => setFormat(e.target.value as BodyFormat)} aria-label={t("bodyFormat")}>
                 <option value="json">JSON</option>
-                <option value="text">Text</option>
-                <option value="none">None</option>
+                <option value="text">{t("text")}</option>
+                <option value="none">{c("none")}</option>
               </NativeSelect>
             </div>
             {format === "none" ? null : (
@@ -302,34 +309,34 @@ function DestinationForm({ destination: d, onDone }: { destination: WebhookDesti
             )}
             <Hint className="block">
               {format === "json"
-                ? 'Sent as JSON. A value that is exactly "{{field}}" keeps the field\'s type; inside other text it is put in as text.'
+                ? t("bodyJsonHint")
                 : format === "text"
-                  ? "Sent as written, e.g. a form (a={{a}}&b={{b}}); set Content-Type under Headers."
-                  : "No body."}
+                  ? t("bodyTextHint")
+                  : t("noBody")}
             </Hint>
           </div>
         )}
         <div className="flex flex-wrap items-end gap-4">
           <Label className="w-56">
-            Approval
+            {t("approval")}
             <NativeSelect value={approval} onChange={(e) => setApproval(e.target.value as WebhookDestination["approval"])}>
-              <option value="ask">Ask before every post</option>
-              <option value="allow">Post without asking</option>
-              <option value="deny">Agents may not post</option>
+              <option value="ask">{t("approvalAsk")}</option>
+              <option value="allow">{t("approvalAllow")}</option>
+              <option value="deny">{t("approvalDeny")}</option>
             </NativeSelect>
           </Label>
           <label className="flex h-9 items-center gap-2 text-sm">
-            <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Destination on" /> {enabled ? "On" : "Off"}
+            <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={t("destinationOn")} /> {enabled ? c("on") : c("off")}
           </label>
         </div>
         <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
           <Label>
-            Test with these fields
+            {t("testWith")}
             <Textarea spellCheck={false} rows={4} className="font-mono text-xs md:text-xs" value={sample} onChange={(e) => setSample(e.target.value)} />
-            <Hint>Really calls the destination, as typed above, saved or not.</Hint>
+            <Hint>{t("testHint")}</Hint>
           </Label>
           <Button type="button" size="sm" variant="outline" onClick={test} disabled={busy !== null}>
-            {busy === "test" ? <Loader2 className="animate-spin" /> : <Send />} Send test
+            {busy === "test" ? <Loader2 className="animate-spin" /> : <Send />} {t("sendTest")}
           </Button>
           {tested ? (
             <div
@@ -345,16 +352,16 @@ function DestinationForm({ destination: d, onDone }: { destination: WebhookDesti
       <div className="flex gap-2 border-t p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
         <Button type="submit" disabled={busy !== null} className="flex-1 sm:flex-none">
           {busy === "save" ? <Loader2 className="animate-spin" /> : null}
-          {d ? "Save" : "Create"}
+          {d ? c("save") : c("create")}
         </Button>
         <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
+          {c("cancel")}
         </Button>
         {d ? <HistoryButton kind="webhooks" id={d.name} onRestored={onDone} /> : null}
         <span className="flex-1" />
         {d ? (
           <Button type="button" variant="ghost" className="text-destructive" onClick={remove}>
-            Delete
+            {c("delete")}
           </Button>
         ) : null}
       </div>

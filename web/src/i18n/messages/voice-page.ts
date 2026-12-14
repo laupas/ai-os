@@ -1,0 +1,31 @@
+import { defineMessages } from "@/i18n/i18n";
+
+/** English, the source. The other languages are in ./<language>/voice-page.ts. */
+export const voicePageMessages = defineMessages("voice-page", {
+  labelOff: "Tap to start talking",
+  labelListening: "Listening",
+  labelHearing: "Hearing you, tap to send",
+  labelTranscribing: "Transcribing",
+  labelThinking: "Thinking, talk or tap to stop",
+  labelSpeaking: "Speaking, talk or tap to interrupt",
+  labelAnswering: "Answer by voice, or tap an option",
+  needApproval: "I need your approval. {question} Please tap your answer.",
+  withOptions: "{question} Options: {options}.",
+  tapThisOne: "Please tap your answer for this one.",
+  notUnderstood: "I did not get that. Options: {options}.",
+  noMicrophone: "No microphone: {error}",
+  cannotRecord: "This browser cannot record audio or speak.",
+  noTranscription: "Transcription is not set up on the server (Settings → Voice).",
+  title: "Voice",
+  openInChat: "Open in chat",
+  voices: "Voices",
+  new: "New",
+  intro: "Start, then just talk. ai-os answers out loud and listens again when it is done.",
+  end: "End",
+  test: "Test",
+  stats: "level {level} · background {background} · threshold {threshold} · {mode}",
+  modeNormal: "normal",
+  modeInterrupt: "interrupt",
+  recording: " · recording",
+  betterVoices: "Better voices: on Apple devices, download a Premium or Enhanced voice under Settings, Accessibility, Spoken Content.",
+});

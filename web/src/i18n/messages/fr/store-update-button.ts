@@ -1,0 +1,31 @@
+import type { Translation } from "@/i18n/i18n";
+import type { storeUpdateButtonMessages } from "@/i18n/messages/store-update-button";
+
+export default {
+  keptConnector: "Qui l'a, s'il est actif, son mode de connexion, ses connexions et ses variables restent tels quels.",
+  keptAgent: "Qui l'a et s'il est actif restent tels quels ; son prompt, son modèle, ses outils, ses compétences et ses connecteurs viennent du modèle.",
+  keptSkill: "Les agents qui l'ont reçue la gardent.",
+  keptWorkflow: "Qui peut l'exécuter, s'il est actif et si les agents le lancent d'eux-mêmes restent tels quels ; ses étapes viennent du modèle.",
+  kindAgent: "agent",
+  kindSkill: "compétence",
+  kindConnector: "connecteur",
+  kindTrigger: "déclencheur",
+  kindWorkflow: "workflow",
+  isNow: "{id} est maintenant {version}.",
+  theTemplate: "le modèle",
+  theTemplateNamed: "le modèle {name}",
+  linked: "{id} est lié au Store.",
+  linkBody: "{id} reste exactement tel quel. Il est enregistré comme {kind} {id}{offered} de {source}, pour montrer d'où il vient et recevoir les mises à jour de cette source. S'il a été modifié ici, une mise à jour ultérieure remplace ces modifications.",
+  linkTitle: "Lier {id} au Store ?",
+  link: "Lier",
+  linking: "Liaison…",
+  linkToStore: "Lier au Store",
+  updateTo: "Mettre à jour vers {version}",
+  reinstall: "Réinstaller",
+  updateTitle: "Mettre à jour {id} ?",
+  reinstallTitle: "Réinstaller {id} ?",
+  replaceBody: "Cela remplace {id} par {from} de {source}, et avec lui toute modification faite ici.",
+  codeConnector: "C'est un connecteur de code : son code est recopié depuis la source et s'exécute sur ce serveur.",
+  runsProgram: "Il lance un programme de sa source sur ce serveur.",
+  updating: "Mise à jour…",
+} satisfies Translation<typeof storeUpdateButtonMessages>;

@@ -2,22 +2,41 @@
 // option verbatim: "Ja, Carol." for "Carol", "Karol" for a name it has not seen,
 // "die zweite" for the second. When it is not clear, the answer is null and the
 // question is asked again: guessing would answer for the user.
+//
+// The words below are those of every console language (de, en, fr, it, pl), written
+// as `words()` leaves them: lower case, accents removed ("fünfte" is "funfte", "sì"
+// is "si", "piąty" is "piaty"). Articles that double as "one" ("un", "une", "una")
+// are left out: they start half of all sentences.
 
 const ORDINALS: string[][] = [
-  ["erste", "ersten", "eins", "first", "one"],
-  ["zweite", "zweiten", "zwei", "second", "two"],
-  ["dritte", "dritten", "drei", "third", "three"],
-  ["vierte", "vierten", "vier", "fourth", "four"],
-  ["fünfte", "fünften", "fünf", "fifth", "five"],
+  ["erste", "ersten", "eins", "first", "one", "premier", "premiere", "primo", "prima", "uno", "pierwszy", "pierwsza", "pierwsze", "pierwszego", "jeden", "jedna", "jedynka"],
+  ["zweite", "zweiten", "zwei", "second", "two", "deuxieme", "seconde", "deux", "secondo", "seconda", "due", "drugi", "druga", "drugie", "drugiego", "dwa", "dwie", "dwojka"],
+  ["dritte", "dritten", "drei", "third", "three", "troisieme", "trois", "terzo", "terza", "tre", "trzeci", "trzecia", "trzecie", "trzeciego", "trzy", "trojka"],
+  ["vierte", "vierten", "vier", "fourth", "four", "quatrieme", "quatre", "quarto", "quarta", "quattro", "czwarty", "czwarta", "czwarte", "czwartego", "cztery", "czworka"],
+  ["funfte", "funften", "funf", "fifth", "five", "cinquieme", "cinq", "quinto", "quinta", "cinque", "piaty", "piata", "piate", "piatego", "piec", "piatka"],
 ];
-const YES = new Set(["ja", "yes", "genau", "richtig", "korrekt", "jawohl", "gerne", "ok", "okay"]);
-const NO = new Set(["nein", "no", "nope", "falsch"]);
+const YES = new Set([
+  ...["ja", "genau", "richtig", "korrekt", "jawohl", "gerne"],
+  ...["yes", "yeah", "yep", "sure", "correct", "ok", "okay"],
+  ...["oui", "ouais", "exactement", "voila", "daccord", "volontiers"],
+  ...["si", "esatto", "esattamente", "certo", "giusto", "bene"],
+  ...["tak", "dokladnie", "jasne", "zgadza", "pewnie", "dobrze"],
+]);
+const NO = new Set([
+  ...["nein", "falsch"],
+  ...["no", "nope", "wrong"],
+  ...["non", "faux"],
+  ...["sbagliato"],
+  ...["nie", "zle"],
+]);
 
 function words(text: string): string[] {
   return text
     .toLowerCase()
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
+    .replace(/ł/g, "l") // the one letter of these languages that has no decomposed form
+    .replace(/'/g, "") // "d'accord" is one word
     .split(/[^a-z0-9ß]+/)
     .filter(Boolean);
 }

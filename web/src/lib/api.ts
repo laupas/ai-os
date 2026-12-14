@@ -60,6 +60,11 @@ export interface Me {
   version: string;
   /** The notice below the chat box (`ai_notice.chat_text`), null when switched off. */
   ai_notice: string | null;
+  /** The console's language: `own_language`, else the installation's. */
+  language: string;
+  /** Their own choice; null follows the installation's (`default_language`). */
+  own_language: string | null;
+  default_language: string;
 }
 
 export interface ConversationSummary {
@@ -250,6 +255,8 @@ export interface User {
   /** The teams they are in: what they share, never a right. */
   team_ids: string[];
   notes: string | null;
+  /** Their language (console and messages); null: the installation's. */
+  language?: string | null;
 }
 
 /** A team: people who share memories, conversations, agents and connectors. */

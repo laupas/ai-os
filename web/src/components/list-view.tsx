@@ -4,24 +4,35 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "
 import { Empty } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Input, NativeSelect } from "@/components/ui/input";
+import { useT } from "@/i18n/i18n";
+import { listViewMessages } from "@/i18n/messages/list-view";
 import { setHashParams, useHashParams } from "@/lib/router";
 import { cn } from "@/lib/utils";
 
 /** A filter by one property: a menu offering every value the items have, several at once. */
 export interface Facet<T> {
   label: string;
+  /** Its name in the page address; the label is translated, so it cannot be. Default: `f<position>`. */
+  id?: string;
   value: (item: T) => string | string[] | null | undefined;
   /** Fixed options in this order; otherwise every value present, sorted. */
   options?: string[];
+  /** How a value is shown, when the value itself is a key rather than words. */
+  optionLabel?: (value: string) => string;
 }
 
 /** An order the list can be shown in, besides the one the page gave. */
 export interface Sort<T> {
   label: string;
+  /** Its value in the page address, as for a facet. Default: `s<position>`. */
+  id?: string;
   compare: (a: T, b: T) => number;
 }
 
 const PAGE_SIZES = [10, 20, 50, 100];
+
+const facetId = <T,>(f: Facet<T>, i: number) => f.id ?? `f${i}`;
+const sortId = <T,>(s: Sort<T>, i: number) => s.id ?? `s${i}`;
 
 const values = (v: string | string[] | null | undefined) => (v == null ? [] : Array.isArray(v) ? v : [v]);
 
@@ -56,8 +67,8 @@ export function ListView<T>({
   facets = [],
   sorts = [],
   pageSize = 20,
-  empty = "Nothing yet.",
-  noun = "items",
+  empty,
+  noun,
   param = "",
   className,
   children,
@@ -80,11 +91,13 @@ export function ListView<T>({
   className?: string;
   children: (item: T) => ReactNode;
 }) {
+  const t = useT(listViewMessages);
   const params = useHashParams();
   const key = (name: string) => `${param}${name}`;
   const query = params.get(key("q")) ?? "";
-  const chosen = Object.fromEntries(facets.map((f) => [f.label, params.getAll(key(f.label))]));
-  const sort = sorts.find((s) => s.label === params.get(key("sort")));
+  // Keyed by label in here; in the address by id, which does not change with the language.
+  const chosen = Object.fromEntries(facets.map((f, i) => [f.label, params.getAll(key(facetId(f, i)))]));
+  const sort = sorts.find((s, i) => sortId(s, i) === params.get(key("sort")));
   const page = Math.max(0, Number(params.get(key("page")) ?? 1) - 1) || 0;
   const [size, setSize] = useState(pageSize);
   const search = useRef<HTMLInputElement>(null);
@@ -132,11 +145,11 @@ export function ListView<T>({
   const active = facets.filter((f) => chosen[f.label].length).length + (sort ? 1 : 0);
   const [open, setOpen] = useState(active > 0);
   const setPage = (n: number) => setHashParams({ [key("page")]: n > 0 ? String(n + 1) : null });
-  const choose = (label: string, picked: string[]) => setHashParams({ [key(label)]: picked, [key("page")]: null });
-  const reset = () => setHashParams(Object.fromEntries([key("q"), key("page"), ...facets.map((f) => key(f.label))].map((k) => [k, null])));
+  const choose = (id: string, picked: string[]) => setHashParams({ [key(id)]: picked, [key("page")]: null });
+  const reset = () => setHashParams(Object.fromEntries([key("q"), key("page"), ...facets.map((f, i) => key(facetId(f, i)))].map((k) => [k, null])));
   const resetButton = (
     <button className="text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground" onClick={reset}>
-      Reset filters
+      {t("resetFilters")}
     </button>
   );
   return (
@@ -150,7 +163,7 @@ export function ListView<T>({
                 <Input
                   ref={search}
                   className="pr-8 pl-9"
-                  placeholder="Filter"
+                  placeholder={t("filterPlaceholder")}
                   value={query}
                   onChange={(e) => setHashParams({ [key("q")]: e.target.value, [key("page")]: null })}
                   onKeyDown={(e) => {
@@ -168,7 +181,7 @@ export function ListView<T>({
             {shownFacets.length || sorts.length ? (
               <Button variant="outline" className={cn("shrink-0", text ? null : "mr-auto")} onClick={() => setOpen(!open)} aria-expanded={open}>
                 <SlidersHorizontal />
-                <span className="hidden sm:inline">Filters</span>
+                <span className="hidden sm:inline">{t("filters")}</span>
                 {active ? <span className="rounded-full bg-primary px-1.5 text-xs leading-5 text-primary-foreground tabular-nums">{active}</span> : null}
                 <ChevronDown className={cn("transition-transform", open ? "rotate-180" : null)} />
               </Button>
@@ -176,20 +189,20 @@ export function ListView<T>({
             <span className="flex shrink-0 items-center gap-3 pl-1 text-sm whitespace-nowrap text-muted-foreground tabular-nums">
               {filtering ? <span className="hidden sm:inline">{resetButton}</span> : null}
               <span>
-                {filtering ? `${shown.length} of ${items.length}` : items.length} <span className="hidden sm:inline">{noun}</span>
+                {filtering ? t("shownOf", { shown: shown.length, total: items.length }) : items.length} <span className="hidden sm:inline">{noun ?? t("items")}</span>
               </span>
             </span>
           </div>
           {open && (shownFacets.length || sorts.length) ? (
             <div className="flex flex-wrap items-center gap-2">
               {shownFacets.map(({ f, i }) => (
-                <FacetMenu key={f.label} label={f.label} options={options[i]} counts={counts[i]} chosen={chosen[f.label]} onChange={(v) => choose(f.label, v)} />
+                <FacetMenu key={f.label} label={f.label} optionLabel={f.optionLabel} options={options[i]} counts={counts[i]} chosen={chosen[f.label]} onChange={(v) => choose(facetId(f, i), v)} />
               ))}
               {sorts.length ? (
-                <NativeSelect className="w-auto min-w-32" value={sort?.label ?? ""} onChange={(e) => setHashParams({ [key("sort")]: e.target.value })} aria-label="Order">
-                  <option value="">As listed</option>
-                  {sorts.map((s) => (
-                    <option key={s.label} value={s.label}>
+                <NativeSelect className="w-auto min-w-32" value={sort ? sortId(sort, sorts.indexOf(sort)) : ""} onChange={(e) => setHashParams({ [key("sort")]: e.target.value })} aria-label={t("order")}>
+                  <option value="">{t("asListed")}</option>
+                  {sorts.map((s, i) => (
+                    <option key={sortId(s, i)} value={sortId(s, i)}>
                       {s.label}
                     </option>
                   ))}
@@ -201,11 +214,11 @@ export function ListView<T>({
         </div>
       ) : null}
       {items.length === 0 ? (
-        <Empty>{empty}</Empty>
+        <Empty>{empty ?? t("nothingYet")}</Empty>
       ) : shown.length === 0 ? (
         <Empty>
           <span className="flex flex-col items-center gap-2">
-            Nothing matches.
+            {t("nothingMatches")}
             {filtering ? resetButton : null}
           </span>
         </Empty>
@@ -229,23 +242,23 @@ export function ListView<T>({
               setSize(next);
               setPage(Math.floor(first / next));
             }}
-            aria-label="Items per page"
+            aria-label={t("itemsPerPage")}
           >
             {[...new Set([...PAGE_SIZES, pageSize])]
               .sort((a, b) => a - b)
               .map((n) => (
                 <option key={n} value={n}>
-                  {n} per page
+                  {t("perPage", { count: n })}
                 </option>
               ))}
           </NativeSelect>
-          <Button variant="outline" size="icon" disabled={current === 0} onClick={() => setPage(current - 1)} aria-label="Previous page">
+          <Button variant="outline" size="icon" disabled={current === 0} onClick={() => setPage(current - 1)} aria-label={t("previousPage")}>
             <ChevronLeft />
           </Button>
           <span className="text-sm text-muted-foreground tabular-nums">
             {current + 1} / {pages}
           </span>
-          <Button variant="outline" size="icon" disabled={current >= pages - 1} onClick={() => setPage(current + 1)} aria-label="Next page">
+          <Button variant="outline" size="icon" disabled={current >= pages - 1} onClick={() => setPage(current + 1)} aria-label={t("nextPage")}>
             <ChevronRight />
           </Button>
         </div>
@@ -257,18 +270,22 @@ export function ListView<T>({
 /** One facet's menu: a value or several, each with how many it would show. */
 function FacetMenu({
   label,
+  optionLabel,
   options,
   counts,
   chosen,
   onChange,
 }: {
   label: string;
+  optionLabel?: (value: string) => string;
   options: string[];
   counts: Map<string, number>;
   chosen: string[];
   onChange: (picked: string[]) => void;
 }) {
-  const title = chosen.length === 0 ? `All ${label}` : chosen.length === 1 ? chosen[0] : `${chosen.length} ${label}`;
+  const t = useT(listViewMessages);
+  const show = optionLabel ?? ((value: string) => value);
+  const title = chosen.length === 0 ? t("allOf", { label }) : chosen.length === 1 ? show(chosen[0]) : t("chosenOf", { count: chosen.length, label });
   const toggle = (option: string, on: boolean) => onChange(on ? [...chosen, option] : chosen.filter((c) => c !== option));
   return (
     <Menu.Root modal={false}>
@@ -304,7 +321,7 @@ function FacetMenu({
                 )}
               >
                 <span className="flex size-4 items-center justify-center">{on ? <Check className="size-4" /> : null}</span>
-                <span className="flex-1 truncate">{o}</span>
+                <span className="flex-1 truncate">{show(o)}</span>
                 <span className="text-xs text-muted-foreground tabular-nums">{n}</span>
               </Menu.CheckboxItem>
             );
@@ -313,7 +330,7 @@ function FacetMenu({
             <>
               <Menu.Separator className="my-1 h-px bg-border" />
               <Menu.Item className="cursor-pointer rounded-sm px-2 py-1.5 text-muted-foreground outline-none data-[highlighted]:bg-accent" onSelect={() => onChange([])}>
-                Show all {label}
+                {t("showAll", { label })}
               </Menu.Item>
             </>
           ) : null}

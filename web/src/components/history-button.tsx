@@ -5,6 +5,9 @@ import { toast } from "sonner";
 import { ErrorBox, Loading } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { historyButtonMessages } from "@/i18n/messages/history-button";
 import { api } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { cn, when } from "@/lib/utils";
@@ -22,11 +25,12 @@ type Kind = "agents" | "skills" | "connectors" | "triggers" | "webhooks" | "embe
 /** The git history of one configuration file: who changed it when, what changed,
  * and bringing an earlier version back (as a new commit). */
 export function HistoryButton({ kind, id, label, onRestored }: { kind: Kind; id: string; label?: string; onRestored?: () => void }) {
+  const common = useT(commonMessages);
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button type="button" variant="ghost" onClick={() => setOpen(true)}>
-        <History /> History
+        <History /> {common("history")}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[85svh] max-w-2xl overflow-hidden p-0">
@@ -48,6 +52,7 @@ export function HistoryButton({ kind, id, label, onRestored }: { kind: Kind; id:
 }
 
 function HistoryList({ kind, id, label, onRestored }: { kind: Kind; id: string; label: string; onRestored: () => void }) {
+  const t = useT(historyButtonMessages);
   const base = `/api/history/${kind}/${encodeURIComponent(id)}`;
   const { data, isLoading, error } = useQuery({
     queryKey: ["history", kind, id],
@@ -57,15 +62,15 @@ function HistoryList({ kind, id, label, onRestored }: { kind: Kind; id: string; 
   return (
     <div className="flex max-h-[85svh] flex-col">
       <div className="border-b p-4">
-        <DialogTitle>History of {label}</DialogTitle>
+        <DialogTitle>{t("title", { label })}</DialogTitle>
         <DialogDescription>
-          {data ? <code className="text-xs">{data.path}</code> : null} Every save is a commit; restoring makes a new one.
+          {data ? <code className="text-xs">{data.path}</code> : null} {t("description")}
         </DialogDescription>
       </div>
       <div className="flex-1 overflow-y-auto">
         {isLoading ? <Loading /> : null}
         {error ? <ErrorBox error={error} /> : null}
-        {data?.commits.length === 0 ? <p className="p-4 text-sm text-muted-foreground">No history yet.</p> : null}
+        {data?.commits.length === 0 ? <p className="p-4 text-sm text-muted-foreground">{t("noHistory")}</p> : null}
         {data?.commits.map((c, i) => (
           <div key={c.commit} className="border-b">
             <button
@@ -108,6 +113,8 @@ function CommitDetail({
   kind: Kind;
   onRestored: () => void;
 }) {
+  const t = useT(historyButtonMessages);
+  const common = useT(commonMessages);
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const { data, isLoading } = useQuery({
@@ -117,14 +124,14 @@ function CommitDetail({
   const deleted = commit.subject.endsWith(": delete");
   const restore = async () => {
     const ok = await confirm({
-      title: "Restore this version?",
-      body: `It becomes the current version, as of ${when(commit.date)}. Nothing is lost: the version it replaces stays in the history.`,
-      action: "Restore",
+      title: t("restoreTitle"),
+      body: t("restoreBody", { when: when(commit.date) }),
+      action: common("restore"),
     });
     if (!ok) return;
     try {
       await api("POST", `${base}/restore`, { commit: commit.commit });
-      toast.success("Restored. Applies to the next turn.");
+      toast.success(t("restored"));
       for (const key of [kind === "skills" ? "agents" : kind, "agents", "history"]) {
         void queryClient.invalidateQueries({ queryKey: [key] });
       }
@@ -138,7 +145,7 @@ function CommitDetail({
       {isLoading ? <Loading /> : <Diff text={data?.diff ?? ""} />}
       {!current && !deleted ? (
         <Button size="sm" variant="outline" onClick={restore}>
-          <RotateCcw /> Restore this version
+          <RotateCcw /> {t("restoreVersion")}
         </Button>
       ) : null}
     </div>
@@ -146,8 +153,9 @@ function CommitDetail({
 }
 
 export function Diff({ text }: { text: string }) {
+  const t = useT(historyButtonMessages);
   const lines = text.split("\n").filter((l) => !/^(diff --git|index |--- |\+\+\+ |new file mode|deleted file mode)/.test(l));
-  if (!lines.some((l) => l.trim())) return <p className="text-xs text-muted-foreground">No change in this file.</p>;
+  if (!lines.some((l) => l.trim())) return <p className="text-xs text-muted-foreground">{t("noChange")}</p>;
   return (
     <pre className="max-h-80 overflow-auto rounded-md border bg-background p-2 font-mono text-xs leading-relaxed">
       {lines.map((line, i) => (

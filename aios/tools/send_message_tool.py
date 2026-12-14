@@ -4,12 +4,19 @@ from aios.conversations.conversation_opener import ConversationOpener
 from aios.conversations.message_recorder import MessageRecorder
 from aios.entities.conversations.message_role import MessageRole
 from aios.entities.conversations.opening_message import OpeningMessage
+from aios.entities.users.language import Language
+from aios.entities.users.user import User
 from aios.messaging.sender_directory import SenderDirectory
+from aios.storage.collection import Collection
 from aios.tools.aios_tool import AiosTool
 from aios.tools.message_footer import MessageFooter
 from aios.tools.message_recipients import MessageRecipients
 from aios.tools.tool_context import ToolContext
 from aios.tools.tool_error import ToolError
+from aios.users.user_language import UserLanguage
+
+MAX_LISTED_LANGUAGES = 50
+"""A description is sent with every turn: past this many people, the rest are left out."""
 
 
 class SendMessageTool(AiosTool):
@@ -18,7 +25,8 @@ class SendMessageTool(AiosTool):
 
     On a chat channel (Teams) the message opens a conversation of the recipient's
     own, so their reply has it as context (`ConversationOpener`). Every message
-    carries the AI notice (`MessageFooter`), so its recipient knows an AI wrote it."""
+    carries the AI notice (`MessageFooter`), so its recipient knows an AI wrote it.
+    Its description names each recipient's language, so the agent writes in it."""
 
     NAME = "send_message"
 
@@ -29,7 +37,11 @@ class SendMessageTool(AiosTool):
         recorder: MessageRecorder,
         opener: ConversationOpener,
         footer: MessageFooter,
+        users: Collection[User] | None = None,
+        languages: UserLanguage | None = None,
     ) -> None:
+        self._users = users
+        self._languages = languages
         self._recipients = recipients
         self._senders = senders
         self._recorder = recorder
@@ -49,6 +61,37 @@ class SendMessageTool(AiosTool):
             "Each team member gets it on their own account there. Messages to people who "
             "are not trusted need the owner's approval, which is asked automatically."
         )
+
+    def description_for(self, context: ToolContext) -> str:
+        return f"{self.description} {self._language_hint()}".rstrip()
+
+    def _language_hint(self) -> str:
+        """Which language to write `text` in: the installation's, except for the people
+        who chose another. A team with several languages gets the installation's."""
+        if self._languages is None:
+            return ""
+        default = self._languages.default()
+        own = sorted(
+            (u for u in (self._users.all() if self._users else []) if self._speaks_other(u)),
+            key=lambda u: u.name.casefold(),
+        )
+        hint = f"Write the text in the recipient's language: {default.english_name}" + (
+            ", except for " if own else "."
+        )
+        if own:
+            listed = [
+                f"{u.name} ({self._languages.of(u).english_name})"
+                for u in own[:MAX_LISTED_LANGUAGES]
+            ]
+            hint += ", ".join(listed) + "."
+        return hint + f" A team whose members speak different languages: {default.english_name}."
+
+    def _language_of(self, user: User) -> Language:
+        return self._languages.of(user) if self._languages else Language.EN
+
+    def _speaks_other(self, user: User) -> bool:
+        assert self._languages is not None
+        return user.language is not None and user.language != self._languages.default()
 
     @property
     def input_schema(self) -> dict[str, Any]:
@@ -79,12 +122,13 @@ class SendMessageTool(AiosTool):
         sender = self._senders.get(via)
         if sender is None:
             raise ToolError(f"Sending via {via} is not enabled.")
-        text = self._footer.add(str(args["text"]), context.user.name)
+        written = str(args["text"])
         sent: list[str] = []
         failed: list[str] = []
         for user in reachable:
             account = user.account_for(via)
             assert account is not None
+            text = self._footer.add(written, context.user.name, self._language_of(user))
             result = await sender.send(account, text, args.get("subject"))
             outcome = "sent" if result.ok else f"FAILED ({result.detail})"
             if result.ok:

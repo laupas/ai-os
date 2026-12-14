@@ -3,6 +3,8 @@ import { CalendarClock, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Hint, Input, Label, NativeSelect } from "@/components/ui/input";
+import { locale, useT } from "@/i18n/i18n";
+import { scheduleBuilderMessages } from "@/i18n/messages/schedule-builder";
 import { api } from "@/lib/api";
 import {
   ALL_DAYS,
@@ -18,12 +20,13 @@ import {
 } from "@/lib/cron-schedule";
 import { cn } from "@/lib/utils";
 
-const FREQUENCIES: [Frequency, string][] = [
-  ["daily", "At a time of day"],
-  ["hourly", "Every hour"],
-  ["minutes", "Every few minutes"],
-  ["monthly", "Once a month"],
-  ["custom", "Custom (cron)"],
+// The second of each pair is the message key of its label.
+const FREQUENCIES: [Frequency, "daily" | "hourly" | "minutes" | "monthly" | "custom"][] = [
+  ["daily", "daily"],
+  ["hourly", "hourly"],
+  ["minutes", "minutes"],
+  ["monthly", "monthly"],
+  ["custom", "custom"],
 ];
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
@@ -45,6 +48,7 @@ export function ScheduleBuilder({
 }) {
   // The forms are the state; the cron lines follow from them. Parsed once, so a
   // half-typed custom line does not jump to another frequency.
+  const t = useT(scheduleBuilderMessages);
   const [rows, setRows] = useState<Schedule[]>(() => (cron.length ? cron.map(parseCron) : [defaultSchedule()]));
   const update = (next: Schedule[]) => {
     setRows(next);
@@ -62,7 +66,7 @@ export function ScheduleBuilder({
         />
       ))}
       <Button type="button" size="sm" variant="outline" onClick={() => update([...rows, defaultSchedule()])}>
-        <Plus /> Add another time
+        <Plus /> {t("addTime")}
       </Button>
       <NextRuns cron={lines} timezone={timezone} />
     </div>
@@ -78,6 +82,7 @@ function ScheduleRow({
   onChange: (row: Schedule) => void;
   onRemove?: () => void;
 }) {
+  const t = useT(scheduleBuilderMessages);
   const set = (patch: Partial<Schedule>) => onChange({ ...row, ...patch });
   const setFrequency = (frequency: Frequency) =>
     // Switching to custom starts from what the form said, so nothing is lost.
@@ -87,17 +92,17 @@ function ScheduleRow({
     <div className="space-y-3 rounded-lg border p-3">
       <div className="flex items-end gap-2">
         <Label className="flex-1">
-          Runs
+          {t("runs")}
           <NativeSelect value={row.frequency} onChange={(e) => setFrequency(e.target.value as Frequency)}>
             {FREQUENCIES.map(([value, label]) => (
               <option key={value} value={value}>
-                {label}
+                {t(label)}
               </option>
             ))}
           </NativeSelect>
         </Label>
         {onRemove ? (
-          <Button type="button" size="icon" variant="ghost" onClick={onRemove} aria-label="Remove this time">
+          <Button type="button" size="icon" variant="ghost" onClick={onRemove} aria-label={t("removeTime")}>
             <Trash2 />
           </Button>
         ) : null}
@@ -107,7 +112,7 @@ function ScheduleRow({
         <div className="grid gap-3 sm:grid-cols-2">
           {row.frequency === "monthly" ? (
             <Label>
-              On day
+              {t("onDay")}
               <NativeSelect value={row.dayOfMonth} onChange={(e) => set({ dayOfMonth: Number(e.target.value) })}>
                 {Array.from({ length: 31 }, (_, d) => d + 1).map((d) => (
                   <option key={d} value={d}>
@@ -115,11 +120,11 @@ function ScheduleRow({
                   </option>
                 ))}
               </NativeSelect>
-              {row.dayOfMonth > 28 ? <Hint>Months without this day are skipped.</Hint> : null}
+              {row.dayOfMonth > 28 ? <Hint>{t("skipped")}</Hint> : null}
             </Label>
           ) : null}
           <Label>
-            At
+            {t("at")}
             <Input type="time" required value={row.time} onChange={(e) => set({ time: e.target.value })} />
           </Label>
         </div>
@@ -127,7 +132,7 @@ function ScheduleRow({
 
       {row.frequency === "hourly" ? (
         <Label>
-          At minute
+          {t("atMinute")}
           <NativeSelect value={row.minute} onChange={(e) => set({ minute: Number(e.target.value) })}>
             {Array.from({ length: 12 }, (_, k) => k * 5).map((m) => (
               <option key={m} value={m}>
@@ -141,11 +146,11 @@ function ScheduleRow({
 
       {row.frequency === "minutes" ? (
         <Label>
-          Every
+          {t("every")}
           <NativeSelect value={row.every} onChange={(e) => set({ every: Number(e.target.value) })}>
             {MINUTE_STEPS.map((m) => (
               <option key={m} value={m}>
-                {m} minutes
+                {t("nMinutes", { count: m })}
               </option>
             ))}
           </NativeSelect>
@@ -155,7 +160,7 @@ function ScheduleRow({
       {row.frequency === "hourly" || row.frequency === "minutes" ? (
         <div className="grid grid-cols-2 gap-3">
           <Label>
-            From
+            {t("from")}
             <NativeSelect
               value={row.fromHour}
               onChange={(e) => {
@@ -171,7 +176,7 @@ function ScheduleRow({
             </NativeSelect>
           </Label>
           <Label>
-            Until
+            {t("until")}
             <NativeSelect value={row.toHour} onChange={(e) => set({ toHour: Number(e.target.value) })}>
               {HOURS.filter((h) => h >= row.fromHour).map((h) => (
                 <option key={h} value={h}>
@@ -189,7 +194,7 @@ function ScheduleRow({
 
       {row.frequency === "custom" ? (
         <Label>
-          Cron expression
+          {t("cronExpression")}
           <Input
             className="font-mono"
             required
@@ -198,7 +203,7 @@ function ScheduleRow({
             placeholder="0 7 * * 1-5"
           />
           <Hint>
-            minute hour day-of-month month weekday · <code>0 7 * * 1-5</code> is weekdays at 07:00
+            {t.rich("cronHint", { example: <code>0 7 * * 1-5</code> })}
           </Hint>
         </Label>
       ) : null}
@@ -215,15 +220,16 @@ function ScheduleRow({
 
 function DayPicker({ days, onChange }: { days: number[]; onChange: (days: number[]) => void }) {
   const set = new Set(days);
+  const t = useT(scheduleBuilderMessages);
   const same = (list: number[]) => list.length === set.size && list.every((d) => set.has(d));
   const presets: [string, number[]][] = [
-    ["Every day", ALL_DAYS],
-    ["Weekdays", WEEKDAYS],
-    ["Weekends", [6, 0]],
+    [t("everyDay"), ALL_DAYS],
+    [t("weekdays"), WEEKDAYS],
+    [t("weekends"), [6, 0]],
   ];
   return (
     <div className="space-y-1.5">
-      <div className="text-sm font-medium">On</div>
+      <div className="text-sm font-medium">{t("on")}</div>
       <div className="flex flex-wrap gap-1">
         {ALL_DAYS.map((d) => (
           <button
@@ -262,11 +268,12 @@ function DayPicker({ days, onChange }: { days: number[]; onChange: (days: number
 }
 
 function NextRuns({ cron, timezone }: { cron: string[]; timezone: string }) {
+  const t = useT(scheduleBuilderMessages);
   // Waits until typing pauses, so a custom line is not sent on every key.
   const [key, setKey] = useState({ cron, timezone });
   useEffect(() => {
-    const t = setTimeout(() => setKey({ cron, timezone }), 400);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setKey({ cron, timezone }), 400);
+    return () => clearTimeout(timer);
   }, [cron.join("\n"), timezone]); // eslint-disable-line react-hooks/exhaustive-deps
   const { data, error } = useQuery({
     queryKey: ["trigger-preview", key.cron, key.timezone],
@@ -280,7 +287,7 @@ function NextRuns({ cron, timezone }: { cron: string[]; timezone: string }) {
   if (!data?.next.length) return null;
   const format = (iso: string) => {
     try {
-      return new Intl.DateTimeFormat(undefined, {
+      return new Intl.DateTimeFormat(locale(), {
         timeZone: key.timezone,
         weekday: "short",
         day: "numeric",
@@ -289,17 +296,17 @@ function NextRuns({ cron, timezone }: { cron: string[]; timezone: string }) {
         minute: "2-digit",
       }).format(new Date(iso));
     } catch {
-      return new Date(iso).toLocaleString();
+      return new Date(iso).toLocaleString(locale());
     }
   };
   return (
     <div className="rounded-lg bg-muted/50 p-3 text-xs">
       <div className="mb-1 flex items-center gap-1.5 font-medium">
-        <CalendarClock className="size-3.5" /> Next runs ({key.timezone})
+        <CalendarClock className="size-3.5" /> {t("nextRuns", { timezone: key.timezone })}
       </div>
       <ul className="space-y-0.5 text-muted-foreground">
-        {data.next.map((t) => (
-          <li key={t}>{format(t)}</li>
+        {data.next.map((run) => (
+          <li key={run}>{format(run)}</li>
         ))}
       </ul>
     </div>

@@ -13,6 +13,8 @@ from aios.channels.authored_sender import AuthoredSender
 from aios.channels.image_downloader import ImageDownloader
 from aios.channels.message_channel import MessageChannel
 from aios.channels.message_chunker import MessageChunker
+from aios.channels.phrase import Phrase
+from aios.channels.phrases import Phrases
 from aios.channels.slack.markdown_to_mrkdwn import MarkdownToMrkdwn
 from aios.channels.slack.slack_blocks import APPROVAL_ACTION_PREFIX, STOP_ACTION, SlackBlocks
 from aios.channels.slack.slack_event_reader import SlackEventReader
@@ -33,8 +35,6 @@ from aios.progress.progress_reporter import ProgressReporter
 
 log = logging.getLogger(__name__)
 
-NO_VOICE = "I could not listen to that voice note."
-NO_VOICE_RIGHT = "Voice notes are not switched on for you; please type instead."
 CANNOT_ANSWER = "You can't answer this one: it is no longer pending, or you may not approve it."
 
 
@@ -222,7 +222,10 @@ class SlackChannel(
         if self._voice_notes.audio_in(message) is not None:
             if not self._voice_notes.allowed(message):
                 if not message.text and self._voice_notes.may_be_told(message):
-                    await self.send(message.binding, NO_VOICE_RIGHT)
+                    await self.send(
+                        message.binding,
+                        Phrases.text(Phrase.NO_VOICE_RIGHT, self._voice_notes.language(message)),
+                    )
             else:
                 message = await self._listen(message)
         if self._images is not None and self._images.images_in(message):
@@ -240,7 +243,10 @@ class SlackChannel(
         if transcript:
             await self.send(message.binding, f":studio_microphone: {transcript}")
         elif not message.text:
-            await self.send(message.binding, NO_VOICE)
+            await self.send(
+                message.binding,
+                Phrases.text(Phrase.NO_VOICE, self._voice_notes.language(message)),
+            )
         return message
 
     async def _answer(

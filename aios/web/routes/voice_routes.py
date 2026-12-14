@@ -27,5 +27,6 @@ class VoiceRoutes(WebRoutes):
         return web.json_response({"available": self._transcription.available()})
 
     async def _transcribe(self, request: web.Request) -> web.Response:
-        WebAuth.caller(request, Permission.VOICE)
-        return await self._transcription.respond(request)
+        caller = WebAuth.caller(request, Permission.VOICE)
+        # Their own language only; otherwise Settings → Voice decides.
+        return await self._transcription.respond(request, caller.user.language)

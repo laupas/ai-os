@@ -1,6 +1,8 @@
 import { CircleHelp } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useT } from "@/i18n/i18n";
+import { uiHelpTipMessages } from "@/i18n/messages/ui-help-tip";
 import { cn } from "@/lib/utils";
 
 const WIDTH = 380;
@@ -10,7 +12,8 @@ const MARGIN = 8;
 /** A small "?" that opens a short explanation beside it, so a page can say more
  * without spending space on it. Opens on click or tap, closes on a click
  * elsewhere, Escape or a second click. */
-export function HelpTip({ children, label = "Help", className }: { children: ReactNode; label?: string; className?: string }) {
+export function HelpTip({ children, label, className }: { children: ReactNode; label?: string; className?: string }) {
+  const t = useT(uiHelpTipMessages);
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState<{ top: number; left: number; width: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -64,7 +67,7 @@ export function HelpTip({ children, label = "Help", className }: { children: Rea
       <button
         ref={button}
         type="button"
-        aria-label={label}
+        aria-label={label ?? t("help")}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         className={cn(

@@ -12,6 +12,9 @@ import { api } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { cn, when } from "@/lib/utils";
 import { useGit } from "./git-page";
+import { useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { repositoryPanelMessages } from "@/i18n/messages/repository-panel";
 
 // CodeMirror is most of a megabyte: loaded when a file is first opened.
 const CodeEditor = lazy(() => import("@/components/code-editor"));
@@ -46,7 +49,8 @@ interface Opened {
   draft?: string;
 }
 
-const STATUS: Record<string, string> = { A: "added", M: "changed", D: "deleted" };
+// Message keys, translated where shown.
+const STATUS: Record<string, "added" | "changed" | "deleted"> = { A: "added", M: "changed", D: "deleted" };
 
 interface RemoteStatus {
   configured: boolean;
@@ -68,9 +72,10 @@ function useRemoteStatus(branch: string) {
 
 /** "Not pushed yet" on a commit: only here, in this repository, until a push. */
 function LocalBadge({ commit, unpushed }: { commit: string; unpushed: Set<string> }) {
+  const t = useT(repositoryPanelMessages);
   return unpushed.has(commit) ? (
-    <Badge variant="warning" className="shrink-0" title="Committed here, not on the remote yet">
-      local
+    <Badge variant="warning" className="shrink-0" title={t("localTitle")}>
+      {t("local")}
     </Badge>
   ) : null;
 }
@@ -79,12 +84,13 @@ function LocalBadge({ commit, unpushed }: { commit: string; unpushed: Set<string
  * the three buttons for it. Auto-push sends ai-os's own commits; a commit made on
  * the host waits here until pushed. */
 function RemoteBar({ branch }: { branch: string }) {
+  const t = useT(repositoryPanelMessages);
   const queryClient = useQueryClient();
   const { data } = useRemoteStatus(branch);
   const [busy, setBusy] = useState<string | null>(null);
   if (!data) return null;
   if (!data.configured)
-    return <p className="text-xs text-muted-foreground">No remote: everything is local. Set one up under Branches.</p>;
+    return <p className="text-xs text-muted-foreground">{t("noRemote")}</p>;
   const unpushed = data.unpushed?.length ?? 0;
   const behind = data.behind ?? 0;
   const run = async (action: "push" | "pull" | "fetch") => {
@@ -92,7 +98,7 @@ function RemoteBar({ branch }: { branch: string }) {
     try {
       if (action === "fetch") await api("POST", "/api/git/fetch");
       else await api("POST", `/api/git/${action}`, { branch });
-      toast.success(action === "push" ? `Pushed ${branch}.` : action === "pull" ? `Pulled into ${branch}.` : "Fetched.");
+      toast.success(action === "push" ? t("pushedBranch", { branch }) : action === "pull" ? t("pulledInto", { branch }) : t("fetched"));
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -103,28 +109,28 @@ function RemoteBar({ branch }: { branch: string }) {
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm">
       {!data.on_remote ? (
-        <Badge variant="warning">not on the remote yet</Badge>
+        <Badge variant="warning">{t("notOnRemote")}</Badge>
       ) : unpushed || behind ? (
         <>
-          {unpushed ? <Badge variant="warning">{unpushed} commit{unpushed === 1 ? "" : "s"} not pushed</Badge> : null}
-          {behind ? <Badge variant="secondary">{behind} to pull</Badge> : null}
+          {unpushed ? <Badge variant="warning">{t("notPushed", { count: unpushed })}</Badge> : null}
+          {behind ? <Badge variant="secondary">{t("toPull", { count: behind })}</Badge> : null}
         </>
       ) : (
-        <Badge variant="success">same as the remote</Badge>
+        <Badge variant="success">{t("sameAsRemote")}</Badge>
       )}
-      <span className="min-w-0 flex-1 text-xs text-muted-foreground">{data.fetched_at ? `as of the last fetch, ${when(data.fetched_at)}` : "never fetched"}</span>
+      <span className="min-w-0 flex-1 text-xs text-muted-foreground">{data.fetched_at ? t("asOfFetch", { time: when(data.fetched_at) }) : t("neverFetched")}</span>
       {!data.on_remote || unpushed ? (
         <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => run("push")}>
-          <ArrowUpFromLine /> Push
+          <ArrowUpFromLine /> {t("push")}
         </Button>
       ) : null}
       {behind ? (
         <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => run("pull")}>
-          <ArrowDownToLine /> Pull
+          <ArrowDownToLine /> {t("pull")}
         </Button>
       ) : null}
-      <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => run("fetch")} aria-label="Fetch">
-        <RefreshCw className={cn(busy === "fetch" && "animate-spin")} /> Fetch
+      <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => run("fetch")} aria-label={t("fetch")}>
+        <RefreshCw className={cn(busy === "fetch" && "animate-spin")} /> {t("fetch")}
       </Button>
     </div>
   );
@@ -134,6 +140,7 @@ function RemoteBar({ branch }: { branch: string }) {
  * its tree, a file to read or edit (each save a commit), and the history of the
  * file or of everything, with every commit's diff. */
 export function RepositoryPanel() {
+  const t = useT(repositoryPanelMessages);
   const git = useGit();
   const [branch, setBranch] = useState<string | null>(null);
   const [view, setView] = useState<"files" | "history">("files");
@@ -151,26 +158,25 @@ export function RepositoryPanel() {
             setBranch(e.target.value);
             setOpened(null);
           }}
-          aria-label="Branch"
+          aria-label={t("branch")}
         >
           {git.data.branches.map((b) => (
             <option key={b.name} value={b.name}>
-              {b.name}
-              {b.current ? " (running)" : ""}
+              {b.current ? t("optionRunning", { name: b.name }) : b.name}
             </option>
           ))}
         </NativeSelect>
         <div className="flex rounded-md border p-0.5">
           {(["files", "history"] as const).map((v) => (
             <Button key={v} size="sm" variant={view === v ? "secondary" : "ghost"} className="h-7 capitalize" onClick={() => setView(v)}>
-              {v}
+              {t(v)}
             </Button>
           ))}
         </div>
         <p className="min-w-0 flex-1 text-xs text-muted-foreground">
           {ref === git.data.current
-            ? "The running branch: a save applies at once."
-            : "Not the running branch: a save applies when it is switched to or merged."}
+            ? t("runningBranch")
+            : t("notRunningBranch")}
         </p>
       </div>
       <RemoteBar branch={ref} />
@@ -190,6 +196,8 @@ export function RepositoryPanel() {
 }
 
 function Files({ branch, opened, onOpen }: { branch: string; opened: Opened | null; onOpen: (o: Opened | null) => void }) {
+  const t = useT(repositoryPanelMessages);
+  const common = useT(commonMessages);
   const { data, error, isLoading } = useQuery({
     queryKey: ["repo-tree", branch],
     queryFn: () => api<{ files: TreeFile[] }>("GET", `/api/repository/tree?ref=${encodeURIComponent(branch)}`),
@@ -200,7 +208,7 @@ function Files({ branch, opened, onOpen }: { branch: string; opened: Opened | nu
       <Card className="h-fit p-2">
         <div className="mb-2 flex gap-1">
           <Button size="sm" variant="outline" className="flex-1" onClick={() => setCreating("")}>
-            <FilePlus /> New file
+            <FilePlus /> {t("newFile")}
           </Button>
         </div>
         {creating !== null ? (
@@ -215,7 +223,7 @@ function Files({ branch, opened, onOpen }: { branch: string; opened: Opened | nu
             }}
           >
             <Input autoFocus className="h-8 font-mono text-xs" placeholder="code/mine/server.py" value={creating} onChange={(e) => setCreating(e.target.value)} />
-            <Button size="icon" variant="ghost" type="button" className="size-8" onClick={() => setCreating(null)} aria-label="Cancel">
+            <Button size="icon" variant="ghost" type="button" className="size-8" onClick={() => setCreating(null)} aria-label={common("cancel")}>
               <X />
             </Button>
           </form>
@@ -228,7 +236,7 @@ function Files({ branch, opened, onOpen }: { branch: string; opened: Opened | nu
         {opened ? (
           <FileView key={`${opened.ref}:${opened.path}`} branch={branch} opened={opened} onOpen={onOpen} />
         ) : (
-          <Card className="p-8 text-center text-sm text-muted-foreground">Choose a file.</Card>
+          <Card className="p-8 text-center text-sm text-muted-foreground">{t("chooseFile")}</Card>
         )}
       </div>
     </div>
@@ -263,6 +271,7 @@ function buildTree(files: TreeFile[]): Node[] {
 }
 
 function Tree({ files, selected, onSelect }: { files: TreeFile[]; selected?: string; onSelect: (path: string) => void }) {
+  const t = useT(repositoryPanelMessages);
   const [filter, setFilter] = useState("");
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const needle = filter.trim().toLowerCase();
@@ -297,7 +306,7 @@ function Tree({ files, selected, onSelect }: { files: TreeFile[]; selected?: str
     <div className="space-y-2">
       <div className="relative">
         <Search className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input className="h-8 pl-8 text-xs" placeholder="Filter files" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <Input className="h-8 pl-8 text-xs" placeholder={t("filterFiles")} value={filter} onChange={(e) => setFilter(e.target.value)} />
       </div>
       <div className="max-h-[60svh] overflow-y-auto">{render(nodes, 0)}</div>
     </div>
@@ -307,6 +316,8 @@ function Tree({ files, selected, onSelect }: { files: TreeFile[]; selected?: str
 /** One file: read it, edit and save it as a commit, see its history, delete it.
  * Opened at a commit it is read only, with a way to bring that version back. */
 function FileView({ branch, opened, onOpen }: { branch: string; opened: Opened; onOpen: (o: Opened | null) => void }) {
+  const t = useT(repositoryPanelMessages);
+  const common = useT(commonMessages);
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const isNew = opened.ref === "";
@@ -345,36 +356,36 @@ function FileView({ branch, opened, onOpen }: { branch: string; opened: Opened; 
       setBusy(false);
     }
   };
-  const save = () => write({ text, base: isNew ? null : (data?.blob ?? null) }, `Committed on ${branch}.`);
+  const save = () => write({ text, base: isNew ? null : (data?.blob ?? null) }, t("committedOn", { branch }));
   const remove = async () => {
-    if (!(await confirm({ title: `Delete ${opened.path}?`, body: `A commit on ${branch}; the history keeps it.`, action: "Delete", destructive: true })))
+    if (!(await confirm({ title: t("deleteTitle", { path: opened.path }), body: t("deleteBody", { branch }), action: common("delete"), destructive: true })))
       return;
-    await write({ text: null, base: data?.blob ?? null }, `Deleted on ${branch}.`);
+    await write({ text: null, base: data?.blob ?? null }, t("deletedOn", { branch }));
   };
   /** An old version, put into the editor on the branch, to be saved like any edit. */
   const restore = () => {
     onOpen({ path: opened.path, ref: branch, draft: data?.text ?? "" });
-    toast.info("The earlier version is in the editor; commit it to bring it back.");
+    toast.info(t("restoreInEditor"));
   };
 
   return (
     <Card className="flex min-h-[70svh] flex-col gap-2 p-3">
       <div className="flex flex-wrap items-center gap-2">
         <code className="min-w-0 flex-1 truncate text-sm font-medium">{opened.path}</code>
-        {atCommit ? <Badge variant="outline">at {opened.ref.slice(0, 7)}</Badge> : null}
-        {isNew ? <Badge variant="secondary">new</Badge> : null}
+        {atCommit ? <Badge variant="outline">{t("atCommit", { commit: opened.ref.slice(0, 7) })}</Badge> : null}
+        {isNew ? <Badge variant="secondary">{t("new")}</Badge> : null}
         {!isNew ? (
           <Button size="sm" variant={showHistory ? "secondary" : "ghost"} onClick={() => setShowHistory(!showHistory)}>
-            <History /> History
+            <History /> {common("history")}
           </Button>
         ) : null}
         {atCommit ? (
           <>
             <Button size="sm" variant="outline" onClick={restore} disabled={!data?.text}>
-              <RotateCcw /> Restore this version
+              <RotateCcw /> {t("restoreVersion")}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => onOpen({ path: opened.path, ref: branch })}>
-              Current
+              {t("current")}
             </Button>
           </>
         ) : editing ? (
@@ -387,12 +398,12 @@ function FileView({ branch, opened, onOpen }: { branch: string; opened: Opened; 
               if (isNew) onOpen(null);
             }}
           >
-            Cancel
+            {common("cancel")}
           </Button>
         ) : (
           <>
             <Button size="sm" variant="outline" onClick={() => setEditing(true)} disabled={!data || data.binary}>
-              <Pencil /> Edit
+              <Pencil /> {common("edit")}
             </Button>
             <Button size="sm" variant="ghost" className="text-destructive" onClick={remove} disabled={!data || busy}>
               <Trash2 />
@@ -404,7 +415,7 @@ function FileView({ branch, opened, onOpen }: { branch: string; opened: Opened; 
       {isLoading ? <Loading /> : null}
       {showHistory ? <FileHistory refName={branch} path={opened.path} onOpen={(commit) => onOpen({ path: opened.path, ref: commit })} /> : null}
       {data?.binary ? (
-        <p className="text-sm text-muted-foreground">A binary file; it is not shown here.</p>
+        <p className="text-sm text-muted-foreground">{t("binary")}</p>
       ) : data || isNew ? (
         <div className="min-h-0 flex-1">
           <Suspense fallback={<Loading />}>
@@ -422,7 +433,7 @@ function FileView({ branch, opened, onOpen }: { branch: string; opened: Opened; 
         >
           <Input className="min-w-48 flex-1" placeholder={`${opened.path}: ${isNew ? "add" : "update"}`} value={message} onChange={(e) => setMessage(e.target.value)} />
           <Button type="submit" disabled={busy || !dirty}>
-            <Save /> Commit to {branch}
+            <Save /> {t("commitTo", { branch })}
           </Button>
         </form>
       ) : null}
@@ -431,6 +442,7 @@ function FileView({ branch, opened, onOpen }: { branch: string; opened: Opened; 
 }
 
 function FileHistory({ refName, path, onOpen }: { refName: string; path: string; onOpen: (commit: string) => void }) {
+  const t = useT(repositoryPanelMessages);
   const unpushed = new Set(useRemoteStatus(refName).data?.unpushed ?? []);
   const { data, isLoading } = useQuery({
     queryKey: ["repo-history", refName, path],
@@ -452,7 +464,7 @@ function FileHistory({ refName, path, onOpen }: { refName: string; path: string;
               </span>
             </button>
             <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => onOpen(c.commit)}>
-              Open
+              {t("open")}
             </Button>
           </div>
           {shown === c.commit ? <CommitDiff commit={c.commit} /> : null}
@@ -472,6 +484,7 @@ function CommitDiff({ commit }: { commit: string }) {
 
 /** Every commit of the branch, newest first, a page at a time. */
 function CommitList({ refName, onOpenFile }: { refName: string; onOpenFile: (path: string, commit: string) => void }) {
+  const t = useT(repositoryPanelMessages);
   const unpushed = new Set(useRemoteStatus(refName).data?.unpushed ?? []);
   const [pages, setPages] = useState(1);
   const limit = 50 * pages;
@@ -499,7 +512,7 @@ function CommitList({ refName, onOpenFile }: { refName: string; onOpenFile: (pat
               <LocalBadge commit={c.commit} unpushed={unpushed} />
               <span className="min-w-0 flex-1 truncate text-sm">{c.subject}</span>
               <span className="shrink-0 text-xs text-muted-foreground">
-                {c.author} · {when(c.date)} · {c.files.length} file{c.files.length === 1 ? "" : "s"}
+                {c.author} · {when(c.date)} · {t("fileCount", { count: c.files.length })}
               </span>
             </button>
             {shown === c.commit ? (
@@ -513,7 +526,7 @@ function CommitList({ refName, onOpenFile }: { refName: string; onOpenFile: (pat
                       className="h-6 px-2 font-mono text-xs"
                       disabled={status === "D"}
                       onClick={() => onOpenFile(path, c.commit)}
-                      title={STATUS[status] ?? status}
+                      title={STATUS[status] ? t(STATUS[status]) : status}
                     >
                       {status} {path}
                     </Button>
@@ -529,7 +542,7 @@ function CommitList({ refName, onOpenFile }: { refName: string; onOpenFile: (pat
       {data?.more && limit < 200 ? (
         <div className="text-center">
           <Button variant="outline" onClick={() => setPages(pages + 1)}>
-            Older commits
+            {t("olderCommits")}
           </Button>
         </div>
       ) : null}
@@ -540,24 +553,26 @@ function CommitList({ refName, onOpenFile }: { refName: string; onOpenFile: (pat
 /** Undo one commit, or bring the whole branch back to how it was at it. Both make
  * a new commit, so nothing is lost and a push stays a plain push. */
 function CommitActions({ branch, commit: c, latest }: { branch: string; commit: Commit; latest: boolean }) {
+  const t = useT(repositoryPanelMessages);
+  const common = useT(commonMessages);
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const git = useGit();
   const [busy, setBusy] = useState(false);
   const running = branch === git.data?.current;
-  const applies = running ? " ai-os runs the result from the next turn." : "";
+  const applies = running ? ` ${t("runsFromNextTurn")}` : "";
   const run = async (action: "undo" | "restore") => {
     const ok = await confirm(
       action === "undo"
         ? {
-            title: `Undo ${c.commit.slice(0, 7)}?`,
-            body: `A new commit on ${branch} takes back what "${c.subject}" changed. The commits after it stay.${applies}`,
-            action: "Undo",
+            title: t("undoTitle", { commit: c.commit.slice(0, 7) }),
+            body: `${t("undoBody", { branch, subject: c.subject })}${applies}`,
+            action: t("undo"),
           }
         : {
-            title: `Bring ${branch} back to ${c.commit.slice(0, 7)}?`,
-            body: `Every file of ${branch} becomes as it was on ${when(c.date)}, in one new commit. The commits since stay in the history, so this can be undone too.${applies}`,
-            action: "Restore",
+            title: t("bringBackTitle", { branch, commit: c.commit.slice(0, 7) }),
+            body: `${t("bringBackBody", { branch, date: when(c.date) })}${applies}`,
+            action: common("restore"),
             destructive: true,
           },
     );
@@ -565,8 +580,8 @@ function CommitActions({ branch, commit: c, latest }: { branch: string; commit: 
     setBusy(true);
     try {
       const { commit } = await api<{ commit: string | null }>("POST", `/api/repository/${action}`, { branch, commit: c.commit });
-      if (commit === null) toast.info(action === "undo" ? "Nothing to undo: its changes are already gone." : `${branch} already is as it was then.`);
-      else toast.success(action === "undo" ? `Undone on ${branch}.` : `${branch} is back to ${c.commit.slice(0, 7)}.`);
+      if (commit === null) toast.info(action === "undo" ? t("nothingToUndo") : t("alreadyThen", { branch }));
+      else toast.success(action === "undo" ? t("undoneOn", { branch }) : t("backTo", { branch, commit: c.commit.slice(0, 7) }));
       // On the running branch every configuration page may have changed.
       void queryClient.invalidateQueries();
     } catch (e) {
@@ -578,11 +593,11 @@ function CommitActions({ branch, commit: c, latest }: { branch: string; commit: 
   return (
     <div className="flex flex-wrap gap-2 border-t pt-2">
       <Button size="sm" variant="outline" disabled={busy} onClick={() => run("undo")}>
-        <Undo2 /> Undo this commit
+        <Undo2 /> {t("undoCommit")}
       </Button>
       {!latest ? (
         <Button size="sm" variant="outline" disabled={busy} onClick={() => run("restore")}>
-          <RotateCcw /> Bring {branch} back to here
+          <RotateCcw /> {t("bringBackHere", { branch })}
         </Button>
       ) : null}
     </div>

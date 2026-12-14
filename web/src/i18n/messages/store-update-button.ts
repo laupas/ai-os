@@ -1,0 +1,31 @@
+import { defineMessages } from "@/i18n/i18n";
+
+/** English, the source. The other languages are in ./<language>/store-update-button.ts. */
+export const storeUpdateButtonMessages = defineMessages("store-update-button", {
+  keptConnector: "Who has it, whether it is on, its sign-in mode, its sign-ins and its variables stay as they are.",
+  keptAgent: "Who has it and whether it is on stay as they are; its prompt, model, tools, skills and connectors come from the template.",
+  keptSkill: "Agents granted it keep it.",
+  keptWorkflow: "Who may run it, whether it is on and whether agents start it unasked stay as they are; its steps come from the template.",
+  kindAgent: "agent",
+  kindSkill: "skill",
+  kindConnector: "connector",
+  kindTrigger: "trigger",
+  kindWorkflow: "workflow",
+  isNow: "{id} is {version} now.",
+  theTemplate: "the template",
+  theTemplateNamed: "the template {name}",
+  linked: "{id} is linked to the Store.",
+  linkBody: "{id} stays exactly as it is. It is recorded as{offered} of the {kind} {id} from {source}, so it shows where it came from and is offered that source's updates. If it was changed here, an update later replaces those changes.",
+  linkTitle: "Link {id} to the Store?",
+  link: "Link",
+  linking: "Linking…",
+  linkToStore: "Link to Store",
+  updateTo: "Update to {version}",
+  reinstall: "Reinstall",
+  updateTitle: "Update {id}?",
+  reinstallTitle: "Reinstall {id}?",
+  replaceBody: "This replaces {id} with {from} from {source}, and with it any change made to it here.",
+  codeConnector: "It is a code connector: its code is copied again from the source and runs on this server.",
+  runsProgram: "It starts a program from its source on this server.",
+  updating: "Updating…",
+});

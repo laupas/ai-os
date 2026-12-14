@@ -7,36 +7,45 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Hint, Input, Label } from "@/components/ui/input";
+import { useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { settingsClaudeMessages } from "@/i18n/messages/settings-claude";
 import { api, type ClaudeAuth, type ClaudeSettings, type SignInCheck } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { restartAiOs } from "@/lib/restart";
 import { cn } from "@/lib/utils";
 
-const CHOICES: { auth: ClaudeAuth; title: string; body: string; icon: typeof KeyRound; field: string; placeholder: string; hint: string }[] = [
+type ClaudeKey = keyof (typeof settingsClaudeMessages)["en"];
+
+// The texts are message keys, translated at render.
+const CHOICES: { auth: ClaudeAuth; title: ClaudeKey; body: ClaudeKey; icon: typeof KeyRound; field: ClaudeKey; placeholder: string; hint: ClaudeKey; pasteFirst: ClaudeKey }[] = [
   {
     auth: "subscription",
-    title: "Claude subscription",
-    body: "A Claude Code token from a Pro or Max plan. Turns count against that plan's limits.",
+    title: "subscriptionTitle",
+    body: "subscriptionBody",
     icon: Ticket,
-    field: "Claude Code token",
+    field: "subscriptionField",
     placeholder: "sk-ant-oat01-…",
-    hint: "Run claude setup-token on any computer with Claude Code and paste what it prints.",
+    hint: "subscriptionHint",
+    pasteFirst: "pasteFirstSubscription",
   },
   {
     auth: "api_key",
-    title: "Anthropic API key",
-    body: "Billed per use on the Anthropic Console. Recommended for a server.",
+    title: "apiKeyTitle",
+    body: "apiKeyBody",
     icon: KeyRound,
-    field: "API key",
+    field: "apiKeyField",
     placeholder: "sk-ant-api03-…",
-    hint: "Create one at console.anthropic.com under API keys.",
+    hint: "apiKeyHint",
+    pasteFirst: "pasteFirstApiKey",
   },
 ];
 
 function SourceBadge({ source }: { source: "variable" | "environment" | null }) {
-  if (source === "variable") return <Badge variant="success">set</Badge>;
-  if (source === "environment") return <Badge variant="warning">from the environment</Badge>;
-  return <Badge variant="destructive">not set</Badge>;
+  const t = useT(settingsClaudeMessages);
+  if (source === "variable") return <Badge variant="success">{t("sourceSet")}</Badge>;
+  if (source === "environment") return <Badge variant="warning">{t("sourceEnvironment")}</Badge>;
+  return <Badge variant="destructive">{t("sourceNotSet")}</Badge>;
 }
 
 export function ClaudePanel() {
@@ -57,6 +66,8 @@ function ClaudeForm({ data }: { data: ClaudeSettings }) {
   const [checked, setChecked] = useState<SignInCheck | null>(null);
   const queryClient = useQueryClient();
   const confirm = useConfirm();
+  const t = useT(settingsClaudeMessages);
+  const tc = useT(commonMessages);
   const choice = CHOICES.find((c) => c.auth === auth)!;
   const credential = data.credentials[auth];
   const changed = auth !== data.auth || value.trim() !== "";
@@ -84,7 +95,7 @@ function ClaudeForm({ data }: { data: ClaudeSettings }) {
       void queryClient.invalidateQueries({ queryKey: ["restart-needed"] });
       void queryClient.invalidateQueries({ queryKey: ["health"] });
       setValue("");
-      toast.success(state.auth !== state.running_auth ? "Saved. Restart ai-os to switch." : "Saved. The next turn uses it.");
+      toast.success(state.auth !== state.running_auth ? t("savedRestart") : t("savedNextTurn"));
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -92,7 +103,7 @@ function ClaudeForm({ data }: { data: ClaudeSettings }) {
     }
   };
   const restart = async () => {
-    if (!(await confirm({ title: "Restart ai-os?", body: "Running turns are stopped. The page reloads when it is back.", action: "Restart" })))
+    if (!(await confirm({ title: t("restartTitle"), body: t("restartBody"), action: t("restartAction") })))
       return;
     try {
       await restartAiOs();
@@ -105,7 +116,7 @@ function ClaudeForm({ data }: { data: ClaudeSettings }) {
     <Card className="max-w-3xl">
       <CardHeader>
         <CardTitle>Claude</CardTitle>
-        <CardDescription>How ai-os signs in to Claude. The token or key is stored encrypted and never shown again.</CardDescription>
+        <CardDescription>{t("description")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         <div role="radiogroup" className="grid gap-3 sm:grid-cols-2">
@@ -127,10 +138,10 @@ function ClaudeForm({ data }: { data: ClaudeSettings }) {
                 )}
               >
                 <span className="flex items-center gap-2 font-medium">
-                  <c.icon className="size-4" /> {c.title}
-                  {c.auth === data.running_auth ? <Badge variant="secondary">in use</Badge> : null}
+                  <c.icon className="size-4" /> {t(c.title)}
+                  {c.auth === data.running_auth ? <Badge variant="secondary">{t("inUse")}</Badge> : null}
                 </span>
-                <span className="text-sm text-muted-foreground">{c.body}</span>
+                <span className="text-sm text-muted-foreground">{t(c.body)}</span>
                 <span className="flex items-center gap-2 text-xs text-muted-foreground">
                   <code>{data.credentials[c.auth].variable}</code> <SourceBadge source={data.credentials[c.auth].source} />
                 </span>
@@ -140,13 +151,13 @@ function ClaudeForm({ data }: { data: ClaudeSettings }) {
         </div>
 
         <Label>
-          {choice.field}
+          {t(choice.field)}
           <Input
             type="password"
             autoComplete="off"
             spellCheck={false}
             className="font-mono"
-            placeholder={credential.source === "variable" ? "Set. Leave empty to keep it; paste to replace it." : choice.placeholder}
+            placeholder={credential.source === "variable" ? t("placeholderSet") : choice.placeholder}
             value={value}
             onChange={(e) => {
               setValue(e.target.value);
@@ -154,31 +165,29 @@ function ClaudeForm({ data }: { data: ClaudeSettings }) {
             }}
           />
           <Hint>
-            {choice.hint}
-            {credential.source === "environment"
-              ? ` Now taken from the process environment (.env); one saved here takes precedence.`
-              : null}
+            {t(choice.hint)}
+            {credential.source === "environment" ? ` ${t("fromEnvironment")}` : null}
           </Hint>
         </Label>
 
         <div className="flex flex-wrap items-center gap-3">
           <Button onClick={save} disabled={!changed || needsValue || saving}>
-            <Save /> Save
+            <Save /> {tc("save")}
           </Button>
           <Button
             variant="outline"
             onClick={check}
             disabled={nothingToCheck || checking}
-            title={value.trim() ? "Try the pasted value, without saving it" : "Try the stored one"}
+            title={value.trim() ? t("tryPasted") : t("tryStored")}
           >
-            {checking ? <Loader2 className="animate-spin" /> : <PlugZap />} Test
+            {checking ? <Loader2 className="animate-spin" /> : <PlugZap />} {t("test")}
           </Button>
-          {needsValue ? <Hint>Paste the {choice.field.toLowerCase()} first: none is set yet.</Hint> : null}
+          {needsValue ? <Hint>{t(choice.pasteFirst)}</Hint> : null}
           {data.auth !== data.running_auth ? (
             <>
-              <span className="text-sm">Saved as {CHOICES.find((c) => c.auth === data.auth)!.title}; applies after a restart.</span>
+              <span className="text-sm">{t("savedAs", { choice: t(CHOICES.find((c) => c.auth === data.auth)!.title) })}</span>
               <Button variant="outline" onClick={restart}>
-                <Power /> Restart now
+                <Power /> {t("restartNow")}
               </Button>
             </>
           ) : null}
@@ -194,9 +203,11 @@ function ClaudeForm({ data }: { data: ClaudeSettings }) {
             {checked.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <XCircle className="mt-0.5 size-4 shrink-0" />}
             <span>
               {checked.ok
-                ? `Works: Claude answered${checked.model ? ` (${checked.model})` : ""} in ${checked.seconds} s.`
-                : `Does not work: ${checked.error}`}
-              {checked.ok && value.trim() ? " Not saved yet." : null}
+                ? checked.model
+                  ? t("worksModel", { model: checked.model, seconds: checked.seconds })
+                  : t("works", { seconds: checked.seconds })
+                : t("doesNotWork", { error: checked.error })}
+              {checked.ok && value.trim() ? ` ${t("notSavedYet")}` : null}
             </span>
           </div>
         ) : null}

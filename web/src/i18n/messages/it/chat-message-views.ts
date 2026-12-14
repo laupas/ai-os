@@ -1,0 +1,16 @@
+import type { Translation } from "@/i18n/i18n";
+import type { chatMessageViewsMessages } from "@/i18n/messages/chat-message-views";
+
+export default {
+  imageAlt: "Immagine inviata con il messaggio",
+  image: "Immagine",
+  openInNewTab: "Apri in una nuova scheda",
+  download: "Scarica",
+  working: "Al lavoro…",
+  steps: {
+    one: "{count} passo",
+    other: "{count} passi",
+  },
+  stop: "Ferma",
+  asks: "ai-os chiede {context}",
+} satisfies Translation<typeof chatMessageViewsMessages>;

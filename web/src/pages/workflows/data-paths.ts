@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/i18n";
+import { workflowsDataPathsMessages } from "@/i18n/messages/workflows-data-paths";
 import type { WorkflowDoc, WorkflowSamples, WorkflowStep } from "@/lib/api";
 import { everyStep, kindOf } from "./steps";
 
@@ -16,9 +18,9 @@ const join = (base: string, key: string | number) =>
   typeof key === "number" ? `${base}[${key}]` : NAME.test(key) ? `${base}.${key}` : `${base}[${JSON.stringify(key)}]`;
 
 function preview(value: unknown): string {
-  if (value === null || value === undefined) return "empty";
+  if (value === null || value === undefined) return tr(workflowsDataPathsMessages)("empty");
   if (typeof value === "string") return value.length > 40 ? `"${value.slice(0, 40)}…"` : `"${value}"`;
-  if (Array.isArray(value)) return `list of ${value.length}`;
+  if (Array.isArray(value)) return tr(workflowsDataPathsMessages)("listOf", { count: value.length });
   if (typeof value === "object") return `{${Object.keys(value as object).slice(0, 4).join(", ")}}`;
   return String(value);
 }
@@ -42,7 +44,7 @@ function fromSchema(path: string, label: string, schema: Record<string, any> | u
   return {
     path,
     label,
-    preview: schema?.enum ? `one of ${schema.enum.join(", ")}` : undefined,
+    preview: schema?.enum ? tr(workflowsDataPathsMessages)("oneOf", { values: schema.enum.join(", ") }) : undefined,
     children: Object.entries(props).map(([k, v]) => fromSchema(join(path, k), k, v)),
   };
 }
@@ -64,7 +66,7 @@ export function dataFor(workflow: WorkflowDoc, samples: WorkflowSamples | undefi
     nodes.push(sample ? tree(base, step.id, sample.output) : fromSchema(base, step.id, step.output_schema));
   }
   for (const loop of loopsAround(workflow, current)) {
-    nodes.push({ path: loop.item ?? "item", label: `${loop.item ?? "item"} (each of ${loop.id})`, children: [] });
+    nodes.push({ path: loop.item ?? "item", label: tr(workflowsDataPathsMessages)("eachOf", { item: loop.item ?? "item", step: loop.id }), children: [] });
   }
   return nodes;
 }

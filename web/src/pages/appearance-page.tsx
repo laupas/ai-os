@@ -1,29 +1,37 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { Check, Monitor, Moon, Sun } from "lucide-react";
 import { Page, PageHeader } from "@/components/page";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useT } from "@/i18n/i18n";
+import { isLanguage, LANGUAGES, nativeName, SOURCE } from "@/i18n/languages";
+import { appearancePageMessages } from "@/i18n/messages/appearance-page";
+import { saveMyLanguage } from "@/lib/language";
 import { THEMES, useAccent, useTheme, type Theme } from "@/lib/theme";
+import { useMe } from "@/lib/use-me";
 import { cn } from "@/lib/utils";
 
-const MODES: { value: Theme; label: string; icon: typeof Sun }[] = [
-  { value: "system", label: "Like the device", icon: Monitor },
-  { value: "light", label: "Light", icon: Sun },
-  { value: "dark", label: "Dark", icon: Moon },
+const MODES: { value: Theme; label: "modeSystem" | "modeLight" | "modeDark"; icon: typeof Sun }[] = [
+  { value: "system", label: "modeSystem", icon: Monitor },
+  { value: "light", label: "modeLight", icon: Sun },
+  { value: "dark", label: "modeDark", icon: Moon },
 ];
 
-/** How the console looks: light or dark, and the colour theme. Open to everyone,
- * kept with their account (see lib/theme.ts). */
+/** How the console looks: light or dark, and the colour theme; and the language. Open
+ * to everyone, kept with their account (see lib/theme.ts and lib/language.ts). */
 export function AppearancePage() {
+  const t = useT(appearancePageMessages);
   const [mode, setMode] = useTheme();
   const [accent, setAccent] = useAccent();
   return (
     <Page className="max-w-3xl">
-      <PageHeader title="Appearance" description="Kept with your account: the same in every browser you sign in from." />
+      <PageHeader title={t("title")} description={t("description")} />
+      <LanguageCard />
       <Card>
         <CardHeader>
-          <CardTitle>Mode</CardTitle>
+          <CardTitle>{t("mode")}</CardTitle>
         </CardHeader>
         <CardContent>
-          <div role="radiogroup" aria-label="Mode" className="grid grid-cols-3 gap-2">
+          <div role="radiogroup" aria-label={t("mode")} className="grid grid-cols-3 gap-2">
             {MODES.map(({ value, label, icon: Icon }) => (
               <button
                 key={value}
@@ -36,7 +44,7 @@ export function AppearancePage() {
                 )}
               >
                 <Icon className="size-5" />
-                {label}
+                {t(label)}
               </button>
             ))}
           </div>
@@ -44,11 +52,11 @@ export function AppearancePage() {
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>Colour</CardTitle>
-          <CardDescription>The accent of buttons, switches and the page you are on. Everything else stays neutral.</CardDescription>
+          <CardTitle>{t("colour")}</CardTitle>
+          <CardDescription>{t("colourDescription")}</CardDescription>
         </CardHeader>
         <CardContent>
-          <div role="radiogroup" aria-label="Colour" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div role="radiogroup" aria-label={t("colour")} className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {THEMES.map(({ id, label }) => (
               // The theme's own class: inside this button, the colours are that theme's.
               <button
@@ -77,8 +85,55 @@ export function AppearancePage() {
   );
 }
 
+/** The caller's own language, or the installation's. Each language is named in
+ * itself, as someone who does not read the current one would look for it. */
+function LanguageCard() {
+  const t = useT(appearancePageMessages);
+  const me = useMe();
+  const queryClient = useQueryClient();
+  const own = me.data?.own_language ?? null;
+  const fallback = isLanguage(me.data?.default_language) ? me.data.default_language : SOURCE;
+  const choose = async (next: string | null) => {
+    if (next !== null && !isLanguage(next)) return;
+    if (await saveMyLanguage(next, fallback)) await queryClient.invalidateQueries({ queryKey: ["me"] });
+  };
+  const options: { value: string | null; label: string }[] = [
+    { value: null, label: t("followDefault", { language: nativeName(fallback) }) },
+    ...LANGUAGES.map((l) => ({ value: l.code, label: l.label })),
+  ];
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("language")}</CardTitle>
+        <CardDescription>{t("languageDescription")}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div role="radiogroup" aria-label={t("language")} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {options.map(({ value, label }) => (
+            <button
+              key={value ?? "default"}
+              role="radio"
+              lang={value ?? undefined}
+              aria-checked={own === value}
+              onClick={() => void choose(value)}
+              className={cn(
+                "flex min-h-12 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-sm font-medium transition-colors hover:bg-accent/50",
+                own === value && "border-primary bg-primary/5 text-primary ring-2 ring-primary/30",
+              )}
+            >
+              <span>{label}</span>
+              {own === value ? <Check className="size-4 shrink-0" /> : null}
+            </button>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 /** A tiny console: the sidebar with the current page, a message, a switch and a button. */
 function Preview() {
+  const t = useT(appearancePageMessages);
   return (
     <span aria-hidden="true" className="flex h-20 overflow-hidden rounded-lg border bg-background">
       <span className="flex w-9 flex-col gap-1 border-r bg-muted/50 p-1.5">
@@ -94,7 +149,7 @@ function Preview() {
           <span className="flex h-3 w-5 items-center justify-end rounded-full bg-primary px-0.5">
             <span className="size-2 rounded-full bg-primary-foreground" />
           </span>
-          <span className="rounded-md bg-primary px-1.5 text-[9px] leading-4 font-medium text-primary-foreground">Save</span>
+          <span className="rounded-md bg-primary px-1.5 text-[9px] leading-4 font-medium text-primary-foreground">{t("previewSave")}</span>
         </span>
       </span>
     </span>

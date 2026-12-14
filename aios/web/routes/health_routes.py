@@ -77,13 +77,20 @@ class HealthRoutes(WebRoutes):
                 "chat": "web" in self._channels.names(),
                 "version": self._build.describe(),
                 "ai_notice": self._ai_notice(),
+                # The console's language: their own, else the installation's.
+                "language": caller.user.language or self._current().language,
+                "own_language": caller.user.language,
+                "default_language": self._current().language,
             }
         )
 
     def _ai_notice(self) -> str | None:
         """The chat's AI notice, None when off; aios.yaml as it is now."""
-        config = self._live.current() if self._live else self._config
-        return config.ai_notice.chat_line()
+        return self._current().ai_notice.chat_line()
+
+    def _current(self) -> AppConfig:
+        """aios.yaml as it is now."""
+        return self._live.current() if self._live else self._config
 
     async def _health(self, request: web.Request) -> web.Response:
         WebAuth.caller(request, Permission.VIEW_LOGS)

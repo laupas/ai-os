@@ -8,6 +8,8 @@ import { SaveBar } from "@/components/save-bar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/input";
+import { tr, useT } from "@/i18n/i18n";
+import { settingsPageMessages } from "@/i18n/messages/settings-page";
 import { api, type Settings } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { restartAiOs } from "@/lib/restart";
@@ -29,11 +31,26 @@ import { AiosUpdatesCard } from "@/components/aios-updates-card";
 import { CleanupCard } from "@/components/cleanup-card";
 
 // The sections, by group. The ids are the addresses (#/settings/git), so old links keep working.
+// Labels are getters, read at render, so they follow the console language.
+type SettingsPageKey = keyof (typeof settingsPageMessages)["en"];
+const label = (key: SettingsPageKey) => tr(settingsPageMessages)(key);
+const item = (id: SettingsPageKey) => ({
+  id: id as string,
+  get label() {
+    return label(id);
+  },
+});
+const group = (key: SettingsPageKey, items: { id: string; label: string }[]) => ({
+  get group() {
+    return label(key);
+  },
+  items,
+});
 export const SECTIONS = [
-  { group: "AI", items: [{ id: "claude", label: "Claude" }, { id: "agents", label: "Agents" }, { id: "permissions", label: "Permissions" }, { id: "runners", label: "Runners" }] },
-  { group: "Access", items: [{ id: "login", label: "Login" }, { id: "users", label: "Users" }, { id: "groups", label: "Groups" }, { id: "teams", label: "Teams" }, { id: "security", label: "Security" }] },
-  { group: "System", items: [{ id: "general", label: "General" }, { id: "channels", label: "Channels" }, { id: "voice", label: "Voice" }, { id: "files", label: "Files" }, { id: "backup", label: "Backup" }, { id: "cleanup", label: "Data cleanup" }, { id: "updates", label: "Updates" }] },
-  { group: "Configuration", items: [{ id: "repository", label: "Repository" }, { id: "git", label: "Branches" }, { id: "config", label: "aios.yaml" }] },
+  group("groupAi", [item("claude"), item("agents"), item("permissions"), item("runners")]),
+  group("groupAccess", [item("login"), item("users"), item("groups"), item("teams"), item("security")]),
+  group("groupSystem", [item("general"), item("channels"), item("voice"), item("files"), item("backup"), item("cleanup"), item("updates")]),
+  group("groupConfiguration", [item("repository"), item("git"), { id: "config", label: "aios.yaml" }]),
 ];
 const ALL = SECTIONS.flatMap((g) => g.items);
 /** Sections that were merged into another; their old links land there. */
@@ -46,10 +63,11 @@ const editor = "font-mono text-xs md:text-xs";
 export function SettingsPage({ tab }: { tab?: string }) {
   const { data, isLoading, error } = useQuery({ queryKey: ["settings"], queryFn: () => api<Settings>("GET", "/api/settings") });
   const confirm = useConfirm();
+  const t = useT(settingsPageMessages);
   if (isLoading) return <Loading />;
   if (error || !data) return <ErrorBox error={error} />;
   const restart = async () => {
-    if (!(await confirm({ title: "Restart ai-os?", body: "Running turns are stopped. The page reloads when it is back.", action: "Restart" })))
+    if (!(await confirm({ title: t("restartTitle"), body: t("restartBody"), action: t("restartAction") })))
       return;
     try {
       await restartAiOs();
@@ -84,10 +102,10 @@ export function SettingsPage({ tab }: { tab?: string }) {
     <Page className="max-w-6xl">
       <div className={cn(chosen && "max-md:hidden")}>
         <PageHeader
-          title="Settings"
+          title={t("title")}
           actions={
             <Button variant="outline" onClick={restart}>
-              <Power /> Restart ai-os
+              <Power /> {t("restartAiOs")}
             </Button>
           }
         />
@@ -95,7 +113,7 @@ export function SettingsPage({ tab }: { tab?: string }) {
       {chosen ? (
         <div className="-ml-2 flex items-center gap-1 md:hidden">
           <Button variant="ghost" size="icon" asChild>
-            <a href={href("settings")} aria-label="All settings">
+            <a href={href("settings")} aria-label={t("allSettings")}>
               <ArrowLeft />
             </a>
           </Button>
@@ -112,8 +130,9 @@ export function SettingsPage({ tab }: { tab?: string }) {
 
 /** Grouped rows to tap on a phone; on a wider screen a list of links beside the section. */
 function SectionNav({ current, className }: { current: string; className?: string }) {
+  const t = useT(settingsPageMessages);
   return (
-    <nav aria-label="Settings sections" className={cn("space-y-5 md:space-y-4", className)}>
+    <nav aria-label={t("sectionsNav")} className={cn("space-y-5 md:space-y-4", className)}>
       {SECTIONS.map(({ group, items }) => (
         <div key={group}>
           <div className="px-1 pb-1.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase md:px-3 md:pb-1 md:text-[11px]">{group}</div>
@@ -140,12 +159,14 @@ function SectionNav({ current, className }: { current: string; className?: strin
 }
 
 function savedMessage(inRepository: boolean) {
-  return inRepository ? "Saved and committed. Restart ai-os to apply it." : "Saved. Restart ai-os to apply it.";
+  const t = tr(settingsPageMessages);
+  return inRepository ? t("savedCommitted") : t("savedRestart");
 }
 
 function ConfigEditor({ text: initial, schema, inRepository }: { text: string; schema: Record<string, any>; inRepository: boolean }) {
   const [text, setText] = useState(initial);
   const queryClient = useQueryClient();
+  const t = useT(settingsPageMessages);
   const save = async () => {
     try {
       await api("PUT", "/api/settings/config", { text });
@@ -159,7 +180,7 @@ function ConfigEditor({ text: initial, schema, inRepository }: { text: string; s
   const insert = async (path: string[], value: unknown) => {
     try {
       const result = await api<{ text: string }>("POST", "/api/settings/config-insert", { text, path, value });
-      if (result.text === text) toast.info(`${path.join(".")} is in the file already.`);
+      if (result.text === text) toast.info(t("alreadyInFile", { path: path.join(".") }));
       setText(result.text);
     } catch (e) {
       toast.error((e as Error).message);
@@ -173,9 +194,7 @@ function ConfigEditor({ text: initial, schema, inRepository }: { text: string; s
         <div>
           <CardTitle>aios.yaml</CardTitle>
           <CardDescription>
-            {inRepository
-              ? "In the configuration repository: every save is a commit, with History and branches like the rest. Checked before it is saved; applies at once, except channels, web and owner, which need a restart."
-              : "Checked before it is saved; applies at once, except channels, web and owner, which need a restart."}
+            {inRepository ? t("configInRepository") : t("configChecked")}
           </CardDescription>
         </div>
       </CardHeader>

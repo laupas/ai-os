@@ -1,6 +1,9 @@
 import { Loader2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { saveBarMessages } from "@/i18n/messages/save-bar";
 import { useUnsaved } from "@/lib/router";
 
 /** The foot of an editing page, pinned to the bottom of the screen however long the
@@ -9,7 +12,7 @@ import { useUnsaved } from "@/lib/router";
 export function SaveBar({
   dirty,
   busy,
-  label = "Save",
+  label,
   onSave,
   onDiscard,
   note,
@@ -26,6 +29,8 @@ export function SaveBar({
   /** More actions, before the status: Delete, History. */
   children?: ReactNode;
 }) {
+  const t = useT(saveBarMessages);
+  const common = useT(commonMessages);
   useUnsaved(dirty);
   return (
     // The negative margins reach the edges and the bottom of the Page's padding.
@@ -34,7 +39,7 @@ export function SaveBar({
       <span className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
         {dirty ? (
           <>
-            <span className="size-2 rounded-full bg-warning" /> Unsaved changes
+            <span className="size-2 rounded-full bg-warning" /> {t("unsaved")}
           </>
         ) : (
           note
@@ -42,11 +47,11 @@ export function SaveBar({
       </span>
       {dirty && onDiscard ? (
         <Button type="button" variant="ghost" onClick={onDiscard}>
-          Discard
+          {t("discard")}
         </Button>
       ) : null}
       <Button type={onSave ? "button" : "submit"} onClick={onSave} disabled={!dirty || busy}>
-        {busy ? <Loader2 className="animate-spin" /> : null} {label}
+        {busy ? <Loader2 className="animate-spin" /> : null} {label ?? common("save")}
       </Button>
     </div>
   );

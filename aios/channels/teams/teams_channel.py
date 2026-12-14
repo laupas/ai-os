@@ -8,6 +8,8 @@ from aios.channels.authored_sender import AuthoredSender
 from aios.channels.image_downloader import ImageDownloader
 from aios.channels.message_channel import MessageChannel
 from aios.channels.message_chunker import MessageChunker
+from aios.channels.phrase import Phrase
+from aios.channels.phrases import Phrases
 from aios.channels.teams.teams_activity_reader import TeamsActivityReader
 from aios.channels.teams.teams_bot import TeamsBot
 from aios.channels.teams.teams_cards import STOP, TeamsCards
@@ -32,8 +34,6 @@ NEW_STARTED = "Started a new conversation."
 NEW_IN_THREADS = (
     "Write at the top of the chat to start a new conversation: each one gets its own thread."
 )
-NO_VOICE = "I could not listen to that voice note."
-NO_VOICE_RIGHT = "Voice notes are not switched on for you; please type instead."
 CANNOT_ANSWER = "You can't answer this one: it is no longer pending, or you may not approve it."
 
 
@@ -211,7 +211,10 @@ class TeamsChannel(
         if self._voice_notes.audio_in(message) is not None:
             if not self._voice_notes.allowed(message):
                 if not message.text and self._voice_notes.may_be_told(message):
-                    await self.send(message.binding, NO_VOICE_RIGHT)
+                    await self.send(
+                        message.binding,
+                        Phrases.text(Phrase.NO_VOICE_RIGHT, self._voice_notes.language(message)),
+                    )
             else:
                 message = await self._listen(message)
         if self._images is not None and self._images.images_in(message):
@@ -229,7 +232,10 @@ class TeamsChannel(
         if transcript:
             await self.send(message.binding, f"🎙️ {transcript}")
         elif not message.text:
-            await self.send(message.binding, NO_VOICE)
+            await self.send(
+                message.binding,
+                Phrases.text(Phrase.NO_VOICE, self._voice_notes.language(message)),
+            )
         return message
 
     def _remember_service_url(self, activity: dict[str, Any]) -> None:

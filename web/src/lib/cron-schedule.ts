@@ -3,6 +3,9 @@
  * offers are parsed; anything else stays a custom line, shown as written.
  */
 
+import { locale, tr } from "@/i18n/i18n";
+import { cronScheduleMessages } from "@/i18n/messages/cron-schedule";
+
 export type Frequency = "daily" | "hourly" | "minutes" | "monthly" | "custom";
 
 export interface Schedule {
@@ -26,8 +29,17 @@ export interface Schedule {
 
 export const ALL_DAYS = [1, 2, 3, 4, 5, 6, 0];
 export const WEEKDAYS = [1, 2, 3, 4, 5];
-export const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const DAY_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** A weekday's name in the console's language, 0 = Sunday (7 January 2024 was one). */
+function dayName(day: number, weekday: "short" | "long"): string {
+  return new Intl.DateTimeFormat(locale(), { weekday, timeZone: "UTC" }).format(new Date(Date.UTC(2024, 0, 7 + day)));
+}
+
+/** "Mon", "Tue" … in the console's language, read when shown: `DAY_SHORT[d]`. */
+export const DAY_SHORT: Readonly<Record<number, string>> = Object.defineProperties(
+  {},
+  Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, { get: () => dayName(d, "short"), enumerable: true }])),
+);
 export const MINUTE_STEPS = [5, 10, 15, 20, 30];
 
 export const defaultSchedule = (): Schedule => ({
@@ -142,12 +154,13 @@ export function buildCron(s: Schedule): string {
 }
 
 function describeDays(days: number[]): string {
+  const t = tr(cronScheduleMessages);
   const set = new Set(days);
-  if (set.size === 7 || set.size === 0) return "every day";
-  if (set.size === 5 && WEEKDAYS.every((d) => set.has(d))) return "on weekdays";
-  if (set.size === 2 && set.has(0) && set.has(6)) return "on weekends";
-  if (set.size === 1) return `on ${DAY_LONG[[...set][0]]}s`;
-  return `on ${ALL_DAYS.filter((d) => set.has(d)).map((d) => DAY_SHORT[d]).join(", ")}`;
+  if (set.size === 7 || set.size === 0) return t("everyDay");
+  if (set.size === 5 && WEEKDAYS.every((d) => set.has(d))) return t("weekdays");
+  if (set.size === 2 && set.has(0) && set.has(6)) return t("weekends");
+  if (set.size === 1) return t("onDay", { day: dayName([...set][0], "long") });
+  return t("onDays", { days: ALL_DAYS.filter((d) => set.has(d)).map((d) => DAY_SHORT[d]).join(", ") });
 }
 
 const ordinal = (n: number) => {
@@ -156,22 +169,24 @@ const ordinal = (n: number) => {
 };
 
 const hourRange = (from: number, to: number) =>
-  from === 0 && to === 23 ? "" : ` between ${pad(from)}:00 and ${pad(to)}:59`;
+  from === 0 && to === 23 ? "" : tr(cronScheduleMessages)("range", { from: pad(from), to: pad(to) });
+
+const capitalise = (text: string) => `${text.charAt(0).toLocaleUpperCase(locale())}${text.slice(1)}`;
 
 /** A cron line in words; the line itself when it is not a shape the form makes. */
 export function describeCron(line: string): string {
+  const t = tr(cronScheduleMessages);
   const s = parseCron(line);
   switch (s.frequency) {
-    case "daily": {
-      const days = describeDays(s.days);
-      return `${days[0].toUpperCase()}${days.slice(1)} at ${s.time}`;
-    }
+    case "daily":
+      return capitalise(t("daily", { days: describeDays(s.days), time: s.time }));
     case "hourly":
-      return `Every hour at :${pad(s.minute)}${hourRange(s.fromHour, s.toHour)}, ${describeDays(s.days)}`;
+      return t("hourly", { minute: pad(s.minute), range: hourRange(s.fromHour, s.toHour), days: describeDays(s.days) });
     case "minutes":
-      return `Every ${s.every === 1 ? "minute" : `${s.every} minutes`}${hourRange(s.fromHour, s.toHour)}, ${describeDays(s.days)}`;
+      return t("minutes", { count: s.every, range: hourRange(s.fromHour, s.toHour), days: describeDays(s.days) });
     case "monthly":
-      return `Monthly on the ${ordinal(s.dayOfMonth)} at ${s.time}`;
+      // English says "the 1st"; the other languages take the plain number.
+      return t("monthly", { count: s.dayOfMonth, ordinal: ordinal(s.dayOfMonth), time: s.time });
     case "custom":
       return line;
   }

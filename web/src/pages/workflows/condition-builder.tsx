@@ -2,10 +2,13 @@ import { Code2, ListChecks, Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Hint, Input, NativeSelect } from "@/components/ui/input";
+import { useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { workflowsConditionBuilderMessages } from "@/i18n/messages/workflows-condition-builder";
 import type { WorkflowDoc, WorkflowSamples } from "@/lib/api";
 import { allPaths, choicesAt, type DataNode } from "./data-paths";
 import { TemplateField } from "./data-field";
-import { fromExpression, OPERATORS, toExpression, type Condition, type Operator, type Row } from "./conditions";
+import { fromExpression, OPERATORS, operatorLabel, toExpression, type Condition, type Operator, type Row } from "./conditions";
 
 /** The example value at a path, to suggest as what to compare with. */
 function exampleAt(samples: WorkflowSamples | undefined, path: string): string | null {
@@ -37,6 +40,8 @@ export function ConditionBuilder({
   workflow: WorkflowDoc;
   samples: WorkflowSamples | undefined;
 }) {
+  const t = useT(workflowsConditionBuilderMessages);
+  const tc = useT(commonMessages);
   // The rows as being edited: a half-typed value is no expression yet.
   const [local, setLocal] = useState<Condition | null>(() => fromExpression(value));
   const [raw, setRaw] = useState(local === null);
@@ -53,7 +58,7 @@ export function ConditionBuilder({
       <div className="space-y-2">
         <TemplateField value={value} onChange={onChange} nodes={nodes} expression className="font-mono" placeholder="steps.check.output == 'yes'" />
         <div className="flex items-center gap-2">
-          <Hint className="flex-1">An expression; true runs then, false runs else.</Hint>
+          <Hint className="flex-1">{t("expressionHint")}</Hint>
           <Button
             type="button"
             size="sm"
@@ -65,7 +70,7 @@ export function ConditionBuilder({
               setRaw(false);
             }}
           >
-            <ListChecks /> Builder
+            <ListChecks /> {t("builder")}
           </Button>
         </div>
       </div>
@@ -92,23 +97,23 @@ export function ConditionBuilder({
           <div key={i} className="space-y-1.5 rounded-md border p-2">
             {i > 0 ? (
               <NativeSelect className="h-7 w-20 text-xs" value={condition.join} onChange={(e) => update({ ...condition, join: e.target.value as "and" | "or" })}>
-                <option value="and">and</option>
-                <option value="or">or</option>
+                <option value="and">{t("and")}</option>
+                <option value="or">{t("or")}</option>
               </NativeSelect>
             ) : null}
-            <Input list={listId} className="font-mono text-xs" value={row.left} onChange={(e) => setRow(i, { left: e.target.value })} placeholder="pick a value, e.g. steps.agent.output" />
+            <Input list={listId} className="font-mono text-xs" value={row.left} onChange={(e) => setRow(i, { left: e.target.value })} placeholder={t("leftPlaceholder")} />
             <div className="flex gap-2">
               <NativeSelect className="w-36" value={row.op} onChange={(e) => setRow(i, { op: e.target.value as Operator })}>
                 {OPERATORS.map((o) => (
                   <option key={o.value} value={o.value}>
-                    {o.label}
+                    {operatorLabel(o.value)}
                   </option>
                 ))}
               </NativeSelect>
               {needsValue ? (
                 choices ? (
                   <NativeSelect className="flex-1" value={row.right} onChange={(e) => setRow(i, { right: e.target.value })}>
-                    <option value="">choose…</option>
+                    <option value="">{t("choose")}</option>
                     {choices.map((c) => (
                       <option key={c} value={c}>
                         {c}
@@ -116,26 +121,26 @@ export function ConditionBuilder({
                     ))}
                   </NativeSelect>
                 ) : (
-                  <Input className="flex-1" value={row.right} onChange={(e) => setRow(i, { right: e.target.value })} placeholder={example ?? "value"} />
+                  <Input className="flex-1" value={row.right} onChange={(e) => setRow(i, { right: e.target.value })} placeholder={example ?? t("value")} />
                 )
               ) : null}
               {condition.rows.length > 1 ? (
-                <Button type="button" size="icon" variant="ghost" aria-label="Remove" onClick={() => update({ ...condition, rows: condition.rows.filter((_, j) => j !== i) })}>
+                <Button type="button" size="icon" variant="ghost" aria-label={tc("remove")} onClick={() => update({ ...condition, rows: condition.rows.filter((_, j) => j !== i) })}>
                   <Trash2 />
                 </Button>
               ) : null}
             </div>
-            {example !== null && !choices ? <Hint>Example: {example}</Hint> : null}
+            {example !== null && !choices ? <Hint>{t("example", { example })}</Hint> : null}
           </div>
         );
       })}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" variant="outline" onClick={() => update({ ...condition, rows: [...condition.rows, { left: "", op: "eq", right: "" }] })}>
-          <Plus /> Condition
+          <Plus /> {t("condition")}
         </Button>
         <span className="flex-1" />
         <Button type="button" size="sm" variant="ghost" onClick={() => setRaw(true)}>
-          <Code2 /> Expression
+          <Code2 /> {t("expression")}
         </Button>
       </div>
       <code className="block break-all rounded bg-muted px-2 py-1 text-[11px] text-muted-foreground">{value || "true"}</code>

@@ -70,6 +70,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         groups=storage.groups,
         owner=app_config.provided.owner,
         ids=common.ids,
+        language=config.language,
     )
     variables = providers.Container(
         VariablesContainer,
@@ -156,6 +157,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
     tools = providers.Container(
         ToolsContainer,
         users=storage.users,
+        languages=users.user_language,
         teams=storage.teams,
         authorizer=users.authorizer,
         senders=channels.senders,
@@ -231,6 +233,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
     )
     engine = providers.Container(
         EngineContainer,
+        languages=users.user_language,
         agent_config=config.agent,
         repo_dir=config.settings.provided.repo_dir,
         timezone=config.timezone,
@@ -303,6 +306,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         approvals=approvals.service,
         observers=providers.List(channels.web_hub),
         images=conversations.images,
+        languages=users.user_language,
     )
     workflows = providers.Container(
         WorkflowsContainer,

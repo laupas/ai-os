@@ -17,6 +17,7 @@ from aios.web.web_routes import WebRoutes
 
 EDITABLE = [
     "timezone",
+    "language",
     "triggers",
     "agent",
     "approval",

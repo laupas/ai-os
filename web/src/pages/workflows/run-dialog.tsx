@@ -5,6 +5,9 @@ import { toast } from "sonner";
 import { prune, SettingsFields } from "@/components/schema-form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { tr, useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { workflowsRunDialogMessages } from "@/i18n/messages/workflows-run-dialog";
 import { api, type WorkflowRunSummary } from "@/lib/api";
 import { go } from "@/lib/router";
 
@@ -21,13 +24,15 @@ export function RunDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const t = useT(workflowsRunDialogMessages);
+  const tc = useT(commonMessages);
   const [values, setValues] = useState<Record<string, unknown>>({});
   const start = useMutation({
     mutationFn: () =>
       api<{ run: WorkflowRunSummary }>("POST", `/api/workflows/${encodeURIComponent(workflow)}/runs`, { inputs: prune(values) }),
     onSuccess: ({ run }) => {
       onOpenChange(false);
-      toast.success("Started.");
+      toast.success(tr(workflowsRunDialogMessages)("started"));
       go("workflows", workflow, run.id);
     },
     onError: (e) => toast.error(e.message),
@@ -36,8 +41,8 @@ export function RunDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogTitle>Run {workflow}</DialogTitle>
-        <DialogDescription>It runs as you, with your rights; questions reach you on your chat channels.</DialogDescription>
+        <DialogTitle>{t("title", { workflow })}</DialogTitle>
+        <DialogDescription>{t("description")}</DialogDescription>
         <form
           className="space-y-4"
           onSubmit={(e) => {
@@ -45,13 +50,13 @@ export function RunDialog({
             start.mutate();
           }}
         >
-          {fields ? <SettingsFields schema={inputs} values={values} onChange={setValues} /> : <p className="text-sm text-muted-foreground">It takes no inputs.</p>}
+          {fields ? <SettingsFields schema={inputs} values={values} onChange={setValues} /> : <p className="text-sm text-muted-foreground">{t("noInputs")}</p>}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
+              {tc("cancel")}
             </Button>
             <Button type="submit" disabled={start.isPending}>
-              <Play /> Run
+              <Play /> {t("run")}
             </Button>
           </div>
         </form>

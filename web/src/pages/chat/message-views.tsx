@@ -5,6 +5,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { api, type ArtifactRef, type ImageRef, type Message } from "@/lib/api";
+import { useT } from "@/i18n/i18n";
+import { chatMessageViewsMessages } from "@/i18n/messages/chat-message-views";
+import { commonMessages } from "@/i18n/messages/common";
 import { cn, when } from "@/lib/utils";
 import { Markdown } from "./markdown";
 
@@ -23,6 +26,7 @@ function MessageImages({ images }: { images: ImageRef[] }) {
 }
 
 function MessageImage({ image }: { image: ImageRef }) {
+  const t = useT(chatMessageViewsMessages);
   const source = useContext(ImageSource);
   const [open, setOpen] = useState(false);
   const { data: url } = useQuery({
@@ -38,12 +42,12 @@ function MessageImage({ image }: { image: ImageRef }) {
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className="cursor-zoom-in">
-        <img src={url} alt="Image sent with the message" className={cn(box, "object-contain")} style={ratio} />
+        <img src={url} alt={t("imageAlt")} className={cn(box, "object-contain")} style={ratio} />
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-[min(64rem,calc(100%-2rem))] p-2 sm:max-w-[min(64rem,calc(100%-2rem))] sm:p-2">
-          <DialogTitle className="sr-only">Image</DialogTitle>
-          <img src={url} alt="Image sent with the message" className="max-h-[80dvh] w-full rounded-lg object-contain" />
+          <DialogTitle className="sr-only">{t("image")}</DialogTitle>
+          <img src={url} alt={t("imageAlt")} className="max-h-[80dvh] w-full rounded-lg object-contain" />
         </DialogContent>
       </Dialog>
     </>
@@ -91,6 +95,7 @@ export function MessageView({ message }: { message: Message }) {
 /** A page or text an agent made. A page runs in a sandbox of its own origin (the
  * server's policy says so too), so it cannot reach the console or its session. */
 export function ArtifactCard({ artifact }: { artifact: ArtifactRef }) {
+  const t = useT(chatMessageViewsMessages);
   const [open, setOpen] = useState(true);
   const src = `/api/artifacts/${encodeURIComponent(artifact.id)}`;
   return (
@@ -102,12 +107,12 @@ export function ArtifactCard({ artifact }: { artifact: ArtifactRef }) {
           <span className="shrink-0 text-[11px] uppercase text-muted-foreground">{artifact.format === "html" ? "HTML" : "Markdown"}</span>
           <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open ? "" : "-rotate-90")} />
         </button>
-        <Button asChild size="icon-sm" variant="ghost" title="Open in a new tab">
+        <Button asChild size="icon-sm" variant="ghost" title={t("openInNewTab")}>
           <a href={src} target="_blank" rel="noopener noreferrer">
             <ExternalLink />
           </a>
         </Button>
-        <Button asChild size="icon-sm" variant="ghost" title="Download">
+        <Button asChild size="icon-sm" variant="ghost" title={t("download")}>
           <a href={`${src}?download=1`} download>
             <Download />
           </a>
@@ -157,16 +162,16 @@ export function StreamingView({ text }: { text: string }) {
 
 /** The steps of one turn, like Slack's status message: live while it runs, then kept. */
 export function ActivityCard({ steps, running, onStop }: { steps: string[]; running: boolean; onStop?: () => void }) {
+  const t = useT(chatMessageViewsMessages);
+  const common = useT(commonMessages);
   const [open, setOpen] = useState(running);
   const expanded = running || open;
   return (
     <div className={cn("w-fit max-w-full rounded-xl border text-sm", running ? "border-warning/60 bg-warning/5" : "bg-muted/40")}>
       <button className="flex w-full items-center gap-2 px-3 py-2 text-left" onClick={() => setOpen(!open)} disabled={running}>
         {running ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4 text-success" />}
-        <span className="font-medium">{running ? "Working…" : "Done"}</span>
-        <span className="text-xs text-muted-foreground">
-          {steps.length} step{steps.length === 1 ? "" : "s"}
-        </span>
+        <span className="font-medium">{running ? t("working") : common("done")}</span>
+        <span className="text-xs text-muted-foreground">{t("steps", { count: steps.length })}</span>
       </button>
       {expanded ? (
         <ul className="space-y-1 px-3 pb-2.5 pl-9 text-muted-foreground">
@@ -180,7 +185,7 @@ export function ActivityCard({ steps, running, onStop }: { steps: string[]; runn
       {running && onStop ? (
         <div className="px-3 pb-3">
           <Button size="sm" variant="outline" onClick={onStop}>
-            <Square className="size-3" /> Stop
+            <Square className="size-3" /> {t("stop")}
           </Button>
         </div>
       ) : null}
@@ -207,6 +212,7 @@ export function AskCard({
   /** Sends the answer; the console's approvals API unless an embedded chat has its own. */
   send?: (option: string) => Promise<unknown>;
 }) {
+  const t = useT(chatMessageViewsMessages);
   const [tapped, setAnswered] = useState<string | null>(null);
   const answered = answeredElsewhere ?? tapped;
   const answer = async (option: string) => {
@@ -221,7 +227,7 @@ export function AskCard({
   return (
     <div className="rounded-xl border border-warning/60 bg-warning/5 p-3">
       <div className="mb-1 flex items-center gap-2 text-xs font-medium text-muted-foreground">
-        <ShieldQuestion className="size-4" /> ai-os asks {context}
+        <ShieldQuestion className="size-4" /> {t.rich("asks", { context: context ?? null })}
       </div>
       <Markdown text={question} />
       <div className="mt-3 flex flex-wrap gap-2">

@@ -11,15 +11,18 @@ import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/inpu
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { api, type HostAccess, type Load, type RunnerInvitation, type RunnerRow, type RunnersData } from "@/lib/api";
+import { useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { settingsRunnersMessages } from "@/i18n/messages/settings-runners";
 import { useConfirm } from "@/lib/confirm";
 import { cn } from "@/lib/utils";
 import { ServerTurnsForm } from "./settings-sections";
 
-const ACCESS: Record<HostAccess, string> = {
-  sandbox: "sandbox: only the run's own folder, Bash in the sandbox",
-  files: "files: also the shared folders below, Bash in the sandbox",
-  shell: "shell: Bash on the computer, files only in the shared folders",
-  full: "full: everything the runner's user may do",
+const ACCESS: Record<HostAccess, "accessSandbox" | "accessFiles" | "accessShell" | "accessFull"> = {
+  sandbox: "accessSandbox",
+  files: "accessFiles",
+  shell: "accessShell",
+  full: "accessFull",
 };
 
 const listOf = (text: string) => [...new Set(text.split(/[\s,]+/).map((t) => t.trim()).filter(Boolean))];
@@ -30,6 +33,8 @@ const linesOf = (text: string) => text.split("\n").map((t) => t.trim()).filter(B
  * label of the agent's "Runs on"; one that takes overflow also gets general turns
  * when ai-os has no slot. */
 export function RunnersPanel() {
+  const t = useT(settingsRunnersMessages);
+  const c = useT(commonMessages);
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const { data, isLoading, error } = useQuery({
@@ -55,9 +60,9 @@ export function RunnersPanel() {
 
   const invite = async (r: RunnerRow) => {
     const ok = await confirm({
-      title: `New join command for ${r.name}?`,
-      body: r.joined ? "Once it is used, the computer joined now stops working as this runner." : "Any earlier join command stops working.",
-      action: "Make one",
+      title: t("joinTitle", { name: r.name }),
+      body: r.joined ? t("joinBodyJoined") : t("joinBodyNew"),
+      action: t("makeOne"),
     });
     if (!ok) return;
     try {
@@ -69,9 +74,9 @@ export function RunnersPanel() {
   };
   const remove = async (r: RunnerRow) => {
     const ok = await confirm({
-      title: `Remove ${r.name}?`,
-      body: "Its connection ends at once; agents that only it can run stop working. Afterwards you see how to remove the client from the computer.",
-      action: "Remove",
+      title: t("removeTitle", { name: r.name }),
+      body: t("removeBody"),
+      action: c("remove"),
       destructive: true,
     });
     if (!ok) return;
@@ -88,17 +93,13 @@ export function RunnersPanel() {
     <div className="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle>Runners</CardTitle>
-          <CardDescription>
-            Where turns run. ai-os itself runs every turn that is not placed elsewhere. Other computers, such as your Mac, connect to ai-os as
-            runners (no open port needed) and take the agents that ask for their labels, and, if they take overflow, general turns when ai-os
-            is full. Runs use the Claude sign-in of this ai-os, sealed for each runner.
-          </CardDescription>
+          <CardTitle>{t("runners")}</CardTitle>
+          <CardDescription>{t("runnersDescription")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex justify-end">
             <Button size="sm" onClick={() => setEditing("new")}>
-              <Plus /> Add runner
+              <Plus /> {t("addRunner")}
             </Button>
           </div>
           <div className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-start">
@@ -108,18 +109,18 @@ export function RunnersPanel() {
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">ai-os</span>
-                <Badge variant="success">this server</Badge>
+                <Badge variant="success">{t("thisServer")}</Badge>
               </div>
               <p className="text-xs text-muted-foreground">
-                Runs every turn of an agent without "Runs on".
+                {t("serverRuns")}
                 {load
-                  ? ` ${load.turns.running.length}/${load.turns.limit} turns${load.turns.waiting.length ? ` · ${load.turns.waiting.length} waiting` : ""}`
+                  ? `${t("serverTurns", { running: load.turns.running.length, limit: load.turns.limit })}${load.turns.waiting.length ? t("serverWaiting", { count: load.turns.waiting.length }) : ""}`
                   : null}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={() => setServer(true)}>
-                <Pencil /> Edit
+                <Pencil /> {c("edit")}
               </Button>
             </div>
           </div>
@@ -132,11 +133,11 @@ export function RunnersPanel() {
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{r.name}</span>
-                    {r.online ? <Badge variant="success">online</Badge> : <Badge variant="secondary">{r.joined ? "offline" : "not joined yet"}</Badge>}
-                    {r.enabled ? null : <Badge variant="destructive">off</Badge>}
+                    {r.online ? <Badge variant="success">{t("online")}</Badge> : <Badge variant="secondary">{r.joined ? t("offline") : t("notJoined")}</Badge>}
+                    {r.enabled ? null : <Badge variant="destructive">{t("off")}</Badge>}
                     <Badge variant="outline">{r.max_host_access}</Badge>
-                    {r.overflow ? <Badge variant="outline">takes overflow</Badge> : null}
-                    <Badge variant="outline">{r.owner_id ? `only ${userName(r.owner_id)}` : "shared"}</Badge>
+                    {r.overflow ? <Badge variant="outline">{t("takesOverflow")}</Badge> : null}
+                    <Badge variant="outline">{r.owner_id ? t("onlyUser", { name: userName(r.owner_id) }) : t("shared")}</Badge>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {r.labels.map((l) => (
@@ -147,29 +148,29 @@ export function RunnersPanel() {
                   </div>
                   <p className="text-xs text-muted-foreground">
                     {r.online
-                      ? `${r.platform ?? ""} · client ${r.version ?? "?"} · ${r.active}/${r.max_parallel} runs${r.sandbox ? "" : " · no sandbox: Bash only from shell"}`
+                      ? `${t("onlineDetail", { platform: r.platform ?? "", version: r.version ?? "?", active: r.active, max: r.max_parallel })}${r.sandbox ? "" : t("noSandbox")}`
                       : r.join_pending
-                        ? "A join command is open."
+                        ? t("joinPending")
                         : r.joined
-                          ? "Not connected."
-                          : "Make a join command and run it on the computer."}
+                          ? t("notConnected")
+                          : t("makeJoin")}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant="outline" onClick={() => setEditing(r)}>
-                    <Pencil /> Edit
+                    <Pencil /> {c("edit")}
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => invite(r)}>
-                    <KeyRound /> Join command
+                    <KeyRound /> {t("joinCommand")}
                   </Button>
-                  <Button size="sm" variant="ghost" className="text-destructive" onClick={() => remove(r)} aria-label={`Remove ${r.name}`}>
+                  <Button size="sm" variant="ghost" className="text-destructive" onClick={() => remove(r)} aria-label={t("removeName", { name: r.name })}>
                     <Trash2 />
                   </Button>
                 </div>
               </div>
             ))
           ) : (
-            <p className="text-sm text-muted-foreground">No other runners yet.</p>
+            <p className="text-sm text-muted-foreground">{t("noRunners")}</p>
           )}
         </CardContent>
       </Card>
@@ -193,10 +194,7 @@ export function RunnersPanel() {
           <div className="space-y-4 p-4 md:p-6">
             <SheetHeader className="p-0">
               <SheetTitle>ai-os</SheetTitle>
-              <SheetDescription>
-                How many turns this server runs itself, and how long one waits before it overflows to a runner. It has no labels: an agent with
-                "Runs on" always goes to a runner.
-              </SheetDescription>
+              <SheetDescription>{t("serverDescription")}</SheetDescription>
             </SheetHeader>
             {server ? (
               <ServerTurnsForm
@@ -211,8 +209,8 @@ export function RunnersPanel() {
       </Sheet>
       <Card>
         <CardHeader>
-          <CardTitle>Removing a runner</CardTitle>
-          <CardDescription>Two steps: in ai-os, then on the computer.</CardDescription>
+          <CardTitle>{t("removingTitle")}</CardTitle>
+          <CardDescription>{t("removingDescription")}</CardDescription>
         </CardHeader>
         <CardContent>
           <Removal />
@@ -222,8 +220,8 @@ export function RunnersPanel() {
         <SheetContent side="right" className="gap-0 p-0 sm:max-w-xl">
           <div className="space-y-4 p-4 md:p-6">
             <SheetHeader className="p-0">
-              <SheetTitle>{removed} removed</SheetTitle>
-              <SheetDescription>Now take the client off the computer.</SheetDescription>
+              <SheetTitle>{t("removed", { name: removed ?? "" })}</SheetTitle>
+              <SheetDescription>{t("removedDescription")}</SheetDescription>
             </SheetHeader>
             {removed ? <Removal name={removed} /> : null}
           </div>
@@ -240,18 +238,20 @@ export function RunnersPanel() {
 
 /** A command with a button to copy it. */
 function CommandBox({ command }: { command: string }) {
+  const t = useT(settingsRunnersMessages);
+  const c = useT(commonMessages);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(command);
-      toast.success("Copied.");
+      toast.success(t("copied"));
     } catch {
-      toast.error("Could not copy; select the command instead.");
+      toast.error(t("copyFailed"));
     }
   };
   return (
     <div className="flex items-start gap-2">
       <pre className="min-w-0 flex-1 rounded-md border bg-muted/40 p-3 font-mono text-xs break-all whitespace-pre-wrap select-all">{command}</pre>
-      <Button type="button" size="icon" variant="outline" onClick={copy} aria-label="Copy">
+      <Button type="button" size="icon" variant="outline" onClick={copy} aria-label={c("copy")}>
         <Copy />
       </Button>
     </div>
@@ -260,24 +260,22 @@ function CommandBox({ command }: { command: string }) {
 
 /** The join commands, shown once: the token is not kept. Either works, once. */
 function Invitation({ invitation }: { invitation: RunnerInvitation }) {
+  const t = useT(settingsRunnersMessages);
   return (
     <div className="space-y-5 p-4 md:p-6">
       <SheetHeader className="p-0">
-        <SheetTitle>Join {invitation.runner.name}</SheetTitle>
-        <SheetDescription>
-          Run one of these in a terminal on the computer, as the user agents should act as. The token works once, for an hour, and is shown only
-          now. Both install the runner client (with uv) and join.
-        </SheetDescription>
+        <SheetTitle>{t("joinName", { name: invitation.runner.name })}</SheetTitle>
+        <SheetDescription>{t("joinDescription")}</SheetDescription>
       </SheetHeader>
       <div className="space-y-2">
-        <div className="text-sm font-medium">In the background, started at every login</div>
+        <div className="text-sm font-medium">{t("background")}</div>
         <CommandBox command={invitation.command} />
-        <Hint className="block">For a computer that should always be a runner: a LaunchAgent on macOS, a systemd user unit on Linux. Log: ~/.aios-runner/runner.log (macOS).</Hint>
+        <Hint className="block">{t("backgroundHint")}</Hint>
       </div>
       <div className="space-y-2">
-        <div className="text-sm font-medium">Only in this terminal</div>
+        <div className="text-sm font-medium">{t("terminalOnly")}</div>
         <CommandBox command={invitation.terminal_command} />
-        <Hint className="block">Runs until the terminal closes or Ctrl+C; nothing starts by itself. Start it again later with "aios-runner run".</Hint>
+        <Hint className="block">{t("terminalHint")}</Hint>
       </div>
     </div>
   );
@@ -285,20 +283,20 @@ function Invitation({ invitation }: { invitation: RunnerInvitation }) {
 
 /** How a runner is taken away again: in the console, and on the computer. */
 function Removal({ name }: { name?: string }) {
+  const t = useT(settingsRunnersMessages);
   return (
     <div className="space-y-3 text-sm">
       <p>
-        <span className="font-medium">1. In ai-os:</span> {name ? `${name} is removed:` : "Remove (the bin next to the runner):"} its connection ends at
-        once and its secret stops working, so the computer cannot come back without a new join command.
+        <span className="font-medium">{t("step1")}</span> {name ? t("step1Removed", { name }) : t("step1Remove")} {t("step1Rest")}
       </p>
       <div className="space-y-2">
         <p>
-          <span className="font-medium">2. On the computer:</span> stop the client and remove its service, key, folders and itself.
+          <span className="font-medium">{t("step2")}</span> {t("step2Rest")}
         </p>
         <CommandBox command="aios-runner uninstall" />
-        <p className="text-muted-foreground">A client installed before this command existed, on macOS:</p>
+        <p className="text-muted-foreground">{t("oldMac")}</p>
         <CommandBox command={MAC_UNINSTALL} />
-        <p className="text-muted-foreground">On Linux:</p>
+        <p className="text-muted-foreground">{t("onLinux")}</p>
         <CommandBox command={LINUX_UNINSTALL} />
       </div>
     </div>
@@ -333,10 +331,12 @@ function RunnerForm({ data, runner, onDone }: { data: RunnersData; runner: Runne
     enabled: runner?.enabled ?? true,
   });
   const [busy, setBusy] = useState(false);
+  const t = useT(settingsRunnersMessages);
+  const c = useT(commonMessages);
   const onlyOne = form.onlyOne;
   const save = async () => {
     if (onlyOne && !form.owner) {
-      toast.error("Choose the user, or make it shared.");
+      toast.error(t("chooseUser"));
       return;
     }
     const body = {
@@ -354,7 +354,7 @@ function RunnerForm({ data, runner, onDone }: { data: RunnersData; runner: Runne
     try {
       if (runner) {
         await api("PUT", `/api/runners/${encodeURIComponent(runner.name)}`, body);
-        toast.success("Saved.");
+        toast.success(t("saved"));
         onDone(null);
       } else {
         onDone(await api<RunnerInvitation>("POST", "/api/runners", { ...body, name: form.name.trim() }));
@@ -374,81 +374,70 @@ function RunnerForm({ data, runner, onDone }: { data: RunnersData; runner: Runne
       }}
     >
       <SheetHeader className="p-0">
-        <SheetTitle>{runner ? runner.name : "Add runner"}</SheetTitle>
-        <SheetDescription>What runs on this computer, what it may do there, and for whom.</SheetDescription>
+        <SheetTitle>{runner ? runner.name : t("addRunner")}</SheetTitle>
+        <SheetDescription>{t("formDescription")}</SheetDescription>
       </SheetHeader>
       {runner ? null : (
         <Label>
-          Name
-          <Input required pattern="[a-z][a-z0-9-]*" placeholder="lower-case, e.g. my-mac" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          {c("name")}
+          <Input required pattern="[a-z][a-z0-9-]*" placeholder={t("namePlaceholder")} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         </Label>
       )}
       <fieldset className="space-y-4 rounded-lg border p-4">
-        <legend className="px-1 text-sm font-medium">What runs here</legend>
+        <legend className="px-1 text-sm font-medium">{t("whatRunsHere")}</legend>
         <Label>
-          Labels
-          <Input placeholder="e.g. mac, home" value={form.labels} onChange={(e) => setForm({ ...form, labels: e.target.value })} />
-          <Hint>
-            Agents whose "Runs on" asks for labels run here when this runner has every one of them (comma separated; its name always counts
-            as runner:&lt;name&gt;). They get the access and shared folders set below.
-          </Hint>
+          {t("labels")}
+          <Input placeholder={t("labelsPlaceholder")} value={form.labels} onChange={(e) => setForm({ ...form, labels: e.target.value })} />
+          <Hint>{t("labelsHint")}</Hint>
         </Label>
         <div className="space-y-1">
           <label className="flex items-center gap-3 text-sm font-medium">
             <Switch checked={form.overflow} onCheckedChange={(overflow) => setForm({ ...form, overflow })} />
-            Takes overflow
+            {t("takesOverflow")}
           </label>
-          <Hint className="block">
-            When ai-os has no free slot (see ai-os on the Runners page), turns of agents without "Runs on" may run here, for the users this
-            runner is open to. Always in the sandbox: no shared folders, no Bash, whatever the access below allows.
-          </Hint>
+          <Hint className="block">{t("overflowHint")}</Hint>
         </div>
         <Label className="w-56">
-          Most runs at the same time
+          {t("mostRuns")}
           <Input type="number" min={1} max={32} value={form.parallel} onChange={(e) => setForm({ ...form, parallel: e.target.value })} />
-          <Hint>
-            Shared by both kinds. When every place is taken, a labelled agent waits or goes to another runner with its labels; overflow goes
-            elsewhere.
-          </Hint>
+          <Hint>{t("mostRunsHint")}</Hint>
         </Label>
       </fieldset>
       <div className="space-y-2">
-        <div className="text-sm font-medium">Whose turns run here</div>
+        <div className="text-sm font-medium">{t("whoseTurns")}</div>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
           <label className="flex items-center gap-2">
-            <input type="radio" checked={!onlyOne} onChange={() => setForm({ ...form, onlyOne: false, owner: "" })} /> Shared
+            <input type="radio" checked={!onlyOne} onChange={() => setForm({ ...form, onlyOne: false, owner: "" })} /> {t("sharedOption")}
           </label>
           <label className="flex items-center gap-2">
-            <input type="radio" checked={onlyOne} onChange={() => setForm({ ...form, onlyOne: true })} /> Only one user
+            <input type="radio" checked={onlyOne} onChange={() => setForm({ ...form, onlyOne: true })} /> {t("onlyOneUser")}
           </label>
         </div>
         {onlyOne ? <OwnerPicker users={data.users} value={form.owner} onChange={(owner) => setForm({ ...form, owner })} /> : null}
       </div>
       {onlyOne ? null : (
         <div className="space-y-1">
-          <div className="text-sm font-medium">Available to</div>
-          <AudiencePicker value={form.available} onChange={(v) => setForm((f) => ({ ...f, available: v }))} what="this runner" groups={data.groups} />
-          <Hint>What the connectors return for everyone whose turns run here passes through this computer and stays in the Claude CLI's files on it.</Hint>
+          <div className="text-sm font-medium">{t("availableTo")}</div>
+          <AudiencePicker value={form.available} onChange={(v) => setForm((f) => ({ ...f, available: v }))} what={t("audienceWhat")} groups={data.groups} />
+          <Hint>{t("availableHint")}</Hint>
         </div>
       )}
       <Label>
-        Most access an agent gets
+        {t("mostAccess")}
         <NativeSelect value={form.access} onChange={(e) => setForm({ ...form, access: e.target.value as HostAccess })}>
           {data.access_levels.map((a) => (
             <option key={a} value={a}>
-              {ACCESS[a]}
+              {t(ACCESS[a])}
             </option>
           ))}
         </NativeSelect>
         <Hint>
-          An agent gets the lower of this and its own access.
-          {!onlyOne && (form.access === "shell" || form.access === "full")
-            ? " Bash there can read what other users' turns left on this computer, connector results included."
-            : null}
+          {t("mostAccessHint")}
+          {!onlyOne && (form.access === "shell" || form.access === "full") ? t("mostAccessWarning") : null}
         </Hint>
       </Label>
       <Label>
-        Shared folders to read
+        {t("readFolders")}
         <Textarea
           rows={3}
           className="font-mono text-xs md:text-xs"
@@ -456,10 +445,10 @@ function RunnerForm({ data, runner, onDone }: { data: RunnersData; runner: Runne
           value={form.read}
           onChange={(e) => setForm({ ...form, read: e.target.value })}
         />
-        <Hint>Absolute paths on that computer, one per line; from "files" up.</Hint>
+        <Hint>{t("readHint")}</Hint>
       </Label>
       <Label>
-        Shared folders to write
+        {t("writeFolders")}
         <Textarea
           rows={3}
           className="font-mono text-xs md:text-xs"
@@ -470,11 +459,11 @@ function RunnerForm({ data, runner, onDone }: { data: RunnersData; runner: Runne
       </Label>
       <label className="flex h-9 items-center gap-3 text-sm font-medium">
         <Switch checked={form.enabled} onCheckedChange={(enabled) => setForm({ ...form, enabled })} />
-        Enabled
+        {c("enabled")}
       </label>
       <div className="flex gap-2">
         <Button type="submit" disabled={busy}>
-          {runner ? "Save" : "Add and make join command"}
+          {runner ? c("save") : t("addAndJoin")}
         </Button>
       </div>
     </form>
@@ -485,6 +474,7 @@ function RunnerForm({ data, runner, onDone }: { data: RunnersData; runner: Runne
  * would be useless with hundreds of users. Shows at most `SHOWN` matches. */
 function OwnerPicker({ users, value, onChange }: { users: RunnersData["users"]; value: string; onChange: (id: string) => void }) {
   const SHOWN = 8;
+  const t = useT(settingsRunnersMessages);
   const [search, setSearch] = useState("");
   const chosen = users.find((u) => u.id === value);
   if (chosen) {
@@ -493,7 +483,7 @@ function OwnerPicker({ users, value, onChange }: { users: RunnersData["users"]; 
         <Badge variant="secondary" className="gap-1.5 py-1">
           {chosen.name}
           {chosen.email ? <span className="text-muted-foreground">{chosen.email}</span> : null}
-          <button type="button" aria-label={`Remove ${chosen.name}`} className="ml-1 hover:text-destructive" onClick={() => onChange("")}>
+          <button type="button" aria-label={t("removeName", { name: chosen.name })} className="ml-1 hover:text-destructive" onClick={() => onChange("")}>
             <X className="size-3" />
           </button>
         </Badge>
@@ -504,7 +494,7 @@ function OwnerPicker({ users, value, onChange }: { users: RunnersData["users"]; 
   const hits = wanted ? users.filter((u) => `${u.name} ${u.email ?? ""} ${u.id}`.toLowerCase().includes(wanted)) : [];
   return (
     <div className="space-y-1">
-      <Input autoFocus placeholder="Search by name or address" value={search} onChange={(e) => setSearch(e.target.value)} />
+      <Input autoFocus placeholder={t("searchPlaceholder")} value={search} onChange={(e) => setSearch(e.target.value)} />
       {hits.length ? (
         <div className="divide-y rounded-md border">
           {hits.slice(0, SHOWN).map((u) => (
@@ -517,12 +507,12 @@ function OwnerPicker({ users, value, onChange }: { users: RunnersData["users"]; 
       ) : null}
       <Hint>
         {!wanted
-          ? `${users.length} users: type to find one.`
+          ? t("usersCount", { count: users.length })
           : hits.length > SHOWN
-            ? `${hits.length} match; showing ${SHOWN}, type more.`
+            ? t("tooMany", { count: hits.length, shown: SHOWN })
             : hits.length
               ? null
-              : "Nobody matches."}
+              : t("nobodyMatches")}
       </Hint>
     </div>
   );

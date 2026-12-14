@@ -1,20 +1,26 @@
+import { tr } from "@/i18n/i18n";
+import { workflowsConditionsMessages } from "@/i18n/messages/workflows-conditions";
+
 /** Conditions as rows the editor shows, and the expression they stand for. Only
  * expressions the editor wrote itself are read back into rows; anything else stays
  * an expression to edit as text. */
 
 export type Operator = "eq" | "ne" | "contains" | "gt" | "lt" | "ge" | "le" | "empty" | "set";
 
-export const OPERATORS: { value: Operator; label: string; needsValue: boolean }[] = [
-  { value: "eq", label: "is", needsValue: true },
-  { value: "ne", label: "is not", needsValue: true },
-  { value: "contains", label: "contains", needsValue: true },
-  { value: "gt", label: "is more than", needsValue: true },
-  { value: "lt", label: "is less than", needsValue: true },
-  { value: "ge", label: "is at least", needsValue: true },
-  { value: "le", label: "is at most", needsValue: true },
-  { value: "empty", label: "is empty", needsValue: false },
-  { value: "set", label: "is not empty", needsValue: false },
+export const OPERATORS: { value: Operator; needsValue: boolean }[] = [
+  { value: "eq", needsValue: true },
+  { value: "ne", needsValue: true },
+  { value: "contains", needsValue: true },
+  { value: "gt", needsValue: true },
+  { value: "lt", needsValue: true },
+  { value: "ge", needsValue: true },
+  { value: "le", needsValue: true },
+  { value: "empty", needsValue: false },
+  { value: "set", needsValue: false },
 ];
+
+/** How a comparison reads, in the console's language ("is", "is not", ...). */
+export const operatorLabel = (op: Operator): string => tr(workflowsConditionsMessages)(op);
 
 const SYMBOL: Partial<Record<Operator, string>> = { eq: "==", ne: "!=", gt: ">", lt: "<", ge: ">=", le: "<=" };
 

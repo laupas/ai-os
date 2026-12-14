@@ -8,6 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { tr, useT } from "@/i18n/i18n";
+import { cleanupCardMessages } from "@/i18n/messages/cleanup-card";
+import { commonMessages } from "@/i18n/messages/common";
 import { api, type CleanupKind, type CleanupSettings, type CleanupStatus, type SettingsSections } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { useUnsaved } from "@/lib/router";
@@ -18,15 +21,17 @@ import { when } from "@/lib/utils";
 
 const DEFAULT_CRON = ["30 3 * * *"];
 
-/** The kinds in the order the job cleans them, as the console names them. */
-const KINDS: { key: CleanupKind; label: string; hint: string }[] = [
-  { key: "conversations", label: "Chats", hint: "Whole conversations without a new message, with their messages, artifacts and images. Kept while a question in it is open or a workflow run in it is not finished." },
-  { key: "messages", label: "Messages", hint: "Single messages (with their artifacts and images) in chats that are kept. The agent's session still knows what was said." },
-  { key: "workflow_runs", label: "Workflow runs", hint: "Finished runs (done, failed, cancelled), counted from when they finished. Running and waiting ones stay." },
-  { key: "approvals", label: "Questions and approvals", hint: "Answered or expired ones. Open ones stay." },
-  { key: "transcripts", label: "Agent transcripts", hint: "The Claude CLI's session files. A chat whose transcript is gone goes on in a new session, without the earlier context." },
-  { key: "usage", label: "Usage statistics", hint: "Whole months only: a month goes once all of it is older." },
-  { key: "audit", label: "Audit trail", hint: "Entries of Settings → Security's trail. The configuration's git history is not touched; every cleanup is itself recorded." },
+type Text = keyof (typeof cleanupCardMessages)["en"];
+
+/** The kinds in the order the job cleans them, as the console names them (message keys). */
+const KINDS: { key: CleanupKind; label: Text; hint: Text }[] = [
+  { key: "conversations", label: "conversations", hint: "conversationsHint" },
+  { key: "messages", label: "messages", hint: "messagesHint" },
+  { key: "workflow_runs", label: "workflowRuns", hint: "workflowRunsHint" },
+  { key: "approvals", label: "approvals", hint: "approvalsHint" },
+  { key: "transcripts", label: "transcripts", hint: "transcriptsHint" },
+  { key: "usage", label: "usage", hint: "usageHint" },
+  { key: "audit", label: "audit", hint: "auditHint" },
 ];
 
 type Days = Record<CleanupKind, string>;
@@ -40,6 +45,8 @@ export function CleanupCard() {
 }
 
 function Form({ saved, status }: { saved: CleanupSettings; status: CleanupStatus }) {
+  const t = useT(cleanupCardMessages);
+  const common = useT(commonMessages);
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const [enabled, setEnabled] = useState(saved.enabled ?? false);
@@ -59,7 +66,7 @@ function Form({ saved, status }: { saved: CleanupSettings; status: CleanupStatus
   const save = useMutation({
     mutationFn: () => api("PUT", "/api/settings/sections/cleanup", { value }),
     onSuccess: () => {
-      toast.success("Saved and committed. Applies at once.");
+      toast.success(t("savedCommitted"));
       void queryClient.invalidateQueries({ queryKey: ["settings-sections"] });
       void queryClient.invalidateQueries({ queryKey: ["cleanup"] });
     },
@@ -71,14 +78,14 @@ function Form({ saved, status }: { saved: CleanupSettings; status: CleanupStatus
       queryClient.setQueryData(["cleanup"], s);
       const errors = Object.entries(s.last?.errors ?? {});
       if (errors.length) toast.error(errors.map(([k, e]) => `${labelOf(k)}: ${e}`).join("; "));
-      else toast.success(summary(s.last?.removed ?? {}) || "Nothing was old enough to delete.");
+      else toast.success(summary(s.last?.removed ?? {}) || t("nothingOldToast"));
     },
     onError: (e) => toast.error(e.message),
   });
   const active = KINDS.filter(({ key }) => status.days[key]);
   const runNow = async () => {
-    const list = active.map(({ key, label }) => `${label} older than ${status.days[key]} days`).join(", ");
-    if (await confirm({ title: "Delete old data now?", body: `${list}. This cannot be undone; only a backup brings it back.`, action: "Delete", destructive: true }))
+    const list = active.map(({ key, label }) => t("olderThan", { label: t(label), count: status.days[key] })).join(", ");
+    if (await confirm({ title: t("confirmTitle"), body: t("confirmBody", { list }), action: common("delete"), destructive: true }))
       run.mutate();
   };
   const last = status.last;
@@ -86,24 +93,22 @@ function Form({ saved, status }: { saved: CleanupSettings; status: CleanupStatus
     <Card className="space-y-4 p-4">
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex-1">
-          <div className="font-medium">Data cleanup</div>
-          <p className="text-sm text-muted-foreground">Deletes old data on a schedule. A kind without a number of days is kept for ever.</p>
+          <div className="font-medium">{t("title")}</div>
+          <p className="text-sm text-muted-foreground">{t("description")}</p>
         </div>
-        <Button size="sm" variant="outline" onClick={runNow} disabled={dirty || active.length === 0 || run.isPending} title={dirty ? "Save first" : undefined}>
-          {run.isPending ? <Loader2 className="animate-spin" /> : <Trash2 />} Run now
+        <Button size="sm" variant="outline" onClick={runNow} disabled={dirty || active.length === 0 || run.isPending} title={dirty ? t("saveFirst") : undefined}>
+          {run.isPending ? <Loader2 className="animate-spin" /> : <Trash2 />} {t("runNow")}
         </Button>
         <Button size="sm" onClick={() => save.mutate()} disabled={!dirty || cron.length === 0 || invalid.length > 0 || save.isPending}>
-          <Save /> Save
+          <Save /> {common("save")}
         </Button>
       </div>
 
       <div className="space-y-2 rounded-lg border p-3 text-sm">
         {last ? (
-          <p>
-            Last run {when(last.ran_at)}: {summary(last.removed) || "nothing was old enough"}.
-          </p>
+          <p>{t("lastRun", { when: when(last.ran_at), result: summary(last.removed) || t("nothingOld") })}</p>
         ) : (
-          <p className="text-muted-foreground">It has not run yet.</p>
+          <p className="text-muted-foreground">{t("notRunYet")}</p>
         )}
         {Object.entries(last?.errors ?? {}).map(([key, error]) => (
           <p key={key} className="text-destructive">
@@ -111,12 +116,12 @@ function Form({ saved, status }: { saved: CleanupSettings; status: CleanupStatus
           </p>
         ))}
         <div className="flex flex-wrap gap-2">
-          {status.enabled && status.next_run_at ? <Badge variant="secondary">next {when(status.next_run_at)}</Badge> : <Badge variant="outline">not scheduled</Badge>}
+          {status.enabled && status.next_run_at ? <Badge variant="secondary">{t("next", { when: when(status.next_run_at) })}</Badge> : <Badge variant="outline">{t("notScheduled")}</Badge>}
         </div>
       </div>
 
       <label className="flex items-center gap-2 text-sm">
-        <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Clean on a schedule" /> Clean on a schedule
+        <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={t("onSchedule")} /> {t("onSchedule")}
       </label>
       <ScheduleFields schedule={schedule} onChange={setSchedule} />
 
@@ -124,8 +129,8 @@ function Form({ saved, status }: { saved: CleanupSettings; status: CleanupStatus
         {KINDS.map(({ key, label, hint }) => (
           <div key={key} className="flex flex-wrap items-center gap-3 p-3 sm:flex-nowrap">
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-medium">{label}</div>
-              <p className="text-xs text-muted-foreground">{hint}</p>
+              <div className="text-sm font-medium">{t(label)}</div>
+              <p className="text-xs text-muted-foreground">{t(hint)}</p>
             </div>
             <div className="flex items-center gap-2 text-sm">
               <Input
@@ -133,13 +138,13 @@ function Form({ saved, status }: { saved: CleanupSettings; status: CleanupStatus
                 type="number"
                 min={1}
                 inputMode="numeric"
-                placeholder="keep"
-                aria-label={`${label}: days to keep`}
+                placeholder={t("keep")}
+                aria-label={t("daysToKeep", { label: t(label) })}
                 aria-invalid={invalid.some((k) => k.key === key) || undefined}
                 value={days[key]}
                 onChange={(e) => setDays({ ...days, [key]: e.target.value })}
               />
-              <span className="text-muted-foreground">days</span>
+              <span className="text-muted-foreground">{t("days")}</span>
             </div>
           </div>
         ))}
@@ -149,13 +154,19 @@ function Form({ saved, status }: { saved: CleanupSettings; status: CleanupStatus
 }
 
 function labelOf(key: string) {
-  return KINDS.find((k) => k.key === key)?.label ?? key;
+  const label = KINDS.find((k) => k.key === key)?.label;
+  return label ? tr(cleanupCardMessages)(label) : key;
 }
 
 /** "3 Chats, Usage statistics cleaned": what a run deleted, without the kinds that found nothing. */
 function summary(removed: Partial<Record<string, number | null>>) {
+  const t = tr(cleanupCardMessages);
   return Object.entries(removed)
     .filter(([, n]) => n !== 0)
-    .map(([key, n]) => (n === null || n === undefined ? `${labelOf(key)} cleaned` : `${n} ${labelOf(key).toLowerCase()} deleted`))
+    .map(([key, n]) =>
+      n === null || n === undefined
+        ? t("cleaned", { label: labelOf(key) })
+        : t("deleted", { count: n, label: labelOf(key), kind: labelOf(key).toLowerCase() }),
+    )
     .join(", ");
 }

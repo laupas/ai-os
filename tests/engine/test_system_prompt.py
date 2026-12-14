@@ -164,3 +164,39 @@ def test_a_conversation_opened_by_a_sent_message_says_so() -> None:
 def test_a_memory_saved_as_a_project_reads_as_a_topic() -> None:
     memory = Memory.model_validate({"id": "1", "kind": "project", "subject": "Roof", "text": "."})
     assert memory.kind is MemoryKind.TOPIC
+
+
+async def test_the_prompt_says_which_language_to_write_in(tmp_path) -> None:
+    from aios.entities.users.language import Language
+    from aios.users.user_language import UserLanguage
+
+    (tmp_path / "orchestrator.md").write_text("---\nname: orchestrator\n---\nYou are ai-os.\n")
+    store = InMemoryDocumentStore()
+    stored: Collection[Agent] = Collection(CollectionDefinition(name="agents", entity=Agent), store)
+    for agent in RepoAgentReader(tmp_path).read():
+        await stored.put(agent)
+    memories: Collection[Memory] = Collection(
+        CollectionDefinition(name="memories", entity=Memory), store
+    )
+    builder = SystemPromptBuilder(
+        AgentCatalog(stored, OpenAudience()),
+        _Clock(),
+        lambda: "Europe/Zurich",
+        MemoryPromptSection(memories),
+        languages=UserLanguage(lambda: Language.DE),
+    )
+    now = datetime(2026, 10, 9, tzinfo=UTC)
+
+    def prompt(user: User) -> str:
+        return builder.build(
+            TurnRequest(
+                conversation=Conversation(id="c", created_at=now, updated_at=now),
+                user=user,
+                binding=ChannelBinding(channel="slack", address="D1", thread="1"),
+                text="hi",
+            )
+        )
+
+    assert "Alice's language is German" in prompt(User(id="u1", name="Alice"))
+    chosen = prompt(User(id="u2", name="Marta", language=Language.PL))
+    assert "Marta's language is Polish: write to them in Polish" in chosen

@@ -14,13 +14,13 @@ class OpenAiTranscriber(Transcriber):
     def is_available(self) -> bool:
         return bool(self._settings.openai_key())
 
-    async def transcribe(self, audio: bytes, filename: str) -> str:
+    async def transcribe(self, audio: bytes, filename: str, language: str | None = None) -> str:
         headers = {"Authorization": f"Bearer {self._settings.openai_key()}"}
         return await TranscriptionUpload.send(
             URL,
             headers,
             self._settings.openai_model(),
-            self._settings.language(),
+            language or self._settings.language(),
             audio,
             filename,
         )

@@ -13,6 +13,9 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api, type GitBranchRow, type GitCommit, type GitOverview, type GitRemoteInfo, type RemoteResult } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { when } from "@/lib/utils";
+import { useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { gitPageMessages } from "@/i18n/messages/git-page";
 
 export const useRemote = () => useQuery({ queryKey: ["git-remote"], queryFn: () => api<GitRemoteInfo>("GET", "/api/git/remote") });
 
@@ -20,6 +23,7 @@ export const useGit = () => useQuery({ queryKey: ["git"], queryFn: () => api<Git
 
 /** The Git tab of Settings: the configuration repository's remote and branches. */
 export function GitPanel() {
+  const t = useT(gitPageMessages);
   const { data, isLoading, error } = useGit();
   const [creating, setCreating] = useState(false);
   const [merging, setMerging] = useState<string | null>(null);
@@ -29,11 +33,10 @@ export function GitPanel() {
     <div className="space-y-3">
       <div className="flex flex-wrap items-start gap-3">
         <p className="min-w-0 flex-1 text-sm text-muted-foreground">
-          The whole configuration (aios.yaml, agents, skills, connectors, triggers, roles) is a git repository. Each branch is a version of
-          it; ai-os runs the one checked out.
+          {t("intro")}
         </p>
         <Button onClick={() => setCreating(true)} disabled={!data}>
-          <Plus /> New branch
+          <Plus /> {t("newBranch")}
         </Button>
       </div>
       {isLoading ? <Loading /> : null}
@@ -79,13 +82,15 @@ function BranchCard({
   onSwitch: () => void;
   onReset: () => void;
 }) {
+  const t = useT(gitPageMessages);
+  const common = useT(commonMessages);
   const refreshAll = useRefreshAll();
   const { data: remote } = useRemote();
   const onRemote = remote?.url ? remote.branches[b.name] : undefined;
   const push = async () => {
     try {
       const result = await api<RemoteResult>("POST", "/api/git/push", { branch: b.name });
-      toast.success(result.message || "Pushed.");
+      toast.success(result.message || t("pushed"));
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -97,9 +102,9 @@ function BranchCard({
       headers: { "Content-Type": "application/json", "X-Aios": "1" },
       body: JSON.stringify({ branch: b.name }),
     });
-    if (response.status === 409) toast.error(`Not pulled: both sides changed ${(await response.json()).conflicts.join(", ")}`);
+    if (response.status === 409) toast.error(t("notPulledConflicts", { files: (await response.json()).conflicts.join(", ") }));
     else if (!response.ok) toast.error(await response.text());
-    else toast.success(`${b.name} is up to date with the remote.`);
+    else toast.success(t("upToDate", { branch: b.name }));
     refreshAll();
   };
   const confirm = useConfirm();
@@ -115,9 +120,9 @@ function BranchCard({
   };
   const remove = async (force = false) => {
     const ok = await confirm({
-      title: `Delete ${b.name}?`,
-      body: force ? "Its changes that are on no other branch are lost for good." : "Only possible when its changes are merged somewhere.",
-      action: "Delete",
+      title: t("deleteTitle", { branch: b.name }),
+      body: force ? t("deleteForceBody") : t("deleteBody"),
+      action: common("delete"),
       destructive: true,
     });
     if (!ok) return;
@@ -130,7 +135,7 @@ function BranchCard({
       toast.error(message);
     }
   };
-  const label: Record<string, string> = { A: "added", M: "changed", D: "deleted", R: "renamed" };
+  const label: Record<string, "added" | "changed" | "deleted" | "renamed"> = { A: "added", M: "changed", D: "deleted", R: "renamed" };
   return (
     <Card className="p-4">
       <div className="flex items-start gap-3">
@@ -140,24 +145,24 @@ function BranchCard({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <code className="font-medium">{b.name}</code>
-            {b.current ? <Badge variant="success">running</Badge> : null}
+            {b.current ? <Badge variant="success">{t("running")}</Badge> : null}
             {b.name === data.protected ? <Badge variant="secondary">main</Badge> : null}
             {!b.current && (b.ahead || b.behind) ? (
               <span className="text-xs text-muted-foreground">
-                {b.ahead} ahead, {b.behind} behind {data.current}
+                {t("aheadBehind", { ahead: b.ahead, behind: b.behind, branch: data.current })}
               </span>
             ) : null}
-            {!b.current && !b.ahead && !b.behind ? <span className="text-xs text-muted-foreground">same as {data.current}</span> : null}
+            {!b.current && !b.ahead && !b.behind ? <span className="text-xs text-muted-foreground">{t("sameAs", { branch: data.current })}</span> : null}
           </div>
           {remote?.url ? (
             <p className="mt-0.5 text-xs text-muted-foreground">
               {onRemote === null
-                ? "not on the remote yet"
+                ? t("notOnRemote")
                 : onRemote === undefined
                   ? ""
                   : onRemote.ahead === 0 && onRemote.behind === 0
-                    ? "same as on the remote"
-                    : `remote: ${onRemote.ahead} to push, ${onRemote.behind} to pull`}
+                    ? t("sameAsRemote")
+                    : t("remoteAheadBehind", { ahead: onRemote.ahead, behind: onRemote.behind })}
             </p>
           ) : null}
           <p className="mt-1 truncate text-sm">{b.subject}</p>
@@ -169,15 +174,15 @@ function BranchCard({
       {files ? (
         <div className="mt-3 rounded-md border bg-muted/30 p-2 text-xs">
           {files.length === 0 ? (
-            <span className="text-muted-foreground">No changes since it left {data.current}.</span>
+            <span className="text-muted-foreground">{t("noChangesSince", { branch: data.current })}</span>
           ) : (
             <>
               <div className="mb-1 text-muted-foreground">
-                Changed on {b.name} since it left {data.current}:
+                {t("changedSince", { branch: b.name, base: data.current })}
               </div>
               {files.map((f) => (
                 <div key={f.path}>
-                  <span className="inline-block w-16 text-muted-foreground">{label[f.status] ?? f.status}</span>
+                  <span className="inline-block w-16 text-muted-foreground">{label[f.status] ? t(label[f.status]) : f.status}</span>
                   <code>{f.path}</code>
                 </div>
               ))}
@@ -188,34 +193,34 @@ function BranchCard({
       <div className="mt-3 flex flex-wrap gap-2 border-t pt-3">
         {!b.current ? (
           <Button size="sm" onClick={onSwitch}>
-            <GitBranch /> Switch to it
+            <GitBranch /> {t("switchToIt")}
           </Button>
         ) : null}
         {!b.current ? (
           <Button size="sm" variant="outline" onClick={compare}>
-            <GitCompare /> {files ? "Hide changes" : "Changes"}
+            <GitCompare /> {files ? t("hideChanges") : t("changes")}
           </Button>
         ) : null}
         <Button size="sm" variant="outline" onClick={onMerge} disabled={data.branches.length < 2}>
-          <GitMerge /> Merge into…
+          <GitMerge /> {t("mergeInto")}
         </Button>
         {remote?.url && (onRemote === null || (onRemote && onRemote.ahead > 0)) ? (
           <Button size="sm" variant="outline" onClick={push}>
-            <CloudUpload /> Push
+            <CloudUpload /> {t("push")}
           </Button>
         ) : null}
         {remote?.url && onRemote && onRemote.behind > 0 ? (
           <Button size="sm" variant="outline" onClick={pull}>
-            <CloudDownload /> Pull
+            <CloudDownload /> {t("pull")}
           </Button>
         ) : null}
         <Button size="sm" variant="outline" onClick={onReset} disabled={data.branches.length < 2 && !onRemote}>
-          <RotateCcw /> Reset to…
+          <RotateCcw /> {t("resetTo")}
         </Button>
         <span className="flex-1" />
         {!b.current && b.name !== data.protected ? (
           <Button size="sm" variant="ghost" className="text-destructive" onClick={() => remove()}>
-            <Trash2 /> Delete
+            <Trash2 /> {common("delete")}
           </Button>
         ) : null}
       </div>
@@ -224,6 +229,8 @@ function BranchCard({
 }
 
 function NewBranch({ open, onOpenChange, data }: { open: boolean; onOpenChange: (open: boolean) => void; data: GitOverview }) {
+  const t = useT(gitPageMessages);
+  const common = useT(commonMessages);
   const refreshAll = useRefreshAll();
   const [name, setName] = useState("");
   const [start, setStart] = useState(data.current);
@@ -232,7 +239,7 @@ function NewBranch({ open, onOpenChange, data }: { open: boolean; onOpenChange: 
     try {
       await api("POST", "/api/git/branches", { name: name.trim(), start });
       if (switchNow) await api("POST", "/api/git/switch", { branch: name.trim() });
-      toast.success(switchNow ? `Created ${name}; ai-os now runs it.` : `Created ${name}.`);
+      toast.success(switchNow ? t("createdRunning", { name }) : t("created", { name }));
       setName("");
       onOpenChange(false);
       refreshAll();
@@ -243,33 +250,32 @@ function NewBranch({ open, onOpenChange, data }: { open: boolean; onOpenChange: 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogTitle>New branch</DialogTitle>
-        <DialogDescription>A copy of a branch to change without touching the original.</DialogDescription>
+        <DialogTitle>{t("newBranch")}</DialogTitle>
+        <DialogDescription>{t("newBranchDescription")}</DialogDescription>
         <Label>
-          Name
+          {common("name")}
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="try-new-prompts" autoFocus />
-          <Hint>Letters, digits, . _ - and at most one /.</Hint>
+          <Hint>{t("nameHint")}</Hint>
         </Label>
         <Label>
-          From
+          {t("from")}
           <NativeSelect value={start} onChange={(e) => setStart(e.target.value)}>
             {data.branches.map((b) => (
               <option key={b.name} value={b.name}>
-                {b.name}
-                {b.current ? " (running)" : ""}
+                {b.current ? t("optionRunning", { name: b.name }) : b.name}
               </option>
             ))}
           </NativeSelect>
         </Label>
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={switchNow} onChange={(e) => setSwitchNow(e.target.checked)} disabled={!data.clean} /> Switch ai-os to it now
+          <input type="checkbox" checked={switchNow} onChange={(e) => setSwitchNow(e.target.checked)} disabled={!data.clean} /> {t("switchNow")}
         </label>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {common("cancel")}
           </Button>
           <Button onClick={create} disabled={!name.trim()}>
-            Create
+            {common("create")}
           </Button>
         </div>
       </DialogContent>
@@ -277,14 +283,16 @@ function NewBranch({ open, onOpenChange, data }: { open: boolean; onOpenChange: 
   );
 }
 
-const EDIT_LABEL: Record<string, string> = { A: "added", M: "changed", D: "deleted", R: "renamed", "?": "new file" };
+// Message keys, translated where shown.
+const EDIT_LABEL: Record<string, "added" | "changed" | "deleted" | "renamed" | "newFile"> = { A: "added", M: "changed", D: "deleted", R: "renamed", "?": "newFile" };
 
 function EditList({ files }: { files: { status: string; path: string }[] }) {
+  const t = useT(gitPageMessages);
   return (
     <div className="max-h-48 overflow-auto rounded-md border bg-muted/30 p-2 text-xs">
       {files.map((f) => (
         <div key={f.path}>
-          <span className="inline-block w-16 text-muted-foreground">{EDIT_LABEL[f.status] ?? f.status}</span>
+          <span className="inline-block w-16 text-muted-foreground">{EDIT_LABEL[f.status] ? t(EDIT_LABEL[f.status]) : f.status}</span>
           <code>{f.path}</code>
         </div>
       ))}
@@ -294,12 +302,13 @@ function EditList({ files }: { files: { status: string; path: string }[] }) {
 
 /** What is not committed, not pushed and not pulled yet; only shown when something is. */
 function OpenChanges({ data }: { data: GitOverview }) {
+  const t = useT(gitPageMessages);
   const { data: remote } = useRemote();
   const commits = remote?.url ? Object.entries(remote.commits ?? {}) : [];
   if (data.clean && commits.length === 0) return null;
   return (
     <Card className="mb-3 space-y-3 border-warning/50 p-3 text-sm">
-      <div className="font-medium">Open changes</div>
+      <div className="font-medium">{t("openChanges")}</div>
       {data.clean ? null : <Uncommitted data={data} />}
       {commits.map(([branch, open]) => (
         <div key={branch} className="space-y-2">
@@ -307,23 +316,24 @@ function OpenChanges({ data }: { data: GitOverview }) {
             <CommitList
               title={
                 remote?.branches[branch] === null
-                  ? `Not pushed: ${branch} is not on the remote yet`
-                  : `Not pushed from ${branch}: ${remote?.branches[branch]?.ahead ?? open.to_push.length}`
+                  ? t("notPushedNotOnRemote", { branch })
+                  : t("notPushedFrom", { branch, count: remote?.branches[branch]?.ahead ?? open.to_push.length })
               }
               commits={open.to_push}
             />
           ) : null}
           {open.to_pull.length ? (
-            <CommitList title={`Not pulled into ${branch}: ${remote?.branches[branch]?.behind ?? open.to_pull.length} on the remote`} commits={open.to_pull} />
+            <CommitList title={t("notPulledInto", { branch, count: remote?.branches[branch]?.behind ?? open.to_pull.length })} commits={open.to_pull} />
           ) : null}
         </div>
       ))}
-      {commits.length ? <Hint>As of the last fetch. Push, Pull and Reset to… are on each branch below.</Hint> : null}
+      {commits.length ? <Hint>{t("asOfLastFetch")}</Hint> : null}
     </Card>
   );
 }
 
 function CommitList({ title, commits }: { title: string; commits: GitCommit[] }) {
+  const t = useT(gitPageMessages);
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div>
@@ -342,7 +352,7 @@ function CommitList({ title, commits }: { title: string; commits: GitCommit[] })
               <div className="mb-1 ml-14">
                 {c.files.map(([status, path]) => (
                   <div key={path}>
-                    <span className="inline-block w-16 text-muted-foreground">{EDIT_LABEL[status] ?? status}</span>
+                    <span className="inline-block w-16 text-muted-foreground">{EDIT_LABEL[status] ? t(EDIT_LABEL[status]) : status}</span>
                     <code>{path}</code>
                   </div>
                 ))}
@@ -357,6 +367,7 @@ function CommitList({ title, commits }: { title: string; commits: GitCommit[] })
 
 /** Edits made in the repository outside the console: what they are, and committing or discarding them. */
 function Uncommitted({ data }: { data: GitOverview }) {
+  const t = useT(gitPageMessages);
   const refreshAll = useRefreshAll();
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
@@ -364,9 +375,9 @@ function Uncommitted({ data }: { data: GitOverview }) {
     if (
       action === "discard" &&
       !(await confirm({
-        title: "Discard the uncommitted edits?",
-        body: "The files go back to how the last commit on " + data.current + " has them; new files are deleted. This cannot be undone.",
-        action: "Discard",
+        title: t("discardTitle"),
+        body: t("discardBody", { branch: data.current }),
+        action: t("discard"),
         destructive: true,
       }))
     )
@@ -374,7 +385,7 @@ function Uncommitted({ data }: { data: GitOverview }) {
     setBusy(true);
     try {
       await api("POST", "/api/git/uncommitted", { action });
-      toast.success(action === "commit" ? `Committed to ${data.current}.` : "Discarded.");
+      toast.success(action === "commit" ? t("committedTo", { branch: data.current }) : t("discarded"));
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -384,15 +395,15 @@ function Uncommitted({ data }: { data: GitOverview }) {
   };
   return (
     <div className="space-y-2">
-      <div className="text-xs font-medium">Not committed on {data.current} (edited outside the console)</div>
-      <div className="text-xs text-muted-foreground">ai-os runs the committed version; these edits take effect once committed.</div>
+      <div className="text-xs font-medium">{t("notCommittedOn", { branch: data.current })}</div>
+      <div className="text-xs text-muted-foreground">{t("runsCommitted")}</div>
       <EditList files={data.uncommitted} />
       <div className="flex flex-wrap gap-2">
         <Button size="sm" disabled={busy} onClick={() => settle("commit")}>
-          Commit to {data.current}
+          {t("commitTo", { branch: data.current })}
         </Button>
         <Button size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => settle("discard")}>
-          <Trash2 /> Discard
+          <Trash2 /> {t("discard")}
         </Button>
       </div>
     </div>
@@ -400,13 +411,15 @@ function Uncommitted({ data }: { data: GitOverview }) {
 }
 
 function SwitchDialog({ branch, data, onClose }: { branch: string; data: GitOverview; onClose: () => void }) {
+  const t = useT(gitPageMessages);
+  const common = useT(commonMessages);
   const refreshAll = useRefreshAll();
   const [busy, setBusy] = useState(false);
   const go = async (edits: "refuse" | "commit" | "discard" | "carry") => {
     setBusy(true);
     try {
       await api("POST", "/api/git/switch", { branch, edits });
-      toast.success(`ai-os now runs ${branch}.`);
+      toast.success(t("nowRuns", { branch }));
       onClose();
     } catch (e) {
       toast.error((e as Error).message);
@@ -418,35 +431,32 @@ function SwitchDialog({ branch, data, onClose }: { branch: string; data: GitOver
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
-        <DialogTitle>Switch to {branch}?</DialogTitle>
-        <DialogDescription>ai-os runs this branch's agents, skills, connectors and triggers from the next turn.</DialogDescription>
+        <DialogTitle>{t("switchTitle", { branch })}</DialogTitle>
+        <DialogDescription>{t("switchDescription")}</DialogDescription>
         {data.clean ? null : (
           <div className="space-y-2 text-sm">
-            <p>
-              There are uncommitted edits on <code>{data.current}</code>. Take them along to <code>{branch}</code> (still uncommitted, to
-              commit there), commit them to <code>{data.current}</code> first, or discard them:
-            </p>
+            <p>{t.rich("uncommittedEdits", { current: <code>{data.current}</code>, branch: <code>{branch}</code> })}</p>
             <EditList files={data.uncommitted} />
           </div>
         )}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {common("cancel")}
           </Button>
           {data.clean ? (
             <Button onClick={() => go("refuse")} disabled={busy}>
-              <GitBranch /> Switch
+              <GitBranch /> {t("switch")}
             </Button>
           ) : (
             <>
               <Button variant="outline" className="text-destructive" onClick={() => go("discard")} disabled={busy}>
-                Discard and switch
+                {t("discardAndSwitch")}
               </Button>
               <Button variant="outline" onClick={() => go("commit")} disabled={busy}>
-                Commit to {data.current} and switch
+                {t("commitAndSwitch", { branch: data.current })}
               </Button>
               <Button onClick={() => go("carry")} disabled={busy}>
-                Take them along to {branch}
+                {t("takeAlong", { branch })}
               </Button>
             </>
           )}
@@ -458,6 +468,8 @@ function SwitchDialog({ branch, data, onClose }: { branch: string; data: GitOver
 
 /** Points a branch at another one, or at the remote's copy of itself: the way out of a branch that went its own way. */
 function ResetDialog({ branch, data, onClose }: { branch: string; data: GitOverview; onClose: () => void }) {
+  const t = useT(gitPageMessages);
+  const common = useT(commonMessages);
   const refreshAll = useRefreshAll();
   const { data: remote } = useRemote();
   const onRemote = remote?.url ? remote.branches[branch] : undefined;
@@ -471,7 +483,7 @@ function ResetDialog({ branch, data, onClose }: { branch: string; data: GitOverv
     try {
       if (to.startsWith("origin/")) await api("POST", "/api/git/fetch").catch(() => undefined);
       await api("POST", "/api/git/reset", { branch, to });
-      toast.success(`${branch} is now the same as ${to}.`);
+      toast.success(t("resetDone", { branch, to }));
       onClose();
     } catch (e) {
       toast.error((e as Error).message);
@@ -483,29 +495,28 @@ function ResetDialog({ branch, data, onClose }: { branch: string; data: GitOverv
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
-        <DialogTitle>Reset {branch}</DialogTitle>
-        <DialogDescription>Makes {branch} the same as another branch, or as its copy on the remote.</DialogDescription>
+        <DialogTitle>{t("resetTitle", { branch })}</DialogTitle>
+        <DialogDescription>{t("resetDescription", { branch })}</DialogDescription>
         <Label>
-          To
+          {t("to")}
           <NativeSelect value={to} onChange={(e) => setTo(e.target.value)}>
-            {targets.map((t) => (
-              <option key={t} value={t}>
-                {t.startsWith("origin/") ? `${t} (on the remote, fetched first)` : t}
+            {targets.map((target) => (
+              <option key={target} value={target}>
+                {target.startsWith("origin/") ? t("onRemoteFetched", { target }) : target}
               </option>
             ))}
           </NativeSelect>
         </Label>
         <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs">
-          {lost ? `${lost} commit${lost === 1 ? "" : "s"} only ${branch} has are dropped` : `Commits only ${branch} has are dropped`}, unless another branch holds
-          them too (check with Changes, or merge them elsewhere first).
-          {running ? " This is the branch ai-os runs: its uncommitted edits are discarded too, and the result applies from the next turn." : ""}
+          {lost ? t("resetDropCount", { count: lost, branch }) : t("resetDropAll", { branch })}
+          {running ? ` ${t("resetRunning")}` : ""}
         </div>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {common("cancel")}
           </Button>
           <Button variant="destructive" onClick={reset} disabled={busy || !to}>
-            <RotateCcw /> Reset
+            <RotateCcw /> {t("reset")}
           </Button>
         </div>
       </DialogContent>
@@ -514,6 +525,8 @@ function ResetDialog({ branch, data, onClose }: { branch: string; data: GitOverv
 }
 
 function MergeDialog({ source, data, onClose }: { source: string; data: GitOverview; onClose: () => void }) {
+  const t = useT(gitPageMessages);
+  const common = useT(commonMessages);
   const refreshAll = useRefreshAll();
   const targets = data.branches.filter((b) => b.name !== source);
   const [into, setInto] = useState(targets.find((b) => b.name === data.protected)?.name ?? targets[0]?.name ?? "");
@@ -528,7 +541,7 @@ function MergeDialog({ source, data, onClose }: { source: string; data: GitOverv
       });
       if (response.status === 409) return setConflicts((await response.json()).conflicts);
       if (!response.ok) throw new Error(await response.text());
-      toast.success(`Merged ${source} into ${into}.${running ? " ai-os runs the result from the next turn." : ""}`);
+      toast.success(`${t("merged", { source, into })}${running ? ` ${t("runsFromNextTurn")}` : ""}`);
       onClose();
       refreshAll();
     } catch (e) {
@@ -538,37 +551,36 @@ function MergeDialog({ source, data, onClose }: { source: string; data: GitOverv
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
-        <DialogTitle>Merge {source}</DialogTitle>
-        <DialogDescription>Brings the changes of {source} into another branch. A conflict is undone, never left half-merged.</DialogDescription>
+        <DialogTitle>{t("mergeTitle", { source })}</DialogTitle>
+        <DialogDescription>{t("mergeDescription", { source })}</DialogDescription>
         <Label>
-          Into
+          {t("into")}
           <NativeSelect value={into} onChange={(e) => (setInto(e.target.value), setConflicts(null))}>
             {targets.map((b) => (
               <option key={b.name} value={b.name}>
-                {b.name}
-                {b.current ? " (running)" : ""}
+                {b.current ? t("optionRunning", { name: b.name }) : b.name}
               </option>
             ))}
           </NativeSelect>
-          <Hint>{running ? "This is the branch ai-os runs: the merged configuration applies from the next turn." : "ai-os keeps running " + data.current + "; nothing changes until you switch."}</Hint>
+          <Hint>{running ? t("mergeRunningHint") : t("mergeKeepsHint", { branch: data.current })}</Hint>
         </Label>
         {conflicts ? (
           <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs">
-            <div className="font-medium">Not merged: both branches changed the same lines in</div>
+            <div className="font-medium">{t("notMerged")}</div>
             {conflicts.map((f) => (
               <code key={f} className="block">
                 {f}
               </code>
             ))}
-            <div className="mt-1 text-muted-foreground">Make them agree on one of the branches first (edit, or restore from History), then merge again.</div>
+            <div className="mt-1 text-muted-foreground">{t("makeAgree")}</div>
           </div>
         ) : null}
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {common("cancel")}
           </Button>
           <Button onClick={merge} disabled={!into}>
-            <GitMerge /> Merge
+            <GitMerge /> {t("merge")}
           </Button>
         </div>
       </DialogContent>
@@ -588,6 +600,8 @@ function azureDevOps(url: string): boolean {
 }
 
 function RemoteCard() {
+  const t = useT(gitPageMessages);
+  const common = useT(commonMessages);
   const { data: remote, isLoading } = useRemote();
   const refreshAll = useRefreshAll();
   const [editing, setEditing] = useState(false);
@@ -611,55 +625,55 @@ function RemoteCard() {
     setBusy(true);
     try {
       const result = (await run()) as RemoteResult | undefined;
-      toast.success(result?.message ? `${label}: ${result.message}` : `${label}: done`);
+      toast.success(result?.message ? t("actionMessage", { label, message: result.message }) : t("actionDone", { label }));
     } catch (e) {
-      toast.error(`${label}: ${(e as Error).message}`);
+      toast.error(t("actionMessage", { label, message: (e as Error).message }));
     } finally {
       setBusy(false);
       refreshAll();
     }
   };
   const save = () =>
-    act("Saved", async () => {
+    act(common("saved"), async () => {
       await api("PUT", "/api/git/remote", { url: url.trim(), auth, token: token || null, auto_push: autoPush });
       setEditing(false);
     });
   const repo = githubRepo(editing ? url : remote.url);
-  const copy = (text: string) => navigator.clipboard.writeText(text).then(() => toast.success("Copied."));
+  const copy = (text: string) => navigator.clipboard.writeText(text).then(() => toast.success(t("copiedDot")));
   return (
     <Card className="mb-3 p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">Remote</span>
+        <span className="font-medium">{t("remote")}</span>
         {configured ? <code className="truncate text-xs text-muted-foreground">{remote.url}</code> : null}
-        {configured ? <Badge variant="outline">{remote.auth === "token" ? "GitHub token" : remote.auth === "ssh" ? "SSH key" : "no sign-in"}</Badge> : null}
-        {configured && remote.auto_push ? <Badge variant="success">auto-push</Badge> : null}
+        {configured ? <Badge variant="outline">{remote.auth === "token" ? t("githubToken") : remote.auth === "ssh" ? t("sshKey") : t("noSignIn")}</Badge> : null}
+        {configured && remote.auto_push ? <Badge variant="success">{t("autoPush")}</Badge> : null}
         <span className="flex-1" />
         {!editing ? (
           <Button size="sm" variant="outline" onClick={startEditing}>
-            {configured ? "Edit" : "Set up"}
+            {configured ? common("edit") : t("setUp")}
           </Button>
         ) : null}
       </div>
       {!configured && !editing ? (
-        <p className="mt-1 text-sm text-muted-foreground">No remote yet: the configuration exists only on this Mac. Push it to a private repository for an off-site copy.</p>
+        <p className="mt-1 text-sm text-muted-foreground">{t("noRemote")}</p>
       ) : null}
       {configured && !editing ? (
         <>
           {remote.last ? (
             <p className={`mt-2 break-words text-xs ${remote.last.ok ? "text-muted-foreground" : "text-destructive"}`}>
-              Last {remote.last.action}: {remote.last.ok ? "ok" : "failed"} · {when(remote.last.at)}
+              {t("last", { action: remote.last.action, result: remote.last.ok ? t("ok") : t("failed") })} · {when(remote.last.at)}
               {remote.last.message ? ` · ${remote.last.message}` : ""}
             </p>
           ) : null}
           <div className="mt-3 flex flex-wrap gap-2 border-t pt-3">
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => act("Connection", () => api("POST", "/api/git/remote/test"))}>
-              <RefreshCw /> Test connection
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => act(t("connection"), () => api("POST", "/api/git/remote/test"))}>
+              <RefreshCw /> {t("testConnection")}
             </Button>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => act("Fetch", () => api("POST", "/api/git/fetch"))}>
-              <CloudDownload /> Fetch
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => act(t("fetch"), () => api("POST", "/api/git/fetch"))}>
+              <CloudDownload /> {t("fetch")}
             </Button>
-            <Button size="sm" disabled={busy} onClick={() => act("Push", () => api("POST", "/api/git/push", {}))}>
-              <CloudUpload /> Push all branches
+            <Button size="sm" disabled={busy} onClick={() => act(t("push"), () => api("POST", "/api/git/push", {}))}>
+              <CloudUpload /> {t("pushAll")}
             </Button>
           </div>
         </>
@@ -668,12 +682,12 @@ function RemoteCard() {
         <div className="mt-3 space-y-4">
           <Tabs value={auth} onValueChange={(v) => setAuth(v as "ssh" | "token")}>
             <TabsList>
-              <TabsTrigger value="ssh">SSH key</TabsTrigger>
-              <TabsTrigger value="token">GitHub token</TabsTrigger>
+              <TabsTrigger value="ssh">{t("sshKey")}</TabsTrigger>
+              <TabsTrigger value="token">{t("githubToken")}</TabsTrigger>
             </TabsList>
           </Tabs>
           <Label>
-            Repository address
+            {t("repoAddress")}
             <Input
               className="font-mono"
               value={url}
@@ -683,72 +697,74 @@ function RemoteCard() {
               }}
               placeholder={auth === "ssh" ? "git@github.com:owner/ai-os-config.git" : "https://github.com/owner/ai-os-config.git"}
             />
-            <Hint>An empty private repository works best: ai-os pushes every branch into it.</Hint>
+            <Hint>{t("repoHint")}</Hint>
           </Label>
           {auth === "ssh" ? (
             <div className="space-y-2 text-sm">
-              <div className="font-medium">SSH key</div>
+              <div className="font-medium">{t("sshKey")}</div>
               {remote.public_key ? (
                 <div className="flex items-start gap-2">
                   <code className="min-w-0 flex-1 break-all rounded-md border bg-muted/40 p-2 text-xs">{remote.public_key}</code>
-                  <Button size="icon-sm" variant="outline" onClick={() => copy(remote.public_key!)} aria-label="Copy">
+                  <Button size="icon-sm" variant="outline" onClick={() => copy(remote.public_key!)} aria-label={common("copy")}>
                     <Copy />
                   </Button>
                 </div>
               ) : (
-                <p className="text-xs text-muted-foreground">No key yet.</p>
+                <p className="text-xs text-muted-foreground">{t("noKey")}</p>
               )}
               <div className="flex flex-wrap items-center gap-2">
-                <NativeSelect className="w-auto" value={keyKind} onChange={(e) => setKeyKind(e.target.value as "ed25519" | "rsa")} aria-label="Key type">
+                <NativeSelect className="w-auto" value={keyKind} onChange={(e) => setKeyKind(e.target.value as "ed25519" | "rsa")} aria-label={t("keyType")}>
                   <option value="ed25519">Ed25519 (GitHub, GitLab, Bitbucket)</option>
                   <option value="rsa">RSA 4096 (Azure DevOps)</option>
                 </NativeSelect>
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => act("Key", () => api("POST", "/api/git/remote/key", { kind: keyKind }))}
+                  onClick={() => act(t("key"), () => api("POST", "/api/git/remote/key", { kind: keyKind }))}
                   disabled={busy}
                 >
-                  <KeyRound /> {remote.public_key ? "Make a new key" : "Generate a key"}
+                  <KeyRound /> {remote.public_key ? t("makeNewKey") : t("generateKey")}
                 </Button>
                 {repo ? (
                   <a className="text-xs underline" href={`https://github.com/${repo}/settings/keys/new`} target="_blank" rel="noreferrer">
-                    Add it on GitHub as a deploy key, with write access
+                    {t("addDeployKey")}
                   </a>
                 ) : null}
               </div>
               <Hint>
-                The private half stays in ai-os, encrypted. A new key replaces the old one, which then has to be removed on the server. Azure DevOps
-                takes only RSA keys.
+                {t("keyHint")}
               </Hint>
             </div>
           ) : (
             <Label>
-              GitHub token
-              <Input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={remote.has_token ? "Set. Leave empty to keep it." : "github_pat_…"} />
+              {t("githubToken")}
+              <Input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={remote.has_token ? t("tokenSet") : "github_pat_…"} />
               <Hint>
-                A fine-grained token for this one repository with <em>Contents: read and write</em>:{" "}
-                <a className="underline" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">
-                  create one
-                </a>
-                . Stored encrypted, never shown again.
+                {t.rich("tokenHint", {
+                  scope: <em>Contents: read and write</em>,
+                  link: (
+                    <a className="underline" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">
+                      {t("createOne")}
+                    </a>
+                  ),
+                })}
               </Hint>
             </Label>
           )}
           <label className="flex items-center gap-3 text-sm font-medium">
-            <Switch checked={autoPush} onCheckedChange={setAutoPush} /> Push every change automatically
+            <Switch checked={autoPush} onCheckedChange={setAutoPush} /> {t("pushAutomatically")}
           </label>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={save} disabled={busy || !url.trim()}>
-              Save
+              {common("save")}
             </Button>
             <Button size="sm" variant="outline" onClick={() => setEditing(false)}>
-              Cancel
+              {common("cancel")}
             </Button>
             <span className="flex-1" />
             {configured ? (
-              <Button size="sm" variant="ghost" className="text-destructive" onClick={() => act("Removed", async () => (await api("DELETE", "/api/git/remote"), setEditing(false)))}>
-                Remove remote
+              <Button size="sm" variant="ghost" className="text-destructive" onClick={() => act(t("removed"), async () => (await api("DELETE", "/api/git/remote"), setEditing(false)))}>
+                {t("removeRemote")}
               </Button>
             ) : null}
           </div>

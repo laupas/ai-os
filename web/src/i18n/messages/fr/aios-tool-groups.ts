@@ -1,0 +1,19 @@
+import type { Translation } from "@/i18n/i18n";
+import type { aiosToolGroupsMessages } from "@/i18n/messages/aios-tool-groups";
+
+export default {
+  searchLabel: "Chercher dans les conversations",
+  searchHint: "Chercher dans les conversations précédentes de l'utilisateur actuel.",
+  askLabel: "Demander à l'utilisateur",
+  askHint: "Poser à l'utilisateur une question à choix et attendre la réponse.",
+  sendLabel: "Envoyer des messages",
+  sendHint: "Écrire à des personnes sur un canal, ou appeler un webhook. Peut d'abord demander une approbation.",
+  artifactsLabel: "Créer des artefacts",
+  artifactsHint: "Créer un fichier ou une page que l'utilisateur peut ouvrir.",
+  logsLabel: "Lire les journaux",
+  logsHint: "Lire le journal d'ai-os lui-même.",
+  configLabel: "Modifier la configuration",
+  configHint: "Lister et lire les agents, compétences, déclencheurs, etc. ; une modification demande toujours à un administrateur.",
+  otherLabel: "Autres",
+  someOf: "({on} sur {total})",
+} satisfies Translation<typeof aiosToolGroupsMessages>;

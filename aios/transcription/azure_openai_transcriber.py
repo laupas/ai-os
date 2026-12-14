@@ -15,14 +15,14 @@ class AzureOpenAiTranscriber(Transcriber):
         s = self._settings
         return bool(s.azure_endpoint() and s.azure_key() and s.azure_deployment())
 
-    async def transcribe(self, audio: bytes, filename: str) -> str:
+    async def transcribe(self, audio: bytes, filename: str, language: str | None = None) -> str:
         s = self._settings
         url = f"{s.azure_endpoint()}/openai/v1/audio/transcriptions"
         return await TranscriptionUpload.send(
             url,
             {"api-key": s.azure_key() or ""},
             s.azure_deployment() or "",
-            s.language(),
+            language or s.language(),
             audio,
             filename,
         )

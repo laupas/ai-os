@@ -1,0 +1,31 @@
+import type { Translation } from "@/i18n/i18n";
+import type { voicePageMessages } from "@/i18n/messages/voice-page";
+
+export default {
+  labelOff: "Dotknij, aby zacząć mówić",
+  labelListening: "Słucham",
+  labelHearing: "Słyszę Cię, dotknij, aby wysłać",
+  labelTranscribing: "Transkrypcja",
+  labelThinking: "Myślę, mów lub dotknij, aby zatrzymać",
+  labelSpeaking: "Mówię, mów lub dotknij, aby przerwać",
+  labelAnswering: "Odpowiedz głosem albo dotknij opcji",
+  needApproval: "Potrzebuję Twojego zatwierdzenia. {question} Dotknij swojej odpowiedzi.",
+  withOptions: "{question} Do wyboru: {options}.",
+  tapThisOne: "Tu dotknij, proszę, swojej odpowiedzi.",
+  notUnderstood: "Nie zrozumiałem. Do wyboru: {options}.",
+  noMicrophone: "Brak mikrofonu: {error}",
+  cannotRecord: "Ta przeglądarka nie potrafi nagrywać dźwięku ani mówić.",
+  noTranscription: "Transkrypcja nie jest skonfigurowana na serwerze (Ustawienia → Głos).",
+  title: "Głos",
+  openInChat: "Otwórz w czacie",
+  voices: "Głosy",
+  new: "Nowa",
+  intro: "Zacznij, a potem po prostu mów. ai-os odpowiada na głos i słucha ponownie, gdy skończy.",
+  end: "Zakończ",
+  test: "Testuj",
+  stats: "poziom {level} · tło {background} · próg {threshold} · {mode}",
+  modeNormal: "normalny",
+  modeInterrupt: "przerywanie",
+  recording: " · nagrywanie",
+  betterVoices: "Lepsze głosy: na urządzeniach Apple pobierz głos Premium lub Rozszerzony w Ustawienia, Dostępność, Mówiona zawartość.",
+} satisfies Translation<typeof voicePageMessages>;

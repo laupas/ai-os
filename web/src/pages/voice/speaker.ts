@@ -1,15 +1,38 @@
 // Reads replies aloud with the device's own voices (speechSynthesis). Text comes in
 // sentence by sentence while a reply is still being written; a reply keeps the
 // language of its first sentence, so the voice does not switch halfway.
+//
+// Agents answer in the console's language, so that is the one spoken. The only
+// guess left is English: a reply clearly in English while the console is in another
+// language (an agent that ignored the setting, a quoted text) is read in English.
 
-export type Language = "de" | "en";
+import { language } from "@/i18n/i18n";
+import type { Language } from "@/i18n/languages";
 
-const GERMAN = /\b(der|die|das|und|ich|nicht|ist|ein|eine|du|sie|mit|für|auf|wir|habe|hast|dein|ja|nein|heute|morgen|gerne|kann)\b|[äöüß]/gi;
-const ENGLISH = /\b(the|and|is|you|it|to|of|for|on|with|have|your|yes|no|today|tomorrow|can|will)\b/gi;
+export type { Language };
+
+/** Small, frequent words of each language; English is told apart from the console's. */
+const WORDS: Record<Language, RegExp> = {
+  en: /\b(the|and|is|you|it|of|for|with|have|your|yes|today|tomorrow|can|will|this|that|are|what)\b/gi,
+  de: /(?<![\p{L}])(der|die|das|und|ich|nicht|ist|ein|eine|du|sie|mit|für|auf|wir|habe|hast|dein|ja|nein|heute|morgen|gerne|kann)(?![\p{L}])|[äöüß]/giu,
+  fr: /(?<![\p{L}])(le|la|les|et|je|tu|vous|est|un|une|des|pas|avec|pour|sur|nous|oui|non|aujourd'hui|demain|ce|que|qui)(?![\p{L}])|[éèêàçù]/giu,
+  it: /(?<![\p{L}])(il|lo|la|gli|le|e|io|tu|non|è|un|una|con|per|su|noi|sì|oggi|domani|che|di|del|della)(?![\p{L}])|[àèìòù]/giu,
+  pl: /(?<![\p{L}])(i|w|nie|jest|się|to|na|z|że|do|ja|ty|tak|dzisiaj|jutro|mam|masz|jak|co)(?![\p{L}])|[ąćęłńóśźż]/giu,
+};
 const STORAGE_KEY = "aios.voice.voices";
+/** The usual region for a language, when the device has no voice to say which. */
+const FALLBACK_TAG: Record<Language, string> = { en: "en-US", de: "de-DE", fr: "fr-FR", it: "it-IT", pl: "pl-PL" };
+/** English words a reply needs before it is read in English instead. */
+const CLEARLY = 3;
 
+const count = (text: string, words: RegExp) => text.match(words)?.length ?? 0;
+
+/** The language to read `text` in: the console's, unless the text is clearly English. */
 export function languageOf(text: string): Language {
-  return (text.match(GERMAN)?.length ?? 0) > (text.match(ENGLISH)?.length ?? 0) ? "de" : "en";
+  const own = language();
+  if (own === "en") return own;
+  const english = count(text, WORDS.en);
+  return english >= CLEARLY && english > 2 * count(text, WORDS[own]) ? "en" : own;
 }
 
 /** Markdown read aloud: keep the words, drop the markup. */
@@ -103,7 +126,7 @@ export class Speaker {
     const utterance = new SpeechSynthesisUtterance(words);
     const voices = Speaker.voices(lang);
     utterance.voice = voices.find((v) => v.voiceURI === Speaker.chosen()[lang]) ?? voices[0] ?? null;
-    utterance.lang = utterance.voice?.lang ?? (lang === "de" ? "de-DE" : "en-US");
+    utterance.lang = utterance.voice?.lang ?? FALLBACK_TAG[lang];
     utterance.onend = utterance.onerror = () => {
       this.queued.delete(utterance);
       this.pending = Math.max(0, this.pending - 1);

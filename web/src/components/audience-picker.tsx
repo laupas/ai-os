@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { CheckRow } from "@/components/ui/checkbox";
 import { Hint } from "@/components/ui/input";
+import { useT } from "@/i18n/i18n";
+import { audiencePickerMessages } from "@/i18n/messages/audience-picker";
+import { commonMessages } from "@/i18n/messages/common";
 import type { AudienceGroup } from "@/lib/api";
 import { useTeams } from "@/lib/use-teams";
 
@@ -19,6 +22,8 @@ export function AudiencePicker({
   what: string;
   groups: AudienceGroup[];
 }) {
+  const t = useT(audiencePickerMessages);
+  const common = useT(commonMessages);
   const everyone = value?.includes("everyone") ?? false;
   // An empty choice means administrators only too, but stays on "chosen" while picking.
   const [picking, setPicking] = useState(Boolean(value?.length) && !everyone);
@@ -35,7 +40,7 @@ export function AudiencePicker({
   const wanted = search.trim().toLowerCase();
   const groups = offered.filter((g) => !wanted || `${g.name} ${g.id}`.toLowerCase().includes(wanted));
   const { data: allTeams = [] } = useTeams();
-  const teams = allTeams.filter((t) => !wanted || `${t.name} ${t.id}`.toLowerCase().includes(wanted));
+  const teams = allTeams.filter((team) => !wanted || `${team.name} ${team.id}`.toLowerCase().includes(wanted));
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
@@ -48,7 +53,7 @@ export function AudiencePicker({
               onChange(null);
             }}
           />{" "}
-          Administrators only
+          {t("adminsOnly")}
         </label>
         <label className="flex items-center gap-2">
           <input
@@ -59,7 +64,7 @@ export function AudiencePicker({
               onChange(["everyone"]);
             }}
           />{" "}
-          Everyone
+          {common("everyone")}
         </label>
         <label className="flex items-center gap-2">
           <input
@@ -70,13 +75,13 @@ export function AudiencePicker({
               onChange([]);
             }}
           />{" "}
-          Chosen groups or teams
+          {t("chosen")}
         </label>
       </div>
       {mode === "chosen" ? (
         <div className="space-y-2">
-          {offered.length + allTeams.length > 8 ? <input className="w-full rounded-md border bg-transparent px-2 py-1 text-sm" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search groups and teams" /> : null}
-          {allTeams.length ? <div className="text-xs font-medium text-muted-foreground">Groups</div> : null}
+          {offered.length + allTeams.length > 8 ? <input className="w-full rounded-md border bg-transparent px-2 py-1 text-sm" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("searchPlaceholder")} /> : null}
+          {allTeams.length ? <div className="text-xs font-medium text-muted-foreground">{t("groups")}</div> : null}
           <div className="grid gap-x-4 sm:grid-cols-2">
             {groups.map((g) => (
               <CheckRow key={g.id} label={g.name} hint={g.description || undefined} checked={chosen.has(`group:${g.id}`)} onChange={(on) => toggle(`group:${g.id}`, on)} />
@@ -84,19 +89,19 @@ export function AudiencePicker({
           </div>
           {teams.length ? (
             <>
-              <div className="text-xs font-medium text-muted-foreground">Teams</div>
+              <div className="text-xs font-medium text-muted-foreground">{t("teams")}</div>
               <div className="grid gap-x-4 sm:grid-cols-2">
-                {teams.map((t) => (
-                  <CheckRow key={t.id} label={t.name} hint={t.description || undefined} checked={chosen.has(`team:${t.id}`)} onChange={(on) => toggle(`team:${t.id}`, on)} />
+                {teams.map((team) => (
+                  <CheckRow key={team.id} label={team.name} hint={team.description || undefined} checked={chosen.has(`team:${team.id}`)} onChange={(on) => toggle(`team:${team.id}`, on)} />
                 ))}
               </div>
             </>
           ) : null}
-          {offered.length + allTeams.length === 0 ? <p className="text-xs text-muted-foreground">No groups or teams to choose: make them under Settings, Groups or Teams.</p> : null}
+          {offered.length + allTeams.length === 0 ? <p className="text-xs text-muted-foreground">{t("noneToChoose")}</p> : null}
         </div>
       ) : null}
       <Hint>
-        Whoever is not included does not see {what} at all, in chat or in a trigger. Administrators always do. Nothing chosen means administrators only.
+        {t("hint", { what })}
       </Hint>
     </div>
   );

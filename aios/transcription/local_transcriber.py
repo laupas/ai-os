@@ -28,13 +28,13 @@ class LocalTranscriber(Transcriber):
     def is_available(self) -> bool:
         return self._models.is_ready(self._settings.local_model())
 
-    async def transcribe(self, audio: bytes, filename: str) -> str:
+    async def transcribe(self, audio: bytes, filename: str, language: str | None = None) -> str:
         name = self._settings.local_model()
         if not self._models.is_ready(name):
             raise RuntimeError(f"the local model {name} is not downloaded")
         async with self._lock:
             model = await self._model(name)
-            language = self._settings.language()
+            language = language or self._settings.language()
             return await asyncio.to_thread(self._engine.run, model, audio, language)
 
     def unload(self) -> None:
