@@ -20,6 +20,7 @@ export const NAMESPACES = [
   "chat-message-views",
   "chat-page",
   "cleanup-card",
+  "icons-card",
   "command-palette",
   "common",
   "config-reference",

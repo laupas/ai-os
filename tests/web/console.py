@@ -156,6 +156,7 @@ from aios.web.routes.embed_chat_routes import EmbedChatRoutes
 from aios.web.routes.embed_page_routes import EmbedPageRoutes
 from aios.web.routes.embed_settings_routes import EmbedSettingsRoutes
 from aios.web.routes.embed_sign_in_routes import EmbedSignInRoutes
+from aios.web.routes.emoji_preview_routes import EmojiPreviewRoutes
 from aios.web.routes.files_settings_routes import FilesSettingsRoutes
 from aios.web.routes.history_routes import HistoryRoutes
 from aios.web.routes.language_routes import LanguageRoutes
@@ -719,6 +720,7 @@ class Console:
                     AiosYamlFile(self.config_file, live=self.live_config), self.collection_overrides
                 ),
                 ApiDocsRoutes(self.live_config.current, OpenApiBuilder()),
+                EmojiPreviewRoutes(self.live_config.current),
                 VoiceSettingsRoutes(
                     self.variables,
                     self.variable_resolver,

@@ -61,6 +61,7 @@ from aios.web.routes.embed_chat_routes import EmbedChatRoutes
 from aios.web.routes.embed_page_routes import EmbedPageRoutes
 from aios.web.routes.embed_settings_routes import EmbedSettingsRoutes
 from aios.web.routes.embed_sign_in_routes import EmbedSignInRoutes
+from aios.web.routes.emoji_preview_routes import EmojiPreviewRoutes
 from aios.web.routes.files_settings_routes import FilesSettingsRoutes
 from aios.web.routes.git_routes import GitRoutes
 from aios.web.routes.health_routes import HealthRoutes
@@ -609,6 +610,7 @@ class WebContainer(containers.DeclarativeContainer):
         providers.Singleton(
             SettingsSectionRoutes, config=aios_yaml, collections=collection_overrides
         ),
+        providers.Singleton(EmojiPreviewRoutes, config=live_config.provided.current),
         providers.Singleton(
             VoiceSettingsRoutes,
             variables=variable_catalog,

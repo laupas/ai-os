@@ -31,6 +31,7 @@ async def test_sections_come_with_their_schema_and_what_is_set(tmp_path) -> None
             "aios_updates",
             "cleanup",
             "ai_notice",
+            "icons",
         }
         assert data["collections"] == {"memories": "write"}
         assert sections["approval"]["value"] == {"always": ["mcp__gcal__update-event"]}
@@ -153,3 +154,24 @@ def test_the_chat_line_falls_back_to_the_default_and_is_none_when_off() -> None:
     assert AiNoticeConfig(chat_text="  ").chat_line() == DEFAULT_CHAT_TEXT
     assert AiNoticeConfig(chat_text="KI-Antworten prüfen.").chat_line() == "KI-Antworten prüfen."
     assert AiNoticeConfig(chat_notice=False, chat_text="x").chat_line() is None
+
+
+async def test_icons_are_saved_and_previewed(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        c.config_file.write_text("channels:\n  web: {}\n  teams:\n    emoji: {partyparrot: 🦜}\n")
+        c.live_config.apply(c.config_file.read_text())
+        response = await c.client.put(
+            "/api/settings/sections/icons",
+            json={"value": {"workflow": "rocket", "done": ""}},
+            headers=c.headers(ALICE, write=True),
+        )
+        assert response.status == 200
+        saved = yaml.safe_load(c.config_file.read_text())["icons"]
+        assert saved == {"workflow": "rocket", "done": ""}
+
+        url = "/api/settings/emoji?names=sparkles,:robot_face:,partyparrot,nope,"
+        shown = await (await c.client.get(url, headers=c.headers(ALICE))).json()
+        assert shown == {
+            "emoji": {"sparkles": "✨", "robot_face": "🤖", "partyparrot": "🦜", "nope": None}
+        }
+        assert (await c.client.get(url, headers=c.headers(BOB))).status == 403

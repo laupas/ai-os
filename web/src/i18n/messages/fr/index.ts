@@ -18,6 +18,7 @@ import chatImageFiles from "./chat-image-files";
 import chatMessageViews from "./chat-message-views";
 import chatPage from "./chat-page";
 import cleanupCard from "./cleanup-card";
+import iconsCard from "./icons-card";
 import commandPalette from "./command-palette";
 import common from "./common";
 import configReference from "./config-reference";
@@ -107,6 +108,7 @@ export default {
   "chat-message-views": chatMessageViews,
   "chat-page": chatPage,
   "cleanup-card": cleanupCard,
+  "icons-card": iconsCard,
   "command-palette": commandPalette,
   common: common,
   "config-reference": configReference,

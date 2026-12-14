@@ -3,6 +3,7 @@ import { BookOpen, CheckCircle2, Download, Loader2, PlugZap, Plus, RefreshCw, Sa
 import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { AI_NOTICE } from "@/components/ai-notice";
+import { IconsCard } from "@/components/icons-card";
 import { ErrorBox, Loading } from "@/components/page";
 import { SettingsFields, type Schema, type Values } from "@/components/schema-form";
 import { Badge } from "@/components/ui/badge";
@@ -118,6 +119,7 @@ export function GeneralPanel() {
       <Loaded>{(s) => <GeneralForm key={JSON.stringify([s.timezone.value, s.language.value, s.triggers.value])} timezone={s.timezone} language={s.language} triggers={s.triggers} />}</Loaded>
       <Loaded>{(s) => <RateLimitsCard key={JSON.stringify(s.rate_limits.value)} section={s.rate_limits} />}</Loaded>
       <Loaded>{(s) => <AiNoticeCard key={JSON.stringify(s.ai_notice.value)} section={s.ai_notice} />}</Loaded>
+      <Loaded>{(s) => <IconsCard key={JSON.stringify(s.icons.value)} section={s.icons} />}</Loaded>
       <Loaded>{(s) => <ApiDocsCard section={s.api_docs} />}</Loaded>
     </div>
   );
