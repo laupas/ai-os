@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Loader2, LogOut, Monitor, Moon, Palette, Sun } from "lucide-react";
+import { KeyRound, Loader2, LogOut, Monitor, Moon, Sun, UserCog } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -40,7 +40,7 @@ export function AccountBox({ me }: { me: Me }) {
         </div>
         <Button size="icon-sm" variant="ghost" asChild>
           <a href={href("appearance")} aria-label={t("appearanceLink")} title={t("appearanceLinkTitle")}>
-            <Palette />
+            <UserCog />
           </a>
         </Button>
       </div>
