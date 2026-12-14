@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from aios.channels.channel_capability import ChannelCapability
 from aios.channels.channel_check_result import ChannelCheckResult
 from aios.channels.channel_type import ChannelType
@@ -14,6 +16,7 @@ from aios.channels.teams.teams_file_auth import TeamsFileAuth
 from aios.channels.teams.teams_sender import TeamsSender
 from aios.channels.teams.teams_threads import TeamsThreads
 from aios.channels.teams.teams_voice_notes import TeamsVoiceNotes
+from aios.config.icons_config import IconsConfig
 from aios.messaging.message_sender import MessageSender
 from aios.transcription.transcriber import Transcriber
 from aios.users.voice_gate import VoiceGate
@@ -34,11 +37,18 @@ class TeamsChannelType(ChannelType):
     connection would split the incoming messages."""
 
     def __init__(
-        self, transcriber: Transcriber, voice_gate: VoiceGate, chunk_size: int = 12000
+        self,
+        transcriber: Transcriber,
+        voice_gate: VoiceGate,
+        chunk_size: int = 12000,
+        icons: Callable[[], IconsConfig] = IconsConfig,
+        emoji: dict[str, str] | None = None,
     ) -> None:
         self._transcriber = transcriber
         self._voice_gate = voice_gate
         self._chunk_size = chunk_size
+        self._icons = icons
+        self._emoji = emoji or {}
         self._channel: TeamsChannel | None = None
 
     @property
@@ -307,15 +317,17 @@ class TeamsChannelType(ChannelType):
         if not app_id or not password or not tenant:
             raise RuntimeError(f"Teams needs {APP_ID}, {PASSWORD} and {TENANT}")
         bot = TeamsBot(app_id=app_id, password=password, tenant_id=tenant)
+        emoji = TeamsEmoji(self._emoji)
         return TeamsChannel(
             tenant_id=tenant,
             bot=bot,
             threads=TeamsThreads(in_chats=(values.get(CHAT_THREADS) or "").strip().lower() in ON),
-            cards=TeamsCards(),
-            emoji=TeamsEmoji(),
+            cards=TeamsCards(emoji, self._icons),
+            emoji=emoji,
             chunker=MessageChunker(size=self._chunk_size),
             voice_notes=TeamsVoiceNotes(transcriber=self._transcriber, gate=self._voice_gate),
             images=ImageDownloader(TeamsFileAuth(bot).headers),
+            icons=self._icons,
         )
 
     async def check(self, values: dict[str, str | None]) -> ChannelCheckResult:

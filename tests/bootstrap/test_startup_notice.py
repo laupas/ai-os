@@ -33,7 +33,7 @@ async def test_tells_the_owner_on_a_channel_that_can_start_threads(tmp_path) -> 
 
     await (await _notice(world, channels, tmp_path)).run()
 
-    assert channel.threads == [("alice", TEXT)]
+    assert channel.threads == [("alice", f":large_green_circle: {TEXT}")]
 
 
 async def test_says_nothing_on_a_channel_that_cannot_start_threads(tmp_path) -> None:
@@ -88,3 +88,18 @@ async def test_a_failing_channel_does_not_raise(tmp_path) -> None:
     channels = ChannelDirectory({"fake": lambda: channel}, ["fake"])
 
     await (await _notice(world, channels, tmp_path)).run()
+
+
+async def test_the_icon_comes_from_aios_yaml(tmp_path) -> None:
+    from aios.config.icons_config import IconsConfig
+
+    world = await World().setup()
+    channel = _StartingChannel()
+    channels = ChannelDirectory({"fake": lambda: channel}, ["fake"])
+    marker = tmp_path / "startup_notice"
+
+    await StartupNotice(
+        world.users, channels, world.clock, marker, icons=lambda: IconsConfig(started="")
+    ).run()
+
+    assert channel.threads == [("alice", TEXT)]

@@ -14,6 +14,7 @@ class TriggersContainer(containers.DeclarativeContainer):
     workflows = providers.Dependency(default=None)
     clock = providers.Dependency()
     triggers_config = providers.Dependency()  # a getter: aios.yaml as it is now
+    icons = providers.Dependency()  # a getter: `icons` in aios.yaml as it is now
 
     timing = providers.Singleton(TriggerTiming)
     runner = providers.Singleton(
@@ -22,6 +23,7 @@ class TriggersContainer(containers.DeclarativeContainer):
         threads=providers.Singleton(ThreadOpener, channels=channels),
         turns=turns,
         workflows=workflows,
+        icons=icons,
     )
     loop = providers.Singleton(
         TriggerLoop,

@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from slack_sdk.errors import SlackApiError
 from slack_sdk.web.async_client import AsyncWebClient
 
@@ -14,6 +16,7 @@ from aios.channels.slack.slack_blocks import SlackBlocks
 from aios.channels.slack.slack_channel import SlackChannel
 from aios.channels.slack.slack_file_auth import SlackFileAuth
 from aios.channels.slack.slack_voice_notes import SlackVoiceNotes
+from aios.config.icons_config import IconsConfig
 from aios.transcription.transcriber import Transcriber
 from aios.users.voice_gate import VoiceGate
 from aios.variables.variable_field import VariableField
@@ -26,11 +29,16 @@ class SlackChannelType(ChannelType):
     """Slack over Socket Mode: a Slack app with a bot token and an app-level token."""
 
     def __init__(
-        self, transcriber: Transcriber, voice_gate: VoiceGate, chunk_size: int = 3500
+        self,
+        transcriber: Transcriber,
+        voice_gate: VoiceGate,
+        chunk_size: int = 3500,
+        icons: Callable[[], IconsConfig] = IconsConfig,
     ) -> None:
         self._transcriber = transcriber
         self._voice_gate = voice_gate
         self._chunk_size = chunk_size
+        self._icons = icons
 
     @property
     def name(self) -> str:
@@ -203,13 +211,14 @@ class SlackChannelType(ChannelType):
         return SlackChannel(
             bot_token=bot,
             app_token=values[APP],
-            blocks=SlackBlocks(converter),
+            blocks=SlackBlocks(converter, icons=self._icons),
             converter=converter,
             chunker=MessageChunker(size=self._chunk_size),
             voice_notes=SlackVoiceNotes(
                 bot_token=bot, transcriber=self._transcriber, gate=self._voice_gate
             ),
             images=ImageDownloader(SlackFileAuth(bot).headers),
+            icons=self._icons,
         )
 
     async def check(self, values: dict[str, str | None]) -> ChannelCheckResult:

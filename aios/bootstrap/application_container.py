@@ -121,6 +121,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         transcriber=transcription.transcriber,
         voice_gate=users.voice_gate,
         ids=common.ids,
+        icons=config.icons,
     )
     approvals = providers.Container(
         ApprovalsContainer,
@@ -331,9 +332,11 @@ class ApplicationContainer(containers.DeclarativeContainer):
         ids=common.ids,
         clock=common.clock,
         config=config.workflows,
+        icons=config.icons,
     )
     triggers = providers.Container(
         TriggersContainer,
+        icons=config.icons,
         triggers=storage.triggers,
         users=storage.users,
         channels=channels.directory,
@@ -393,6 +396,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
             lambda live: lambda: live.current().store_updates, config.live
         ),
         timezone=config.timezone,
+        icons=config.icons,
     )
     updates = providers.Container(
         UpdatesContainer,
@@ -402,6 +406,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         state_file=config.settings.provided.aios_updates_file.call(),
         config=providers.Callable(lambda live: lambda: live.current().aios_updates, config.live),
         timezone=config.timezone,
+        icons=config.icons,
         current=providers.Callable(lambda: BuildVersion().version),
     )
     cleanup = providers.Container(
@@ -555,6 +560,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         channels=channels.directory,
         clock=common.clock,
         marker=config.settings.provided.startup_notice_file.call(),
+        icons=config.icons,
     )
     application = providers.Singleton(
         Application,
@@ -621,6 +627,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
                     threads=providers.Singleton(ThreadOpener, channels=channels.directory),
                     turns=gateway.gateway,
                     conversations=storage.conversations,
+                    icons=config.icons,
                 ),
             ),
         ),

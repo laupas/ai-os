@@ -1,8 +1,10 @@
 import json
 import logging
 import re
+from collections.abc import Callable
 from typing import Any
 
+from aios.config.icons_config import IconsConfig
 from aios.conversations.thread_opener import ThreadOpener
 from aios.conversations.turn_starter import TurnStarter
 from aios.entities.conversations.channel_binding import ChannelBinding
@@ -40,11 +42,13 @@ class TriggerRunner:
         threads: ThreadOpener,
         turns: TurnStarter,
         workflows: WorkflowStarter | None = None,
+        icons: Callable[[], IconsConfig] = IconsConfig,
     ) -> None:
         self._users = users
         self._threads = threads
         self._turns = turns
         self._workflows = workflows
+        self._icons = icons
 
     async def run(self, trigger: Trigger, payload: str | None = None) -> None:
         user = self._users.get(trigger.user_id)
@@ -118,5 +122,5 @@ class TriggerRunner:
     async def _open(
         self, trigger: Trigger, user: User, webhook: bool = False
     ) -> list[ChannelBinding]:
-        title = f":zap: {trigger.name}" if webhook else f":alarm_clock: {trigger.name}"
+        title = self._icons().mark("webhook" if webhook else "trigger") + trigger.name
         return await self._threads.open(user, title)

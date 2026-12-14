@@ -207,7 +207,8 @@ update anything on its own.
 
 | Key | What |
 |---|---|
-| `channels` | which channels are on: `web`, `slack`, `teams`, `embed`, `signal`, `mail`, `webhook` (their tokens are Variables) |
+| `channels` | which channels are on: `web`, `slack`, `teams`, `embed`, `signal`, `mail`, `webhook` (their tokens are Variables); `teams.emoji` maps a shortcode to the text Teams shows for it (`arcondis: "🟦"`), for a Slack workspace's own emoji, since Teams shows shortcodes literally and ai-os turns only the standard ones into characters |
+| `icons` | the emoji in front of what ai-os writes itself, as a Slack shortcode without colons, empty for none: `started`, `trigger`, `webhook`, `workflow`, `background_agent`, `update_available`, `store_updated`, `store_failed`, `store_available`, `approval`, `working`, `done`, `voice`; applies without a restart |
 | `timezone` | for triggers and dates in prompts (`Europe/Zurich`) |
 | `language` | `en`, `de`, `fr`, `it` or `pl`: the console's language and the one ai-os writes in, for everyone who has not chosen their own (Settings → General) |
 | `owner` | the first user, created once when there is none |

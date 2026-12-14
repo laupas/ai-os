@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from collections.abc import Callable
 from typing import Any
 
 from aios.approvals.approval_answer_handler import ApprovalAnswerHandler
@@ -18,6 +19,7 @@ from aios.channels.teams.teams_status_tracker import TeamsStatusTracker
 from aios.channels.teams.teams_threads import TeamsThreads
 from aios.channels.teams.teams_voice_notes import TeamsVoiceNotes
 from aios.channels.thread_starter import ThreadStarter
+from aios.config.icons_config import IconsConfig
 from aios.conversations.inbound_handler import InboundHandler
 from aios.conversations.inbound_message import InboundMessage
 from aios.entities.approvals.approval import Approval
@@ -64,6 +66,7 @@ class TeamsChannel(
         chunker: MessageChunker,
         voice_notes: TeamsVoiceNotes,
         images: ImageDownloader | None = None,
+        icons: Callable[[], IconsConfig] = IconsConfig,
     ) -> None:
         self._tenant_id = tenant_id
         self._bot = bot
@@ -73,6 +76,7 @@ class TeamsChannel(
         self._chunker = chunker
         self._voice_notes = voice_notes
         self._images = images
+        self._icons = icons
         self._status = TeamsStatusTracker(bot, cards, threads)
         self._service_urls: dict[str, str] = {}
         self._tasks: set[asyncio.Task[None]] = set()
@@ -230,7 +234,7 @@ class TeamsChannel(
             log.warning("voice note failed: %s", exc)
             transcript = None
         if transcript:
-            await self.send(message.binding, f"🎙️ {transcript}")
+            await self.send(message.binding, self._icons().mark("voice") + transcript)
         elif not message.text:
             await self.send(
                 message.binding,

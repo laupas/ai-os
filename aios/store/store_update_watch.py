@@ -8,6 +8,7 @@ from croniter import croniter
 
 from aios.bootstrap.background_service import BackgroundService
 from aios.common.clock import Clock
+from aios.config.icons_config import IconsConfig
 from aios.config.store_update_mode import StoreUpdateMode
 from aios.config.store_updates_config import StoreUpdatesConfig
 from aios.entities.store.store_update_outcome import StoreUpdateOutcome
@@ -53,6 +54,7 @@ class StoreUpdateWatch(BackgroundService):
         config: Callable[[], StoreUpdatesConfig],
         timezone: Callable[[], str],
         tick_seconds: float = 60,
+        icons: Callable[[], IconsConfig] = IconsConfig,
     ) -> None:
         self._sources = sources
         self._check = check
@@ -63,6 +65,7 @@ class StoreUpdateWatch(BackgroundService):
         self._clock = clock
         self._config = config
         self._timezone = timezone
+        self._icons = icons
         self._tick_seconds = tick_seconds
         self._lock = asyncio.Lock()
 
@@ -125,7 +128,7 @@ class StoreUpdateWatch(BackgroundService):
             pending = {str(u.ref): u.latest for u in self._check.available(listings)}
             announced = self._state.read().announced
             news = {k for k, v in pending.items() if announced.get(k) != v}
-            text = self._text(outcome, news)
+            text = self._text(outcome, news, self._icons())
             self._state.write(
                 StoreUpdateState(last_run_at=outcome.checked_at, announced=pending, last=outcome)
             )
@@ -163,22 +166,22 @@ class StoreUpdateWatch(BackgroundService):
             outcome.failed[key] = str(exc) or type(exc).__name__
 
     @staticmethod
-    def _text(outcome: StoreUpdateOutcome, news: set[str]) -> str:
+    def _text(outcome: StoreUpdateOutcome, news: set[str], icons: IconsConfig) -> str:
         """Empty when there is nothing the owners have not been told."""
         lines = []
         if outcome.updated:
-            lines.append(":arrows_counterclockwise: Store: updated automatically")
+            lines.append(f"{icons.mark('store_updated')}Store: updated automatically")
             lines += [f"• {k} → {v}" for k, v in outcome.updated.items()]
         if outcome.failed:
-            lines.append(":warning: Store: these updates failed")
+            lines.append(f"{icons.mark('store_failed')}Store: these updates failed")
             lines += [f"• {k}: {why}" for k, why in outcome.failed.items()]
         available = {k: v for k, v in outcome.available.items() if k in news}
         if available:
-            lines.append(":package: Store: newer versions are available")
+            lines.append(f"{icons.mark('store_available')}Store: newer versions are available")
             lines += [f"• {k} → {v}" for k, v in available.items()]
         skipped = {k: v for k, v in outcome.skipped.items() if k in news}
         if skipped:
-            lines.append(":package: Store: not updated automatically")
+            lines.append(f"{icons.mark('store_available')}Store: not updated automatically")
             lines += [f"• {k}: {why}" for k, why in skipped.items()]
         if available or skipped:
             lines.append("Update them on the Store page of the console.")

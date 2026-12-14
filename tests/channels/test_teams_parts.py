@@ -141,6 +141,30 @@ def test_slack_shortcodes_become_emoji() -> None:
     assert TeamsEmoji().convert(":zap: hook") == "⚡ hook"
 
 
+def test_every_standard_shortcode_becomes_its_character() -> None:
+    emoji = TeamsEmoji()
+    assert emoji.convert(":sparkles: :robot_face: :gear: :package:") == "✨ 🤖 ⚙️ 📦"
+    assert emoji.convert(":arrows_counterclockwise: :+1: :tada:") == "🔄 👍 🎉"
+    # Slack's own names, which are neither GitHub's nor Unicode's
+    assert emoji.convert(":large_green_circle: :large_blue_square:") == "🟢 🟦"
+    assert emoji.convert(":flag-ch: :simple_smile:") == "🇨🇭 🙂"
+    # what is no emoji stays as written: times, a workspace's own emoji
+    assert emoji.convert("at 10:30:00 :partyparrot:") == "at 10:30:00 :partyparrot:"
+
+
+def test_the_configured_emoji_come_first() -> None:
+    emoji = TeamsEmoji({":partyparrot:": "🦜", "robot_face": "🧠"})
+    assert emoji.convert(":partyparrot: :robot_face: :gear:") == "🦜 🧠 ⚙️"
+
+
+def test_the_cards_take_their_icons_from_aios_yaml() -> None:
+    from aios.config.icons_config import IconsConfig
+
+    cards = TeamsCards(TeamsEmoji(), lambda: IconsConfig(working="rocket", done=""))
+    assert cards.status([], running=True)["body"][0]["text"] == "🚀 Working…"
+    assert cards.status([], running=False)["body"][0]["text"] == "Done"
+
+
 def test_the_setup_steps_link_to_the_developer_portal() -> None:
     steps = TeamsChannelType(transcriber=None, voice_gate=None).setup  # type: ignore[arg-type]
     assert steps[0].link == "https://dev.teams.microsoft.com"

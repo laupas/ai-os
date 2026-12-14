@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import re
+from collections.abc import Callable
 from typing import Any
 
 from slack_bolt.adapter.socket_mode.async_handler import AsyncSocketModeHandler
@@ -21,6 +22,7 @@ from aios.channels.slack.slack_event_reader import SlackEventReader
 from aios.channels.slack.slack_status_tracker import SlackStatusTracker
 from aios.channels.slack.slack_voice_notes import SlackVoiceNotes
 from aios.channels.thread_starter import ThreadStarter
+from aios.config.icons_config import IconsConfig
 from aios.conversations.artifact_presenter import ArtifactPresenter
 from aios.conversations.inbound_handler import InboundHandler
 from aios.conversations.inbound_message import InboundMessage
@@ -68,6 +70,7 @@ class SlackChannel(
         chunker: MessageChunker,
         voice_notes: SlackVoiceNotes,
         images: ImageDownloader | None = None,
+        icons: Callable[[], IconsConfig] = IconsConfig,
     ) -> None:
         if not bot_token or not app_token:
             raise RuntimeError("Slack needs SLACK_BOT_TOKEN and SLACK_APP_TOKEN")
@@ -78,6 +81,7 @@ class SlackChannel(
         self._chunker = chunker
         self._voice_notes = voice_notes
         self._images = images
+        self._icons = icons
         self._status = SlackStatusTracker(self._client, blocks)
         self._tasks: set[asyncio.Task[None]] = set()
         self._can_customize: bool | None = None
@@ -241,7 +245,7 @@ class SlackChannel(
             log.warning("voice note failed: %s", exc)
             transcript = None
         if transcript:
-            await self.send(message.binding, f":studio_microphone: {transcript}")
+            await self.send(message.binding, self._icons().mark("voice") + transcript)
         elif not message.text:
             await self.send(
                 message.binding,

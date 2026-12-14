@@ -1,7 +1,9 @@
 import json
+from collections.abc import Callable
 from typing import Any
 
 from aios.channels.slack.markdown_to_mrkdwn import MarkdownToMrkdwn
+from aios.config.icons_config import IconsConfig
 from aios.entities.approvals.approval import Approval
 from aios.entities.approvals.approval_preview import ApprovalPreview
 from aios.entities.approvals.preview_format import PreviewFormat
@@ -19,8 +21,13 @@ _CODE = {PreviewFormat.JSON, PreviewFormat.YAML, PreviewFormat.CODE}
 class SlackBlocks:
     """Builds the Block Kit messages ai-os posts and reads their button values."""
 
-    def __init__(self, converter: MarkdownToMrkdwn | None = None) -> None:
+    def __init__(
+        self,
+        converter: MarkdownToMrkdwn | None = None,
+        icons: Callable[[], IconsConfig] = IconsConfig,
+    ) -> None:
         self._converter = converter or MarkdownToMrkdwn()
+        self._icons = icons
 
     def approval(self, approval: Approval) -> list[dict[str, Any]]:
         buttons = [
@@ -36,7 +43,7 @@ class SlackBlocks:
         shown = (
             self._preview(approval.preview)
             if approval.preview
-            else [self._section(f":raised_hand: {approval.question}")]
+            else [self._section(self._icons().mark("approval") + approval.question)]
         )
         return [*shown, {"type": "actions", "elements": buttons}]
 
@@ -51,7 +58,7 @@ class SlackBlocks:
         return [*kept, self._section(f"→ *{answer}* (<@{user_id}>)")]
 
     def _preview(self, preview: ApprovalPreview) -> list[dict[str, Any]]:
-        blocks = [self._section(f":raised_hand: *{self._escape(preview.title)}*")]
+        blocks = [self._section(f"{self._icons().mark('approval')}*{self._escape(preview.title)}*")]
         if preview.fields:
             blocks.append(
                 {
@@ -109,7 +116,8 @@ class SlackBlocks:
         return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
     def status(self, lines: list[str], running: bool) -> list[dict[str, Any]]:
-        head = ":hourglass_flowing_sand: Working…" if running else ":white_check_mark: Done"
+        icons = self._icons()
+        head = f"{icons.mark('working')}Working…" if running else f"{icons.mark('done')}Done"
         blocks: list[dict[str, Any]] = [self._section("\n".join([head, *lines]))]
         if running:
             blocks.append(

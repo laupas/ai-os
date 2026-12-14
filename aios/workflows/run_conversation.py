@@ -1,3 +1,6 @@
+from collections.abc import Callable
+
+from aios.config.icons_config import IconsConfig
 from aios.conversations.conversation_delivery import ConversationDelivery
 from aios.conversations.conversation_resolver import ConversationResolver
 from aios.conversations.message_recorder import MessageRecorder
@@ -20,15 +23,16 @@ class RunConversation:
         resolver: ConversationResolver,
         recorder: MessageRecorder,
         delivery: ConversationDelivery,
+        icons: Callable[[], IconsConfig] = IconsConfig,
     ) -> None:
         self._places = places
         self._resolver = resolver
         self._recorder = recorder
         self._delivery = delivery
+        self._icons = icons
 
-    @staticmethod
-    def title(session: RunSession) -> str:
-        return f":gear: {session.run.workflow}"
+    def title(self, session: RunSession) -> str:
+        return self._icons().mark("workflow") + session.run.workflow
 
     async def open(self, session: RunSession) -> tuple[str, ChannelBinding]:
         """The conversation's id and the binding it was opened with."""

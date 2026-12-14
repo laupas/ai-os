@@ -12,6 +12,7 @@ from aios.config.channel_config import ChannelConfig
 from aios.config.cleanup_config import CleanupConfig
 from aios.config.connector_override import ConnectorOverride
 from aios.config.files_config import FilesConfig
+from aios.config.icons_config import IconsConfig
 from aios.config.owner_config import OwnerConfig
 from aios.config.rate_limit_config import RateLimitConfig
 from aios.config.store_config import StoreConfig
@@ -52,6 +53,7 @@ class AppConfig(BaseModel):
     cleanup: CleanupConfig = CleanupConfig()
     api_docs: ApiDocsConfig = ApiDocsConfig()
     rate_limits: RateLimitConfig = RateLimitConfig()
+    icons: IconsConfig = IconsConfig()
     ai_notice: AiNoticeConfig = AiNoticeConfig()
     """How people are told a text came from an AI; applies without a restart."""
     connectors: dict[str, ConnectorOverride] = {}

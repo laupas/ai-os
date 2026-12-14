@@ -16,6 +16,7 @@ class UpdatesContainer(containers.DeclarativeContainer):
     config = providers.Dependency()  # a getter: `aios_updates` in aios.yaml now
     timezone = providers.Dependency()  # a getter: `timezone` in aios.yaml now
     current = providers.Dependency()  # the version running here
+    icons = providers.Dependency()  # a getter: `icons` in aios.yaml as it is now
 
     watch = providers.Singleton(
         AiosUpdateWatch,
@@ -26,4 +27,5 @@ class UpdatesContainer(containers.DeclarativeContainer):
         config=config,
         timezone=timezone,
         current=current,
+        icons=icons,
     )

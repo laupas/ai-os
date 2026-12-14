@@ -1,16 +1,18 @@
 import logging
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from aios.channels.channel_directory import ChannelDirectory
 from aios.common.clock import Clock
+from aios.config.icons_config import IconsConfig
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
 from aios.users.default_groups import DefaultGroups
 
 log = logging.getLogger(__name__)
 
-TEXT = ":large_green_circle: ai-os started and is ready."
+TEXT = "ai-os started and is ready."
 
 
 class StartupNotice:
@@ -30,12 +32,14 @@ class StartupNotice:
         clock: Clock,
         marker: Path,
         quiet: timedelta = timedelta(minutes=10),
+        icons: Callable[[], IconsConfig] = IconsConfig,
     ) -> None:
         self._users = users
         self._channels = channels
         self._clock = clock
         self._marker = marker
         self._quiet = quiet
+        self._icons = icons
 
     async def run(self) -> None:
         try:
@@ -51,6 +55,7 @@ class StartupNotice:
             log.exception("startup notice failed")
 
     async def _post(self) -> None:
+        text = self._icons().mark("started") + TEXT
         owners = self._users.filter(lambda u: DefaultGroups.OWNER in u.group_ids)
         for channel in self._channels.enabled():
             starter = self._channels.thread_starter_for(channel.name)
@@ -61,7 +66,7 @@ class StartupNotice:
                 if account is None:
                     continue
                 try:
-                    await starter.start_thread(account.address, TEXT)
+                    await starter.start_thread(account.address, text)
                 except Exception:
                     log.exception("startup notice to %s on %s failed", owner.name, channel.name)
 

@@ -42,6 +42,7 @@ class WorkflowsContainer(containers.DeclarativeContainer):
     ids = providers.Dependency()
     clock = providers.Dependency()
     config = providers.Dependency()  # a getter: `workflows` in aios.yaml as it is now
+    icons = providers.Dependency()  # a getter: `icons` in aios.yaml as it is now
 
     templates = providers.Singleton(WorkflowTemplates)
     checker = providers.Singleton(
@@ -53,7 +54,12 @@ class WorkflowsContainer(containers.DeclarativeContainer):
     )
     places = providers.Singleton(RunPlaces, channels=channels)
     conversation = providers.Singleton(
-        RunConversation, places=places, resolver=resolver, recorder=recorder, delivery=delivery
+        RunConversation,
+        places=places,
+        resolver=resolver,
+        recorder=recorder,
+        delivery=delivery,
+        icons=icons,
     )
     # As an agent's call is decided, less the grants: the step says what it does.
     policy = providers.Singleton(

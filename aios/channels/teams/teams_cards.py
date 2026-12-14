@@ -1,5 +1,8 @@
+from collections.abc import Callable
 from typing import Any
 
+from aios.channels.teams.teams_emoji import TeamsEmoji
+from aios.config.icons_config import IconsConfig
 from aios.entities.approvals.approval import Approval
 from aios.entities.approvals.approval_preview import ApprovalPreview
 from aios.entities.approvals.preview_format import PreviewFormat
@@ -15,6 +18,15 @@ _CODE = {PreviewFormat.JSON, PreviewFormat.YAML, PreviewFormat.CODE}
 class TeamsCards:
     """Builds the Adaptive Cards ai-os posts. A button press comes back as a message
     activity whose `value` is the button's data, marked with `aios`."""
+
+    def __init__(
+        self, emoji: TeamsEmoji | None = None, icons: Callable[[], IconsConfig] = IconsConfig
+    ) -> None:
+        self._emoji = emoji or TeamsEmoji()
+        self._icons = icons
+
+    def _icon(self, name: str) -> str:
+        return self._emoji.convert(self._icons().mark(name))
 
     def approval(self, approval: Approval) -> dict[str, Any]:
         actions = [
@@ -34,7 +46,7 @@ class TeamsCards:
         body = (
             self._preview(approval.preview)
             if approval.preview
-            else [self._text(f"✋ {approval.question}")]
+            else [self._text(self._icon("approval") + approval.question)]
         )
         return self._card(body, actions)
 
@@ -42,7 +54,7 @@ class TeamsCards:
         return self._card([self._text(question), self._text(f"→ **{answer}** ({by})")], [])
 
     def status(self, lines: list[str], running: bool) -> dict[str, Any]:
-        head = "⏳ Working…" if running else "✅ Done"
+        head = f"{self._icon('working')}Working…" if running else f"{self._icon('done')}Done"
         body = [self._text(head, bold=True), *(self._text(line) for line in lines)]
         stop = {
             "type": "Action.Submit",
@@ -53,7 +65,7 @@ class TeamsCards:
         return self._card(body, [stop] if running else [])
 
     def _preview(self, preview: ApprovalPreview) -> list[dict[str, Any]]:
-        body = [self._text(f"✋ {preview.title}", bold=True)]
+        body = [self._text(self._icon("approval") + preview.title, bold=True)]
         if preview.fields:
             facts = [{"title": f.label, "value": f.value} for f in preview.fields]
             body.append({"type": "FactSet", "facts": facts})

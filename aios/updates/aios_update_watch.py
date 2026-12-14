@@ -9,6 +9,7 @@ from croniter import croniter
 from aios.bootstrap.background_service import BackgroundService
 from aios.common.clock import Clock
 from aios.config.aios_updates_config import AiosUpdatesConfig
+from aios.config.icons_config import IconsConfig
 from aios.entities.updates.aios_update_outcome import AiosUpdateOutcome
 from aios.entities.updates.aios_update_state import AiosUpdateState
 from aios.store.store_update_notifier import StoreUpdateNotifier
@@ -44,6 +45,7 @@ class AiosUpdateWatch(BackgroundService):
         timezone: Callable[[], str],
         current: str,
         tick_seconds: float = 60,
+        icons: Callable[[], IconsConfig] = IconsConfig,
     ) -> None:
         self._source = source
         self._notifier = notifier
@@ -51,6 +53,7 @@ class AiosUpdateWatch(BackgroundService):
         self._clock = clock
         self._config = config
         self._timezone = timezone
+        self._icons = icons
         self._current = current
         self._tick_seconds = tick_seconds
         self._lock = asyncio.Lock()
@@ -126,7 +129,7 @@ class AiosUpdateWatch(BackgroundService):
                 )
             )
         if tell:
-            await self._notifier.notify(self._text(outcome, config.hint))
+            await self._notifier.notify(self._text(outcome, config.hint, self._icons()))
         log.info(
             "ai-os updates: running %s, newest %s%s",
             outcome.current,
@@ -136,9 +139,10 @@ class AiosUpdateWatch(BackgroundService):
         return outcome
 
     @staticmethod
-    def _text(outcome: AiosUpdateOutcome, hint: str) -> str:
+    def _text(outcome: AiosUpdateOutcome, hint: str, icons: IconsConfig) -> str:
         lines = [
-            f":sparkles: ai-os {outcome.latest} is available (this one runs {outcome.current})."
+            f"{icons.mark('update_available')}ai-os {outcome.latest} is available "
+            f"(this one runs {outcome.current})."
         ]
         if outcome.notes:
             notes = outcome.notes
