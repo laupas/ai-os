@@ -61,6 +61,7 @@ export const NAMESPACES = [
   "settings-runners",
   "settings-sections",
   "settings-security",
+  "settings-shell",
   "settings-teams",
   "settings-webhooks",
   "skills-page",

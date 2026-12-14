@@ -59,6 +59,7 @@ import settingsPeople from "./settings-people";
 import settingsRunners from "./settings-runners";
 import settingsSections from "./settings-sections";
 import settingsSecurity from "./settings-security";
+import settingsShell from "./settings-shell";
 import settingsTeams from "./settings-teams";
 import settingsWebhooks from "./settings-webhooks";
 import skillsPage from "./skills-page";
@@ -149,6 +150,7 @@ export default {
   "settings-runners": settingsRunners,
   "settings-sections": settingsSections,
   "settings-security": settingsSecurity,
+  "settings-shell": settingsShell,
   "settings-teams": settingsTeams,
   "settings-webhooks": settingsWebhooks,
   "skills-page": skillsPage,

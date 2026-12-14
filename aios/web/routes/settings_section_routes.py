@@ -23,6 +23,7 @@ EDITABLE = [
     "approval",
     "permissions",
     "api_docs",
+    "shell",
     "rate_limits",
     "store_updates",
     "aios_updates",

@@ -80,6 +80,7 @@ from aios.messaging.sender_directory import SenderDirectory
 from aios.messaging.signal.signal_channel_type import SignalChannelType
 from aios.messaging.webhook.webhook_poster import WebhookPoster
 from aios.messaging.webhook.webhook_template import WebhookTemplate
+from aios.shell.shell_launcher import ShellLauncher
 from aios.storage.agent_access import AgentAccess
 from aios.storage.collection import Collection
 from aios.storage.collection_definition import CollectionDefinition
@@ -178,6 +179,7 @@ from aios.web.routes.security_routes import SecurityRoutes
 from aios.web.routes.session_routes import SessionRoutes
 from aios.web.routes.settings_routes import SettingsRoutes
 from aios.web.routes.settings_section_routes import SettingsSectionRoutes
+from aios.web.routes.shell_routes import ShellRoutes
 from aios.web.routes.skill_routes import SkillRoutes
 from aios.web.routes.store_routes import StoreRoutes
 from aios.web.routes.team_routes import TeamRoutes
@@ -347,6 +349,7 @@ class Console:
         )
         self.usage = UsageLog(InMemoryAppendLog())
         self.usage_trail = AuditTrail(InMemoryAppendLog(), w.clock)
+        self.shell_trail = AuditTrail(InMemoryAppendLog(), w.clock)
         self._channel_task = asyncio.create_task(self.channel.start(gateway, w.approval_service))
         self._embed_task = asyncio.create_task(
             self.embed_channel.start(gateway, w.approval_service)
@@ -753,6 +756,9 @@ class Console:
                     AiosYamlFile(self.config_file, live=self.live_config), self.collection_overrides
                 ),
                 ApiDocsRoutes(self.live_config.current, OpenApiBuilder()),
+                ShellRoutes(
+                    self.live_config.current, ShellLauncher(self.tmp_path), self.shell_trail
+                ),
                 EmojiPreviewRoutes(self.live_config.current),
                 VoiceSettingsRoutes(
                     self.variables,

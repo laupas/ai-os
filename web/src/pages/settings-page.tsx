@@ -24,6 +24,7 @@ import { SecurityPanel } from "./settings-security";
 import { LoginPanel } from "./settings-login";
 import { FilesPanel } from "./settings-files";
 import { RunnersPanel } from "./settings-runners";
+import { ShellPanel } from "./settings-shell";
 import { AgentsSettingsPanel, GeneralPanel, ImagesPanel, PermissionsPanel, VoicePanel } from "./settings-sections";
 import { GroupsPanel, UsersPanel } from "./settings-people";
 import { TeamsPanel } from "./settings-teams";
@@ -49,7 +50,7 @@ const group = (key: SettingsPageKey, items: { id: string; label: string }[]) => 
 export const SECTIONS = [
   group("groupAi", [item("claude"), item("agents"), item("permissions"), item("runners")]),
   group("groupAccess", [item("login"), item("users"), item("groups"), item("teams"), item("security")]),
-  group("groupSystem", [item("general"), item("channels"), item("voice"), item("images"), item("files"), item("backup"), item("cleanup"), item("updates")]),
+  group("groupSystem", [item("general"), item("channels"), item("voice"), item("images"), item("files"), item("backup"), item("cleanup"), item("updates"), item("shell")]),
   group("groupConfiguration", [item("repository"), item("git"), { id: "config", label: "aios.yaml" }]),
 ];
 const ALL = SECTIONS.flatMap((g) => g.items);
@@ -98,6 +99,7 @@ export function SettingsPage({ tab }: { tab?: string }) {
     backup: <BackupPanel />,
     cleanup: <CleanupCard />,
     updates: <AiosUpdatesCard />,
+    shell: <ShellPanel />,
   }[shown.id];
   return (
     <Page className="max-w-6xl">

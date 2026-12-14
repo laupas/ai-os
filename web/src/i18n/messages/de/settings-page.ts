@@ -36,5 +36,6 @@ export default {
   cleanup: "Daten aufräumen",
   updates: "Updates",
   repository: "Repository",
+  shell: "Shell",
   git: "Branches",
 } satisfies Translation<typeof settingsPageMessages>;

@@ -36,5 +36,6 @@ export const settingsPageMessages = defineMessages("settings-page", {
   cleanup: "Data cleanup",
   updates: "Updates",
   repository: "Repository",
+  shell: "Shell",
   git: "Branches",
 });

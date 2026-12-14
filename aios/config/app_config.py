@@ -15,6 +15,7 @@ from aios.config.files_config import FilesConfig
 from aios.config.icons_config import IconsConfig
 from aios.config.owner_config import OwnerConfig
 from aios.config.rate_limit_config import RateLimitConfig
+from aios.config.shell_config import ShellConfig
 from aios.config.store_config import StoreConfig
 from aios.config.store_updates_config import StoreUpdatesConfig
 from aios.config.triggers_config import TriggersConfig
@@ -52,6 +53,7 @@ class AppConfig(BaseModel):
     aios_updates: AiosUpdatesConfig = AiosUpdatesConfig()
     cleanup: CleanupConfig = CleanupConfig()
     api_docs: ApiDocsConfig = ApiDocsConfig()
+    shell: ShellConfig = ShellConfig()
     rate_limits: RateLimitConfig = RateLimitConfig()
     icons: IconsConfig = IconsConfig()
     ai_notice: AiNoticeConfig = AiNoticeConfig()

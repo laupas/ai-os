@@ -26,6 +26,7 @@ async def test_sections_come_with_their_schema_and_what_is_set(tmp_path) -> None
             "approval",
             "permissions",
             "api_docs",
+            "shell",
             "rate_limits",
             "store_updates",
             "aios_updates",

@@ -9,6 +9,7 @@ from aios.audit.config_history import ConfigHistory
 from aios.common.build_version import BuildVersion
 from aios.engine.memory_prompt_section import MemoryPromptSection
 from aios.renames.renames_container import RenamesContainer
+from aios.shell.shell_launcher import ShellLauncher
 from aios.users.group_limits import GroupLimits
 from aios.web.agent_edit_scope import AgentEditScope
 from aios.web.aios_yaml_file import AiosYamlFile
@@ -82,6 +83,7 @@ from aios.web.routes.security_routes import SecurityRoutes
 from aios.web.routes.session_routes import SessionRoutes
 from aios.web.routes.settings_routes import SettingsRoutes
 from aios.web.routes.settings_section_routes import SettingsSectionRoutes
+from aios.web.routes.shell_routes import ShellRoutes
 from aios.web.routes.skill_routes import SkillRoutes
 from aios.web.routes.store_routes import StoreRoutes
 from aios.web.routes.team_routes import TeamRoutes
@@ -400,6 +402,13 @@ class WebContainer(containers.DeclarativeContainer):
             ApiDocsRoutes,
             live=live_config.provided.current,
             builder=providers.Singleton(OpenApiBuilder),
+        ),
+        providers.Singleton(
+            ShellRoutes,
+            live=live_config.provided.current,
+            launcher=providers.Singleton(ShellLauncher, cwd=data_dir),
+            trail=audit_trail,
+            public_url=app_config.provided.web.public_url,
         ),
         providers.Singleton(
             PasswordRoutes,
