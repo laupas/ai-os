@@ -12,6 +12,8 @@ export default {
   artifactsHint: "Créer un fichier ou une page que l'utilisateur peut ouvrir.",
   logsLabel: "Lire les journaux",
   logsHint: "Lire le journal d'ai-os lui-même.",
+  waitLabel: "Attendre",
+  waitHint: "Faire une pause de 10 minutes au plus, puis continuer, p. ex. pour revérifier une tâche.",
   configLabel: "Modifier la configuration",
   configHint: "Lister et lire les agents, compétences, déclencheurs, etc. ; une modification demande toujours à un administrateur.",
   otherLabel: "Autres",

@@ -12,6 +12,8 @@ export default {
   artifactsHint: "Eine Datei oder Seite erstellen, die der Benutzer öffnen kann.",
   logsLabel: "Logs lesen",
   logsHint: "Das eigene Log von ai-os lesen.",
+  waitLabel: "Warten",
+  waitHint: "Bis zu 10 Minuten pausieren und dann weitermachen, z. B. um einen Job erneut zu prüfen.",
   configLabel: "Konfiguration ändern",
   configHint: "Agenten, Skills, Trigger und Ähnliches auflisten und lesen; eine Änderung fragt immer einen Administrator.",
   otherLabel: "Andere",

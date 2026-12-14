@@ -36,6 +36,7 @@ from aios.tools.send_message_approval_rule import SendMessageApprovalRule
 from aios.tools.send_message_tool import SendMessageTool
 from aios.tools.send_webhook_approval_rule import SendWebhookApprovalRule
 from aios.tools.send_webhook_tool import SendWebhookTool
+from aios.tools.wait_tool import WaitTool
 from aios.tools.workflows_slot import WorkflowsSlot
 
 
@@ -129,6 +130,7 @@ class ToolsContainer(containers.DeclarativeContainer):
     # Connected to the gateway at start (`AgentStarterBinding`).
     agent_starter = providers.Singleton(AgentStarterSlot)
     run_agent = providers.Singleton(RunAgentTool, agents=agent_catalog, starter=agent_starter)
+    wait = providers.Singleton(WaitTool)
 
     server = providers.Singleton(
         AiosToolServer,
@@ -151,6 +153,7 @@ class ToolsContainer(containers.DeclarativeContainer):
             run_remote_agent,
             run_workflow,
             run_agent,
+            wait,
         ),
     )
 

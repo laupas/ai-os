@@ -12,6 +12,8 @@ export const aiosToolGroupsMessages = defineMessages("aios-tool-groups", {
   artifactsHint: "Make a file or page the user can open.",
   logsLabel: "Read logs",
   logsHint: "Read ai-os's own log.",
+  waitLabel: "Wait",
+  waitHint: "Pause for up to 10 minutes, then carry on, e.g. to check again on a job.",
   configLabel: "Change configuration",
   configHint: "List and read agents, skills, triggers and the like; a change always asks an administrator.",
   otherLabel: "Other",

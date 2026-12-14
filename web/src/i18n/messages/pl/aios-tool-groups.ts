@@ -12,6 +12,8 @@ export default {
   artifactsHint: "Utworzenie pliku lub strony, które użytkownik może otworzyć.",
   logsLabel: "Czytanie logów",
   logsHint: "Czytanie własnego logu ai-os.",
+  waitLabel: "Czekanie",
+  waitHint: "Pauza do 10 minut, potem dalsza praca, np. by ponownie sprawdzić zadanie.",
   configLabel: "Zmiana konfiguracji",
   configHint: "Wyświetlanie i czytanie agentów, umiejętności, wyzwalaczy itp.; zmiana zawsze pyta administratora.",
   otherLabel: "Inne",
