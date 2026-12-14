@@ -6,9 +6,9 @@ from aios.imaging.image_settings import ImageSettings
 
 
 class AzureOpenAiImageGenerator(ImageGenerator):
-    """An image model deployed in Azure OpenAI (gpt-image-1 and later), through its
-    v1 API: the deployment's name goes where OpenAI has the model. Off until
-    endpoint, key and deployment are set."""
+    """A GPT image model deployed in Azure OpenAI (gpt-image-2.6-flare and the
+    like), through its v1 API: the deployment's name goes where OpenAI has the
+    model. Off until endpoint, key and deployment are set."""
 
     def __init__(self, settings: ImageSettings) -> None:
         self._settings = settings

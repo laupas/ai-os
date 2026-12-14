@@ -9,3 +9,4 @@ class ImageProvider(StrEnum):
 
     OPENAI = "openai"
     AZURE = "azure"
+    GEMINI = "gemini"

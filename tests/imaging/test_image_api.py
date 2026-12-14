@@ -72,7 +72,7 @@ async def test_drawing_posts_the_request_and_returns_the_png() -> None:
     [(endpoint, body, auth)] = fake.seen
     assert endpoint == "generations" and auth == "Bearer sk-x"
     assert body == {
-        "model": "gpt-image-1",
+        "model": "gpt-image-2.6-flare",
         "prompt": "fox",
         "size": "1024x1536",
         "quality": "low",

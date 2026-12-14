@@ -8,7 +8,8 @@ URL = "https://api.openai.com/v1"
 
 
 class OpenAiImageGenerator(ImageGenerator):
-    """OpenAI's image API (gpt-image-1 and later). Off without a key."""
+    """OpenAI's image API (GPT image models: gpt-image-2.6-flare, the default, or
+    gpt-image-2.6-sunburst for more detail). Off without a key."""
 
     def __init__(self, settings: ImageSettings, base_url: str = URL) -> None:
         self._settings = settings

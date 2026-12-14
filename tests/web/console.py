@@ -67,6 +67,7 @@ from aios.entities.workflows.workflow import Workflow
 from aios.entities.workflows.workflow_run import WorkflowRun
 from aios.entities.workflows.workflow_samples import WorkflowSamples
 from aios.imaging.azure_openai_image_generator import AzureOpenAiImageGenerator
+from aios.imaging.gemini_image_generator import GeminiImageGenerator
 from aios.imaging.image_settings import ImageSettings
 from aios.imaging.selected_image_generator import SelectedImageGenerator
 from aios.logs.log_reader import LogReader
@@ -400,7 +401,11 @@ class Console:
         self.openai_images = FakeImageGenerator(available=False)
         self.image_generator = SelectedImageGenerator(
             self.image_settings,
-            {"openai": self.openai_images, "azure": AzureOpenAiImageGenerator(self.image_settings)},
+            {
+                "openai": self.openai_images,
+                "azure": AzureOpenAiImageGenerator(self.image_settings),
+                "gemini": GeminiImageGenerator(self.image_settings),
+            },
         )
         self.webhooks: Collection[WebhookDestination] = Collection(
             CollectionDefinition(name="webhooks", entity=WebhookDestination), w.store

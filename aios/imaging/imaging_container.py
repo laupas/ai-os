@@ -1,6 +1,7 @@
 from dependency_injector import containers, providers
 
 from aios.imaging.azure_openai_image_generator import AzureOpenAiImageGenerator
+from aios.imaging.gemini_image_generator import GeminiImageGenerator
 from aios.imaging.image_provider import ImageProvider
 from aios.imaging.image_settings import ImageSettings
 from aios.imaging.openai_image_generator import OpenAiImageGenerator
@@ -21,6 +22,9 @@ class ImagingContainer(containers.DeclarativeContainer):
                 ),
                 ImageProvider.AZURE.value: providers.Singleton(
                     AzureOpenAiImageGenerator, settings=settings
+                ),
+                ImageProvider.GEMINI.value: providers.Singleton(
+                    GeminiImageGenerator, settings=settings
                 ),
             }
         ),

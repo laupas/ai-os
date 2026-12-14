@@ -14,7 +14,8 @@ EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
 class ImageApi:
     """An OpenAI-style image endpoint (OpenAI's own, or Azure OpenAI's v1 API):
     `<base>/images/generations` draws, `<base>/images/edits` changes a picture.
-    Answered with one PNG, from the GPT image models (gpt-image-1 and later)."""
+    Answered with one PNG, from the GPT image models (gpt-image-2.6-flare and the
+    like)."""
 
     TIMEOUT = aiohttp.ClientTimeout(total=300)
 

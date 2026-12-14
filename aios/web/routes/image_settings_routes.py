@@ -25,20 +25,23 @@ LABELS = {
     S.AZURE_ENDPOINT: "Azure OpenAI endpoint",
     S.AZURE_KEY: "Azure OpenAI key",
     S.AZURE_DEPLOYMENT: "Azure OpenAI deployment",
+    S.GEMINI_KEY: "Gemini key",
+    S.GEMINI_MODEL: "Gemini model",
 }
 MISSING = {
     ImageProvider.OPENAI: "no OpenAI key is set",
     ImageProvider.AZURE: "endpoint, key and deployment are not all set",
+    ImageProvider.GEMINI: "no Gemini key is set",
 }
 CHECK_PROMPT = "A small red circle on a white background."
 
 
 class ImageSettingsRoutes(WebRoutes):
     """Settings → Images: who draws the pictures agents make with `create_image`
-    (OpenAI or Azure OpenAI), its keys, model and default quality, as Variables
-    (keys encrypted) with the environment as fallback. The keys are shared with
-    Settings → Voice. Read for every picture, so a change needs no restart.
-    Administrators only."""
+    (OpenAI, Azure OpenAI or Google Gemini), its keys, model and default quality,
+    as Variables (keys encrypted) with the environment as fallback. The OpenAI and
+    Azure keys are shared with Settings → Voice. Read for every picture, so a
+    change needs no restart. Administrators only."""
 
     def __init__(
         self,
@@ -84,8 +87,8 @@ class ImageSettingsRoutes(WebRoutes):
         return web.json_response(self._state())
 
     async def _check(self, request: web.Request) -> web.Response:
-        """Draws one small picture at low quality with what is saved (about a US
-        cent): proves the key, the model and the account's access, and how long a
+        """Draws one picture at low quality with what is saved (a few US cents at
+        most): proves the key, the model and the account's access, and how long a
         picture takes."""
         WebAuth.caller(request, Permission.ADMINISTER)
         provider = self._settings.provider()

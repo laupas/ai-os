@@ -197,7 +197,7 @@ update anything on its own.
 
 | Where | What |
 |---|---|
-| environment | secrets and paths: `ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN`, `AIOS_SECRETS_KEY` (required) and `AIOS_SECRETS_KEY_PREVIOUS` (while replacing it), `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, `TEAMS_APP_ID`, `TEAMS_APP_PASSWORD`, `TEAMS_TENANT_ID`, `RESEND_API_KEY`, `AIOS_MAIL_FROM`, `SIGNAL_API_URL`, `SIGNAL_SENDER`, `OPENAI_API_KEY` / `AZURE_OPENAI_ENDPOINT` / `AZURE_OPENAI_API_KEY` (transcription and images, better set under Settings → Voice or Images), `AIOS_DATA_DIR`, `AIOS_VARIABLE_FILES_DIR` (best a tmpfs; never in the data dir), `AIOS_INITIAL_CONFIG` and `AIOS_OWNER_PASSWORD` (first start only), `AIOS_LOG_LEVEL`; see `.env.example` |
+| environment | secrets and paths: `ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN`, `AIOS_SECRETS_KEY` (required) and `AIOS_SECRETS_KEY_PREVIOUS` (while replacing it), `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, `TEAMS_APP_ID`, `TEAMS_APP_PASSWORD`, `TEAMS_TENANT_ID`, `RESEND_API_KEY`, `AIOS_MAIL_FROM`, `SIGNAL_API_URL`, `SIGNAL_SENDER`, `OPENAI_API_KEY` / `AZURE_OPENAI_ENDPOINT` / `AZURE_OPENAI_API_KEY` (transcription and images, better set under Settings → Voice or Images), `GEMINI_API_KEY` (images), `AIOS_DATA_DIR`, `AIOS_VARIABLE_FILES_DIR` (best a tmpfs; never in the data dir), `AIOS_INITIAL_CONFIG` and `AIOS_OWNER_PASSWORD` (first start only), `AIOS_LOG_LEVEL`; see `.env.example` |
 | `<data>/config` | the configuration repository (git): `aios.yaml`, agents, skills, connectors, triggers, groups, webhooks |
 | `<data>/users` | who is who, with their accounts on each channel |
 | `<data>/variables` | values and secrets for connectors, set in the console; secrets encrypted |
@@ -582,8 +582,10 @@ the host and restart.
   what is in its address elsewhere), so treat a page like any link an agent writes.
 - Agents can draw pictures (`create_image`), or change one of the conversation's
   (one the user sent, or one made there), with the image service chosen under
-  Settings → Images: OpenAI or Azure OpenAI (gpt-image-1 and later; the keys are the
-  ones of Settings → Voice). A picture is an artifact like a document: shown inline in
+  Settings → Images: OpenAI (GPT image models, default `gpt-image-2.6-flare`, or
+  `gpt-image-2.6-sunburst` for detail), Azure OpenAI (a GPT image deployment; both
+  keys are the ones of Settings → Voice) or Google Gemini (Nano Banana, default
+  `gemini-nano-banana-3`, with a Google AI Studio key `GEMINI_API_KEY`). A picture is an artifact like a document: shown inline in
   the console, as a file on Slack, as a link elsewhere, and its reference
   (`aios:artifact/<id>`) can go to a connector, e.g. to post it. It is marked as
   AI-generated: a C2PA manifest from the service is kept as it is, otherwise ai-os

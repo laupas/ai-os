@@ -16,3 +16,12 @@ class ImageShape(StrEnum):
             ImageShape.PORTRAIT: "1024x1536",
             ImageShape.LANDSCAPE: "1536x1024",
         }[self]
+
+    @property
+    def aspect_ratio(self) -> str:
+        """The aspect ratio Gemini's image models take for it."""
+        return {
+            ImageShape.SQUARE: "1:1",
+            ImageShape.PORTRAIT: "2:3",
+            ImageShape.LANDSCAPE: "3:2",
+        }[self]

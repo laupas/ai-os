@@ -9,6 +9,8 @@ KEYS = (
     "AZURE_OPENAI_ENDPOINT",
     "AZURE_OPENAI_API_KEY",
     "AIOS_IMAGE_AZURE_DEPLOYMENT",
+    "GEMINI_API_KEY",
+    "AIOS_IMAGE_GEMINI_MODEL",
 )
 
 
@@ -78,7 +80,7 @@ async def test_azure_once_complete_and_choices_are_checked(tmp_path) -> None:
                 "values": {
                     "AZURE_OPENAI_ENDPOINT": "https://r.openai.azure.com/",
                     "AZURE_OPENAI_API_KEY": "k",
-                    "AIOS_IMAGE_AZURE_DEPLOYMENT": "gpt-image-1",
+                    "AIOS_IMAGE_AZURE_DEPLOYMENT": "gpt-image-2.6-flare",
                 }
             },
             headers=admin,
@@ -86,6 +88,20 @@ async def test_azure_once_complete_and_choices_are_checked(tmp_path) -> None:
         state = await response.json()
         # No OpenAI key, a complete Azure OpenAI setting: Azure.
         assert state["provider"] == "azure" and state["available"]
+
+
+async def test_a_gemini_key_alone_means_gemini(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        admin = c.headers(ALICE, write=True)
+        response = await c.client.put(
+            "/api/settings/images", json={"values": {"GEMINI_API_KEY": "g"}}, headers=admin
+        )
+        state = await response.json()
+        assert state["provider"] == "gemini" and state["available"]
+        fields = {f["variable"]: f for f in state["fields"]}
+        assert fields["GEMINI_API_KEY"]["secret"] and fields["GEMINI_API_KEY"]["value"] is None
+        stored = c.variables.get("GEMINI_API_KEY")
+        assert stored is not None and stored.secret
 
 
 async def test_only_administrators(tmp_path) -> None:

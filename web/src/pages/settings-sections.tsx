@@ -1027,13 +1027,16 @@ export function VoicePanel() {
 // ─── Images ─────────────────────────────────────────────────────────────────
 
 interface ImagesState {
-  provider: "openai" | "azure";
+  provider: "openai" | "azure" | "gemini";
   quality: "low" | "medium" | "high";
   available: boolean;
   fields: VoiceField[];
 }
 
 const IMAGE_QUALITIES = { low: "qualityLow", medium: "qualityMedium", high: "qualityHigh" } as const;
+// Offered in the model fields; any other model the service knows can be typed.
+const OPENAI_IMAGE_MODELS = ["gpt-image-2.6-flare", "gpt-image-2.6-sunburst"];
+const GEMINI_IMAGE_MODELS = ["gemini-nano-banana-3", "gemini-3.1-flash-lite-image", "gemini-3-pro-image", "gemini-nano-banana-2.1"];
 
 /** Settings → Images: who draws the pictures of create_image. The keys are Voice's. */
 export function ImagesPanel() {
@@ -1086,7 +1089,7 @@ export function ImagesPanel() {
     ) : (
       <Badge variant="secondary">{t("sourceNotSet")}</Badge>
     );
-  const text = (name: string, label: string, placeholder: string, hint?: ReactNode, className = "font-mono") => {
+  const text = (name: string, label: string, placeholder: string, hint?: ReactNode, className = "font-mono", suggestions?: string[]) => {
     const f = field(name);
     return (
       <Label>
@@ -1100,7 +1103,15 @@ export function ImagesPanel() {
           placeholder={f.secret ? (f.source === "variable" ? t("placeholderSet") : f.source === "environment" ? t("placeholderEnvironment") : placeholder) : placeholder}
           value={current(name)}
           onChange={(e) => set(name, e.target.value)}
+          list={suggestions ? `${name}-options` : undefined}
         />
+        {suggestions ? (
+          <datalist id={`${name}-options`}>
+            {suggestions.map((m) => (
+              <option key={m} value={m} />
+            ))}
+          </datalist>
+        ) : null}
         {hint ? <Hint>{hint}</Hint> : null}
       </Label>
     );
@@ -1113,16 +1124,22 @@ export function ImagesPanel() {
           {t("service")} <code className="text-xs font-normal text-muted-foreground">AIOS_IMAGE_PROVIDER</code> {source(field("AIOS_IMAGE_PROVIDER"))}
         </span>
         <NativeSelect className="w-64" value={provider} onChange={(e) => set("AIOS_IMAGE_PROVIDER", e.target.value)}>
-          <option value="openai">OpenAI</option>
+          <option value="openai">OpenAI (GPT Image)</option>
           <option value="azure">Azure OpenAI</option>
+          <option value="gemini">Google Gemini (Nano Banana)</option>
         </NativeSelect>
-        <Hint>{provider === "openai" ? t("imagesHintOpenai") : t("imagesHintAzure")}</Hint>
+        <Hint>{provider === "openai" ? t("imagesHintOpenai") : provider === "azure" ? t("imagesHintAzure") : t("imagesHintGemini")}</Hint>
       </Label>
 
       {provider === "openai" ? (
         <>
           {text("OPENAI_API_KEY", t("openaiKey"), "sk-…", `${t("openaiKeyHint")} ${t("imagesKeysShared")}`)}
-          {text("AIOS_IMAGE_OPENAI_MODEL", t("model"), "gpt-image-1", t("imagesOpenaiModelHint"), "w-72 font-mono")}
+          {text("AIOS_IMAGE_OPENAI_MODEL", t("model"), "gpt-image-2.6-flare", t("imagesOpenaiModelHint"), "w-72 font-mono", OPENAI_IMAGE_MODELS)}
+        </>
+      ) : provider === "gemini" ? (
+        <>
+          {text("GEMINI_API_KEY", t("geminiKey"), "AIza…", t("geminiKeyHint"))}
+          {text("AIOS_IMAGE_GEMINI_MODEL", t("model"), "gemini-nano-banana-3", t("imagesGeminiModelHint"), "w-72 font-mono", GEMINI_IMAGE_MODELS)}
         </>
       ) : (
         <>
