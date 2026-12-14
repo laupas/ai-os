@@ -37,6 +37,7 @@ class GitRoutes(WebRoutes):
         app.router.add_post("/api/git/merge", self._merge)
         app.router.add_post("/api/git/delete", self._delete)
         app.router.add_post("/api/git/reset", self._reset)
+        app.router.add_get("/api/git/uncommitted", self._uncommitted_read)
         app.router.add_post("/api/git/uncommitted", self._uncommitted)
         app.router.add_get("/api/git/remote", self._remote_read)
         app.router.add_put("/api/git/remote", self._remote_save)
@@ -68,6 +69,10 @@ class GitRoutes(WebRoutes):
         body = await RequestBody.parse(request, SwitchRequest)
         await self._run(self._branches.switch(body.branch, body.edits))
         return web.json_response({"ok": True})
+
+    async def _uncommitted_read(self, request: web.Request) -> web.Response:
+        WebAuth.caller(request, Permission.ADMINISTER)
+        return web.json_response(await self._branches.uncommitted())
 
     async def _uncommitted(self, request: web.Request) -> web.Response:
         WebAuth.caller(request, Permission.ADMINISTER)

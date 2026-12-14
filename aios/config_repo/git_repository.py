@@ -208,6 +208,32 @@ class GitRepository:
             rows.append({"status": "?" if status == "??" else status[:1], "path": line[3:]})
         return rows
 
+    def repair_index(self) -> list[str]:
+        """Puts back git's index for the files it lost track of: staged as changed
+        although the file on disk is just as HEAD has it. ai-os stages nothing
+        outside a commit, so such an entry means the index was written from an
+        older read (two processes on one repository); the console would list each
+        file as deleted and as a new file at once. Only those entries are reset;
+        no file on disk changes. Returns the paths put back."""
+        if self.head() is None:
+            return []
+        staged = self._git("diff", "--cached", "--name-only", "--no-renames", "-z", "HEAD")
+        paths = [p for p in staged.stdout.split("\0") if p]
+        if not paths:
+            return []
+        committed = {}
+        for entry in self._git("ls-tree", "-r", "-z", "HEAD", "--", *paths).stdout.split("\0"):
+            if entry:
+                meta, path = entry.split("\t", 1)
+                committed[path] = meta.split()[2]
+        on_disk = [p for p in paths if (self._root / p).is_file()]
+        hashed = self._git("hash-object", "--stdin-paths", input="\n".join(on_disk))
+        disk = dict(zip(on_disk, hashed.stdout.split(), strict=True))
+        broken = [p for p in paths if disk.get(p) == committed.get(p)]
+        if broken:
+            self._git("reset", "--quiet", "HEAD", "--", *broken, check=False)
+        return broken
+
     def commit_all(self, message: str, author: ChangeAuthor) -> str | None:
         """Commits every edit in the working tree; None when there is none."""
         self._git("add", "--all")
@@ -383,14 +409,36 @@ class GitRepository:
         self._git("fetch", "--prune", name, env=env, timeout=120)
 
     def push(self, env: dict[str, str], branch: str | None, name: str = "origin") -> str:
-        """Pushes one branch, or every branch when `branch` is None."""
-        refs = (
-            [f"refs/heads/{branch}:refs/heads/{branch}"]
+        """Pushes one branch, or, when `branch` is None, every branch with commits
+        the remote's copy lacks (as of the last fetch). A branch with nothing of
+        its own is left out: a protected `main` that moves only by pull request on
+        the server is behind there, and pushing it would only be refused. Raises
+        naming each branch the remote refused, and what went through."""
+        names = (
+            [branch]
             if branch
-            else ["refs/heads/*:refs/heads/*"]
+            else [b["name"] for b in self.branches() if self.unpushed(b["name"], name) != []]
         )
-        result = self._git("push", "--porcelain", name, *refs, env=env, timeout=120)
-        return result.stdout
+        if not names:
+            return ""
+        refs = [f"refs/heads/{n}:refs/heads/{n}" for n in names]
+        result = self._git("push", "--porcelain", name, *refs, env=env, timeout=120, check=False)
+        if result.returncode == 0:
+            return result.stdout
+        refused, pushed = [], []
+        for line in result.stdout.splitlines():
+            parts = line.split("\t")
+            if len(parts) < 2 or line[:1] not in "*+-! =":
+                continue
+            ref = parts[1].split(":")[-1].removeprefix("refs/heads/")
+            if line[0] == "!":
+                refused.append(f"{ref} refused by the remote: {' '.join(parts[2:]).strip()}")
+            elif line[0] != "=":
+                pushed.append(ref)
+        if not refused:
+            raise RuntimeError(f"git push failed: {result.stderr.strip()}")
+        prefix = f"pushed {', '.join(pushed)}; " if pushed else ""
+        raise RuntimeError(prefix + "; ".join(refused))
 
     def unpushed(self, branch: str, name: str = "origin") -> list[str] | None:
         """The commits of `branch` the remote's lacks, newest first, as of the last
@@ -423,6 +471,7 @@ class GitRepository:
         check: bool = True,
         env: dict[str, str] | None = None,
         timeout: float | None = None,
+        input: str | None = None,
     ) -> subprocess.CompletedProcess[str]:
         result = subprocess.run(
             ["git", "-C", str(self._root), *args],
@@ -431,6 +480,7 @@ class GitRepository:
             check=False,
             env={**os.environ, **env} if env else None,
             timeout=timeout,
+            input=input,
         )
         if check and result.returncode != 0:
             raise RuntimeError(f"git {args[0]} failed: {result.stderr.strip()}")

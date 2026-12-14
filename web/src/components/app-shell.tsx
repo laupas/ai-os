@@ -26,6 +26,7 @@ import { AccountBox } from "@/components/account-box";
 import { CommandPalette, shortcut } from "@/components/command-palette";
 import { RestartBanner } from "@/components/restart-banner";
 import { SecurityBanner } from "@/components/security-banner";
+import { UncommittedBanner } from "@/components/uncommitted-banner";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useT } from "@/i18n/i18n";
 import { appShellMessages } from "@/i18n/messages/app-shell";
@@ -341,6 +342,7 @@ export function AppShell({ current, hideTabBar, children }: { current: string; h
       <div className="flex min-w-0 flex-1 flex-col overflow-clip pt-[env(safe-area-inset-top)] md:pt-0">
         <RestartBanner />
         <SecurityBanner />
+        <UncommittedBanner />
         <main className={cn("min-h-0 flex-1 overflow-clip", !hideTabBar && "max-md:[--safe-bottom:0px]")}>
           {children}
         </main>

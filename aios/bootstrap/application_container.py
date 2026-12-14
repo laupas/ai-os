@@ -12,12 +12,14 @@ from aios.backup.backup_container import BackupContainer
 from aios.bootstrap.application import Application
 from aios.bootstrap.startup_notice import StartupNotice
 from aios.channels.channels_container import ChannelsContainer
+from aios.channels.owner_notice import OwnerNotice
 from aios.cleanup.cleanup_container import CleanupContainer
 from aios.common.build_version import BuildVersion
 from aios.common.common_container import CommonContainer
 from aios.config.app_config_watcher import AppConfigWatcher
 from aios.config.config_container import ConfigContainer
 from aios.config_repo.config_repo_container import ConfigRepoContainer
+from aios.config_repo.uncommitted_edits_watch import UncommittedEditsWatch
 from aios.connectors.code_connector_library import CodeConnectorLibrary
 from aios.connectors.connector_settings_migration import ConnectorSettingsMigration
 from aios.connectors.connector_tokens import SECRET_FIELDS
@@ -552,6 +554,13 @@ class ApplicationContainer(containers.DeclarativeContainer):
     app_config_watcher = providers.Singleton(
         AppConfigWatcher, config=config.live, read=web.aios_yaml.provided.read_committed
     )
+    # Edits on disk that no commit holds: a lost index put back, the owners told.
+    uncommitted_watch = providers.Singleton(
+        UncommittedEditsWatch,
+        store=storage.config_store,
+        owners=providers.Singleton(OwnerNotice, users=storage.users, channels=channels.directory),
+        marker=config.settings.provided.uncommitted_notice_file.call(),
+    )
     # The triggers loop always runs: it reads `triggers.enabled` on every tick.
     background = providers.Callable(
         lambda config, server, *services: [
@@ -562,6 +571,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         web.server,
         app_config_watcher,
         config_repo.watcher,
+        uncommitted_watch,
         connectors.renewer,
         triggers.loop,
         workflows.runner,

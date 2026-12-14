@@ -143,3 +143,42 @@ async def test_a_diverged_branch_is_reset_to_the_remotes_copy(tmp_path) -> None:
     await ConfigBranches(w.store, w.collections).reset("main", "origin/main")
     assert w.repo.remote_ahead_behind("main") == (0, 0)
     assert w.agents.get("weather").prompt == "Merged PR.\n"  # type: ignore[union-attr]
+
+
+def _commit_elsewhere(tmp_path, bare, branch: str = "main") -> None:  # type: ignore[no-untyped-def]
+    other = tmp_path / "server-side"
+    git("clone", "--quiet", "--branch", branch, str(bare), str(other))
+    (other / "README.md").write_text("Made on the server.\n")
+    git("-C", str(other), "add", "README.md")
+    git("-C", str(other), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "readme")
+    git("-C", str(other), "push", "--quiet", "origin", branch)
+
+
+async def test_pushing_everything_leaves_out_a_branch_with_nothing_to_push(tmp_path) -> None:
+    w, remote, bare = await _world(tmp_path)
+    w.repo.create_branch("dev", "main")
+    assert (await remote.push(None)).ok
+    _commit_elsewhere(tmp_path, bare)  # main moved on the server, as by a pull request
+    await remote.fetch()
+    w.repo.checkout("dev")
+    await w.agents.put(WEATHER.model_copy(update={"prompt": "On dev.\n"}))
+    result = await remote.push(None)
+    assert result.ok and result.message == "pushed dev"
+    assert "On dev" in git("-C", str(bare), "show", "dev:agents/weather.md")
+
+
+async def test_a_refused_branch_is_named_and_the_others_still_go(tmp_path) -> None:
+    w, remote, bare = await _world(tmp_path)
+    w.repo.create_branch("dev", "main")
+    hook = bare / "hooks" / "pre-receive"
+    hook.write_text(
+        "#!/bin/sh\nwhile read old new ref; do\n"
+        '  [ "$ref" = refs/heads/main ] && echo "main is protected" >&2 && exit 1\n'
+        "done\nexit 0\n"
+    )
+    hook.chmod(0o755)
+    result = await remote.push(None)
+    assert not result.ok
+    assert "main refused by the remote" in result.message
+    # A pre-receive hook refuses the whole push; a server's branch policy only main.
+    assert "dev" in result.message

@@ -608,6 +608,12 @@ export interface GitOverview {
   branches: GitBranchRow[];
 }
 
+/** The running branch's files that differ from its last commit (the console's banner). */
+export interface GitUncommitted {
+  branch: string | null;
+  edits: { status: string; path: string }[];
+}
+
 export interface Variable {
   name: string;
   secret: boolean;

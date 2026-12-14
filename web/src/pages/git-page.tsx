@@ -369,23 +369,13 @@ function CommitList({ title, commits }: { title: string; commits: GitCommit[] })
 function Uncommitted({ data }: { data: GitOverview }) {
   const t = useT(gitPageMessages);
   const refreshAll = useRefreshAll();
-  const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
-  const settle = async (action: "commit" | "discard") => {
-    if (
-      action === "discard" &&
-      !(await confirm({
-        title: t("discardTitle"),
-        body: t("discardBody", { branch: data.current }),
-        action: t("discard"),
-        destructive: true,
-      }))
-    )
-      return;
+  const [discarding, setDiscarding] = useState(false);
+  const commit = async () => {
     setBusy(true);
     try {
-      await api("POST", "/api/git/uncommitted", { action });
-      toast.success(action === "commit" ? t("committedTo", { branch: data.current }) : t("discarded"));
+      await api("POST", "/api/git/uncommitted", { action: "commit" });
+      toast.success(t("committedTo", { branch: data.current }));
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -394,19 +384,76 @@ function Uncommitted({ data }: { data: GitOverview }) {
     }
   };
   return (
-    <div className="space-y-2">
-      <div className="text-xs font-medium">{t("notCommittedOn", { branch: data.current })}</div>
+    <div className="space-y-2 rounded-md border border-destructive/40 bg-destructive/5 p-2">
+      <div className="text-xs font-medium text-destructive">{t("notCommittedOn", { branch: data.current })}</div>
       <div className="text-xs text-muted-foreground">{t("runsCommitted")}</div>
       <EditList files={data.uncommitted} />
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={busy} onClick={() => settle("commit")}>
+        <Button size="sm" disabled={busy} onClick={commit}>
           {t("commitTo", { branch: data.current })}
         </Button>
-        <Button size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => settle("discard")}>
+        <Button size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => setDiscarding(true)}>
           <Trash2 /> {t("discard")}
         </Button>
       </div>
+      {discarding ? <DiscardDialog data={data} onClose={() => setDiscarding(false)} /> : null}
     </div>
+  );
+}
+
+/** Discarding says file by file what happens, and only goes ahead once the branch's name is typed. */
+function DiscardDialog({ data, onClose }: { data: GitOverview; onClose: () => void }) {
+  const t = useT(gitPageMessages);
+  const common = useT(commonMessages);
+  const refreshAll = useRefreshAll();
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const gone = data.uncommitted.filter((f) => f.status === "?" || f.status === "A");
+  const back = data.uncommitted.filter((f) => f.status !== "?" && f.status !== "A");
+  const go = async () => {
+    setBusy(true);
+    try {
+      await api("POST", "/api/git/uncommitted", { action: "discard" });
+      toast.success(t("discarded"));
+      onClose();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+      refreshAll();
+    }
+  };
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogTitle>{t("discardTitle")}</DialogTitle>
+        <DialogDescription>{t("discardBody", { branch: data.current })}</DialogDescription>
+        <div className="space-y-2 text-sm">
+          {gone.length ? (
+            <div>
+              <div className="mb-1 text-xs font-medium text-destructive">{t("discardDeletes")}</div>
+              <EditList files={gone} />
+            </div>
+          ) : null}
+          {back.length ? (
+            <div>
+              <div className="mb-1 text-xs font-medium">{t("discardRestores")}</div>
+              <EditList files={back} />
+            </div>
+          ) : null}
+          <Label htmlFor="discard-branch">{t("discardTypeBranch", { branch: data.current })}</Label>
+          <Input id="discard-branch" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+        </div>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button variant="outline" onClick={onClose}>
+            {common("cancel")}
+          </Button>
+          <Button variant="destructive" disabled={busy || typed.trim() !== data.current} onClick={go}>
+            <Trash2 /> {t("discard")}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 

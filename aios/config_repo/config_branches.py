@@ -63,6 +63,17 @@ class ConfigBranches:
 
         return await asyncio.to_thread(read)
 
+    async def uncommitted(self) -> dict[str, Any]:
+        """The running branch and its files that differ from its last commit, for
+        the console's banner: lighter than the whole overview."""
+
+        def read() -> dict[str, Any]:
+            if not self._repo.exists() or self._repo.head() is None:
+                return {"branch": None, "edits": []}
+            return {"branch": self._repo.current_branch(), "edits": self._repo.uncommitted()}
+
+        return await asyncio.to_thread(read)
+
     async def create(self, name: str, start: str | None) -> None:
         self._check_name(name)
         async with self._store.lock:

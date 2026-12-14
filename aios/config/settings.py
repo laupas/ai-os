@@ -92,6 +92,10 @@ class Settings(BaseSettings):
     def startup_notice_file(self) -> Path:
         return self.data_dir / "startup_notice"
 
+    def uncommitted_notice_file(self) -> Path:
+        """The uncommitted configuration files the owners were already told about."""
+        return self.data_dir / "uncommitted_notice.json"
+
     def store_updates_file(self) -> Path:
         """The scheduled Store check's state: when it last ran, what it told."""
         return self.data_dir / "store-updates.json"
