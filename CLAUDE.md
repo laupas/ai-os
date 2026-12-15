@@ -1,6 +1,67 @@
 # ai-os: working on this repo
 
-Read `README.md` for what ai-os is. This file is the rules for changing it.
+Read `README.md` for what ai-os is. This file holds the rules for changing it: how
+work reaches `main`, the code conventions, and the security model.
+
+## Development workflow
+
+`main` is protected on GitHub. Nobody pushes to it, not even an administrator: every
+change reaches it through a pull request.
+
+1. **Branch from an up-to-date `main`**, one branch per change:
+   `git switch main && git pull && git switch -c <kind>/<short-name>`, with
+   `<kind>` one of `feat`, `fix`, `docs`, `refactor`, `chore`
+   (`feat/inbound-mail-telegram`).
+2. **Commit on the branch** as often as useful and push it
+   (`git push -u origin <branch>`). Pushing a branch publishes nothing: CI tests it,
+   but images and releases come only from `main`.
+3. **Bump the version once per pull request**, on the branch, before it is merged
+   (see "Versions" below), not on every push.
+4. **Open the pull request against `main`**:
+   `gh pr create --base main --title "Version X.Y.Z: <what changed>"`. The title is
+   what lands on `main`, so it follows the existing history
+   (`Version 2.37.0: owners choose where ai-os's notices go`).
+5. **Merge when CI is green**: `test`, `azure-template`, `image` (built and scanned,
+   not pushed) and CodeQL. Merge with **squash**, so `main` keeps one commit per
+   version. The branch is deleted after the merge.
+6. The push to `main` builds and pushes the image, then the `release` job tags
+   `vX.Y.Z` and makes the GitHub release. Nothing else needs doing for a release; do
+   not tag by hand.
+
+When `main` moves while a pull request is open, rebase the branch on it
+(`git pull --rebase origin main`), and if `main` now carries the same version, bump
+again. Two pull requests must never release under one number: the second merge
+would skip its release (`v$version is released already`) and its image would carry
+the first one's version.
+
+Dependabot's pull requests carry no version bump. Merging one updates `:latest` and
+`:main` but makes no release; the next feature or fix releases it.
+
+### Versions
+
+Semver: patch for a fix, minor for a feature, major for a breaking change. The
+number lives in `pyproject.toml` and `web/package.json`; after changing both, run
+`uv lock` and, in `web/`, `npm install --package-lock-only`, and commit all four
+files together. The console and every backup show it.
+
+### Before pushing
+
+- `uv run pytest`, `uv run ruff check aios tests`, `uv run ruff format aios tests`.
+- `cd web && npm ci && npm run build` when the console changed (typecheck and build).
+- After a change to `deploy/azure/main.bicep`, run `deploy/azure/build.sh` and commit
+  `azuredeploy.json` with it: the Deploy to Azure button loads the compiled file, and
+  CI fails when the two differ.
+
+### Working in this tree
+
+- If the clone sits in a synced folder (Google Drive, Dropbox, iCloud), keep the venv
+  and `node_modules` out of it: `export UV_PROJECT_ENVIRONMENT=~/.venvs/aios`, and
+  build the web console from a copy (see `web/README.md`).
+- `tests/fakes/world.py` builds the real core over in-memory storage with fakes at
+  the edges; most tests start from it.
+- An agent turn cannot be unit-tested without Claude. To try the real thing, run
+  ai-os against a temp data dir with the web console in `auth: {mode: dev}` (see
+  README).
 
 ## Code conventions (agreed, not optional)
 
@@ -24,199 +85,211 @@ Read `README.md` for what ai-os is. This file is the rules for changing it.
 
 ## Security model (do not weaken by accident)
 
+### The agent and its tools
+
 - `allowed_tools` in `ClaudeOptionsFactory` stays **empty**. Anything listed there
   bypasses `can_use_tool`, and with it the approval policy. The SDK warns
   (`CanUseToolShadowedWarning`) when that happens; treat the warning as a bug.
   `skills="all"` is not used for the same reason.
 - `strict_mcp_config=True` stays: otherwise the agent sees MCP connectors of whatever
   account runs it.
-- Unknown tools are denied by `KnownToolsRule`; built-in tools are opt-in via
+- Unknown tools are denied by `KnownToolsRule`. Built-in tools are opt-in via
   `agent.builtin_tools`, and never Bash: the process environment holds secrets.
-- A runner (`aios/runners/`, client in `runner/`) runs only the Claude CLI; the SDK
-  client, `can_use_tool` and ai-os's tools stay here (`RemoteCliTransport`). Keep it
-  that way: no decision is ever made on a runner. A turn there keeps its subagents
-  only with `sandbox` access (they would share its scope), and loses every connector config (`RunnerHostRun.adapt`); the agent's own connectors run
-  here and reach it only through `ConnectorRelay`, so no secret or sign-in leaves
-  ai-os. It gets Bash only from `HostScope`, and its
-  file paths are resolved on the runner before `HostAccessRule` checks them. The
-  Claude credentials go only sealed to the runner's key (`CredentialSealer`). The
-  CLI there is untrusted: an ai-os tool or relayed connector call from it runs only
-  with the permit `can_use_tool` granted for that tool and input (`ToolPermits`), since the SDK
-  would otherwise run whatever `mcp_message` it sends. Who
-  may use a runner is its owner or, if shared, `available_to` (none: administrators);
-  `runs_on` and `host_access` are for administrators only (`AgentEditScope`).
-  A runner's settings are configuration (`runners/<name>.yaml`); its token hash,
-  key and join token are runtime fields kept in the data dir (`GitDocumentStore`
-  `runtime_fields`), and the same names in a file are ignored.
-- A runner with `overflow` takes turns of agents without `runs_on` when ai-os has
-  no slot after `agent.overflow_after_seconds` (`AdmittingAgentEngine`), for the
-  users it is open to, always as `sandbox` with no shared folders and no Bash. A
-  conversation's next turn tries the place of its last one first (`last_host`).
-- A session's CLI transcript is kept in ai-os (`SessionFiles`, the CLI's own folder
-  for `/app`): a turn on a runner takes it along and brings it back afterwards, so
-  the next turn resumes it on any computer. One that cannot come back is dropped
-  here, never resumed behind. A session that cannot be resumed starts anew from
-  the recorded messages (`ConversationHistory`), which depends on no agent program.
-- The file tools reach only `files.read_roots` / `files.write_roots` (`FileAccessRule`
-  resolves symlinks and `..`, and refuses a search without a path). Never add `/data`
-  or `/app` there.
+- The file tools reach only `files.read_roots` / `files.write_roots`
+  (`FileAccessRule` resolves symlinks and `..`, and refuses a search without a path).
+  Never add `/data` or `/app` there.
 - Each agent may use only the built-in tools, skills, connectors and connector tools
   it was granted (`AgentGrantRule`, fed by `AgentTracker` from the `SubagentStart`
   hook). A call whose agent cannot be named is denied. Agents are passed with
   `agents=`, never loaded from `.claude/agents`, so nothing slips past the catalog.
-- The `agents`, `skills` and `connectors` collections are `AgentAccess.NONE` and deliberately
-  not configurable (`ConfigurableCollections`), so no `data:<name>` permission
-  opens them: an agent that could write them could grant itself anything.
-  The only way in is the `config_*` tools, which `ConfigChangeApprovalRule` keeps to
-  the fixed `ai-os-configurator` agent, whatever an agent was granted, and which ask
-  an administrator before every save or delete. Never relax either half.
+
+### Approvals and permissions
+
 - A granted connector tool is still subject to approvals; its write tools belong
-  under `permissions` in aios.yaml as `ask` or `deny`. An agent's own
-  `permissions` (`PermissionSettings`) override the global ones, never a global
-  `deny` (tool) or `none` (collection), and are checked after its grants. The data
-  tools (`DATA_TOOLS`) are every agent's; `DataAccessApprovalRule` decides per call
-  from the agent's `data:<collection>` setting, and `CollectionAccessGuard` holds
-  every call to the most any agent may get (`PermissionSettings.ceiling`). `allow`
-  only skips the configurable questions (`ToolApprovalRule`, a code connector's
-  manifest): the rules ai-os keeps itself
-  (config changes, messages, webhooks, data access, a preflight's refusal) still
-  decide, so `ToolApprovalRule` never returns allow. It comes last: the kept rules
-  run before it (`KeptRule`), so an `ask` never replaces their refusal or their own
-  approver; their yes still leaves the `ask`. Without `administer`, an
-  agent's permissions only tighten (a tool to `ask` or `deny`, a collection to no
-  more than the global setting), and tool settings change only on connectors the
-  caller may grant (`AgentEditScope`).
+  under `permissions` in aios.yaml as `ask` or `deny`.
+- An agent's own `permissions` (`PermissionSettings`) override the global ones, never
+  a global `deny` (tool) or `none` (collection), and are checked after its grants.
+- The data tools (`DATA_TOOLS`) are every agent's. `DataAccessApprovalRule` decides
+  per call from the agent's `data:<collection>` setting, and `CollectionAccessGuard`
+  holds every call to the most any agent may get (`PermissionSettings.ceiling`).
+- `allow` only skips the configurable questions (`ToolApprovalRule`, a code
+  connector's manifest). The rules ai-os keeps itself (config changes, messages,
+  webhooks, data access, a preflight's refusal) still decide, so `ToolApprovalRule`
+  never returns allow. It comes last: the kept rules run before it (`KeptRule`), so
+  an `ask` never replaces their refusal or their own approver; their yes still leaves
+  the `ask`.
+- Without `administer`, an agent's permissions only tighten (a tool to `ask` or
+  `deny`, a collection to no more than the global setting), and tool settings change
+  only on connectors the caller may grant (`AgentEditScope`).
+
+### Configuration
+
+- Configuration (agents, skills, connectors, triggers, webhooks) is the git
+  repository `<data>/config` (`GitDocumentStore`). Never put a secret into it:
+  connector configs carry `${VAR}`, and git history keeps whatever was committed.
+  Runtime fields (`last_fired_at`) stay out of it, or every trigger run is a commit.
+- The `agents`, `skills` and `connectors` collections are `AgentAccess.NONE` and
+  deliberately not configurable (`ConfigurableCollections`), so no
+  `data:<name>` permission opens them: an agent that could write them could grant
+  itself anything. The only way in is the `config_*` tools, which
+  `ConfigChangeApprovalRule` keeps to the fixed `ai-os-configurator` agent, whatever
+  an agent was granted, and which ask an administrator before every save or delete.
+  Never relax either half.
+- The audit trail (`<data>/audit.jsonl`, `AuditedDocumentStore`) records field names,
+  and old and new values only where `AuditPolicy.show_values` is set. Never set that
+  on a collection that can hold a secret (variables, tokens, remotes). Configuration
+  in the git repository is not audited twice: `ConfigHistory` reads its commits into
+  the same feed.
+
+### Connectors and secrets
+
 - A code connector (`<config>/code/<name>/`) runs in its own process through
   `CodeConnectorLauncher`, which drops every environment variable its manifest does
   not declare: never start one any other way, and never import its code into ai-os.
   Agents must never be able to write that folder. Code connectors belong to the
-  installation; none is loaded from ai-os itself. `examples/code-connectors/hello-world`
-  is the SDK example, and the tests run against it, so keep it complete and working.
-- Single sign-on (`SsoLogin`) signs in only the user whose `web` address is the
-  one in an ID token it checked itself (signature, issuer, audience, nonce), never
-  by name or alias, and only after the state cookie matches. Keep Microsoft's
-  `common` and `organizations` tenants refused and Google's `email_verified`
-  required: there, an address is not checked by anyone ai-os trusts.
-- `create_users` (`NewUserMaker`, for SSO per provider and behind a login proxy
-  through `NewUserPolicy`) needs `domains` (or, for SSO, a Microsoft tenant of
-  one's own), never puts anyone in a group with a `Permission.powerful` right
-  (administer, manage users, manage connectors), and never makes a second user for
-  an address someone already has. `group_map` (`GroupSync`) touches only the groups
-  the map names and never fills such a group either.
-- Every response gets `SecurityHeaders` (CSP with `script-src 'self'`, no
-  framing, HSTS over https). Keep the console free of inline scripts; a page that
-  needs more (the API docs) sets its own CSP, never a looser global one.
-- `RateLimiter` runs before auth (per address: login routes, webhooks) and after
-  it (per user). A client address comes from a proxy header only via
-  `ClientAddress` and `web.trusted_proxies`; never read those headers directly.
-- Console sessions (`WebSessions`) live on the server; the cookie holds a random
-  token and only its SHA-256 is stored. Never store the token, and keep the
-  places that end sessions: sign-out, a new password, a deleted user.
-- Who may use an agent or connector is `available_to`, decided by `Audience`
-  (`PermissionAudience`): administrators always, no list means administrators
-  only. Keep all three checks: the main agent and the subagents and connectors of a
-  turn (`ClaudeOptionsFactory`, `AgentDefinitionsBuilder`), and per tool call
-  (`AgentGrantRule`). The orchestrator is everyone's; what it may hand work to is
-  not. Never let a missing list mean everyone. Lists name groups and teams only
-  (and the built-in `everyone`), never single people; rights come only from
-  groups. A team (`Team`, `User.team_ids`) gives no right: it is who shares
-  memories and conversations, and only administrators manage it.
-- Who may chat, approve or be messaged is decided from users and their groups in code
-  (`Authorizer`), never by a prompt. A message to a team (`send_message`,
-  `MessageRecipients`) goes to each member and is asked once unless every one of
-  them has `receive_unapproved`. A trigger's run is shared only with a team its
-  user is in (`TriggerRunner`), since it speaks with that user's rights. `administer` brings the managing rights
-  (`Permission.implied`); each console area checks its own right, not `administer`.
-- A right that manages something must not reach further than its holder. Without
-  `administer`: `manage_agents` goes through `AgentEditScope` (no fixed agents, no
-  built-in or ai-os tools, only connectors available to the caller, only their own
-  groups, their own teams or `everyone`; an agent is changed or deleted only if it
-  is available to the caller and they could have made it themselves
-  (`may_change`), and a skill only if every agent using it is; widening an
-  agent's audience checks the whole agent as if new, and removing a
-  permission counts like changing it), and
-  restoring an agent's history stays with administrators since it would skip that
-  check; `manage_triggers`
-  covers only triggers whose `user_id` is the caller (a run acts with its user's
-  rights); `manage_workflows` changes or deletes only a workflow available to the
-  caller whose agents and workflows are too (a run acts as whoever starts it), and
-  a tested step's answer is its tester's own; `manage_variables` never sets the
-  variables ai-os reads for itself (`SettingsVariables`: `RESERVED`, Claude, the
-  channels, transcription, SSO secrets, every `AIOS_` name), which are for
-  administrators like their settings pages; memories are one's own, a team's are its members' (an agent's write
-  to one is asked like a shared one), and those shared with everyone need
-  `manage_shared_memories`. A conversation shared with a team
-  (`Conversation.team_ids`) is read by its members; only a participant shares it,
-  only with their own teams, and only a participant deletes it.
-  `manage_connectors` is as good as `administer` (a connector runs programs and
-  reads secrets): keep it `powerful`.
+  installation; none is loaded from ai-os itself.
+  `examples/code-connectors/hello-world` is the SDK example and the tests run
+  against it, so keep it complete and working.
 - A `per_user` connector carries only the turn user's own sign-in
   (`ConnectorTokens.for_turn`); without one it is left out of the turn, and the
-  shared account is used only with `shared_fallback`. Never hand one user's token
-  to another user's turn, and never send a token, or another user's sign-in, to the
+  shared account is used only with `shared_fallback`. Never hand one user's token to
+  another user's turn, and never send a token, or another user's sign-in, to the
   console. Tokens are encrypted at rest; only `ConnectorTokens` reads or writes them.
 - Every connector save from the console or a `config_*` tool goes through
   `SecretExtractor`, so no literal secret reaches the configuration repository. Keep
   it in front of any new way of writing a connector.
+- `${NAME}` in a connector or webhook never reads ai-os's own secrets (`RESERVED` in
+  `variable_resolver.py`: the secrets key, the config remote's credentials, Claude's
+  and the channels' tokens). `VariableResolver.value_of` is for ai-os itself,
+  `shared_value_of` for whatever it hands on.
 - The Store (`aios/store/`) installs only through the same paths as the console:
-  agents and skills through their catalogs, connectors through `SecretExtractor`,
-  and never over an item that exists unless the administrator asked to replace it:
-  Update, or `store_updates.mode: update` for the scheduled check
-  (`StoreUpdateWatch`, through the same `StoreUpdater`).
-  A code connector from a source, or a connector with a `command`
-  (`StorePlan.runs_program`), is installed only with `trust_code`; keep that
-  confirmation, it is a third-party program running on the server. The scheduled
-  check gives it only with `include_code`, never by default.
-- `${NAME}` in a connector or webhook never reads ai-os's own secrets
-  (`RESERVED` in `variable_resolver.py`: the secrets key, the config remote's
-  credentials, Claude's and the channels' tokens); `VariableResolver.value_of` is
-  for ai-os itself, `shared_value_of` for whatever it hands on.
+  agents and skills through their catalogs, connectors through `SecretExtractor`, and
+  never over an item that exists unless the administrator asked to replace it
+  (Update, or `store_updates.mode: update` for the scheduled check, `StoreUpdateWatch`
+  through the same `StoreUpdater`). A code connector from a source, or a connector
+  with a `command` (`StorePlan.runs_program`), is installed only with `trust_code`;
+  keep that confirmation, it is a third-party program running on the server. The
+  scheduled check gives it only with `include_code`, never by default.
 
-- Embedded chats (`aios/web/embed/`): `/embed/<id>/…` is decided by `EmbedAuth`
-  from a bearer token only, never a cookie, and only for a session made for that
-  very embed (`WebSession.embed`); `SessionIdentity` refuses such sessions, so a
-  frame's token never opens the console. Every request checks `EmbedAccess` again
-  (the embed's and the agent's `available_to`). A token comes only from
-  `EmbedHandoffs`, confirmed by a signed-in console user who types the frame's code (never shown by the console); keep its secret, its
-  code and its short life. Only `EmbedPageRoutes` loosens `frame-ancestors`, to the
-  embed's `allowed_origins`; never widen the global CSP. The page's metadata goes
-  through `EmbedContextReader` (declared fields, schema, size) and reaches the agent
-  as data (`ContextPromptSection`). The orchestrator and the configurator are never
-  an embed's agent, and `embeds` stays `AgentAccess.NONE`. An anonymous embed's
-  visitors are its `guest_user` (`GUEST_MODE` sessions, account `embed:<id>` from
-  `GuestAccounts`), who may hold no right but chat and voice
-  (`EmbedAccess.guest_problem`, checked on save and every request); a visitor sees
-  only conversations whose `context.visitor` is their session, and such turns get
-  no memories, and `VisitorApprovalPolicy` refuses whatever would be asked (and
-  `ask_human`). Keep all four. `/embed/<id>/info` is the only route that answers CORS,
-  only to the embed's own `allowed_origins` and never with credentials; keep it so.
+### Runners
 
-- The audit trail (`<data>/audit.jsonl`, `AuditedDocumentStore`) records field
-  names, and old and new values only where `AuditPolicy.show_values` is set. Never
-  set that on a collection that can hold a secret (variables, tokens, remotes).
-  Configuration in the git repository is not audited twice: `ConfigHistory` reads
-  its commits into the same feed.
-- Configuration (agents, skills, connectors, triggers, webhooks) is the git repository
-  `<data>/config` (`GitDocumentStore`). Never put a secret into it: connector configs
-  carry `${VAR}`, and git history keeps whatever was committed. Runtime fields
-  (`last_fired_at`) stay out of it, or every trigger run is a commit.
+- A runner (`aios/runners/`, client in `runner/`) runs only the Claude CLI; the SDK
+  client, `can_use_tool` and ai-os's tools stay here (`RemoteCliTransport`). Keep it
+  that way: no decision is ever made on a runner.
+- A turn there keeps its subagents only with `sandbox` access (they would share its
+  scope) and loses every connector config (`RunnerHostRun.adapt`). The agent's own
+  connectors run here and reach it only through `ConnectorRelay`, so no secret or
+  sign-in leaves ai-os. It gets Bash only from `HostScope`, and its file paths are
+  resolved on the runner before `HostAccessRule` checks them.
+- The Claude credentials go only sealed to the runner's key (`CredentialSealer`).
+- The CLI there is untrusted: an ai-os tool or relayed connector call from it runs
+  only with the permit `can_use_tool` granted for that tool and input
+  (`ToolPermits`), since the SDK would otherwise run whatever `mcp_message` it sends.
+- Who may use a runner is its owner or, if shared, `available_to` (none:
+  administrators). `runs_on` and `host_access` are for administrators only
+  (`AgentEditScope`).
+- A runner's settings are configuration (`runners/<name>.yaml`); its token hash, key
+  and join token are runtime fields kept in the data dir (`GitDocumentStore`
+  `runtime_fields`), and the same names in a file are ignored.
+- A runner with `overflow` takes turns of agents without `runs_on` when ai-os has no
+  slot after `agent.overflow_after_seconds` (`AdmittingAgentEngine`), for the users
+  it is open to, always as `sandbox` with no shared folders and no Bash. A
+  conversation's next turn tries the place of its last one first (`last_host`).
+- A session's CLI transcript is kept in ai-os (`SessionFiles`, the CLI's own folder
+  for `/app`): a turn on a runner takes it along and brings it back afterwards, so
+  the next turn resumes it on any computer. One that cannot come back is dropped
+  here, never resumed behind. A session that cannot be resumed starts anew from the
+  recorded messages (`ConversationHistory`), which depends on no agent program.
 
-## Working in this tree
+### Users, groups and rights
 
-- If the clone sits in a synced folder (Google Drive, Dropbox, iCloud), keep the venv
-  and `node_modules` out of it: `export UV_PROJECT_ENVIRONMENT=~/.venvs/aios`, and
-  build the web console from a copy (see `web/README.md`).
-- `uv run pytest`, `uv run ruff check aios tests`, `uv run ruff format aios tests`.
-- `tests/fakes/world.py` builds the real core over in-memory storage with fakes at
-  the edges; most tests start from it.
-- An agent turn cannot be unit-tested without Claude. To try the real thing, run
-  ai-os against a temp data dir with the web console in `auth: {mode: dev}` (see
-  README).
-- `deploy/azure/main.bicep` is the source of the Deploy to Azure template; the
-  button loads `azuredeploy.json`. After every change to `main.bicep`, run
-  `deploy/azure/build.sh` and commit both together. CI fails when they differ.
-- Before every push, set a new version number: semver, patch for a fix, minor for
-  a feature, major for a breaking change. It lives in `pyproject.toml` and
-  `web/package.json`; then run `uv lock` and `npm install --package-lock-only`
-  in `web/` so `uv.lock` and `web/package-lock.json` follow, and commit all four
-  with the change. The console and every backup show it.
+- Who may chat, approve or be messaged is decided from users and their groups in
+  code (`Authorizer`), never by a prompt. `administer` brings the managing rights
+  (`Permission.implied`); each console area checks its own right, not `administer`.
+- Who may use an agent or connector is `available_to`, decided by `Audience`
+  (`PermissionAudience`): administrators always, no list means administrators only.
+  Keep all three checks: the main agent, the subagents and connectors of a turn
+  (`ClaudeOptionsFactory`, `AgentDefinitionsBuilder`), and per tool call
+  (`AgentGrantRule`). The orchestrator is everyone's; what it may hand work to is
+  not. Never let a missing list mean everyone. Lists name groups and teams only (and
+  the built-in `everyone`), never single people; rights come only from groups.
+- A team (`Team`, `User.team_ids`) gives no right: it is who shares memories and
+  conversations, and only administrators manage it. A message to a team
+  (`send_message`, `MessageRecipients`) goes to each member and is asked once unless
+  every one of them has `receive_unapproved`. A trigger's run is shared only with a
+  team its user is in (`TriggerRunner`), since it speaks with that user's rights.
+- A right that manages something must not reach further than its holder. Without
+  `administer`:
+  - `manage_agents` goes through `AgentEditScope`: no fixed agents, no built-in or
+    ai-os tools, only connectors available to the caller, only their own groups,
+    their own teams or `everyone`. An agent is changed or deleted only if it is
+    available to the caller and they could have made it themselves (`may_change`),
+    and a skill only if every agent using it is. Widening an agent's audience checks
+    the whole agent as if new, and removing a permission counts like changing it.
+    Restoring an agent's history stays with administrators, since it would skip
+    that check.
+  - `manage_triggers` covers only triggers whose `user_id` is the caller (a run acts
+    with its user's rights).
+  - `manage_workflows` changes or deletes only a workflow available to the caller
+    whose agents and workflows are too (a run acts as whoever starts it), and a
+    tested step's answer is its tester's own.
+  - `manage_variables` never sets the variables ai-os reads for itself
+    (`SettingsVariables`: `RESERVED`, Claude, the channels, transcription, SSO
+    secrets, every `AIOS_` name), which are for administrators like their settings
+    pages.
+  - Memories are one's own; a team's are its members' (an agent's write to one is
+    asked like a shared one); those shared with everyone need
+    `manage_shared_memories`.
+  - A conversation shared with a team (`Conversation.team_ids`) is read by its
+    members; only a participant shares it, only with their own teams, and only a
+    participant deletes it.
+- `manage_connectors` is as good as `administer` (a connector runs programs and reads
+  secrets): keep it `powerful`.
+- `create_users` (`NewUserMaker`, for SSO per provider and behind a login proxy
+  through `NewUserPolicy`) needs `domains` (or, for SSO, a Microsoft tenant of one's
+  own), never puts anyone in a group with a `Permission.powerful` right (administer,
+  manage users, manage connectors), and never makes a second user for an address
+  someone already has. `group_map` (`GroupSync`) touches only the groups the map
+  names and never fills such a group either.
+
+### Web console
+
+- Single sign-on (`SsoLogin`) signs in only the user whose `web` address is the one
+  in an ID token it checked itself (signature, issuer, audience, nonce), never by
+  name or alias, and only after the state cookie matches. Keep Microsoft's `common`
+  and `organizations` tenants refused and Google's `email_verified` required: there,
+  an address is not checked by anyone ai-os trusts.
+- Console sessions (`WebSessions`) live on the server; the cookie holds a random
+  token and only its SHA-256 is stored. Never store the token, and keep the places
+  that end sessions: sign-out, a new password, a deleted user.
+- Every response gets `SecurityHeaders` (CSP with `script-src 'self'`, no framing,
+  HSTS over https). Keep the console free of inline scripts; a page that needs more
+  (the API docs) sets its own CSP, never a looser global one.
+- `RateLimiter` runs before auth (per address: login routes, webhooks) and after it
+  (per user). A client address comes from a proxy header only via `ClientAddress`
+  and `web.trusted_proxies`; never read those headers directly.
+
+### Embedded chats (`aios/web/embed/`)
+
+- `/embed/<id>/…` is decided by `EmbedAuth` from a bearer token only, never a cookie,
+  and only for a session made for that very embed (`WebSession.embed`).
+  `SessionIdentity` refuses such sessions, so a frame's token never opens the
+  console. Every request checks `EmbedAccess` again (the embed's and the agent's
+  `available_to`).
+- A token comes only from `EmbedHandoffs`, confirmed by a signed-in console user who
+  types the frame's code (never shown by the console); keep its secret, its code and
+  its short life.
+- Only `EmbedPageRoutes` loosens `frame-ancestors`, to the embed's
+  `allowed_origins`; never widen the global CSP. `/embed/<id>/info` is the only route
+  that answers CORS, only to the embed's own `allowed_origins` and never with
+  credentials.
+- The page's metadata goes through `EmbedContextReader` (declared fields, schema,
+  size) and reaches the agent as data (`ContextPromptSection`).
+- The orchestrator and the configurator are never an embed's agent, and `embeds`
+  stays `AgentAccess.NONE`.
+- An anonymous embed's visitors are its `guest_user` (`GUEST_MODE` sessions, account
+  `embed:<id>` from `GuestAccounts`), who may hold no right but chat and voice
+  (`EmbedAccess.guest_problem`, checked on save and every request). A visitor sees
+  only conversations whose `context.visitor` is their session, such turns get no
+  memories, and `VisitorApprovalPolicy` refuses whatever would be asked (and
+  `ask_human`). Keep all four.
