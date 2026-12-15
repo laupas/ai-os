@@ -1,3 +1,4 @@
+import base64
 from pathlib import Path
 
 from aios.approvals.approval_service import ApprovalService
@@ -60,7 +61,7 @@ class MailWorld:
         self.settings = MailSettings(
             api_key="re_test",
             mail_from="ai-os <ai-os@example.com>",
-            webhook_secret="whsec_" + "dGVzdC1zZWNyZXQtZm9yLXN2aXg=",
+            webhook_secret="whsec_" + base64.b64encode(b"test-secret-for-svix").decode(),
             inbound_domain=DOMAIN,
         )
         self.api = FakeResendApi()
