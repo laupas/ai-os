@@ -15,6 +15,8 @@ change reaches it through a pull request.
 2. **Commit on the branch** as often as useful and push it
    (`git push -u origin <branch>`). Pushing a branch publishes nothing: CI tests it,
    but images and releases come only from `main`.
+   Before the pull request, the branch may be tried on an installation of one's own
+   (see "Trying a branch before its pull request").
 3. **Bump the version once per pull request**, on the branch, before it is merged
    (see "Versions" below), not on every push.
 4. **Open the pull request against `main`**:
@@ -45,6 +47,29 @@ the first one's version.
 
 Dependabot's pull requests carry no version bump. Merging one updates `:latest` and
 `:main` but makes no release; the next feature or fix releases it.
+
+### Trying a branch before its pull request
+
+An installation built from a clone of this repository (`docker compose up --build`)
+builds whatever is checked out, so a branch can be tried on it before the pull
+request is opened. Optional, and only on an installation one runs oneself:
+
+1. **Back up first**: Settings → Backup, and note the configuration repository's
+   head (`git -C <data>/config rev-parse HEAD`).
+2. **Build from the branch itself**, never from a local merge into `main`: `main` is
+   squash-merged on GitHub, so a local merge commit never matches `origin/main`
+   (and has to go with `git reset --hard origin/main`), and merging two branches
+   locally runs a combination CI never tested.
+3. Try it, then push and open the pull request as above.
+4. **After the merge, or when the branch is dropped, build from a clean `main`
+   again** (`git switch main && git pull`): only then does the installation run a
+   release.
+
+What does not roll back with the code: data the branch wrote in a new shape
+(restore the backup), and keys it added to `aios.yaml`. Config models are
+`extra="forbid"`, so an older version refuses to start on a key it does not know:
+revert that commit in `<data>/config` before building an older version. While
+trying, the installation is live: real messages reach real people and triggers run.
 
 ### Versions
 
