@@ -19,7 +19,11 @@ What it gets from ai-os, all in the environment:
 - the variables its manifest declares, here HELLO_TOKEN, and whatever it lists
   under `env`;
 - AIOS_ACCESS_TOKEN, only with an `oauth:` client on the connector: the access
-  token of the turn's sign-in (the user's own, for "each user's own account").
+  token of the turn's sign-in (the user's own, for "each user's own account"),
+  as it was when the turn started;
+- AIOS_ACCESS_TOKEN_FILE, with it: a file holding that sign-in's token as it is
+  now. ai-os renews a sign-in while a turn runs (a turn can wait hours for an
+  approval), so read the file before every call (`_access_token`), never once.
 
 It runs with ai-os's Python, so pydantic, aiohttp and the `mcp` package are there.
 """
@@ -44,6 +48,18 @@ def _token() -> str | None:
     # A variable that is set nowhere arrives as its own `${NAME}`.
     value = os.environ.get("HELLO_TOKEN", "")
     return None if not value or value.startswith("${") else value
+
+
+def _access_token() -> str | None:
+    """The sign-in's token as it is now: from the file ai-os keeps current, else the
+    one the turn started with. Called before every request, never cached."""
+    path = os.environ.get("AIOS_ACCESS_TOKEN_FILE")
+    if path:
+        try:
+            return Path(path).read_text(encoding="utf-8").strip() or None
+        except OSError:
+            pass  # signed out meanwhile: what the turn started with, which may fail
+    return os.environ.get("AIOS_ACCESS_TOKEN") or None
 
 
 def _greeted() -> int:
@@ -114,11 +130,13 @@ def server() -> MCPServer:
     @mcp.tool()
     def status() -> str:
         """What this connector was given: its settings, whether the token is set,
-        and the names (never the values) of the variables it can see."""
+        whether it carries a sign-in, and the names (never the values) of the
+        variables it can see."""
         return json.dumps(
             {
                 "settings": SETTINGS,
                 "token_set": _token() is not None,
+                "signed_in": _access_token() is not None,
                 "greeted": _greeted(),
                 "environment": sorted(os.environ),
             }

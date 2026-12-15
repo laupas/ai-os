@@ -935,8 +935,14 @@ its config, with "Whose account" on the connector) and sign in on the Connectors
 page. A turn then hands the server the access token of that turn's sign-in as
 `AIOS_ACCESS_TOKEN`: with "each user's own account", only the user's own, and a
 user who has not signed in does not get the connector at all. ai-os renews the
-sign-in; the server only uses the token. The `check`, `options` and `preflight`
-runs get no token.
+sign-in; the server only uses the token. That variable is the token as the turn
+started, and a turn can outlast it (a long workflow, an approval nobody answers
+for an hour), so `AIOS_ACCESS_TOKEN_FILE` names a file that ai-os rewrites with
+every renewal: read it before each call, and fall back to the variable only
+without it (see `_access_token` in the hello-world example). The file is on the
+same tmpfs as `${file:NAME}` values and goes with the sign-in. A token is renewed
+45 minutes before it expires, or halfway through its life if that is shorter. The
+`check`, `options` and `preflight` runs get no token.
 
 Some services redeem their identity provider's code themselves (Deltek Maconomy
 takes the Microsoft code in its own login call and answers with a session token),

@@ -22,7 +22,11 @@ CODE_KEY = "code"
 SETTINGS_KEY = "settings"
 """In a connector's config: its settings, over the manifest's defaults."""
 TOKEN_ENV = "AIOS_ACCESS_TOKEN"
-"""A code connector with an `oauth:` client: the access token of the turn's sign-in."""
+"""A code connector with an `oauth:` client: the access token of the turn's sign-in,
+as it was when the turn started."""
+TOKEN_FILE_ENV = "AIOS_ACCESS_TOKEN_FILE"
+"""The file that holds that sign-in's access token as it is now, rewritten with every
+renewal: what a server reads before each call, so a long turn keeps working."""
 LAUNCHER = "aios.connectors.code_connector_launcher"
 PREFLIGHT_TIMEOUT_SECONDS = 20
 CHECK_TIMEOUT_SECONDS = 30
@@ -109,12 +113,18 @@ class CodeConnectors:
         }
 
     @staticmethod
-    def with_token(config: dict[str, Any], access_token: str) -> dict[str, Any]:
-        """The launch config with a turn's sign-in, passed like a declared variable.
-        Added after `${VAR}` is filled in, so the token is never read as one."""
+    def with_token(
+        config: dict[str, Any], access_token: str, token_file: Path | None = None
+    ) -> dict[str, Any]:
+        """The launch config with a turn's sign-in, passed like a declared variable,
+        and where its current token is kept (`TOKEN_FILE_ENV`) if there is such a
+        file. Added after `${VAR}` is filled in, so the token is never read as one."""
         env = dict(config["env"])
-        env[TOKEN_ENV] = access_token
-        env["AIOS_CONNECTOR_KEEP"] = ",".join([*env["AIOS_CONNECTOR_KEEP"].split(","), TOKEN_ENV])
+        added = {TOKEN_ENV: access_token}
+        if token_file is not None:
+            added[TOKEN_FILE_ENV] = str(token_file)
+        env.update(added)
+        env["AIOS_CONNECTOR_KEEP"] = ",".join([*env["AIOS_CONNECTOR_KEEP"].split(","), *added])
         return {**config, "env": env}
 
     def _with_defaults(

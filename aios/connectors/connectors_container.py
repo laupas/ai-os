@@ -29,6 +29,7 @@ class ConnectorsContainer(containers.DeclarativeContainer):
     timezone = providers.Dependency(default=lambda: "UTC")
     tools_file = providers.Dependency(default=None)
     tool_approvals = providers.Dependency()
+    token_files = providers.Dependency(default=None)
 
     code = providers.Singleton(
         CodeConnectors,
@@ -38,7 +39,9 @@ class ConnectorsContainer(containers.DeclarativeContainer):
         resolver=expander,
     )
 
-    token_store = providers.Singleton(ConnectorTokens, tokens=tokens, box=box, clock=clock)
+    token_store = providers.Singleton(
+        ConnectorTokens, tokens=tokens, box=box, clock=clock, files=token_files
+    )
     relay = providers.Singleton(ConnectorRelay, opener=providers.Singleton(ConnectorClientOpener))
     migration = providers.Singleton(ConnectorTokenMigration, tokens=token_store)
     catalog = providers.Singleton(

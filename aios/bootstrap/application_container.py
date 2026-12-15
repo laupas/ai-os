@@ -22,6 +22,7 @@ from aios.config_repo.config_repo_container import ConfigRepoContainer
 from aios.config_repo.uncommitted_edits_watch import UncommittedEditsWatch
 from aios.connectors.code_connector_library import CodeConnectorLibrary
 from aios.connectors.connector_settings_migration import ConnectorSettingsMigration
+from aios.connectors.connector_token_files import ConnectorTokenFiles
 from aios.connectors.connector_tokens import SECRET_FIELDS
 from aios.connectors.connectors_container import ConnectorsContainer
 from aios.connectors.sign_in_links import SignInLinks
@@ -209,6 +210,12 @@ class ApplicationContainer(containers.DeclarativeContainer):
             lambda s: s.data_dir / "connector-tools.json", config.settings
         ),
         tool_approvals=approvals.permissions,
+        token_files=providers.Singleton(
+            ConnectorTokenFiles,
+            directory=providers.Callable(
+                lambda s: s.variable_files_dir() / "connector-tokens", config.settings
+            ),
+        ),
     )
     agents = providers.Container(
         AgentsContainer,

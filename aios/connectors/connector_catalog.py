@@ -103,14 +103,17 @@ class ConnectorCatalog:
         if token is None or not self.signs_in(connector):
             return config
         if CodeConnectors.is_code(connector):
-            return CodeConnectors.with_token(config, token.access_token)
+            return CodeConnectors.with_token(
+                config, token.access_token, self._tokens.file_of(token)
+            )
         headers = {**(config.get("headers") or {}), "Authorization": f"Bearer {token.access_token}"}
         return {**config, "headers": headers}
 
     def signs_in(self, connector: Connector) -> bool:
         """Whether a turn carries a sign-in to it: a server at an address, as the
         `Authorization` header, or a code connector with an `oauth:` client of its
-        own, as `AIOS_ACCESS_TOKEN` in its environment."""
+        own, as `AIOS_ACCESS_TOKEN` in its environment and, kept current, in the
+        file `AIOS_ACCESS_TOKEN_FILE` names."""
         if CodeConnectors.is_code(connector):
             return self.OAUTH_KEY in connector.config or self.signs_itself_in(connector)
         return "url" in connector.config

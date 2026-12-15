@@ -85,6 +85,7 @@ class StorageContainer(containers.DeclarativeContainer):
                                 "refresh_token",
                                 "client_secret",
                                 "expires_at",
+                                "issued_at",
                                 "encrypted",
                             }
                         )

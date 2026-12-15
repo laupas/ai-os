@@ -1,7 +1,9 @@
 import logging
+from pathlib import Path
 from typing import Any
 
 from aios.common.clock import Clock
+from aios.connectors.connector_token_files import ConnectorTokenFiles
 from aios.entities.connectors.connector import Connector
 from aios.entities.connectors.connector_token import ConnectorToken
 from aios.entities.connectors.sign_in_mode import SignInMode
@@ -22,14 +24,23 @@ class ConnectorTokens:
     decrypted (the key changed) counts as not signed in, and so, for a turn, does
     one that has expired: its renewal failed (the service ended the session), and
     the user is asked to sign in again instead.
+
+    A sign-in a turn handed to a code connector is also kept as a file
+    (`ConnectorTokenFiles`), rewritten with every renewal and removed with the
+    sign-in, so a long turn never works with a token that ran out meanwhile.
     """
 
     def __init__(
-        self, tokens: Collection[ConnectorToken], box: SecretBox, clock: Clock | None = None
+        self,
+        tokens: Collection[ConnectorToken],
+        box: SecretBox,
+        clock: Clock | None = None,
+        files: ConnectorTokenFiles | None = None,
     ) -> None:
         self._tokens = tokens
         self._box = box
         self._clock = clock or Clock()
+        self._files = files
 
     @staticmethod
     def key(connector: str, user_id: str | None) -> str:
@@ -68,13 +79,25 @@ class ConnectorTokens:
     def all(self) -> list[ConnectorToken]:
         return [t for t in (self._open(s) for s in self._tokens.all()) if t is not None]
 
+    def file_of(self, token: ConnectorToken) -> Path | None:
+        """The file that holds `token`'s access token from now on, kept current
+        with every renewal; None without a place for such files."""
+        if self._files is None:
+            return None
+        return self._files.write(token.id, token.access_token)
+
     async def put(self, token: ConnectorToken) -> ConnectorToken:
         token = token.model_copy(update={"id": self.key(token.connector, token.user_id)})
         await self._tokens.put(self._seal(token))
+        if self._files is not None:
+            self._files.refresh(token.id, token.access_token)
         return token
 
     async def delete(self, connector: str, user_id: str | None) -> None:
-        await self._tokens.delete(self.key(connector, user_id))
+        key = self.key(connector, user_id)
+        await self._tokens.delete(key)
+        if self._files is not None:
+            self._files.remove(key)
 
     async def migrate(self) -> None:
         """Moves each token to its key and encrypts it: the one token per connector

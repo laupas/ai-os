@@ -22,7 +22,12 @@ from aios.entities.connectors.connector_token import ConnectorToken
 log = logging.getLogger(__name__)
 
 PENDING_FOR = timedelta(minutes=15)
-RENEW_BEFORE = timedelta(minutes=10)
+RENEW_BEFORE = timedelta(minutes=45)
+"""How long before it expires a token is renewed: a turn takes the token it finds
+along, so this is about the least a turn starts with. A token that lives less than
+twice as long is renewed halfway instead, and one whose lifetime is unknown
+`RENEW_AT_LEAST` ahead."""
+RENEW_AT_LEAST = timedelta(minutes=10)
 NOTE_LENGTH = 200
 """The most of a connector's `note` on a renewal that reaches the log."""
 
@@ -244,9 +249,8 @@ class ConnectorAuthorizer:
         renewed, shared and per user alike, but only of an enabled connector: one
         switched off is left alone until it is switched on again. An expired one the
         server refuses is not asked for again until its credentials change."""
-        soon = self._clock.now() + RENEW_BEFORE
         for token in self._tokens.all():
-            if not token.refresh_token or token.expires_at is None or token.expires_at > soon:
+            if not self._due(token):
                 continue
             if not self._connectors.is_enabled(token.connector):
                 continue
@@ -274,6 +278,17 @@ class ConnectorAuthorizer:
             fields.setdefault("refresh_token", token.refresh_token)  # not every server rotates it
             await self._tokens.put(token.model_copy(update=fields))
             log.info("renewed the sign-in of connector %s%s", token.id, self._note(data))
+
+    def _due(self, token: ConnectorToken) -> bool:
+        """Whether `token` is to be renewed now: `RENEW_BEFORE` ahead, but at most
+        halfway through its lifetime, so a short-lived one is not renewed on every
+        round."""
+        if not token.refresh_token or token.expires_at is None:
+            return False
+        ahead = RENEW_AT_LEAST
+        if token.issued_at is not None:
+            ahead = max(ahead, min(RENEW_BEFORE, (token.expires_at - token.issued_at) / 2))
+        return token.expires_at <= self._clock.now() + ahead
 
     def _with_current_client(self, token: ConnectorToken) -> ConnectorToken:
         """The token with the secret its connector's `oauth:` client has now, so a new
@@ -322,7 +337,10 @@ class ConnectorAuthorizer:
         return f": {' '.join(note.split())[:NOTE_LENGTH]}"
 
     def _token_fields(self, data: dict[str, Any]) -> dict[str, Any]:
-        fields: dict[str, Any] = {"access_token": data["access_token"]}
+        fields: dict[str, Any] = {
+            "access_token": data["access_token"],
+            "issued_at": self._clock.now(),
+        }
         if data.get("refresh_token"):
             fields["refresh_token"] = data["refresh_token"]
         if isinstance(data.get("expires_in"), int | float):

@@ -23,6 +23,9 @@ class ConnectorToken(BaseModel):
     access_token: str
     refresh_token: str | None = None
     expires_at: datetime | None = None
+    issued_at: datetime | None = None
+    """When the access token was issued (signed in or renewed), so its lifetime is
+    known; None for one stored before ai-os recorded it."""
     token_endpoint: str
     client_id: str
     client_secret: str | None = None
