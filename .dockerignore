@@ -8,7 +8,9 @@ state
 var
 data
 tests
-node_modules
+# Anywhere, not only at the top: a web/node_modules of the host would otherwise be
+# copied over what `npm ci` installed in the image, mixing two builds of vite.
+**/node_modules
 web/dist
 aios/web/static
 .claude/skills
