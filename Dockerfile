@@ -9,7 +9,7 @@ RUN npm run build
 # stable-diffusion.cpp for drawing pictures inside ai-os (Settings → Images, local).
 # Only a source package exists, so it is compiled here, without the compilers
 # reaching the image. Not native to the build machine: the image runs elsewhere.
-FROM python:3.12-slim AS diffusion
+FROM python:3.14-slim AS diffusion
 ARG TARGETARCH
 RUN apt-get update \
  && apt-get install -y --no-install-recommends build-essential cmake git \
@@ -21,7 +21,7 @@ RUN if [ "$TARGETARCH" = "amd64" ] || [ -z "$TARGETARCH" ]; then \
     fi \
  && pip wheel --no-deps --quiet --wheel-dir /wheels stable-diffusion-cpp-python==0.4.7
 
-FROM python:3.12-slim
+FROM python:3.14-slim
 
 LABEL org.opencontainers.image.source="https://github.com/laupas/ai-os" \
       org.opencontainers.image.description="ai-os v2: chat channels, senders and approvals around Claude agents"

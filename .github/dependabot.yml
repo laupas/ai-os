@@ -35,3 +35,8 @@ updates:
       # Odd Node majors are never long-term support; the console builds on LTS.
       - dependency-name: node
         versions: [">=23 <24", ">=25 <26", ">=27 <28", ">=29 <30"]
+      # A Python minor (3.14 -> 3.15) is a release of its own for the image: it
+      # needs wheels of every compiled dependency first (onnxruntime had none for
+      # 3.15 when it came). Moved by hand; patches (3.14.x) still come.
+      - dependency-name: python
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
