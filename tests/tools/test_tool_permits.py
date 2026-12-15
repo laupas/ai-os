@@ -112,4 +112,8 @@ def test_the_cli_on_a_runner_asks_ai_os_before_each_tool() -> None:
         return PermissionResultAllow()
 
     args = CliCommand.args(ClaudeAgentOptions(can_use_tool=can_use_tool))
-    assert args[args.index("--permission-prompt-tool") + 1] == "stdio"
+    # The SDK writes it as one argument since 0.2.191 (`--flag=value`), as two before.
+    pairs = zip(args, [*args[1:], ""], strict=True)
+    assert "--permission-prompt-tool=stdio" in args or (
+        ("--permission-prompt-tool", "stdio") in pairs
+    )
