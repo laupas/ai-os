@@ -196,7 +196,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "aiohttp", specifier = ">=3.14.5" },
-    { name = "claude-agent-sdk", specifier = ">=0.2.191" },
+    { name = "claude-agent-sdk", specifier = ">=0.2.193" },
     { name = "croniter", specifier = ">=7.0.0" },
     { name = "cryptography", specifier = ">=44" },
     { name = "dependency-injector", specifier = ">=4.46" },
@@ -206,7 +206,7 @@ requires-dist = [
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "jsonschema", specifier = ">=4.23" },
     { name = "mcp", specifier = ">=2.3" },
-    { name = "microsoft-teams-apps", specifier = ">=2.2.2,<2.3" },
+    { name = "microsoft-teams-apps", specifier = ">=2.3.0,<2.4" },
     { name = "pillow", specifier = ">=11.3" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pydantic-settings", specifier = ">=2.16.4" },
@@ -532,7 +532,7 @@ wheels = [
 
 [[package]]
 name = "claude-agent-sdk"
-version = "0.2.191"
+version = "0.2.193"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -540,13 +540,13 @@ dependencies = [
     { name = "mcp" },
     { name = "sniffio" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/23/46/e70005a228b1df9e785520711e2f6220a1db60c690ff240b0b6b674d7012/claude_agent_sdk-0.2.191.tar.gz", hash = "sha256:fee6a4a61c7cbda4f10d41dcef6470c726ccd492da9a6ef8f13513032905d940", size = 431073, upload-time = "2026-12-10T16:56:13.731Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4a/57/8c48a6541f2d1f116b8a80a20105668e0320c1c4e5825341308f8d1dc513/claude_agent_sdk-0.2.193.tar.gz", hash = "sha256:8d553007d372322645a46ad9594cde2a164815246c191ab6653a556d464b1427", size = 431830, upload-time = "2026-12-11T20:40:13.859Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a9/45/944a1ba252b89043a38f0e8b93279c5d94f7ed1d0a8a9558eaf5e16b848b/claude_agent_sdk-0.2.191-py3-none-macosx_11_0_arm64.whl", hash = "sha256:437dacfba16f49cfeff0c5b8373768a324e43103328568713597fa3fdd2b2239", size = 138722445, upload-time = "2026-12-10T16:56:22.396Z" },
-    { url = "https://files.pythonhosted.org/packages/2c/f5/88b91d84f8c11b25c874490f8ba19703e85291b2a739535bde6c6560b8ae/claude_agent_sdk-0.2.191-py3-none-macosx_11_0_x86_64.whl", hash = "sha256:77ffd4c61c69639d3631557d82ed631fcd87d3b1c522bd0de6d9e075e723de15", size = 140002406, upload-time = "2026-12-10T16:56:32.434Z" },
-    { url = "https://files.pythonhosted.org/packages/97/ce/47438c1ea4f5213f4a3b2586f8656634d77d9cd39a3cac47494c6fff22d7/claude_agent_sdk-0.2.191-py3-none-manylinux_2_17_aarch64.whl", hash = "sha256:7cf760888a49e831467b2c15973ee8d821174ae7680c2602c730122de5f9d083", size = 147755075, upload-time = "2026-12-10T16:56:45.805Z" },
-    { url = "https://files.pythonhosted.org/packages/e8/04/d8f84c28373cabea844aa6a27ef2a6e50df2eceb60c3bde84db60477cb86/claude_agent_sdk-0.2.191-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:652508271120104d17d03dca7cb4d9410349c90a9d5cfdf4d7cfe313205b55d3", size = 145886741, upload-time = "2026-12-10T16:56:57.658Z" },
-    { url = "https://files.pythonhosted.org/packages/aa/36/927a969e3747c14289028aa2c5e404016e68bf505deec5865afe8fb92a28/claude_agent_sdk-0.2.191-py3-none-win_amd64.whl", hash = "sha256:8faf051e21a18befe9e29bc952bf63ae494c81bdc559dcc67e427e85b3daa2c0", size = 148642939, upload-time = "2026-12-10T16:57:06.533Z" },
+    { url = "https://files.pythonhosted.org/packages/33/7b/9a23156aafff9052b6f2aaeda63811435e2e2ddb8c5382db5a083c7dd6c4/claude_agent_sdk-0.2.193-py3-none-macosx_11_0_arm64.whl", hash = "sha256:a4c62e33b9b3671b719fef750fec4aa844d95f3b32b9c2dbcd5857d8811878c8", size = 141331546, upload-time = "2026-12-11T20:40:19.694Z" },
+    { url = "https://files.pythonhosted.org/packages/27/ea/8b6244730f40e58dbd2a94ae2b35dc75124d6eaf3a4fd0c7595ffe9d54c1/claude_agent_sdk-0.2.193-py3-none-macosx_11_0_x86_64.whl", hash = "sha256:d3c0c61edbe22aaa8e0099816c7d60ff31c9e3f7ef528fe3a983a3c99f465f67", size = 142475295, upload-time = "2026-12-11T20:40:25.05Z" },
+    { url = "https://files.pythonhosted.org/packages/e7/34/234678755a283b3a994535f6778a141d39a74299434dc9ff83a3f3135641/claude_agent_sdk-0.2.193-py3-none-manylinux_2_17_aarch64.whl", hash = "sha256:e6ad1c67c658c2937974cf973a8b2b77c70b7c77f151fb0ea8b2e04c45509fe7", size = 150323389, upload-time = "2026-12-11T20:40:30.422Z" },
+    { url = "https://files.pythonhosted.org/packages/6f/48/7864030daae951604e51d4aad2304c7d8ac9898e4562a73728f4fcc872d5/claude_agent_sdk-0.2.193-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:2cc9d420f0f2bab7534cffc02125370c58cd8c5b3e24cf8704915a752a011242", size = 148313805, upload-time = "2026-12-11T20:40:36.067Z" },
+    { url = "https://files.pythonhosted.org/packages/6b/08/e3f412a3988062c0b543963313c30e0c659a77df40b9cffac0bd34688e1f/claude_agent_sdk-0.2.193-py3-none-win_amd64.whl", hash = "sha256:3b3ebd688c6542687624ceb6583b1c82fcfa4b89aade275273a1337a2cc932cf", size = 151042232, upload-time = "2026-12-11T20:40:41.48Z" },
 ]
 
 [[package]]
@@ -1178,7 +1178,7 @@ wheels = [
 
 [[package]]
 name = "microsoft-teams-apps"
-version = "2.2.2"
+version = "2.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cryptography" },
@@ -1195,9 +1195,9 @@ dependencies = [
     { name = "uvicorn" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/6b/2f/18287ddb9176a91ad78e7ec7455d92301e450d9b3fcc3da4994580dbc8bd/microsoft_teams_apps-2.2.2.tar.gz", hash = "sha256:4555eea0271c91c42dd4e0191aae81765f4610999825f5f0f0f4750d0102d4bb", size = 325994, upload-time = "2026-12-08T23:58:59.455Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ad/9b/fa5d4f36b69303aa67dcb12f6b8d13ff612d8ea320bfe0d848691c8bee75/microsoft_teams_apps-2.3.0.tar.gz", hash = "sha256:9df6eb43aa8938f6afe7d728a70eb57b12e7af19e27613d7f80580ca6b0713d6", size = 422558, upload-time = "2026-12-11T20:53:26.716Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/33/a4/937ea86cefe91149849524f4e35bc088c9aee524b96a1e287f3c59a725de/microsoft_teams_apps-2.2.2-py3-none-any.whl", hash = "sha256:e7a352dbae97f14d415db21b1ddf9d1066d008eca02deae05ac88c699ad044ab", size = 192760, upload-time = "2026-12-08T23:59:08.433Z" },
+    { url = "https://files.pythonhosted.org/packages/43/9f/bdc9288c5e32978a7e430e68227f0d613bf2f985c341e8ebc6b525a34759/microsoft_teams_apps-2.3.0-py3-none-any.whl", hash = "sha256:61cd9423fb3029d715d2a414c519be839df2cd15501afd0f665d8c7959f9e6d0", size = 223966, upload-time = "2026-12-11T20:53:35.561Z" },
 ]
 
 [[package]]
