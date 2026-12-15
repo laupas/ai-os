@@ -21,10 +21,18 @@ change reaches it through a pull request.
    `gh pr create --base main --title "Version X.Y.Z: <what changed>"`. The title is
    what lands on `main`, so it follows the existing history
    (`Version 2.37.0: owners choose where ai-os's notices go`).
-5. **Merge when CI is green**: `test`, `azure-template`, `image` (built and scanned,
-   not pushed) and CodeQL. Merge with **squash**, so `main` keeps one commit per
-   version. The branch is deleted after the merge.
-6. The push to `main` builds and pushes the image, then the `release` job tags
+5. **Ask before merging.** An agent never merges on its own: it asks whether the
+   work is finished, and merges only on a yes. A green CI says the branch is sound,
+   not that it is done.
+6. **Merge when CI is green**: `test`, `azure-template`, `image` (built and scanned,
+   not pushed) and CodeQL. Merge with **squash**
+   (`gh pr merge --squash`), so `main` keeps one commit per version.
+7. **Delete the branch.** GitHub deletes the remote branch on merge; remove the local
+   one too and go back to `main`:
+   `git switch main && git pull && git branch -D <branch>` (`-D`, because a squash
+   merge leaves the branch's own commits unmerged in git's eyes). A worktree made for
+   the branch goes with it (`git worktree remove <path>`).
+8. The push to `main` builds and pushes the image, then the `release` job tags
    `vX.Y.Z` and makes the GitHub release. Nothing else needs doing for a release; do
    not tag by hand.
 
