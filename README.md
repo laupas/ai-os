@@ -1584,10 +1584,11 @@ uv run ruff check aios tests && uv run ruff format aios tests
 cd web && npm ci && npm run build   # typecheck and build the console
 ```
 
-GitHub Actions (`.github/workflows/docker.yml`) runs ruff and the tests on every push
-and pull request. From `main` and from `v*` tags it then builds the image for amd64
-and arm64 and pushes it to `ghcr.io/<owner>/ai-os`. A release is a tag:
-`git tag v2.1.0 && git push origin v2.1.0`.
+Changes reach `main` only through pull requests; `CLAUDE.md` describes the branch,
+version and merge rules. GitHub Actions (`.github/workflows/docker.yml`) runs ruff
+and the tests on every push and pull request. From `main` it then builds the image
+for amd64 and arm64, pushes it to `ghcr.io/<owner>/ai-os`, and releases the version
+in `pyproject.toml` as tag `vX.Y.Z` with a GitHub release, once per version.
 
 The supply chain is checked on GitHub:
 
