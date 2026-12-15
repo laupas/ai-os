@@ -175,6 +175,8 @@ export interface Trigger {
   agent: string | null;
   /** A team of the user's each run is shared with. */
   team_id?: string | null;
+  /** Chat channels each run opens on besides the console; null: where its user chose. */
+  channels?: string[] | null;
   enabled: boolean;
   max_lateness_minutes: number;
   /** A POST to `/hooks/triggers/<id>` with its token also starts a run. */
@@ -194,6 +196,8 @@ export interface UserRef {
   name: string;
   /** The teams they are in, where a list says. */
   team_ids?: string[];
+  /** The chat channels a conversation can be started with them on, where a list says. */
+  channels?: string[];
 }
 
 export type MemoryKind = "preference" | "person" | "topic" | "note";

@@ -1,10 +1,13 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { ChannelChoice } from "@/components/channel-choice";
 import { Check, Monitor, Moon, Sun } from "lucide-react";
 import { Page, PageHeader } from "@/components/page";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useT } from "@/i18n/i18n";
 import { isLanguage, LANGUAGES, nativeName, SOURCE } from "@/i18n/languages";
 import { appearancePageMessages } from "@/i18n/messages/appearance-page";
+import { api } from "@/lib/api";
 import { saveMyLanguage } from "@/lib/language";
 import { THEMES, useAccent, useTheme, type Theme } from "@/lib/theme";
 import { useMe } from "@/lib/use-me";
@@ -16,8 +19,9 @@ const MODES: { value: Theme; label: "modeSystem" | "modeLight" | "modeDark"; ico
   { value: "dark", label: "modeDark", icon: Moon },
 ];
 
-/** How the console looks: light or dark, and the colour theme; and the language. Open
- * to everyone, kept with their account (see lib/theme.ts and lib/language.ts). */
+/** The caller's own settings: how the console looks (light or dark, the colour theme),
+ * the language, and where ai-os reaches them. Open to everyone, kept with their account
+ * (see lib/theme.ts and lib/language.ts). */
 export function AppearancePage() {
   const t = useT(appearancePageMessages);
   const [mode, setMode] = useTheme();
@@ -26,6 +30,7 @@ export function AppearancePage() {
     <Page className="max-w-3xl">
       <PageHeader title={t("title")} description={t("description")} />
       <LanguageCard />
+      <ReachCard />
       <Card>
         <CardHeader>
           <CardTitle>{t("mode")}</CardTitle>
@@ -126,6 +131,64 @@ function LanguageCard() {
             </button>
           ))}
         </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+interface Reach {
+  runs: string[] | null;
+  questions: string[] | null;
+  /** The chat channels ai-os can start a conversation with them on now. */
+  channels: string[];
+  console: boolean;
+}
+
+/** Where conversations they did not start are opened (`/api/me/reach`): per kind,
+ * every channel or only the ones ticked. The console always has them. */
+function ReachCard() {
+  const t = useT(appearancePageMessages);
+  const queryClient = useQueryClient();
+  const { data } = useQuery({ queryKey: ["me", "reach"], queryFn: () => api<Reach>("GET", "/api/me/reach") });
+  const save = useMutation({
+    mutationFn: (next: Pick<Reach, "runs" | "questions">) => api<Reach>("PUT", "/api/me/reach", next),
+    onSuccess: (saved) => queryClient.setQueryData(["me", "reach"], saved),
+    onError: (e) => toast.error(e.message),
+  });
+  if (!data) return null;
+  const labels = { every: t("reachEvery"), chosen: t("reachChoose"), none: t("reachConsoleOnly") };
+  const kinds = [
+    { key: "runs", title: t("reachRuns"), hint: t("reachRunsHint") },
+    { key: "questions", title: t("reachQuestions"), hint: t("reachQuestionsHint") },
+  ] as const;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("reach")}</CardTitle>
+        <CardDescription>{t("reachDescription")}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        {data.channels.length === 0 && data.runs === null && data.questions === null ? (
+          <p className="text-sm text-muted-foreground">{t("reachNoChannels")}</p>
+        ) : (
+          <>
+            {kinds.map(({ key, title, hint }) => (
+              <div key={key} className="space-y-2">
+                <div>
+                  <div className="text-sm font-medium">{title}</div>
+                  <p className="text-xs text-muted-foreground">{hint}</p>
+                </div>
+                <ChannelChoice
+                  value={data[key]}
+                  channels={data.channels}
+                  labels={labels}
+                  onChange={(next) => save.mutate({ runs: data.runs, questions: data.questions, [key]: next })}
+                />
+              </div>
+            ))}
+            <p className="text-xs text-muted-foreground">{t("reachFallback")}</p>
+          </>
+        )}
       </CardContent>
     </Card>
   );

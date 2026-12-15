@@ -2,8 +2,8 @@ import { defineMessages } from "@/i18n/i18n";
 
 /** English, the source. The other languages are in ./<language>/account-box.ts. */
 export const accountBoxMessages = defineMessages("account-box", {
-  appearanceLink: "Appearance and language",
-  appearanceLinkTitle: "Appearance and language: mode, colour theme and language",
+  appearanceLink: "Your settings",
+  appearanceLinkTitle: "Your settings: mode, colour theme, language and where ai-os reaches you",
   password: "Password",
   browsers: "Browsers",
   signOut: "Sign out",

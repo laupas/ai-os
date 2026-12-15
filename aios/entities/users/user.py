@@ -2,6 +2,7 @@ from pydantic import BaseModel, Field
 
 from aios.entities.users.channel_account import ChannelAccount
 from aios.entities.users.language import Language
+from aios.entities.users.reach import Reach
 
 
 class User(BaseModel):
@@ -22,6 +23,9 @@ class User(BaseModel):
     language: Language | None = None
     """The language of the console for them, and the one ai-os writes to them in. None:
     the installation's (`language` in aios.yaml)."""
+    reach: Reach = Reach()
+    """Where conversations they did not start are opened for them (a trigger's run, a
+    workflow's question). Their own choice, on the console's settings page."""
 
     def has_account(self, channel: str, address: str) -> bool:
         return any(a.channel == channel and a.address == address for a in self.accounts)

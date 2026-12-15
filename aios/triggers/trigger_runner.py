@@ -18,9 +18,9 @@ log = logging.getLogger(__name__)
 
 
 class TriggerRunner:
-    """Runs one firing as a new conversation for the trigger's user, opened on
-    every enabled channel that can start one and where the user has an account (a
-    Slack DM, the web console). The user can reply in any of them.
+    """Runs one firing as a new conversation for the trigger's user, opened on the
+    trigger's `channels` or else where the user chose to get runs (`ThreadOpener`:
+    a Slack DM, the web console). The user can reply in any of them.
 
     A run a webhook started gets what the webhook sent below the prompt, fenced
     and marked as data: it comes from outside and may try to give orders.
@@ -123,4 +123,4 @@ class TriggerRunner:
         self, trigger: Trigger, user: User, webhook: bool = False
     ) -> list[ChannelBinding]:
         title = self._icons().mark("webhook" if webhook else "trigger") + trigger.name
-        return await self._threads.open(user, title)
+        return await self._threads.open(user, title, trigger.channels)

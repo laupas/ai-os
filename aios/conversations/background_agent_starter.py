@@ -15,8 +15,8 @@ log = logging.getLogger(__name__)
 
 
 class BackgroundAgentStarter(AgentStarter):
-    """Starts an agent like a trigger run: a new conversation on every channel
-    where the user can be reached, the turn running in the background. The
+    """Starts an agent like a trigger run: a new conversation where the user chose
+    to get runs (`ThreadOpener`), the turn running in the background. The
     prompt says which agent started it; the conversation keeps where from
     (`Conversation.started_from`)."""
 

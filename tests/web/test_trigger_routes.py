@@ -98,7 +98,7 @@ async def test_without_administer_only_your_own_triggers(tmp_path) -> None:
         assert (await c.client.post("/api/triggers", json=SCHEDULE, headers=h)).status == 403
         listed = await (await c.client.get("/api/triggers", headers=c.headers(BOB))).json()
         assert [t["user_id"] for t in listed["triggers"]] == ["bob"]
-        assert listed["users"] == [{"id": "bob", "name": "Bob", "team_ids": []}]
+        assert listed["users"] == [{"id": "bob", "name": "Bob", "team_ids": [], "channels": []}]
         assert (await c.client.post(f"/api/triggers/{alices}/run", headers=h)).status == 404
         assert (await c.client.delete(f"/api/triggers/{alices}", headers=h)).status == 404
         handed = await c.client.put(
@@ -130,3 +130,15 @@ async def test_a_bad_schedule_preview_is_refused(tmp_path) -> None:
                 "/api/triggers/preview", json=body, headers=c.headers(ALICE, write=True)
             )
             assert response.status == 400
+
+
+async def test_a_trigger_names_only_chat_channels_that_can_start_a_run(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        assert (await _create(c, channels=["web"])).status == 400
+        assert (await _create(c, channels=["slack"])).status == 400  # cannot start one here
+        made = await _create(c, channels=[])
+        assert made.status == 201
+        trigger = c.triggers.get((await made.json())["id"])
+        assert trigger is not None and trigger.channels == []
+        listed = await (await c.client.get("/api/triggers", headers=c.headers(ALICE))).json()
+        assert all("channels" in u for u in listed["users"])

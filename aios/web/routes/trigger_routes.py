@@ -7,8 +7,10 @@ from aios.agents.agent_catalog import AgentCatalog
 from aios.agents.agent_unavailable_error import AgentUnavailableError
 from aios.common.clock import Clock
 from aios.common.id_generator import IdGenerator
+from aios.conversations.thread_opener import ThreadOpener
 from aios.entities.triggers.trigger import Trigger
 from aios.entities.users.permission import Permission
+from aios.entities.users.reach import WEB
 from aios.entities.users.user import User
 from aios.entities.workflows.workflow import Workflow
 from aios.storage.collection import Collection
@@ -51,8 +53,10 @@ class TriggerRoutes(WebRoutes):
         agents: AgentCatalog,
         audience: Audience,
         workflows: Collection[Workflow] | None = None,
+        threads: ThreadOpener | None = None,
     ) -> None:
         self._workflows = workflows
+        self._threads = threads
         self._triggers = triggers
         self._timing = timing
         self._runner = runner
@@ -92,7 +96,12 @@ class TriggerRoutes(WebRoutes):
             {
                 "triggers": rows,
                 "users": [
-                    {"id": u.id, "name": u.name, "team_ids": u.team_ids}
+                    {
+                        "id": u.id,
+                        "name": u.name,
+                        "team_ids": u.team_ids,
+                        "channels": self._chat_channels(u),
+                    }
                     for u in (self._users.all() if admin else [caller.user])
                 ],
                 "agents": [
@@ -170,6 +179,23 @@ class TriggerRoutes(WebRoutes):
         )
         return web.json_response({"token": token})
 
+    def _chat_channels(self, user: User) -> list[str]:
+        """Where a run of theirs could open besides the console."""
+        if self._threads is None:
+            return []
+        return [name for name in self._threads.reachable(user) if name != WEB]
+
+    def _check_channels(self, channels: object) -> None:
+        if not channels:
+            return
+        known = self._threads.starting() if self._threads else []
+        unknown = [name for name in channels if name not in known or name == WEB]  # type: ignore[attr-defined]
+        if unknown:
+            raise web.HTTPBadRequest(
+                text=f"a run cannot be opened on {', '.join(unknown)}: not a chat channel "
+                "that is on and can start a conversation"
+            )
+
     def _build(self, data: dict[str, object]) -> Trigger:
         user = self._users.get(str(data["user_id"]))
         if user is None:
@@ -181,12 +207,13 @@ class TriggerRoutes(WebRoutes):
             )
         if data.get("workflow"):
             self._check_workflow(str(data["workflow"]), user, data.get("inputs") or {})  # type: ignore[arg-type]
-            data = {**data, "agent": None, "prompt": ""}
+            data = {**data, "agent": None, "prompt": "", "channels": None}
             try:
                 return Trigger.model_validate(data)
             except (ValueError, KeyError, ValidationError) as exc:
                 raise web.HTTPBadRequest(text=str(exc)) from exc
         data = {**data, "workflow": None, "inputs": {}}
+        self._check_channels(data.get("channels"))
         if data.get("agent") == AgentCatalog.ORCHESTRATOR:
             data = {**data, "agent": None}
         try:

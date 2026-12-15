@@ -3,17 +3,17 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from croniter import croniter
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 
 class Trigger(BaseModel):
     """A prompt (or a workflow) ai-os runs by itself, on cron times, once, or when
     a webhook calls it, for one user.
 
-    Each run is a new conversation that runs as `user_id` and is opened wherever
-    that user can be reached (their Slack DM, the web console, ...), like any other
-    conversation. Where exactly is the user's accounts' business, not the trigger's.
-    With `team_id` the conversation is also shared with that team.
+    Each run is a new conversation that runs as `user_id` and is opened where that
+    user chose to get runs (`User.reach`: their Slack DM, the web console, ...), or
+    on the trigger's own `channels`. With `team_id` the conversation is also shared
+    with that team.
 
     With `workflow` instead of `prompt`, each firing starts a run of that workflow
     as the user, with `inputs`; what a webhook sent is added to them.
@@ -38,6 +38,10 @@ class Trigger(BaseModel):
     team_id: str | None = None
     """A team each run's conversation is shared with: its members see it and may
     write in it. Only a team `user_id` is in; otherwise the run is not shared."""
+    channels: list[str] | None = Field(default=None, max_length=16)
+    """The chat channels each run opens on (`slack`, `teams`, ...), besides the web
+    console, which always has it. None: wherever its user chose to get runs. Only for
+    a prompt: a workflow reaches its user where they get questions."""
     enabled: bool = True
     max_lateness_minutes: int = 60
     """A run that is later than this (e.g. after downtime) is skipped, not replayed."""
@@ -64,6 +68,8 @@ class Trigger(BaseModel):
             raise ValueError("set either a `prompt` or a `workflow`")
         if self.workflow is not None and self.agent is not None:
             raise ValueError("a trigger that starts a workflow names no agent")
+        if self.workflow is not None and self.channels is not None:
+            raise ValueError("a trigger that starts a workflow names no channels")
         if self.cron and self.once_at is not None:
             raise ValueError("set either `cron` or `once_at`, not both")
         if not self.cron and self.once_at is None and self.webhook_token_sha256 is None:

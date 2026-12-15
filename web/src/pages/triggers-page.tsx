@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { InstalledVersion } from "@/components/installed-version";
 import { byNewest, byText, ListView } from "@/components/list-view";
 import { ErrorBox, Loading, Page, PageHeader } from "@/components/page";
+import { ChannelChoice } from "@/components/channel-choice";
 import { HistoryButton } from "@/components/history-button";
 import { ScheduleBuilder } from "@/components/schedule-builder";
 import { prune, SettingsFields } from "@/components/schema-form";
@@ -89,6 +90,7 @@ export function TriggersPage() {
           user_id: s.user_id,
           agent: s.agent,
           team_id: s.team_id ?? null,
+          channels: s.channels ?? null,
           enabled: false,
           max_lateness_minutes: s.max_lateness_minutes,
           webhook: false,
@@ -294,6 +296,7 @@ function TriggerForm({
     user_id: s?.user_id ?? defaultUser,
     agent: s?.agent ?? "",
     team_id: s?.team_id ?? "",
+    channels: (s?.channels ?? null) as string[] | null,
     enabled: s?.enabled ?? true,
     max_lateness_minutes: String(s?.max_lateness_minutes ?? 60),
   });
@@ -315,6 +318,7 @@ function TriggerForm({
         user_id: form.user_id,
         agent: form.does === "prompt" ? form.agent || null : null,
         team_id: form.team_id || null,
+        channels: form.does === "prompt" ? form.channels : null,
         enabled: form.enabled,
         max_lateness_minutes: Number(form.max_lateness_minutes),
         webhook: hookOnly || form.webhook,
@@ -395,6 +399,20 @@ function TriggerForm({
           </NativeSelect>
           <Hint>{t("agentHint")}</Hint>
         </Label>
+        <div className="space-y-1.5">
+          <div className="text-sm font-medium">{t("opensOn")}</div>
+          {(users.find((u) => u.id === form.user_id)?.channels ?? []).length || form.channels?.length ? (
+            <ChannelChoice
+              value={form.channels}
+              channels={users.find((u) => u.id === form.user_id)?.channels ?? []}
+              labels={{ every: t("opensOnUser"), chosen: t("opensOnChosen"), none: t("opensOnNone") }}
+              onChange={(channels) => set({ channels })}
+            />
+          ) : (
+            <Hint>{t("opensOnNone")}</Hint>
+          )}
+          <Hint>{t("opensOnHint")}</Hint>
+        </div>
           </>
         )}
         <Tabs value={form.timing} onValueChange={(timing) => set({ timing })}>

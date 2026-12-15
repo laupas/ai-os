@@ -61,4 +61,9 @@ export default {
   tokenOnce: "Skopiuj token teraz: jest pokazywany tylko ten jeden raz. Jeśli go zgubisz, utwórz nowy.",
   token: "Token",
   copyLabel: "Kopiuj {label}",
+  opensOn: "Otwiera się na",
+  opensOnUser: "Tam, gdzie wybrał użytkownik",
+  opensOnChosen: "Tylko zaznaczone kanały",
+  opensOnHint: "Oprócz konsoli, która zawsze ma uruchomienie. Każdy użytkownik wybiera sam w Ustawieniach osobistych.",
+  opensOnNone: "Użytkownik nie ma kanału czatu, na którym mogłoby się otworzyć uruchomienie: jest tylko w konsoli.",
 } satisfies Translation<typeof triggersPageMessages>;

@@ -334,7 +334,7 @@ by the Dockerfile. What each person sees depends on their permissions:
 | Audit | who changed what when, settings and configuration commits together |
 | Logs, Health | the instance's log, and what is running (channels, connectors, Claude sign-in) |
 | Settings | AI: Claude, Agents, Permissions (tools, data and the approval timeout), Runners. Access: Login, Users, Groups, Teams, Security. System: General (time zone, triggers, rate limits, API docs), Channels (with Webhooks and Embedded chats), Voice, Files, Backup, Updates. Configuration: Repository (the configuration files, editable), Branches (with the remote), aios.yaml |
-| Appearance and language | light or dark, the colour theme, and one's language, kept with one's account (in the menu under one's name). The language is the console's and the one ai-os writes to them in on every channel: agents are told it in each turn (and `send_message` each recipient's), voice is transcribed in it, and ai-os's own fixed replies use it. An administrator can set it under People |
+| Your settings | where ai-os reaches one (the chat channels for runs and for a workflow's questions; the console always), light or dark, the colour theme, and one's language, kept with one's account (in the menu under one's name). The language is the console's and the one ai-os writes to them in on every channel: agents are told it in each turn (and `send_message` each recipient's), voice is transcribed in it, and ai-os's own fixed replies use it. An administrator can set it under People |
 
 Every list has a search box and, behind **Filters**, facets (several values each)
 and an order. Search, filters, order and page are kept in the address
@@ -1106,7 +1106,10 @@ in the console, in a tab of their own.
 
 A trigger is a prompt ai-os runs by itself for one user: on cron times (**Repeat**),
 once (**Once**), or when a program calls its webhook. Each run is a new conversation
-for that user, opened wherever they can be reached, and runs with their permissions.
+for that user and runs with their permissions. It is opened in the console and on
+the chat channels the user chose for runs under **Your settings** (every channel they
+have an account on, unless they ticked some), or on the trigger's own **Opens on**
+channels. If none of the chosen channels can reach them, every one is used.
 With a **team** (one the user is in), each run's conversation is shared with it.
 Manage them on the Triggers page, or ask the `triggers` agent ("remind me tomorrow
 at 9 to …"). Until 2026-11-23 they were called schedules: the first start after the

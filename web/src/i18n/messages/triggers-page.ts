@@ -61,4 +61,9 @@ export const triggersPageMessages = defineMessages("triggers-page", {
   tokenOnce: "Copy the token now: it is shown only this once. Lost, make a new one.",
   token: "Token",
   copyLabel: "Copy {label}",
+  opensOn: "Opens on",
+  opensOnUser: "Where the user chose",
+  opensOnChosen: "Only the channels ticked",
+  opensOnHint: "Besides the console, which always has the run. Each user chooses for themselves under Your settings.",
+  opensOnNone: "The user has no chat channel a run could open on: it is in the console only.",
 });

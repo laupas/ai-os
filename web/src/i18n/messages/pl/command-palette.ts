@@ -3,8 +3,8 @@ import type { commandPaletteMessages } from "@/i18n/messages/command-palette";
 
 export default {
   pages: "Strony",
-  appearance: "Wygląd i język",
-  appearanceWords: "motyw kolor ciemny jasny język",
+  appearance: "Ustawienia osobiste",
+  appearanceWords: "motyw kolor ciemny jasny język powiadomienia kanały slack teams",
   account: "Konto",
   settings: "Ustawienia",
   agents: "Agenci",

@@ -61,4 +61,9 @@ export default {
   tokenOnce: "Copiez le jeton maintenant : il n'est affiché que cette fois. Perdu, créez-en un nouveau.",
   token: "Jeton",
   copyLabel: "Copier {label}",
+  opensOn: "S'ouvre sur",
+  opensOnUser: "Là où l'utilisateur l'a choisi",
+  opensOnChosen: "Seulement les canaux cochés",
+  opensOnHint: "En plus de la console, qui a toujours l'exécution. Chaque utilisateur choisit lui-même sous Paramètres personnels.",
+  opensOnNone: "L'utilisateur n'a aucun canal de chat où une exécution pourrait s'ouvrir : elle est seulement dans la console.",
 } satisfies Translation<typeof triggersPageMessages>;

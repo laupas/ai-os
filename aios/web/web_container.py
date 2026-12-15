@@ -7,6 +7,7 @@ from aios.approvals.approver_rights import ApproverRights
 from aios.audit.audit_feed import AuditFeed
 from aios.audit.config_history import ConfigHistory
 from aios.common.build_version import BuildVersion
+from aios.conversations.thread_opener import ThreadOpener
 from aios.engine.memory_prompt_section import MemoryPromptSection
 from aios.renames.renames_container import RenamesContainer
 from aios.shell.shell_launcher import ShellLauncher
@@ -75,6 +76,7 @@ from aios.web.routes.log_routes import LogRoutes
 from aios.web.routes.login_routes import LoginRoutes
 from aios.web.routes.memory_routes import MemoryRoutes
 from aios.web.routes.password_routes import PasswordRoutes
+from aios.web.routes.reach_routes import ReachRoutes
 from aios.web.routes.rename_routes import RenameRoutes
 from aios.web.routes.repository_routes import RepositoryRoutes
 from aios.web.routes.runner_hook_routes import RunnerHookRoutes
@@ -419,6 +421,9 @@ class WebContainer(containers.DeclarativeContainer):
         ),
         providers.Singleton(AppearanceRoutes, appearances=appearances),
         providers.Singleton(LanguageRoutes, users=users),
+        providers.Singleton(
+            ReachRoutes, users=users, threads=providers.Singleton(ThreadOpener, channels=channels)
+        ),
         providers.Singleton(SecurityRoutes, rotation=secrets_rotation, source=secrets_key_source),
         providers.Singleton(
             BackupRoutes,
@@ -519,6 +524,7 @@ class WebContainer(containers.DeclarativeContainer):
             agents=agents,
             audience=audience,
             workflows=workflows,
+            threads=providers.Singleton(ThreadOpener, channels=channels),
         ),
         providers.Singleton(RenameRoutes, service=renames.service),
         providers.Singleton(

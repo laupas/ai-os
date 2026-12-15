@@ -175,6 +175,7 @@ from aios.web.routes.log_routes import LogRoutes
 from aios.web.routes.login_routes import LoginRoutes
 from aios.web.routes.memory_routes import MemoryRoutes
 from aios.web.routes.password_routes import PasswordRoutes
+from aios.web.routes.reach_routes import ReachRoutes
 from aios.web.routes.security_routes import SecurityRoutes
 from aios.web.routes.session_routes import SessionRoutes
 from aios.web.routes.settings_routes import SettingsRoutes
@@ -631,6 +632,7 @@ class Console:
                     Collection(CollectionDefinition(name="appearances", entity=Appearance), w.store)
                 ),
                 LanguageRoutes(w.users),
+                ReachRoutes(w.users, ThreadOpener(channels)),
                 SecurityRoutes(self.secrets_rotation, self.key_source),
                 BackupRoutes(
                     BackupMaker(BackupArchive(self.tmp_path / "data"), self.backup_cipher, w.clock),
@@ -833,6 +835,7 @@ class Console:
                     aw.agents,
                     self.audience,
                     self.workflows,
+                    ThreadOpener(channels),
                 ),
                 WorkflowRoutes(
                     self.workflows,

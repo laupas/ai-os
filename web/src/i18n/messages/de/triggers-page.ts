@@ -61,4 +61,9 @@ export default {
   tokenOnce: "Kopiere das Token jetzt: Es wird nur dieses eine Mal angezeigt. Verloren, erstelle ein neues.",
   token: "Token",
   copyLabel: "{label} kopieren",
+  opensOn: "Öffnet auf",
+  opensOnUser: "Wo der Benutzer es gewählt hat",
+  opensOnChosen: "Nur auf den angekreuzten Kanälen",
+  opensOnHint: "Zusätzlich zur Konsole, die jeden Lauf hat. Jeder Benutzer wählt selbst unter Persönliche Einstellungen.",
+  opensOnNone: "Der Benutzer hat keinen Chat-Kanal, auf dem ein Lauf öffnen könnte: er ist nur in der Konsole.",
 } satisfies Translation<typeof triggersPageMessages>;

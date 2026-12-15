@@ -20,6 +20,8 @@ class TriggerRequest(BaseModel):
     agent: str | None = None
     team_id: str | None = None
     """A team of `user_id`'s that each run is shared with."""
+    channels: list[str] | None = Field(default=None, max_length=16)
+    """Chat channels each run opens on besides the console; None: the user's choice."""
     enabled: bool = True
     max_lateness_minutes: int = Field(60, ge=1)
     webhook: bool = False

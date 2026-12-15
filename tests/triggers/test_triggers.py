@@ -261,3 +261,9 @@ async def test_a_trigger_still_running_skips_its_next_slot() -> None:
     await _settle()
     assert runner.ran == 2
     runner.release.set()
+
+
+def test_a_workflow_trigger_names_no_channels() -> None:
+    with pytest.raises(ValidationError):
+        _trigger(prompt="", workflow="w", channels=["slack"])
+    assert _trigger(channels=["slack"]).channels == ["slack"]

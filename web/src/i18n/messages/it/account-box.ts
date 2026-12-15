@@ -2,8 +2,8 @@ import type { Translation } from "@/i18n/i18n";
 import type { accountBoxMessages } from "@/i18n/messages/account-box";
 
 export default {
-  appearanceLink: "Aspetto e lingua",
-  appearanceLinkTitle: "Aspetto e lingua: modalità, tema di colore e lingua",
+  appearanceLink: "Impostazioni personali",
+  appearanceLinkTitle: "Impostazioni personali: modalità, tema di colore, lingua e dove ai-os ti raggiunge",
   password: "Password",
   browsers: "Browser",
   signOut: "Esci",

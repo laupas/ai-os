@@ -3,8 +3,8 @@ import { defineMessages } from "@/i18n/i18n";
 /** English, the source. The other languages are in ./<language>/command-palette.ts. */
 export const commandPaletteMessages = defineMessages("command-palette", {
   pages: "Pages",
-  appearance: "Appearance and language",
-  appearanceWords: "theme colour color dark light language",
+  appearance: "Your settings",
+  appearanceWords: "theme colour color dark light language reach notifications channels slack teams",
   account: "Account",
   settings: "Settings",
   agents: "Agents",

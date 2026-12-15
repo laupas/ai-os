@@ -46,7 +46,7 @@ async def test_the_first_start_takes_old_data_else_the_seed_in_one_commit(tmp_pa
     assert w.connectors.get("gcal").config["env"]["T"] == "${TOKEN}"  # type: ignore[union-attr]
     assert w.triggers.get("s1").prompt == "Brief me."  # type: ignore[union-attr]
     assert len(w.log(".")) == 1
-    assert "channel" not in (w.root / "triggers" / "s1.yaml").read_text()
+    assert "\nchannel:" not in (w.root / "triggers" / "s1.yaml").read_text()
     await w.triggers.put(w.triggers.get("s1"))  # type: ignore[arg-type]
     assert len(w.log(".")) == 1  # nothing left for a later save to rewrite
     assert w.store.last_head == w.repo.head()
