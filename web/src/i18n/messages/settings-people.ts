@@ -4,6 +4,7 @@ import { defineMessages } from "@/i18n/i18n";
 export const settingsPeopleMessages = defineMessages("settings-people", {
   hintSlack: "Slack member id, e.g. U0123ABCDEF",
   hintTeams: "Microsoft Entra object id (Entra admin center → Users → the user), e.g. 1b2c3d4e-…",
+  hintTelegram: "Telegram user id (a number; they get it by writing /start to the bot), e.g. 123456789",
   hintWeb: "the address they sign in to the console with (login proxy, or name for the console's own login)",
   hintSignal: "phone number with country code, e.g. +15551234567",
   hintMail: "mail address",

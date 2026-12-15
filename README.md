@@ -16,7 +16,7 @@ channel (web, Slack, Teams) ──► Gateway ──► Engine (Claude Agent SDK
 ```
 
 - **Channels** are where people talk to ai-os: the web console (typed or spoken),
-  Slack, Microsoft Teams and mail. A conversation can live on several at once.
+  Slack, Microsoft Teams, Telegram and mail. A conversation can live on several at once.
 - **Senders** deliver messages to people elsewhere: Signal, mail (through Resend),
   and Teams (into the person's own chat with the bot).
 - **Webhooks** post to named destinations (an n8n flow, Home Assistant, a chat's
@@ -207,7 +207,7 @@ update anything on its own.
 
 | Key | What |
 |---|---|
-| `channels` | which channels are on: `web`, `slack`, `teams`, `embed`, `signal`, `mail`, `webhook` (their tokens are Variables); `teams.emoji` maps a shortcode to the text Teams shows for it (`arcondis: "🟦"`), for a Slack workspace's own emoji, since Teams shows shortcodes literally and ai-os turns only the standard ones into characters |
+| `channels` | which channels are on: `web`, `slack`, `teams`, `telegram`, `embed`, `signal`, `mail`, `webhook` (their tokens are Variables); `teams.emoji` maps a shortcode to the text Teams shows for it (`arcondis: "🟦"`), for a Slack workspace's own emoji, since Teams shows shortcodes literally and ai-os turns only the standard ones into characters |
 | `icons` | the emoji in front of what ai-os writes itself, as a Slack shortcode without colons, empty for none: `started`, `trigger`, `webhook`, `workflow`, `background_agent`, `update_available`, `store_updated`, `store_failed`, `store_available`, `approval`, `working`, `done`, `voice`; applies without a restart (Settings → General → Icons) |
 | `timezone` | for triggers and dates in prompts (`Europe/Zurich`) |
 | `language` | `en`, `de`, `fr`, `it` or `pl`: the console's language and the one ai-os writes in, for everyone who has not chosen their own (Settings → General) |
@@ -555,8 +555,8 @@ the host and restart.
   it lives, and a user's message is mirrored to the others (on Slack and Teams as
   written by them, where the app may).
 - While a turn runs, its progress shows ("Looking at the calendar", "Waiting for
-  your answer"), with a **Stop** button on Slack, Teams and the web.
-- Approvals arrive as buttons on Slack and Teams, in the console, or as a yes/no
+  your answer"), with a **Stop** button on Slack, Teams, Telegram and the web.
+- Approvals arrive as buttons on Slack, Teams and Telegram, in the console, or as a yes/no
   question where a channel has no buttons. A turn waits for the answer; an
   unanswered one is No after `approval.timeout_seconds`. Each shows what it is
   about laid out: the question, short facts (recipient, visibility) and the content
@@ -1570,6 +1570,44 @@ Trigger runs reach a user in their personal chat with the bot.
 Teams is also a sender: with the channel on, agents can `send_message` via `teams`.
 The message goes to the recipient's personal chat with the bot (the app must be
 installed for them) and opens a conversation there, so a reply continues it.
+
+## Telegram app
+
+The `telegram` channel talks to a Telegram bot through the Bot API by long polling:
+ai-os asks Telegram for messages, so no public address is needed (outbound HTTPS to
+`api.telegram.org` only).
+
+1. In Telegram, write to [@BotFather](https://t.me/BotFather): `/newbot`, a name
+   and a username ending in `bot`. Copy the token.
+2. For groups, either mention the bot in the message that starts a conversation,
+   or turn its privacy off (`/setprivacy` → Disable) and add it to the group again.
+3. In the ai-os console, **Settings → Channels → Telegram:** the token
+   (`TELEGRAM_BOT_TOKEN`); **Check** confirms it. Turn the channel on and restart.
+4. Each person writes `/start` to the bot, which answers with their Telegram id (a
+   number). Add it as a `telegram` account of their user; they need the `chat`
+   permission (and `voice` for voice notes). A @username is not used: its owner
+   can change it.
+
+A private chat with the bot is one conversation until `/new`; replying to an earlier
+message goes back to its conversation. In a group, each message that mentions the
+bot starts one, and replies continue it; in a forum, a topic is one conversation.
+Progress is one message edited in place with a **Stop** button, approvals are
+buttons (answered only by someone the approval may be answered by), voice notes
+are transcribed and pictures and PDFs reach the agent, as on Slack. Documents an
+agent makes arrive as files. Trigger runs reach a person in their private chat
+with the bot (they must have written to it once: a bot cannot start a chat).
+
+**WhatsApp** (not built) would need, through Meta's WhatsApp Business Cloud API: a
+Meta Business account, a verified business, a WhatsApp Business phone number and an
+app with a permanent system-user token; a public webhook (`/hooks/whatsapp`, a
+verify-token challenge and an `X-Hub-Signature-256` HMAC with the app secret on
+every call), so unlike Telegram a public address. Outside the 24-hour window after
+a person's last message only pre-approved, paid template messages may be sent, so
+runs, notices and `send_message` would need templates. Messages cannot be edited
+(no live progress, Stop as a reply button), at most three reply buttons (enough for
+an approval), no threads (one conversation per chat until `/new`, replies through
+`context.id`), media fetched by id through the Graph API, people mapped by phone
+number (`wa_id`), and Meta's cloud in the path of every message.
 
 ## Signal
 

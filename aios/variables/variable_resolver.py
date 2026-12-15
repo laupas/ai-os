@@ -27,6 +27,7 @@ RESERVED = frozenset(
         "SLACK_BOT_TOKEN",
         "SLACK_APP_TOKEN",
         "TEAMS_APP_PASSWORD",
+        "TELEGRAM_BOT_TOKEN",
         "RESEND_API_KEY",
         "RESEND_WEBHOOK_SECRET",
         "OPENAI_API_KEY",
