@@ -11,6 +11,7 @@ from aios.storage.collection import Collection
 from aios.tools.aios_tool import AiosTool
 from aios.tools.message_footer import MessageFooter
 from aios.tools.message_recipients import MessageRecipients
+from aios.tools.message_routes import MessageRoutes
 from aios.tools.tool_context import ToolContext
 from aios.tools.tool_error import ToolError
 from aios.users.user_language import UserLanguage
@@ -39,7 +40,9 @@ class SendMessageTool(AiosTool):
         footer: MessageFooter,
         users: Collection[User] | None = None,
         languages: UserLanguage | None = None,
+        routes: MessageRoutes | None = None,
     ) -> None:
+        self._routes = routes or MessageRoutes(senders)
         self._users = users
         self._languages = languages
         self._recipients = recipients
@@ -56,9 +59,11 @@ class SendMessageTool(AiosTool):
     def description(self) -> str:
         return (
             "Send a message to a known user, by name or alias, or to every member of a "
-            "team (`team:<id>` or the team's name), via one of: "
-            f"{', '.join(self._senders.names()) or 'none enabled'}. "
-            "Each team member gets it on their own account there. Messages to people who "
+            "team (`team:<id>` or the team's name). Leave out `via` unless the user asked "
+            "for a particular way: each recipient then gets it the way they chose, else "
+            "the first that reaches them. With `via` (one of: "
+            f"{', '.join(self._senders.names()) or 'none enabled'}), each team member gets "
+            "it on their own account there. Messages to people who "
             "are not trusted need the owner's approval, which is asked automatically."
         )
 
@@ -106,33 +111,35 @@ class SendMessageTool(AiosTool):
                     "description": "Mail: the subject; elsewhere a line above the text",
                 },
             },
-            "required": ["recipient", "via", "text"],
+            "required": ["recipient", "text"],
         }
 
     async def run(self, args: dict[str, Any], context: ToolContext) -> str:
-        recipient, via = str(args["recipient"]), str(args["via"])
+        recipient, named = str(args["recipient"]), args.get("via") or None
         found = self._recipients.find(recipient)
         if found is None:
             raise ToolError(f"No user or team called {recipient!r}.")
-        reachable = [u for u in found.users if u.account_for(via) is not None]
-        if not reachable:
+        routed = [(u, via) for u in found.users if (via := self._routes.via(u, named))]
+        if not routed:
+            way = f"a {named} account" if named else "any account a message can go to"
             if found.team:
-                raise ToolError(f"Nobody in {found.label} has a {via} account.")
-            raise ToolError(f"{found.label} has no {via} account.")
-        sender = self._senders.get(via)
-        if sender is None:
-            raise ToolError(f"Sending via {via} is not enabled.")
+                raise ToolError(f"Nobody in {found.label} has {way}.")
+            raise ToolError(f"{found.label} has no {way}.")
         written = str(args["text"])
         sent: list[str] = []
         failed: list[str] = []
-        for user in reachable:
+        for user, via in routed:
+            sender = self._senders.get(via)
+            if sender is None:
+                failed.append(f"{user.name} (sending via {via} is not enabled)")
+                continue
             account = user.account_for(via)
             assert account is not None
             text = self._footer.add(written, context.user.name, self._language_of(user))
             result = await sender.send(account, text, args.get("subject"))
             outcome = "sent" if result.ok else f"FAILED ({result.detail})"
             if result.ok:
-                sent.append(user.name)
+                sent.append(f"{user.name} ({via})" if found.team and not named else user.name)
                 if result.binding is not None:
                     opening = OpeningMessage(
                         text=text,
@@ -153,13 +160,15 @@ class SendMessageTool(AiosTool):
         if not found.team:
             if failed:
                 raise ToolError(f"Sending failed: {failed[0]}")
-            return f"Sent to {found.label} via {via}."
-        missed = [u.name for u in found.users if u not in reachable]
+            return f"Sent to {found.label} via {routed[0][1]}."
+        reached = {u.id for u, _ in routed}
+        missed = [u.name for u in found.users if u.id not in reached]
         if not sent:
             raise ToolError(f"Sending to {found.label} failed: {', '.join(failed)}")
-        parts = [f"Sent to {found.label} via {via}: {', '.join(sent)}."]
+        way = f" via {named}" if named else ""
+        parts = [f"Sent to {found.label}{way}: {', '.join(sent)}."]
         if failed:
             parts.append(f"Failed: {', '.join(failed)}.")
         if missed:
-            parts.append(f"No {via} account: {', '.join(missed)}.")
+            parts.append(f"No {named + ' ' if named else ''}account: {', '.join(missed)}.")
         return " ".join(parts)

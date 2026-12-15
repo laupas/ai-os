@@ -17,4 +17,5 @@ export default {
   followsItself: "Krok nie może następować po samym sobie.",
   noSuchStep: "Nie ma takiego kroku.",
   makesLoop: "To utworzyłoby pętlę.",
+  summaryMessageTo: "do {to}",
 } satisfies Translation<typeof workflowsStepsMessages>;

@@ -2,12 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ChannelChoice } from "@/components/channel-choice";
 import { Check, Monitor, Moon, Sun } from "lucide-react";
+import type { ReactNode } from "react";
 import { Page, PageHeader } from "@/components/page";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useT } from "@/i18n/i18n";
 import { isLanguage, LANGUAGES, nativeName, SOURCE } from "@/i18n/languages";
 import { appearancePageMessages } from "@/i18n/messages/appearance-page";
 import { api } from "@/lib/api";
+import { channelLabel } from "@/lib/channel-label";
 import { saveMyLanguage } from "@/lib/language";
 import { THEMES, useAccent, useTheme, type Theme } from "@/lib/theme";
 import { useMe } from "@/lib/use-me";
@@ -139,28 +141,42 @@ function LanguageCard() {
 interface Reach {
   runs: string[] | null;
   questions: string[] | null;
+  system: string[] | null;
+  /** The one way a message goes out on when its sender names none; null: the first. */
+  messages: string[] | null;
   /** The chat channels ai-os can start a conversation with them on now. */
   channels: string[];
   console: boolean;
+  /** The ways a message can reach them now (Signal, mail, ...). */
+  ways: string[];
+  owner: boolean;
 }
 
-/** Where conversations they did not start are opened (`/api/me/reach`): per kind,
- * every channel or only the ones ticked. The console always has them. */
+type ReachChoice = Pick<Reach, "runs" | "questions" | "system" | "messages">;
+
+/** Where ai-os reaches them with what they did not start (`/api/me/reach`): per
+ * kind of conversation every channel or only the ones ticked (the console always has
+ * them), and the one way a message goes out on. */
 function ReachCard() {
   const t = useT(appearancePageMessages);
   const queryClient = useQueryClient();
   const { data } = useQuery({ queryKey: ["me", "reach"], queryFn: () => api<Reach>("GET", "/api/me/reach") });
   const save = useMutation({
-    mutationFn: (next: Pick<Reach, "runs" | "questions">) => api<Reach>("PUT", "/api/me/reach", next),
+    mutationFn: (next: ReachChoice) => api<Reach>("PUT", "/api/me/reach", next),
     onSuccess: (saved) => queryClient.setQueryData(["me", "reach"], saved),
     onError: (e) => toast.error(e.message),
   });
   if (!data) return null;
+  const current: ReachChoice = { runs: data.runs, questions: data.questions, system: data.system, messages: data.messages };
   const labels = { every: t("reachEvery"), chosen: t("reachChoose"), none: t("reachConsoleOnly") };
   const kinds = [
     { key: "runs", title: t("reachRuns"), hint: t("reachRunsHint") },
     { key: "questions", title: t("reachQuestions"), hint: t("reachQuestionsHint") },
-  ] as const;
+    ...(data.owner ? [{ key: "system", title: t("reachSystem"), hint: t("reachSystemHint") }] : []),
+  ] as { key: "runs" | "questions" | "system"; title: string; hint: string }[];
+  const chats = data.channels.length > 0 || kinds.some(({ key }) => data[key] !== null);
+  const ways = [...new Set([...data.ways, ...(data.messages ?? [])])];
+  const way = data.messages?.[0] ?? null;
   return (
     <Card>
       <CardHeader>
@@ -168,29 +184,56 @@ function ReachCard() {
         <CardDescription>{t("reachDescription")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
-        {data.channels.length === 0 && data.runs === null && data.questions === null ? (
-          <p className="text-sm text-muted-foreground">{t("reachNoChannels")}</p>
+        {chats ? (
+          kinds.map(({ key, title, hint }) => (
+            <Section key={key} title={title} hint={hint}>
+              <ChannelChoice
+                value={data[key]}
+                channels={data.channels}
+                labels={labels}
+                onChange={(next) => save.mutate({ ...current, [key]: next })}
+              />
+            </Section>
+          ))
         ) : (
-          <>
-            {kinds.map(({ key, title, hint }) => (
-              <div key={key} className="space-y-2">
-                <div>
-                  <div className="text-sm font-medium">{title}</div>
-                  <p className="text-xs text-muted-foreground">{hint}</p>
-                </div>
-                <ChannelChoice
-                  value={data[key]}
-                  channels={data.channels}
-                  labels={labels}
-                  onChange={(next) => save.mutate({ runs: data.runs, questions: data.questions, [key]: next })}
-                />
-              </div>
-            ))}
-            <p className="text-xs text-muted-foreground">{t("reachFallback")}</p>
-          </>
+          <p className="text-sm text-muted-foreground">{t("reachNoChannels")}</p>
         )}
+        {ways.length ? (
+          <Section title={t("reachMessages")} hint={t("reachMessagesHint")}>
+            <div role="radiogroup" aria-label={t("reachMessages")} className="grid gap-2 sm:grid-cols-2">
+              {[null, ...ways].map((name) => (
+                <button
+                  key={name ?? "first"}
+                  type="button"
+                  role="radio"
+                  aria-checked={way === name}
+                  onClick={() => save.mutate({ ...current, messages: name ? [name] : null })}
+                  className={cn(
+                    "flex min-h-10 items-center rounded-xl border px-3 py-2 text-left text-sm font-medium transition-colors hover:bg-accent/50",
+                    way === name && "border-primary bg-primary/5 text-primary ring-2 ring-primary/30",
+                  )}
+                >
+                  {name ? channelLabel(name) : t("reachMessagesFirst")}
+                </button>
+              ))}
+            </div>
+          </Section>
+        ) : null}
+        {chats ? <p className="text-xs text-muted-foreground">{t("reachFallback")}</p> : null}
       </CardContent>
     </Card>
+  );
+}
+
+function Section({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
+  return (
+    <div className="space-y-2">
+      <div>
+        <div className="text-sm font-medium">{title}</div>
+        <p className="text-xs text-muted-foreground">{hint}</p>
+      </div>
+      {children}
+    </div>
   );
 }
 

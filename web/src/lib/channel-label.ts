@@ -1,4 +1,4 @@
-const LABELS: Record<string, string> = { slack: "Slack", teams: "Microsoft Teams", signal: "Signal", web: "Console" };
+const LABELS: Record<string, string> = { slack: "Slack", teams: "Microsoft Teams", signal: "Signal", mail: "E-Mail", web: "Console" };
 
 /** A channel's name as people know it; an unknown one with a capital letter. */
 export function channelLabel(name: string): string {

@@ -27,6 +27,7 @@ from aios.tools.data_query_tool import DataQueryTool
 from aios.tools.memory_stamp import MemoryStamp
 from aios.tools.message_footer import MessageFooter
 from aios.tools.message_recipients import MessageRecipients
+from aios.tools.message_routes import MessageRoutes
 from aios.tools.read_logs_tool import ReadLogsTool
 from aios.tools.remote_agents_slot import RemoteAgentsSlot
 from aios.tools.run_agent_approval_rule import RunAgentApprovalRule
@@ -79,6 +80,7 @@ class ToolsContainer(containers.DeclarativeContainer):
     guard = providers.Singleton(CollectionAccessGuard, registry=registry, permissions=permissions)
 
     recipients = providers.Singleton(MessageRecipients, users=users, teams=teams)
+    message_routes = providers.Singleton(MessageRoutes, senders=senders)
     send_message = providers.Singleton(
         SendMessageTool,
         recipients=recipients,
@@ -88,6 +90,7 @@ class ToolsContainer(containers.DeclarativeContainer):
         footer=providers.Singleton(MessageFooter, notice=ai_notice),
         users=users,
         languages=languages,
+        routes=message_routes,
     )
     send_webhook = providers.Singleton(
         SendWebhookTool, destinations=webhooks, poster=webhook_poster, recorder=recorder
@@ -172,7 +175,12 @@ class ToolsContainer(containers.DeclarativeContainer):
     )
 
     approval_rules = providers.List(
-        providers.Singleton(SendMessageApprovalRule, recipients=recipients, authorizer=authorizer),
+        providers.Singleton(
+            SendMessageApprovalRule,
+            recipients=recipients,
+            authorizer=authorizer,
+            routes=message_routes,
+        ),
         providers.Singleton(SendWebhookApprovalRule, destinations=webhooks),
         providers.Singleton(DataAccessApprovalRule, registry=registry, permissions=permissions),
         providers.Singleton(ConfigChangeApprovalRule, editor=config_editor),

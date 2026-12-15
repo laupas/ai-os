@@ -17,4 +17,5 @@ export default {
   followsItself: "Ein Schritt kann nicht auf sich selbst folgen.",
   noSuchStep: "Diesen Schritt gibt es nicht.",
   makesLoop: "Das ergäbe eine Schleife.",
+  summaryMessageTo: "an {to}",
 } satisfies Translation<typeof workflowsStepsMessages>;

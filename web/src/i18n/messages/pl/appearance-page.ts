@@ -25,4 +25,9 @@ export default {
   reachConsoleOnly: "Nic nie zaznaczono: tylko tutaj w konsoli.",
   reachNoChannels: "ai-os nie może zacząć z tobą rozmowy na żadnym kanale czatu, więc wszystko trafia tutaj do konsoli.",
   reachFallback: "Jeśli żaden z zaznaczonych kanałów nie może cię już znaleźć, używany jest każdy kanał, żeby nic nie przepadło.",
+  reachSystem: "Powiadomienia ai-os",
+  reachSystemHint: "Tylko dla właścicieli: ai-os wystartował, są aktualizacje, konfiguracja nie została zapisana.",
+  reachMessages: "Wiadomości",
+  reachMessagesHint: "To, co wysyła ci agent lub workflow. Wychodzi tylko jedną drogą; jeśli nadawca jakąś wskaże, właśnie nią.",
+  reachMessagesFirst: "Pierwsza, która mnie znajdzie",
 } satisfies Translation<typeof appearancePageMessages>;

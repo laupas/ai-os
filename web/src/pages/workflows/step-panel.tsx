@@ -235,9 +235,9 @@ export function StepPanel({
             </div>
             <Label>
               {t("via")}
-              <NativeSelect value={message.via} onChange={(e) => set({ send_message: { ...message, via: e.target.value } })}>
-                <option value="">{t("choose")}</option>
-                {[...new Set([...choices.channels, message.via])].filter(Boolean).map((c) => (
+              <NativeSelect value={message.via ?? ""} onChange={(e) => set({ send_message: { ...message, via: e.target.value || null } })}>
+                <option value="">{t("viaRecipient")}</option>
+                {[...new Set([...choices.channels, message.via ?? ""])].filter(Boolean).map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>

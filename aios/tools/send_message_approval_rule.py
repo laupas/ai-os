@@ -7,6 +7,7 @@ from aios.entities.approvals.preview_field import PreviewField
 from aios.entities.users.permission import Permission
 from aios.tools.aios_tool_server import AiosToolServer
 from aios.tools.message_recipients import MessageRecipients
+from aios.tools.message_routes import MessageRoutes
 from aios.tools.send_message_tool import SendMessageTool
 from aios.users.authorizer import Authorizer
 
@@ -19,31 +20,48 @@ class SendMessageApprovalRule(ApprovalRule):
 
     TOOL = AiosToolServer.TOOL_PREFIX + SendMessageTool.NAME
 
-    def __init__(self, recipients: MessageRecipients, authorizer: Authorizer) -> None:
+    def __init__(
+        self,
+        recipients: MessageRecipients,
+        authorizer: Authorizer,
+        routes: MessageRoutes | None = None,
+    ) -> None:
         self._recipients = recipients
         self._authorizer = authorizer
+        self._routes = routes or MessageRoutes()
 
     def evaluate(self, call: ToolCall) -> PolicyDecision | None:
         if call.tool_name != self.TOOL:
             return None
         recipient = str(call.tool_input.get("recipient", ""))
-        via = str(call.tool_input.get("via", ""))
+        named = str(call.tool_input.get("via") or "") or None
         found = self._recipients.find(recipient)
         if found is None:
             return PolicyDecision.deny(f"No user or team called {recipient!r}.")
-        reached = [(u, a) for u in found.users if (a := u.account_for(via)) is not None]
+        reached = [
+            (u, via, u.account_for(via))
+            for u in found.users
+            if (via := self._routes.via(u, named)) is not None
+        ]
         if not reached:
+            way = f"a {named} account" if named else "any account a message can go to"
             if found.team:
-                return PolicyDecision.deny(f"Nobody in {found.label} has a {via} account.")
-            return PolicyDecision.deny(f"{found.label} has no {via} account.")
-        if all(self._authorizer.has(u, Permission.RECEIVE_UNAPPROVED) for u, _ in reached):
+                return PolicyDecision.deny(f"Nobody in {found.label} has {way}.")
+            return PolicyDecision.deny(f"{found.label} has no {way}.")
+        if all(self._authorizer.has(u, Permission.RECEIVE_UNAPPROVED) for u, _, _ in reached):
             return PolicyDecision.allow()
-        who = ", ".join(f"{u.name} ({a.address})" for u, a in reached)
+        ways = {via for _, via, _ in reached}
+        who = ", ".join(
+            f"{u.name} ({a.address})" if len(ways) == 1 else f"{u.name} ({via}: {a.address})"
+            for u, via, a in reached
+            if a is not None
+        )
         target = f"{found.label}: {who}" if found.team else who
         text = str(call.tool_input.get("text", ""))
+        way = f"{next(iter(ways))} " if len(ways) == 1 else ""
         return PolicyDecision.ask_about(
             ApprovalPreview(
-                title=f"Send this {via} message?",
+                title=f"Send this {way}message?",
                 fields=[PreviewField(label="To", value=target)],
                 sections=[ToolInputPreview.section(text)] if text else [],
             )

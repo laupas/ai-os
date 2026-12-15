@@ -11,8 +11,9 @@ class MessageSpec(BaseModel):
 
     to: str = Field(min_length=1)
     """A user's name or alias, or a team's name."""
-    via: str = Field(min_length=1)
-    """The channel to send on, e.g. `signal`, `slack`, `mail`."""
+    via: str | None = None
+    """The way to send on, e.g. `signal`, `mail`; None: the one each recipient chose
+    (`Reach.messages`), else the first that reaches them."""
     text: str = Field(min_length=1)
     subject: str | None = None
 

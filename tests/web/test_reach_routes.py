@@ -37,3 +37,20 @@ async def test_saving_needs_the_csrf_header(tmp_path) -> None:
     async with Console(tmp_path) as c:
         response = await c.client.put("/api/me/reach", json={"runs": []}, headers=c.headers(ALICE))
         assert response.status == 403
+
+
+async def test_messages_name_one_way_that_reaches_the_user(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        h = c.headers(ALICE, write=True)
+        shown = await (await c.client.get("/api/me/reach", headers=h)).json()
+        assert shown["owner"] is True and "messages" in shown and "system" in shown
+        assert (
+            await c.client.put("/api/me/reach", json={"messages": ["slack"]}, headers=h)
+        ).status == 400  # not a way a message goes out
+        assert (
+            await c.client.put("/api/me/reach", json={"messages": ["a", "b"]}, headers=h)
+        ).status == 400  # one way only
+        if "signal" in shown["ways"]:
+            saved = await c.client.put("/api/me/reach", json={"messages": ["signal"]}, headers=h)
+            assert saved.status == 200
+            assert c.world.users.get(c.world.alice.id).reach.messages == ["signal"]

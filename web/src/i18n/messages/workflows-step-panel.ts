@@ -52,4 +52,5 @@ export const workflowsStepPanelMessages = defineMessages("workflows-step-panel",
   fromTest: "From a test, {when}. Later steps pick from it.",
   fromLastRun: "From the last run, {when}. Later steps pick from it.",
   noExample: "No example yet. Test the step (it uses the examples of the steps before it and the example inputs in Settings).",
+  viaRecipient: "Where the recipient chose",
 });

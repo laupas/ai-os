@@ -17,4 +17,5 @@ export default {
   followsItself: "Une étape ne peut pas se suivre elle-même.",
   noSuchStep: "Cette étape n'existe pas.",
   makesLoop: "Cela créerait une boucle.",
+  summaryMessageTo: "à {to}",
 } satisfies Translation<typeof workflowsStepsMessages>;

@@ -1,6 +1,7 @@
 from aios.channels.channel_directory import ChannelDirectory
 from aios.conversations.thread_opener import ThreadOpener
 from aios.entities.conversations.channel_binding import ChannelBinding
+from aios.entities.users.reach_kind import ReachKind
 from aios.entities.users.user import User
 
 WEB = "web"
@@ -35,4 +36,4 @@ class RunPlaces:
     ) -> list[ChannelBinding]:
         """A new thread on the channels the user chose for questions (`Reach`), each
         one that can start one and where they have an account, except those in `skip`."""
-        return await self._threads.open(user, title, questions=True, skip=skip)
+        return await self._threads.open(user, title, kind=ReachKind.QUESTIONS, skip=skip)

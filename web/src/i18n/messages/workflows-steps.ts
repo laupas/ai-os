@@ -17,4 +17,5 @@ export const workflowsStepsMessages = defineMessages("workflows-steps", {
   followsItself: "A step cannot follow itself.",
   noSuchStep: "No such step.",
   makesLoop: "That would make a loop.",
+  summaryMessageTo: "to {to}",
 });

@@ -32,8 +32,8 @@ class ProgressLabeler:
     @staticmethod
     def _aios_label(name: str, tool_input: dict[str, Any]) -> str:
         if name == "send_message":
-            via, recipient = tool_input.get("via", ""), tool_input.get("recipient", "")
-            return f"Sending a {via} message to {recipient}"
+            via, recipient = tool_input.get("via") or "", tool_input.get("recipient", "")
+            return f"Sending a {via + ' ' if via else ''}message to {recipient}"
         if name == "send_webhook":
             return f"Posting to {tool_input.get('destination', 'a webhook')}"
         if name == "ask_human":

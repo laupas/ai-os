@@ -25,4 +25,9 @@ export default {
   reachConsoleOnly: "Nessuno selezionato: solo qui nella console.",
   reachNoChannels: "ai-os non può iniziare una conversazione con te su nessun canale di chat, quindi tutto arriva qui nella console.",
   reachFallback: "Se nessuno dei canali selezionati può più raggiungerti, si usa ogni canale, così non si perde nulla.",
+  reachSystem: "Avvisi di ai-os",
+  reachSystemHint: "Solo per i proprietari: ai-os è partito, ci sono aggiornamenti, la configurazione non è stata salvata.",
+  reachMessages: "Messaggi",
+  reachMessagesHint: "Ciò che ti manda un agente o un workflow. Parte su un solo canale; se il mittente ne indica uno, quello.",
+  reachMessagesFirst: "Il primo che mi raggiunge",
 } satisfies Translation<typeof appearancePageMessages>;

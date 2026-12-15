@@ -263,3 +263,65 @@ def test_the_default_footer_is_in_the_recipients_language_and_a_set_one_as_it_is
     assert default.add("Hi", "Alice").endswith("_Written by an AI assistant on behalf of Alice._")
     own = MessageFooter(lambda: AiNoticeConfig(message_footer="Sent by {user}'s AI."))
     assert own.add("Ciao", "Alice", Language.IT).endswith("_Sent by Alice's AI._")
+
+
+async def test_without_via_each_recipient_gets_it_the_way_they_chose() -> None:
+    from aios.entities.users.reach import Reach
+
+    world = await World().setup()
+    bob = world.users.get("bob")
+    assert bob is not None
+    mail = ChannelAccount(channel="mail", address="bob@example.org")
+    await world.users.put(
+        bob.model_copy(
+            update={"accounts": [*bob.accounts, mail], "reach": Reach(messages=["mail"])}
+        )
+    )
+    signal, mailer = FakeSender("signal"), FakeSender("mail")
+    senders = SenderDirectory(
+        {"signal": lambda: signal, "mail": lambda: mailer}, ["signal", "mail"]
+    )
+    tool = SendMessageTool(
+        MessageRecipients(world.users, world.teams),
+        senders,
+        world.recorder,
+        ConversationOpener(world.resolver, world.recorder),
+        MessageFooter(lambda: AiNoticeConfig(message_footer="")),
+    )
+
+    assert await tool.run({"recipient": "Bob", "text": "hi"}, _context(world)) == (
+        "Sent to Bob via mail."
+    )
+    assert await tool.run({"recipient": "Alice", "text": "hi"}, _context(world)) == (
+        "Sent to Alice via signal."  # no choice: the first way that reaches her
+    )
+    named = await tool.run({"recipient": "Bob", "via": "signal", "text": "hi"}, _context(world))
+    assert named == "Sent to Bob via signal."  # a named way wins over the choice
+    assert len(mailer.sent) == 1 and len(signal.sent) == 2
+
+
+async def test_the_rule_names_the_way_each_recipient_gets_it() -> None:
+    from aios.entities.users.reach import Reach
+    from aios.tools.message_routes import MessageRoutes
+
+    world = await World().setup()
+    await _sales(world, "alice", "bob")
+    bob = world.users.get("bob")
+    assert bob is not None
+    mail = ChannelAccount(channel="mail", address="bob@example.org")
+    await world.users.put(
+        bob.model_copy(
+            update={"accounts": [*bob.accounts, mail], "reach": Reach(messages=["mail"])}
+        )
+    )
+    senders = SenderDirectory({"signal": FakeSender, "mail": FakeSender}, ["signal", "mail"])
+    rule = SendMessageApprovalRule(
+        MessageRecipients(world.users, world.teams), world.authorizer, MessageRoutes(senders)
+    )
+    call = _call(world, "team:sales").model_copy(
+        update={"tool_input": {"recipient": "team:sales", "text": "late"}}
+    )
+    decision = rule.evaluate(call)
+    assert decision is not None and decision.verdict is PolicyVerdict.ASK
+    assert "signal: +41000000001" in decision.question
+    assert "mail: bob@example.org" in decision.question

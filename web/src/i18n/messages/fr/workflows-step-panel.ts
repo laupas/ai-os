@@ -52,4 +52,5 @@ export default {
   fromTest: "D'un test, {when}. Les étapes suivantes y puisent.",
   fromLastRun: "De la dernière exécution, {when}. Les étapes suivantes y puisent.",
   noExample: "Pas encore d'exemple. Testez l'étape (elle utilise les exemples des étapes précédentes et les entrées d'exemple dans Paramètres).",
+  viaRecipient: "Là où le destinataire l'a choisi",
 } satisfies Translation<typeof workflowsStepPanelMessages>;

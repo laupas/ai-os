@@ -334,7 +334,7 @@ by the Dockerfile. What each person sees depends on their permissions:
 | Audit | who changed what when, settings and configuration commits together |
 | Logs, Health | the instance's log, and what is running (channels, connectors, Claude sign-in) |
 | Settings | AI: Claude, Agents, Permissions (tools, data and the approval timeout), Runners. Access: Login, Users, Groups, Teams, Security. System: General (time zone, triggers, rate limits, API docs), Channels (with Webhooks and Embedded chats), Voice, Files, Backup, Updates. Configuration: Repository (the configuration files, editable), Branches (with the remote), aios.yaml |
-| Your settings | where ai-os reaches one (the chat channels for runs and for a workflow's questions; the console always), light or dark, the colour theme, and one's language, kept with one's account (in the menu under one's name). The language is the console's and the one ai-os writes to them in on every channel: agents are told it in each turn (and `send_message` each recipient's), voice is transcribed in it, and ai-os's own fixed replies use it. An administrator can set it under People |
+| Your settings | where ai-os reaches one: the chat channels for runs, for a workflow's questions and, for owners, for ai-os's own notices (start, updates, unsaved configuration), the console always; and the one way a message (`send_message`) goes out on when its sender names none, light or dark, the colour theme, and one's language, kept with one's account (in the menu under one's name). The language is the console's and the one ai-os writes to them in on every channel: agents are told it in each turn (and `send_message` each recipient's), voice is transcribed in it, and ai-os's own fixed replies use it. An administrator can set it under People |
 
 Every list has a search box and, behind **Filters**, facets (several values each)
 and an order. Search, filters, order and page are kept in the address
@@ -604,7 +604,7 @@ is its permissions on each collection. All pass the approval policy like any too
 
 | Tool | Does | Approval |
 |---|---|---|
-| `send_message` | sends a Signal, mail or Teams message to a known user, or to each member of a team | asked, unless the recipient (every member, for a team) has `receive_unapproved` |
+| `send_message` | sends a Signal, mail or Teams message to a known user, or to each member of a team; without `via`, each recipient gets it the way they chose under Your settings, else the first way that reaches them | asked, unless the recipient (every member, for a team) has `receive_unapproved` |
 | `send_webhook` | posts to a webhook destination | per destination: ask, allow or deny |
 | `ask_human` | asks the user to choose between options and waits | none |
 | `data_list_collections`, `data_query`, `data_get` | read stored data (users, triggers, memories, …) | as the agent's `data:<collection>` permission allows |
@@ -1196,7 +1196,7 @@ output: "{{ steps.extract.output }}"
 |---|---|
 | `agent` + `prompt` | one turn of that agent, in a conversation of its own (in the console only). `data` is handed to it fenced, as data it must not take orders from; with `output_schema` it answers JSON of that schema, sent back once when it does not fit |
 | `webhook` + `fields` | posts to a webhook destination; its `approval` applies |
-| `send_message` | `to`, `via`, `text` (and `subject`): as the `send_message` tool, asked unless the recipient has `receive_unapproved` |
+| `send_message` | `to`, `text` (and `via`, `subject`): as the `send_message` tool, so without `via` each recipient's own choice; asked unless the recipient has `receive_unapproved` |
 | `approve` | asks the run's user and waits; without `options` No ends the run, with `options` the answer is the output |
 | `if` + `then` / `else` | an expression decides which steps run |
 | `foreach` + `do` | the steps in `do` once per item of a list, the item named by `item` |

@@ -225,7 +225,9 @@ export function summary(step: WorkflowStep): string {
     case "webhook":
       return t("summaryWebhook", { webhook: String(step.webhook) });
     case "send_message":
-      return t("summaryMessage", { to: String(step.send_message?.to), via: String(step.send_message?.via) });
+      return step.send_message?.via
+        ? t("summaryMessage", { to: String(step.send_message.to), via: step.send_message.via })
+        : t("summaryMessageTo", { to: String(step.send_message?.to) });
     case "approve":
       return step.approve ?? "";
     case "if":

@@ -11,6 +11,7 @@ from aios.conversations.thread_opener import ThreadOpener
 from aios.engine.memory_prompt_section import MemoryPromptSection
 from aios.renames.renames_container import RenamesContainer
 from aios.shell.shell_launcher import ShellLauncher
+from aios.tools.message_routes import MessageRoutes
 from aios.users.group_limits import GroupLimits
 from aios.web.agent_edit_scope import AgentEditScope
 from aios.web.aios_yaml_file import AiosYamlFile
@@ -422,7 +423,10 @@ class WebContainer(containers.DeclarativeContainer):
         providers.Singleton(AppearanceRoutes, appearances=appearances),
         providers.Singleton(LanguageRoutes, users=users),
         providers.Singleton(
-            ReachRoutes, users=users, threads=providers.Singleton(ThreadOpener, channels=channels)
+            ReachRoutes,
+            users=users,
+            threads=providers.Singleton(ThreadOpener, channels=channels),
+            routes=providers.Singleton(MessageRoutes, senders=senders),
         ),
         providers.Singleton(SecurityRoutes, rotation=secrets_rotation, source=secrets_key_source),
         providers.Singleton(

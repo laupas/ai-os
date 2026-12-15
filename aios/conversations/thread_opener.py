@@ -3,6 +3,7 @@ import logging
 from aios.channels.channel_directory import ChannelDirectory
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.users.reach import Reach
+from aios.entities.users.reach_kind import ReachKind
 from aios.entities.users.user import User
 
 log = logging.getLogger(__name__)
@@ -26,13 +27,13 @@ class ThreadOpener:
         title: str,
         channels: list[str] | None = None,
         *,
-        questions: bool = False,
+        kind: ReachKind = ReachKind.RUNS,
         skip: list[str] | None = None,
     ) -> list[ChannelBinding]:
-        """`questions`: the conversation asks the user something (a workflow), so their
-        choice for questions applies instead of the one for runs. `skip`: channels
-        that already have the conversation; left out after the choice is made."""
-        choice = channels if channels is not None else self.choice(user, questions)
+        """`kind`: which of the user's choices applies (a run, a workflow's question,
+        a notice to owners). `skip`: channels that already have the conversation;
+        left out after the choice is made."""
+        choice = channels if channels is not None else user.reach.choice(kind)
         reachable = self.reachable(user)
         chosen = [name for name in reachable if Reach.includes(choice, name)] or reachable
         bindings = []
@@ -57,7 +58,3 @@ class ThreadOpener:
     def reachable(self, user: User) -> list[str]:
         """The enabled channels that can start a thread and that the user has an account on."""
         return [name for name in self.starting() if user.account_for(name) is not None]
-
-    @staticmethod
-    def choice(user: User, questions: bool = False) -> list[str] | None:
-        return user.reach.questions if questions else user.reach.runs

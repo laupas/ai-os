@@ -25,4 +25,9 @@ export default {
   reachConsoleOnly: "Aucun coché : seulement ici dans la console.",
   reachNoChannels: "ai-os ne peut commencer de conversation avec vous sur aucun canal de chat : tout arrive ici dans la console.",
   reachFallback: "Si aucun des canaux cochés ne peut plus vous joindre, chaque canal est utilisé, pour que rien ne se perde.",
+  reachSystem: "Avis d'ai-os",
+  reachSystemHint: "Pour les propriétaires seulement : ai-os a démarré, des mises à jour sont là, la configuration n'a pas été enregistrée.",
+  reachMessages: "Messages",
+  reachMessagesHint: "Ce qu'un agent ou un workflow vous envoie. Il part par un seul moyen ; si l'expéditeur en nomme un, celui-là.",
+  reachMessagesFirst: "Le premier qui me joint",
 } satisfies Translation<typeof appearancePageMessages>;

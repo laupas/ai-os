@@ -95,6 +95,7 @@ from aios.store.store_update_check import StoreUpdateCheck
 from aios.store.store_update_state_file import StoreUpdateStateFile
 from aios.store.store_update_watch import StoreUpdateWatch
 from aios.store.store_updater import StoreUpdater
+from aios.tools.message_routes import MessageRoutes
 from aios.transcription.azure_openai_transcriber import AzureOpenAiTranscriber
 from aios.transcription.local_models import LocalModels
 from aios.transcription.local_transcriber import LocalTranscriber
@@ -632,7 +633,11 @@ class Console:
                     Collection(CollectionDefinition(name="appearances", entity=Appearance), w.store)
                 ),
                 LanguageRoutes(w.users),
-                ReachRoutes(w.users, ThreadOpener(channels)),
+                ReachRoutes(
+                    w.users,
+                    ThreadOpener(channels),
+                    MessageRoutes(SenderDirectory({"signal": lambda: self.signal}, ["signal"])),
+                ),
                 SecurityRoutes(self.secrets_rotation, self.key_source),
                 BackupRoutes(
                     BackupMaker(BackupArchive(self.tmp_path / "data"), self.backup_cipher, w.clock),

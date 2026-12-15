@@ -1003,7 +1003,8 @@ export interface WorkflowStep {
   output_schema?: Record<string, unknown>;
   webhook?: string;
   fields?: Record<string, unknown>;
-  send_message?: { to: string; via: string; text: string; subject?: string };
+  /** `via` empty or null: the way each recipient chose. */
+  send_message?: { to: string; via?: string | null; text: string; subject?: string };
   approve?: string;
   options?: string[];
   if?: string;

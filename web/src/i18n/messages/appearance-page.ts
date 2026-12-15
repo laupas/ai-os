@@ -25,4 +25,9 @@ export const appearancePageMessages = defineMessages("appearance-page", {
   reachConsoleOnly: "None ticked: here in the console only.",
   reachNoChannels: "ai-os cannot start a conversation with you on any chat channel, so everything comes here to the console.",
   reachFallback: "If none of the ticked channels can reach you any more, every channel is used, so nothing is lost.",
+  reachSystem: "ai-os notices",
+  reachSystemHint: "Only for owners: ai-os started, updates are there, configuration was not saved.",
+  reachMessages: "Messages",
+  reachMessagesHint: "What an agent or a workflow sends you. It goes out on one way only; if the sender names one, that one.",
+  reachMessagesFirst: "The first that reaches me",
 });

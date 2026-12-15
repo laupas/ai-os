@@ -31,9 +31,10 @@ class MessageStepRunner(StepRunner):
         spec = step.send_message
         args: dict[str, Any] = {
             "recipient": self._templates.render(spec.to, scope),
-            "via": spec.via,
             "text": self._templates.render(spec.text, scope),
         }
+        if spec.via:
+            args["via"] = spec.via
         if spec.subject:
             args["subject"] = self._templates.render(spec.subject, scope)
         await session.update_step(key, input=args)
