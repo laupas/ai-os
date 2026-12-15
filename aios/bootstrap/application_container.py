@@ -12,6 +12,7 @@ from aios.backup.backup_container import BackupContainer
 from aios.bootstrap.application import Application
 from aios.bootstrap.startup_notice import StartupNotice
 from aios.channels.channels_container import ChannelsContainer
+from aios.channels.mail.mail_container import MailContainer
 from aios.channels.owner_notice import OwnerNotice
 from aios.cleanup.cleanup_container import CleanupContainer
 from aios.common.build_version import BuildVersion
@@ -131,6 +132,15 @@ class ApplicationContainer(containers.DeclarativeContainer):
         voice_gate=users.voice_gate,
         ids=common.ids,
         icons=config.icons,
+        users=storage.users,
+        authorizer=users.authorizer,
+        clock=common.clock,
+        mail_config=config.mail,
+        mail_records=storage.mail_records,
+        mail_approval_tokens=storage.mail_approval_tokens,
+        held_mails=storage.held_mails,
+        approvals=storage.approvals,
+        data_dir=config.settings.provided.data_dir,
     )
     approvals = providers.Container(
         ApprovalsContainer,
@@ -327,6 +337,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         observers=providers.List(channels.web_hub),
         images=conversations.images,
         languages=users.user_language,
+        documents=conversations.documents,
     )
     workflows = providers.Container(
         WorkflowsContainer,
@@ -352,6 +363,25 @@ class ApplicationContainer(containers.DeclarativeContainer):
         clock=common.clock,
         config=config.workflows,
         icons=config.icons,
+        artifacts=conversations.artifacts,
+        conversations=storage.conversations,
+    )
+    mail = providers.Container(
+        MailContainer,
+        channels=channels,
+        routes=storage.mail_routes,
+        agents=storage.agents,
+        workflows=storage.workflows,
+        users=storage.users,
+        audience=users.audience,
+        workflow_starter=workflows.runner,
+        resolver=conversations.resolver,
+        recorder=conversations.recorder,
+        documents=conversations.documents,
+        delivery=gateway.delivery,
+        inbound=gateway.gateway,
+        answers=approvals.service,
+        config=config.mail,
     )
     triggers = providers.Container(
         TriggersContainer,
@@ -476,6 +506,10 @@ class ApplicationContainer(containers.DeclarativeContainer):
         webhooks=storage.webhooks,
         webhook_poster=channels.webhook_poster,
         channel_catalog=channels.catalog,
+        mail_queue=channels.mail_queue,
+        mail_settings=channels.mail_settings,
+        mail_hold=channels.mail_hold,
+        mail_releases=channels.mail_releases,
         channel_values=channels.values,
         file_root_guard=approval_policy.file_root_guard,
         collection_overrides=storage.collection_overrides,
@@ -651,6 +685,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
             providers.Singleton(
                 WorkflowsBinding, slot=tools.workflow_starter, runner=workflows.runner
             ),
+            mail.binding,
             providers.Singleton(
                 AgentStarterBinding,
                 slot=tools.agent_starter,

@@ -302,3 +302,25 @@ files together. The console and every backup show it.
   only conversations whose `context.visitor` is their session, such turns get no
   memories, and `VisitorApprovalPolicy` refuses whatever would be asked (and
   `ask_human`). Keep all four.
+
+### Received mail (`aios/channels/mail/`)
+
+- `/hooks/mail/resend` takes only a call Resend signed (`SvixSignature`, fresh, each
+  delivery once), and the mail itself is fetched from Resend's API, never taken from
+  that body.
+- A sender counts only through `MailSenderCheck`: one From address, the receiving
+  server's `authentication` passing `mail.require`, and a user with that `mail`
+  account and the chat right. A header in the mail is never believed.
+- Nothing is ever sent to a sender not taken, nor to automatic mail
+  (`MailLoopGuard`); they are held (`MailHold`) or dropped.
+- `MailRouter` decides by recipient and subject only, never the text, and only
+  routes the run's user may use.
+- What the sender wrote now is the request; the rest goes through `DataFence`
+  (`MailTurnComposer`), and a stranger's own words too.
+- Mail sets `InboundMessage.answers_approvals=False`: only `MailApprovalReplies` may
+  answer an approval by mail, with all six of its checks (secret address, the
+  approval mail's Message-ID, DKIM and DMARC, its recipient, exactly one answer,
+  unused).
+- The mail channel is not a `ThreadStarter`, so nothing opens a conversation by mail
+  by itself. A PDF someone sent is an artifact marked `from_person`: served only as a
+  download, never as AI made. Keep all of it.

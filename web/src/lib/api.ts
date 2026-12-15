@@ -90,7 +90,7 @@ export type Role = "user" | "assistant" | "tool" | "activity" | "artifact";
 export interface ArtifactRef {
   id: string;
   title: string;
-  format: "html" | "markdown" | "png";
+  format: "html" | "markdown" | "png" | "pdf";
 }
 
 export interface Message {
@@ -329,6 +329,17 @@ export interface SettingsSections {
 
 /** A channel as Settings shows it: what it can do, whether it is on (in aios.yaml)
  * and running (since the start), and its values; a secret one's never. */
+/** A mail held for an administrator (Settings → Channels → Mail). */
+export interface HeldMail {
+  id: string;
+  sender: string;
+  recipient: string;
+  subject: string;
+  reason: "unknown_sender" | "not_authenticated" | "malformed" | "no_route";
+  detail: string;
+  received_at: string;
+}
+
 export interface ChannelSetting {
   name: string;
   title: string;

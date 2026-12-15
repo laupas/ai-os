@@ -19,7 +19,9 @@ def test_every_provider_resolves(tmp_path, monkeypatch) -> None:
     assert isinstance(container.application(), Application)
     assert isinstance(container.tools.server(), AiosToolServer)
     assert container.channels.senders().names() == ["signal", "mail"]
-    assert [c.name for c in container.channels.directory().enabled()] == ["web"]
+    # Mail is a chat channel too since it can receive; without its values it only waits.
+    assert [c.name for c in container.channels.directory().enabled()] == ["web", "mail"]
+    assert container.mail.inbox() is not None
     assert container.engine.options_factory() is not None
 
 

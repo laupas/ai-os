@@ -14,6 +14,10 @@ from aios.entities.connectors.connector_token import ConnectorToken
 from aios.entities.conversations.conversation import Conversation
 from aios.entities.embeds.embed import Embed
 from aios.entities.git.git_remote import GitRemote
+from aios.entities.mail.held_mail import HeldMail
+from aios.entities.mail.mail_approval_token import MailApprovalToken
+from aios.entities.mail.mail_record import MailRecord
+from aios.entities.mail.mail_route import MailRoute
 from aios.entities.memories.memory import Memory
 from aios.entities.runners.remote_session import RemoteSession
 from aios.entities.runners.runner import Runner
@@ -112,6 +116,7 @@ class StorageContainer(containers.DeclarativeContainer):
             embeds=providers.Singleton(YamlLayout, "embeds"),
             workflows=providers.Singleton(YamlLayout, "workflows"),
             runners=providers.Singleton(YamlLayout, "runners"),
+            **{"mail-routes": providers.Singleton(YamlLayout, "mail-routes")},
         ),
         state=document_store,
         runtime_fields={
@@ -295,6 +300,27 @@ class StorageContainer(containers.DeclarativeContainer):
         agent_access=AgentAccess.NONE,
     )
 
+    # A mail route decides which agent or workflow outside mail reaches, and as
+    # whom: configuration for administrators only.
+    mail_routes_definition = providers.Singleton(
+        CollectionDefinition, name="mail-routes", entity=MailRoute, agent_access=AgentAccess.NONE
+    )
+    # Which Message-ID belongs to which conversation: runtime, in the data dir.
+    mail_records_definition = providers.Singleton(
+        CollectionDefinition, name="mail-records", entity=MailRecord, agent_access=AgentAccess.NONE
+    )
+    # Mail kept back for an administrator; it may hold anything a stranger sent.
+    held_mails_definition = providers.Singleton(
+        CollectionDefinition, name="held-mails", entity=HeldMail, agent_access=AgentAccess.NONE
+    )
+    # The hashes of the secrets that let a mail reply answer an approval.
+    mail_approval_tokens_definition = providers.Singleton(
+        CollectionDefinition,
+        name="mail-approval-tokens",
+        entity=MailApprovalToken,
+        agent_access=AgentAccess.NONE,
+    )
+
     # An agent that could write an embedded chat could let another site frame it,
     # and choose who may use it with which agent.
     embeds_definition = providers.Singleton(
@@ -314,6 +340,18 @@ class StorageContainer(containers.DeclarativeContainer):
     teams = providers.Singleton(Collection, definition=teams_definition, store=config_store)
     webhooks = providers.Singleton(Collection, definition=webhooks_definition, store=config_store)
     embeds = providers.Singleton(Collection, definition=embeds_definition, store=config_store)
+    mail_routes = providers.Singleton(
+        Collection, definition=mail_routes_definition, store=config_store
+    )
+    mail_records = providers.Singleton(
+        Collection, definition=mail_records_definition, store=document_store
+    )
+    held_mails = providers.Singleton(
+        Collection, definition=held_mails_definition, store=document_store
+    )
+    mail_approval_tokens = providers.Singleton(
+        Collection, definition=mail_approval_tokens_definition, store=document_store
+    )
     workflows = providers.Singleton(Collection, definition=workflows_definition, store=config_store)
     workflow_runs = providers.Singleton(
         Collection, definition=workflow_runs_definition, store=document_store
@@ -377,5 +415,9 @@ class StorageContainer(containers.DeclarativeContainer):
             appearances,
             runners,
             remote_sessions,
+            mail_routes,
+            mail_records,
+            held_mails,
+            mail_approval_tokens,
         ),
     )

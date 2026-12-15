@@ -169,19 +169,30 @@ class ClaudeAgentEngine(AgentEngine):
 
     @staticmethod
     def _prompt(request: TurnRequest) -> str | AsyncIterator[dict[str, Any]]:
-        """The user's message: plain text, or with images one message of content
-        blocks, the images first as the API recommends, then their references
+        """The user's message: plain text, or with images or PDFs one message of
+        content blocks, those first as the API recommends, then their references
         (`ConversationFiles`), for a connector that takes a file."""
-        if not request.images:
+        if not request.images and not request.documents:
             return request.text
         content: list[dict[str, Any]] = [
+            {
+                "type": "document",
+                "source": {"type": "base64", "media_type": d.format.mime_type, "data": d.content},
+                "title": d.title,
+            }
+            for d in request.documents
+        ]
+        content += [
             {
                 "type": "image",
                 "source": {"type": "base64", "media_type": i.mime_type, "data": i.data},
             }
             for i in request.images
         ]
-        refs = ", ".join(ConversationFiles.image_ref(i.id) for i in request.images)
+        refs = ", ".join(
+            [ConversationFiles.artifact_ref(d.id) for d in request.documents]
+            + [ConversationFiles.image_ref(i.id) for i in request.images]
+        )
         content.append({"type": "text", "text": f"[Attached: {refs}]"})
         if request.text.strip():
             content.append({"type": "text", "text": request.text})

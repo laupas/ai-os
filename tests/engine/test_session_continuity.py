@@ -11,6 +11,7 @@ from aios.engine.conversation_history import ConversationHistory
 from aios.engine.session_files import SessionFiles
 from aios.engine.turn_request import TurnRequest
 from aios.engine.turn_result import TurnResult
+from aios.entities.artifacts.artifact import Artifact
 from aios.entities.artifacts.artifact_format import ArtifactFormat
 from aios.entities.artifacts.artifact_ref import ArtifactRef
 from aios.entities.conversations.channel_binding import ChannelBinding
@@ -166,3 +167,34 @@ async def test_a_message_with_images_names_them_for_the_connectors() -> None:
     content = (await anext(prompt))["message"]["content"]
     assert [c["type"] for c in content] == ["image", "text", "text"]
     assert content[1]["text"] == f"[Attached: aios:image/{'a' * 16}]"
+
+
+async def test_a_message_with_pdfs_hands_them_to_the_agent_as_documents() -> None:
+    now = datetime(2026, 12, 14, tzinfo=UTC)
+    document = Artifact(
+        id="b" * 16,
+        conversation_id="c1",
+        user_id="u",
+        title="Contract",
+        format=ArtifactFormat.PDF,
+        content="JVBERi0=",
+        created_at=now,
+        from_person=True,
+    )
+    request = TurnRequest(
+        conversation=Conversation(id="c1", created_at=now, updated_at=now),
+        user=User(id="u", name="U"),
+        binding=ChannelBinding(channel="fake", address="a", thread="t"),
+        text="Read it.",
+        documents=[document],
+    )
+    prompt = ClaudeAgentEngine._prompt(request)
+    assert not isinstance(prompt, str)
+    content = (await anext(prompt))["message"]["content"]
+    assert [c["type"] for c in content] == ["document", "text", "text"]
+    assert content[0]["source"] == {
+        "type": "base64",
+        "media_type": "application/pdf",
+        "data": "JVBERi0=",
+    }
+    assert content[1]["text"] == f"[Attached: aios:artifact/{'b' * 16}]"

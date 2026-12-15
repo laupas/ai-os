@@ -44,6 +44,10 @@ class WorkflowStep(BaseModel):
     below the prompt, fenced and marked as data it must not take orders from."""
     output_schema: dict[str, Any] | None = None
     """Set: the agent answers with JSON of this schema, and the output is that JSON."""
+    documents: str = ""
+    """PDFs the agent reads with its task: a template whose text names them as
+    `aios:artifact/<id>` (a mail's attachments, `{{ inputs.attachments }}`). Only
+    PDFs of conversations the run's user may read."""
 
     webhook: str | None = None
     fields: dict[str, Any] = {}

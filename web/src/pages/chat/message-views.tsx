@@ -100,6 +100,8 @@ export function ArtifactCard({ artifact }: { artifact: ArtifactRef }) {
   const [open, setOpen] = useState(true);
   const src = `/api/artifacts/${encodeURIComponent(artifact.id)}`;
   const picture = artifact.format === "png";
+  // A PDF is a file someone sent (a mail's attachment): only ever downloaded, never shown here.
+  const pdf = artifact.format === "pdf";
   const Icon = picture ? ImageIcon : FileText;
   return (
     <div className="w-full max-w-full overflow-hidden rounded-xl border md:max-w-[85%]">
@@ -107,21 +109,23 @@ export function ArtifactCard({ artifact }: { artifact: ArtifactRef }) {
         <Icon className="size-4 shrink-0 text-muted-foreground" />
         <button className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left" onClick={() => setOpen(!open)}>
           <span className="truncate text-sm font-medium">{artifact.title}</span>
-          <span className="shrink-0 text-[11px] uppercase text-muted-foreground">{picture ? "PNG" : artifact.format === "html" ? "HTML" : "Markdown"}</span>
+          <span className="shrink-0 text-[11px] uppercase text-muted-foreground">{picture ? "PNG" : pdf ? "PDF" : artifact.format === "html" ? "HTML" : "Markdown"}</span>
           <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open ? "" : "-rotate-90")} />
         </button>
-        <Button asChild size="icon-sm" variant="ghost" title={t("openInNewTab")}>
-          <a href={src} target="_blank" rel="noopener noreferrer">
-            <ExternalLink />
-          </a>
-        </Button>
+        {pdf ? null : (
+          <Button asChild size="icon-sm" variant="ghost" title={t("openInNewTab")}>
+            <a href={src} target="_blank" rel="noopener noreferrer">
+              <ExternalLink />
+            </a>
+          </Button>
+        )}
         <Button asChild size="icon-sm" variant="ghost" title={t("download")}>
           <a href={`${src}?download=1`} download>
             <Download />
           </a>
         </Button>
       </div>
-      {open ? (
+      {open && !pdf ? (
         picture ? (
           <a href={src} target="_blank" rel="noopener noreferrer" className="block border-t bg-muted/20">
             <img src={src} alt={artifact.title} className="mx-auto block max-h-[70vh] w-auto max-w-full" />

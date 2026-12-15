@@ -61,6 +61,7 @@ import settingsSections from "./settings-sections";
 import settingsSecurity from "./settings-security";
 import settingsShell from "./settings-shell";
 import settingsTeams from "./settings-teams";
+import settingsMail from "./settings-mail";
 import settingsWebhooks from "./settings-webhooks";
 import skillsPage from "./skills-page";
 import storePage from "./store-page";
@@ -152,6 +153,7 @@ export default {
   "settings-security": settingsSecurity,
   "settings-shell": settingsShell,
   "settings-teams": settingsTeams,
+  "settings-mail": settingsMail,
   "settings-webhooks": settingsWebhooks,
   "skills-page": skillsPage,
   "store-page": storePage,

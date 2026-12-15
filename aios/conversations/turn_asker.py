@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
 
 from aios.conversations.turn_answer import TurnAnswer
+from aios.entities.artifacts.artifact import Artifact
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.users.user import User
 
@@ -17,8 +18,10 @@ class TurnAsker(ABC):
         agent: str | None = None,
         workflow: str | None = None,
         title: str | None = None,
+        documents: list[Artifact] | None = None,
     ) -> TurnAnswer:
         """Runs `text` as a turn of the conversation at `binding` (made if new, for
         `agent`, titled `title`) and returns the reply. Raises `TurnFailedError`
         when the turn fails or is stopped. `workflow` names the workflow it is for,
-        for the statistics."""
+        for the statistics. `documents` are PDFs, already kept, the agent reads
+        with `text`."""

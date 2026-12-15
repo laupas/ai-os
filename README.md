@@ -16,7 +16,7 @@ channel (web, Slack, Teams) ──► Gateway ──► Engine (Claude Agent SDK
 ```
 
 - **Channels** are where people talk to ai-os: the web console (typed or spoken),
-  Slack and Microsoft Teams. A conversation can live on several at once.
+  Slack, Microsoft Teams and mail. A conversation can live on several at once.
 - **Senders** deliver messages to people elsewhere: Signal, mail (through Resend),
   and Teams (into the person's own chat with the bot).
 - **Webhooks** post to named destinations (an n8n flow, Home Assistant, a chat's
@@ -218,6 +218,7 @@ update anything on its own.
 | `permissions` | what every agent may do (see Permissions below): a tool, or `mcp__<connector>__*`, to `ask`, `allow` or `deny`; a collection as `data:<name>` to `none`, `read`, `ask` or `write`; one not named is `none`. Formerly `approval.tools` and `collection_access`, still read |
 | `files` | `read_roots` and `write_roots` for the built-in file tools |
 | `triggers` | `enabled` (off: no trigger runs, on time or by webhook), `tick_seconds`; until 2026-11-23 `scheduler`, still read |
+| `mail` | mail people send to ai-os ([Mail](#mail)): `unknown_senders` (`hold` or `refuse`), `require` (`dmarc`, `dkim`, `spf` or `none`), `default_agent`, `max_attachments`, `held_days` |
 | `workflows` | limits for [workflow](#workflows) runs: `max_steps` (500), `max_depth` (5), `max_running` (10), `max_items` per `foreach` (100); old runs are deleted by `cleanup.workflow_runs` |
 | `store`, `store_updates` | the Store's sources, and the scheduled check for newer versions (see [Store](#store)) |
 | `aios_updates` | the weekly check for a newer ai-os (see [Updating](#updating)) |
@@ -1194,7 +1195,7 @@ output: "{{ steps.extract.output }}"
 
 | Step | Does |
 |---|---|
-| `agent` + `prompt` | one turn of that agent, in a conversation of its own (in the console only). `data` is handed to it fenced, as data it must not take orders from; with `output_schema` it answers JSON of that schema, sent back once when it does not fit |
+| `agent` + `prompt` | one turn of that agent, in a conversation of its own (in the console only). `data` is handed to it fenced, as data it must not take orders from; with `output_schema` it answers JSON of that schema, sent back once when it does not fit; `documents` names PDFs it reads with the task (`aios:artifact/<id>`, e.g. `{{ inputs.attachments }}` of a mail), only ones in conversations the run's user may read |
 | `webhook` + `fields` | posts to a webhook destination; its `approval` applies |
 | `send_message` | `to`, `text` (and `via`, `subject`): as the `send_message` tool, so without `via` each recipient's own choice; asked unless the recipient has `receive_unapproved` |
 | `approve` | asks the run's user and waits; without `options` No ends the run, with `options` the answer is the output |
@@ -1214,8 +1215,9 @@ sending nothing.
   takes `manage_workflows`; without `administer` only for one's own groups and
   teams or everyone. Agents cannot write workflows.
 - **Starting.** **Run** in the console, `POST /api/workflows/<id>/runs`, a trigger
-  that names the `workflow` (its webhook's JSON fields become inputs), or an agent
-  with the `run_workflow` tool (per workflow `approval`: ask, allow or deny).
+  that names the `workflow` (its webhook's JSON fields become inputs), a [mail
+  route](#mail) (the mail becomes inputs), or an agent with the `run_workflow` tool
+  (per workflow `approval`: ask, allow or deny).
 - **Runs.** Each run is kept in `<data>/workflow-runs` (not in git), written after
   every step, with what each step was given and answered, how long it took and a link to
   each agent's turn. It has a conversation of its own in the console, opened on
@@ -1366,6 +1368,7 @@ triggers, groups, webhooks, code connectors) is one git repository at `<data>/co
 | `teams/<id>.yaml` | a team's name and description |
 | `embeds/<name>.yaml` | an embedded chat |
 | `webhooks/<name>.yaml` | a webhook destination (`${VAR}` for secrets) |
+| `mail-routes/<name>.yaml` | where received mail goes, by address and subject ([Mail](#mail)) |
 | `code/<name>/` | a code connector: `connector.yaml`, `server.py` |
 
 - Every save in the console is a commit, under the name of whoever saved it. Each
@@ -1472,8 +1475,15 @@ dir), sign in as the owner, and restore there.
   lives in the data dir (see [Secrets key](#secrets-key)); nothing secret is written
   to the configuration repository. A trigger's webhook keeps only its token's hash.
 - `/hooks/` is the only way in without the console's sign-in; each call there needs
-  the trigger's own token, and what it sends reaches the agent as marked data. A
-  runner needs its own secret (only the hash is kept), got once with a join token.
+  the trigger's own token (or, for received mail, Resend's signature), and what it
+  sends reaches the agent as marked data. A runner needs its own secret (only the
+  hash is kept), got once with a join token.
+- Received mail counts only from a known user whose domain passed the receiving
+  server's check (DMARC by default); anything else is held or dropped and never
+  answered. What the sender wrote now is their request, the rest of the mail is
+  fenced data, and routing never reads the text. A mail answers an approval only as
+  a reply to that approval's own mail, with its secret address, DKIM and DMARC
+  passed, from its recipient, saying exactly one answer.
 - An embedded chat's page is the only one another site may frame, and only the
   sites it names. Its token opens only that chat, never the console, and the
   console's cookie never opens a frame's routes.
@@ -1561,19 +1571,100 @@ Teams is also a sender: with the channel on, agents can `send_message` via `team
 The message goes to the recipient's personal chat with the bot (the app must be
 installed for them) and opens a conversation there, so a reply continues it.
 
-## Signal and mail
+## Signal
 
-Both only send: agents message people, nobody chats with ai-os there. The console's
-Settings → Channels has the setup steps and a **Test** for each.
+Signal only sends: agents message people, nobody chats with ai-os there. It goes
+through [signal-cli-rest-api](https://github.com/bbernhard/signal-cli-rest-api)
+running next to ai-os, with a number linked or registered there: its address
+(`SIGNAL_API_URL`) and the number (`SIGNAL_SENDER`). The console's Settings →
+Channels has the setup steps and a **Test**. A person is reached once their number
+is a `signal` account on their user.
 
-- **Signal** goes through [signal-cli-rest-api](https://github.com/bbernhard/signal-cli-rest-api)
-  running next to ai-os, with a number linked or registered there: its address
-  (`SIGNAL_API_URL`) and the number (`SIGNAL_SENDER`).
-- **Mail** goes through [Resend](https://resend.com), from a domain verified there:
-  an API key (`RESEND_API_KEY`) and a From address (`AIOS_MAIL_FROM`).
+## Mail
 
-A person is reached once their number or address is a `signal` or `mail` account
-on their user.
+Mail goes through [Resend](https://resend.com), both ways. Settings → Channels →
+Mail has the setup steps and a **Test**.
+
+- **Sending** (agents mail people with `send_message`): an API key
+  (`RESEND_API_KEY`) and a From address at a domain verified there
+  (`AIOS_MAIL_FROM`). A person is reached once their address is a `mail` account on
+  their user.
+- **Receiving** (people write to ai-os): a receiving domain at Resend whose MX
+  points there (`AIOS_MAIL_INBOUND_DOMAIN`, e.g. `in.example.com`; every address at
+  it reaches ai-os) and a webhook for `email.received` to
+  `https://<your ai-os>/hooks/mail/resend`, with its signing secret
+  (`RESEND_WEBHOOK_SECRET`). ai-os must be reachable from the internet there.
+  Without these two the channel only sends, as before.
+
+A mail from a known user (their address is a `mail` account, and they have the
+`chat` right) opens a conversation, or continues one when it answers an earlier
+mail of it (In-Reply-To, References). The answer goes back by mail in the same
+thread, from `AIOS_MAIL_FROM` with Reply-To the address the mail was sent to. The
+conversation is also in the console, like every other. PDFs and pictures become
+the conversation's files: pictures as in a chat, PDFs as documents the agent reads
+(and a card in the console, download only). Other attachments are only named. No
+progress is mailed; a document an agent makes arrives as an attached file. Mail
+never opens a conversation by itself (runs and notices go elsewhere).
+
+**What the agent is told.** What the sender wrote now (above the quote and the
+signature) is their request, as in a chat. Everything else is handed over fenced as
+data it must not take orders from: who sent it, when, the subject, the result of
+the authentication check, the quoted and forwarded mails and the attachments'
+names. Hidden HTML (`display:none` and the like) is dropped, and only the text
+part is read when there is one.
+
+**Who gets in.** The sender must pass the check `mail.require` asks of the
+receiving server (DMARC by default; a From header alone proves nothing) and be a
+known user. Anything else, and automatic mail (auto-replies, lists, bounces), is
+never answered: it is held for an administrator (`mail.unknown_senders: hold`, the
+default) or dropped (`refuse`). Held mail is listed under Settings → Channels →
+Mail, with who sent it and why, never its content; **Release** hands it to the
+inbox again with the authentication result waived (add the sender's address to a
+user first), **Delete** removes it. Held mail is deleted after `mail.held_days`.
+
+**Routes** (`mail-routes/<name>.yaml` in the configuration repository) send mail
+to an agent or a workflow, by the address it went to and its subject, never by
+what it says:
+
+```yaml
+description: Invoices go to the invoice workflow
+match:
+  to: [invoices, rechnungen]        # local parts at the inbound domain; none: any
+  subject: "(?i)invoice|rechnung"   # optional regular expression
+priority: 10                        # the highest matching route wins, ties by name
+workflow: invoice                   # or agent: inbox-triage, exactly one
+inputs: {source: mail}              # a workflow's fixed inputs
+prompt: File this invoice.          # an agent route's instruction, before the mail
+reply: true                         # mail the answer (or the run's output) back
+senders: users                      # users (default) or anyone
+run_as: ann                         # who a route for anyone runs as
+enabled: true
+```
+
+- A route counts only if whoever the run acts as may use its agent or workflow
+  (`available_to`), so mail never reaches further than its sender could in a chat.
+  A mail no route takes goes to the orchestrator (`mail.default_agent`; off: held).
+- A workflow gets the route's `inputs` plus `from`, `subject`, `date`, `text` (what
+  the sender wrote now), `quoted` (the rest), `attachments` (name, type and, for a
+  PDF, `ref`: `aios:artifact/<id>`, for an agent step's `documents`) and
+  `conversation_id`. Hand the mail's parts to agent steps as `data`, not in the
+  `prompt`.
+- `senders: anyone` lets an authenticated stranger (a vendor mailing an invoice)
+  start the route's workflow, as `run_as`. Only for a workflow; the stranger's
+  own words are data too (`text` is empty, everything is in `quoted`); the mail and
+  the run show in the console for `run_as`, and the stranger is never answered.
+
+**Approvals by mail.** An approval of a mail conversation arrives as a mail whose
+Reply-To is `approve-<secret>@<inbound domain>`, a random secret for that approval
+and recipient, kept only as its hash. A reply answers it only if all hold: it went
+to that address; it refers to that very approval mail (In-Reply-To or References);
+the receiving server found DKIM **and** DMARC passed; it is from the address the
+approval went to, a user who may answer it; what they wrote is exactly one of the
+answers and nothing else, with nothing attached; and the secret was not used
+before. A reply from its recipient that is not exactly an answer is told so;
+anything else is dropped without a word. No other mail ever answers an approval,
+however it is worded. The console, and the conversation's other channels, can
+answer it as always.
 
 ## Development
 

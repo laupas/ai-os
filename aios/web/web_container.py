@@ -69,6 +69,7 @@ from aios.web.routes.emoji_preview_routes import EmojiPreviewRoutes
 from aios.web.routes.files_settings_routes import FilesSettingsRoutes
 from aios.web.routes.git_routes import GitRoutes
 from aios.web.routes.health_routes import HealthRoutes
+from aios.web.routes.held_mail_routes import HeldMailRoutes
 from aios.web.routes.history_routes import HistoryRoutes
 from aios.web.routes.image_settings_routes import ImageSettingsRoutes
 from aios.web.routes.language_routes import LanguageRoutes
@@ -80,6 +81,7 @@ from aios.web.routes.password_routes import PasswordRoutes
 from aios.web.routes.reach_routes import ReachRoutes
 from aios.web.routes.rename_routes import RenameRoutes
 from aios.web.routes.repository_routes import RepositoryRoutes
+from aios.web.routes.resend_mail_hook_routes import ResendMailHookRoutes
 from aios.web.routes.runner_hook_routes import RunnerHookRoutes
 from aios.web.routes.runner_routes import RunnerRoutes
 from aios.web.routes.security_routes import SecurityRoutes
@@ -179,6 +181,10 @@ class WebContainer(containers.DeclarativeContainer):
     claude_sign_in_check = providers.Dependency(default=None)
     channel_catalog = providers.Dependency()
     channel_values = providers.Dependency()
+    mail_queue = providers.Dependency(default=None)
+    mail_settings = providers.Dependency(default=None)
+    mail_hold = providers.Dependency(default=None)
+    mail_releases = providers.Dependency(default=None)
     file_root_guard = providers.Dependency()
     collection_overrides = providers.Dependency(default=None)
     code_connectors = providers.Dependency(default=None)
@@ -548,6 +554,13 @@ class WebContainer(containers.DeclarativeContainer):
             clock=clock,
         ),
         providers.Singleton(LoadRoutes, board=load_board),
+        providers.Singleton(
+            ResendMailHookRoutes,
+            queue=mail_queue,
+            settings=mail_settings.provided.read,
+            is_on=providers.Callable(lambda c: lambda: c.is_on("mail"), channel_catalog),
+        ),
+        providers.Singleton(HeldMailRoutes, hold=mail_hold, releases=mail_releases),
         providers.Singleton(
             TriggerHookRoutes,
             triggers=triggers,

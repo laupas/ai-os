@@ -7,6 +7,7 @@ from aios.conversations.conversation_files import ConversationFiles
 from aios.conversations.conversation_lock_manager import ConversationLockManager
 from aios.conversations.conversation_opener import ConversationOpener
 from aios.conversations.conversation_resolver import ConversationResolver
+from aios.conversations.document_keeper import DocumentKeeper
 from aios.conversations.image_normalizer import ImageNormalizer
 from aios.conversations.image_store import ImageStore
 from aios.conversations.message_recorder import MessageRecorder
@@ -36,6 +37,9 @@ class ConversationsContainer(containers.DeclarativeContainer):
     artifacts = providers.Singleton(ArtifactStore, store=document_store)
     images = providers.Singleton(
         ImageStore, store=document_store, normalizer=providers.Singleton(ImageNormalizer), ids=ids
+    )
+    documents = providers.Singleton(
+        DocumentKeeper, store=artifacts, recorder=recorder, clock=clock, ids=ids
     )
     files = providers.Singleton(ConversationFiles, artifacts=artifacts, images=images)
     publisher = providers.Singleton(

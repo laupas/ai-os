@@ -113,6 +113,16 @@ agent:
 triggers:
   enabled: true
 
+# Mail people send to ai-os (the mail channel, with an inbound domain at Resend).
+# A mail from an address no user has, or failing the check below, is held for an
+# administrator (or refused) and never answered. Routes are mail-routes/<name>.yaml.
+# mail:
+#   unknown_senders: hold        # hold | refuse
+#   require: dmarc               # dmarc | dkim | spf | none
+#   default_agent: true          # false: a known user's mail no route takes is held
+#   max_attachments: 10
+#   held_days: 14
+
 # The Store page: git repositories to install agents, connectors, skills and
 # triggers from. Add your own below the templates (or on the Store page).
 store:

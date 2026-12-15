@@ -129,3 +129,28 @@ async def test_a_picture_is_served_as_itself() -> None:
         assert response.headers["Content-Security-Policy"].startswith("default-src 'none'")
     finally:
         await client.close()
+
+
+async def test_a_pdf_someone_sent_is_only_downloaded_and_not_marked_as_ai_made() -> None:
+    world = await World().setup()
+    client, store = await _client({"alice": _caller(world.alice)})
+    try:
+        await store.put(
+            Artifact(
+                id="a9",
+                conversation_id="c1",
+                user_id="alice",
+                title="Invoice",
+                format=ArtifactFormat.PDF,
+                content=base64.b64encode(b"%PDF-1.4").decode(),
+                created_at=world.clock.now(),
+                from_person=True,
+            )
+        )
+        response = await client.get("/api/artifacts/a9", headers={"As": "alice"})
+        assert response.status == 200
+        assert await response.read() == b"%PDF-1.4"
+        assert response.headers["Content-Disposition"] == 'attachment; filename="Invoice.pdf"'
+        assert "X-AI-Generated" not in response.headers
+    finally:
+        await client.close()
