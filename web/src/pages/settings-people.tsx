@@ -18,10 +18,11 @@ import { settingsPeopleMessages } from "@/i18n/messages/settings-people";
 import { useConfirm } from "@/lib/confirm";
 import { useMe } from "@/lib/use-me";
 
-const CHANNELS = ["slack", "teams", "web", "signal", "mail"];
-const ADDRESS_HINT: Record<string, "hintSlack" | "hintTeams" | "hintWeb" | "hintSignal" | "hintMail"> = {
+const CHANNELS = ["slack", "teams", "telegram", "web", "signal", "mail"];
+const ADDRESS_HINT: Record<string, "hintSlack" | "hintTeams" | "hintTelegram" | "hintWeb" | "hintSignal" | "hintMail"> = {
   slack: "hintSlack",
   teams: "hintTeams",
+  telegram: "hintTelegram",
   web: "hintWeb",
   signal: "hintSignal",
   mail: "hintMail",

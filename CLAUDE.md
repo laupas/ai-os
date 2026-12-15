@@ -324,3 +324,10 @@ files together. The console and every backup show it.
 - The mail channel is not a `ThreadStarter`, so nothing opens a conversation by mail
   by itself. A PDF someone sent is an artifact marked `from_person`: served only as a
   download, never as AI made. Keep all of it.
+
+### Telegram (`aios/channels/telegram/`)
+
+- A sender is the numeric user id, never the @username (`TelegramUpdateReader`),
+  which its owner can change.
+- The bot token is in every Bot API URL, so nothing logs a URL or a raw aiohttp error
+  from there: `TelegramBotApi.redact` first.

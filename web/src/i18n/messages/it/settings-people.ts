@@ -4,6 +4,7 @@ import type { settingsPeopleMessages } from "@/i18n/messages/settings-people";
 export default {
   hintSlack: "id membro Slack, ad es. U0123ABCDEF",
   hintTeams: "id oggetto Microsoft Entra (interfaccia di amministrazione Entra → Utenti → l'utente), ad es. 1b2c3d4e-…",
+  hintTelegram: "ID utente Telegram (un numero; lo ottengono scrivendo /start al bot), ad es. 123456789",
   hintWeb: "l'indirizzo con cui accedono alla console (proxy di login, o nome per il login proprio della console)",
   hintSignal: "numero di telefono con prefisso internazionale, ad es. +393331234567",
   hintMail: "indirizzo mail",

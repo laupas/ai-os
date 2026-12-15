@@ -18,6 +18,7 @@ from aios.channels.mail.mail_threading import MailThreading
 from aios.channels.owner_notice import OwnerNotice
 from aios.channels.slack.slack_channel_type import SlackChannelType
 from aios.channels.teams.teams_channel_type import TeamsChannelType
+from aios.channels.telegram.telegram_channel_type import TelegramChannelType
 from aios.channels.web.web_channel import WebChannel
 from aios.channels.web.web_channel_type import WebChannelType
 from aios.channels.web.web_event_hub import WebEventHub
@@ -111,6 +112,9 @@ class ChannelsContainer(containers.DeclarativeContainer):
             emoji=providers.Callable(lambda c: c.get("teams", ChannelConfig()).emoji, config),
         ),
         providers.Singleton(WebhookChannelType),
+        providers.Singleton(
+            TelegramChannelType, transcriber=transcriber, voice_gate=voice_gate, icons=icons
+        ),
     )
     values = providers.Singleton(ChannelValues, resolver=resolver)
     catalog = providers.Singleton(ChannelCatalog, types=types, config=config, values=values)
