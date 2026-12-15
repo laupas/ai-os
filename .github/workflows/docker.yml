@@ -1,8 +1,11 @@
-# Tests every push and pull request; from main and from version tags (v2.1.0) it
-# also builds the image for amd64 and arm64 and pushes it to the GitHub Container
-# Registry as ghcr.io/<owner>/ai-os, with an SBOM and build provenance attached.
-# The image is scanned with Trivy before it is pushed: a critical vulnerability
-# that has a fix stops the push; everything from high up shows under Security.
+# Tests every push and pull request, and builds the image for amd64 and arm64, each
+# natively on a runner of its own architecture and in parallel (no emulation, which
+# took half an hour for arm64). The amd64 image is scanned with Trivy: a critical
+# vulnerability that has a fix fails the build. A pull request stops there: built
+# and scanned, nothing pushed. From main and from version tags (v2.1.0) each
+# architecture is pushed to the GitHub Container Registry as ghcr.io/<owner>/ai-os,
+# with an SBOM and build provenance attached, and everything from high up shows
+# under Security; the `image` job then joins the two into one multi-platform tag.
 #
 #   main      -> :latest, :main, :sha-<commit>, and the version in pyproject.toml
 #                (:2.5.0, :2.5)
@@ -11,6 +14,9 @@
 # After a push to main has its image, the release job tags the commit with that version
 # (v2.5.0) and makes a GitHub release with notes from the commits since the last one,
 # once per version. ai-os's update check (`aios_updates`) reads that release.
+#
+# `image` is a required check of main's ruleset: keep its name. On a pull request it
+# only confirms that both architectures built.
 name: CI and image
 
 on:
@@ -50,21 +56,32 @@ jobs:
             exit 1
           }
 
-  image:
+  # One image per architecture, each on a runner of that architecture; outside a pull
+  # request pushed by digest only (no tag yet).
+  build:
     needs: [test, azure-template]
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - platform: linux/amd64
+            arch: amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
       packages: write
       security-events: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/ai-os
     steps:
       - uses: actions/checkout@v7
-      - id: version
-        run: echo "version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v3
-        if: github.event_name != 'pull_request'
+      - if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -72,26 +89,20 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository_owner }}/ai-os
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=ref,event=branch
-            type=sha
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{version}},value=v${{ steps.version.outputs.version }},enable=${{ github.ref == 'refs/heads/main' }}
-            type=semver,pattern={{major}}.{{minor}},value=v${{ steps.version.outputs.version }},enable=${{ github.ref == 'refs/heads/main' }}
-      # One platform, loaded locally, to scan before anything is pushed; the
-      # multi-platform build below reuses its cache.
-      - uses: docker/build-push-action@v7
+          images: ${{ env.IMAGE }}
+      # amd64 only: built and loaded first, to scan before anything is pushed; the
+      # push below reuses its cache.
+      - if: matrix.arch == 'amd64'
+        uses: docker/build-push-action@v7
         with:
           context: .
-          platforms: linux/amd64
+          platforms: ${{ matrix.platform }}
           load: true
           tags: ai-os:scan
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=image-${{ matrix.arch }}
+          cache-to: type=gha,scope=image-${{ matrix.arch }},mode=max
       - name: Scan the image (report)
+        if: matrix.arch == 'amd64'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0, pinned to its commit
         with:
           image-ref: ai-os:scan
@@ -100,12 +111,13 @@ jobs:
           ignore-unfixed: true
           format: sarif
           output: trivy.sarif
-      - uses: github/codeql-action/upload-sarif@v3
-        if: always() && github.event_name != 'pull_request'
+      - if: always() && matrix.arch == 'amd64' && github.event_name != 'pull_request'
+        uses: github/codeql-action/upload-sarif@v3
         with:
           sarif_file: trivy.sarif
           category: trivy-image
       - name: Scan the image (gate)
+        if: matrix.arch == 'amd64'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0, pinned to its commit
         with:
           image-ref: ai-os:scan
@@ -114,17 +126,95 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
           format: table
-      - uses: docker/build-push-action@v7
+      # A pull request only builds (arm64 here; amd64 was built for the scan).
+      - if: github.event_name == 'pull_request' && matrix.arch != 'amd64'
+        uses: docker/build-push-action@v7
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.meta.outputs.tags }}
+          platforms: ${{ matrix.platform }}
+          cache-from: type=gha,scope=image-${{ matrix.arch }}
+          cache-to: type=gha,scope=image-${{ matrix.arch }},mode=max
+      - id: push
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           sbom: true
           provenance: mode=max
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=image-${{ matrix.arch }}
+          cache-to: type=gha,scope=image-${{ matrix.arch }},mode=max
+      - if: github.event_name != 'pull_request'
+        run: |
+          mkdir -p /tmp/digests
+          touch "/tmp/digests/${DIGEST#sha256:}"
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: digests-${{ matrix.arch }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  # Joins the two architectures into one multi-platform image under its tags; on a
+  # pull request there is nothing to join, and it only reports that both built.
+  image:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/ai-os
+    steps:
+      - if: github.event_name == 'pull_request'
+        run: echo "Pull request - both architectures built, nothing is pushed"
+      - if: github.event_name != 'pull_request'
+        uses: actions/checkout@v7
+      - if: github.event_name != 'pull_request'
+        id: version
+        run: echo "version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')" >> "$GITHUB_OUTPUT"
+      - if: github.event_name != 'pull_request'
+        uses: actions/download-artifact@v4
+        with:
+          path: /tmp/digests
+          pattern: digests-*
+          merge-multiple: true
+      - if: github.event_name != 'pull_request'
+        uses: docker/setup-buildx-action@v4
+      - if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - if: github.event_name != 'pull_request'
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=ref,event=branch
+            type=sha
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{version}},value=v${{ steps.version.outputs.version }},enable=${{ github.ref == 'refs/heads/main' }}
+            type=semver,pattern={{major}}.{{minor}},value=v${{ steps.version.outputs.version }},enable=${{ github.ref == 'refs/heads/main' }}
+      - if: github.event_name != 'pull_request'
+        working-directory: /tmp/digests
+        run: |
+          # The tags and the digests are meant to split into separate arguments.
+          # shellcheck disable=SC2046
+          docker buildx imagetools create \
+            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf "$IMAGE@sha256:%s " *)
+      - if: github.event_name != 'pull_request'
+        run: docker buildx imagetools inspect "$IMAGE:${{ steps.meta.outputs.version }}"
 
   # One release per version, made only once its image is pushed. A tag made with the
   # workflow's token starts no workflow, so the image for it is the one built above.

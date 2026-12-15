@@ -24,8 +24,9 @@ change reaches it through a pull request.
 5. **Ask before merging.** An agent never merges on its own: it asks whether the
    work is finished, and merges only on a yes. A green CI says the branch is sound,
    not that it is done.
-6. **Merge when CI is green**: `test`, `azure-template`, `image` (built and scanned,
-   not pushed) and CodeQL. Merge with **squash**
+6. **Merge when CI is green**: `test`, `azure-template`, `build` (both architectures,
+   each on a native runner; amd64 scanned), `image` (on a pull request only that both
+   built; nothing is pushed) and CodeQL. Merge with **squash**
    (`gh pr merge --squash`), so `main` keeps one commit per version.
 7. **Delete the branch.** GitHub deletes the remote branch on merge; remove the local
    one too and go back to `main`:
