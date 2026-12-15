@@ -1,24 +1,22 @@
 import "@xyflow/react/dist/style.css";
 import {
-  applyEdgeChanges,
-  applyNodeChanges,
   Background,
   BaseEdge,
   Controls,
+  EdgeChangeset,
   EdgeLabelRenderer,
   getSmoothStepPath,
   Handle,
   MarkerType,
+  NodeChangeset,
   Position,
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
   type Connection,
   type Edge,
-  type EdgeChange,
   type EdgeProps,
   type Node,
-  type NodeChange,
   type NodeProps,
   type ReactFlowInstance,
 } from "@xyflow/react";
@@ -436,11 +434,11 @@ function Canvas({ steps, unconnected = NONE, layout = NO_LAYOUT, states = NO_STA
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dropped]);
 
-  const onNodesChange = (changes: NodeChange[]) => {
-    const kept = changes.filter((c) => c.type !== "remove");
+  const onNodesChange = (changes: NodeChangeset<Node>) => {
+    const kept = new NodeChangeset<Node>(changes.toArray().filter((c) => c.type !== "remove"));
     setNodes((current) => {
       const before = new Map(current.map((n) => [n.id, n.position]));
-      let next = applyNodeChanges(kept, current);
+      let next = kept.applyTo(current);
       for (const change of kept) {
         if (change.type !== "position" || !change.position || !byId[change.id]) continue;
         const from = before.get(change.id)!;
@@ -454,7 +452,7 @@ function Canvas({ steps, unconnected = NONE, layout = NO_LAYOUT, states = NO_STA
       }
       return next;
     });
-    if (changes.some((c) => c.type === "position" && c.dragging === false)) setDropped((n) => n + 1);
+    if (changes.getByType("position").some((c) => c.dragging === false)) setDropped((n) => n + 1);
   };
 
   /** Runs a change to the flow with every step kept where it is shown: connecting
@@ -468,7 +466,7 @@ function Canvas({ steps, unconnected = NONE, layout = NO_LAYOUT, states = NO_STA
     change();
   }
 
-  const onEdgesChange = (changes: EdgeChange[]) => setEdges((current) => applyEdgeChanges(changes.filter((c) => c.type === "select"), current));
+  const onEdgesChange = (changes: EdgeChangeset<Edge>) => setEdges((current) => new EdgeChangeset<Edge>(changes.getByType("select")).applyTo(current));
 
   /** The whole workflow when it fits at a readable size; otherwise readable, from
    * the top, centred. */
@@ -513,7 +511,6 @@ function Canvas({ steps, unconnected = NONE, layout = NO_LAYOUT, states = NO_STA
         edges={edges}
         nodeTypes={NODE_TYPES}
         edgeTypes={EDGE_TYPES}
-        colorMode={document.documentElement.classList.contains("dark") ? "dark" : "light"}
         onInit={onInit}
         minZoom={0.2}
         maxZoom={1.5}
