@@ -64,9 +64,10 @@ class ArtifactRoutes(WebRoutes):
             "Content-Security-Policy": HTML_CSP if html else TEXT_CSP,
             "X-Frame-Options": "SAMEORIGIN",
             "Cache-Control": "private, no-store",
-            "X-AI-Generated": "true",
         }
-        if request.query.get("download"):
+        if not artifact.from_person:
+            headers["X-AI-Generated"] = "true"
+        if request.query.get("download") or artifact.format is ArtifactFormat.PDF:
             headers["Content-Disposition"] = f'attachment; filename="{artifact.file_name}"'
         if not artifact.format.is_text:
             return web.Response(

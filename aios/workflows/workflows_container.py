@@ -8,6 +8,7 @@ from aios.workflows.message_step_runner import MessageStepRunner
 from aios.workflows.run_conversation import RunConversation
 from aios.workflows.run_factory import RunFactory
 from aios.workflows.run_places import RunPlaces
+from aios.workflows.step_documents import StepDocuments
 from aios.workflows.step_tester import StepTester
 from aios.workflows.webhook_step_runner import WebhookStepRunner
 from aios.workflows.workflow_checker import WorkflowChecker
@@ -43,6 +44,8 @@ class WorkflowsContainer(containers.DeclarativeContainer):
     clock = providers.Dependency()
     config = providers.Dependency()  # a getter: `workflows` in aios.yaml as it is now
     icons = providers.Dependency()  # a getter: `icons` in aios.yaml as it is now
+    artifacts = providers.Dependency(default=None)
+    conversations = providers.Dependency(default=None)
 
     templates = providers.Singleton(WorkflowTemplates)
     checker = providers.Singleton(
@@ -91,6 +94,9 @@ class WorkflowsContainer(containers.DeclarativeContainer):
             audience=audience,
             places=places,
             templates=templates,
+            documents=providers.Singleton(
+                StepDocuments, artifacts=artifacts, conversations=conversations
+            ),
         ),
         providers.Singleton(
             WebhookStepRunner, tool=send_webhook, caller=tool_caller, templates=templates

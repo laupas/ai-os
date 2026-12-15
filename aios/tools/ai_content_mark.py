@@ -22,7 +22,7 @@ class AiContentMark:
 
     def mark(self, format: ArtifactFormat, content: str) -> str:
         if not format.is_text:
-            return content  # a picture is marked by `AiImageMark`
+            return content  # a picture is marked by `AiImageMark`; a PDF is a person's
         if format is ArtifactFormat.MARKDOWN:
             return content if content.startswith(MARKDOWN_MARK) else MARKDOWN_MARK + content
         if 'name="ai-generated"' in content:

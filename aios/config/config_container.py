@@ -22,6 +22,7 @@ class ConfigContainer(containers.DeclarativeContainer):
     files = providers.Callable(lambda live: lambda: live.current().files, live)
     triggers = providers.Callable(lambda live: lambda: live.current().triggers, live)
     workflows = providers.Callable(lambda live: lambda: live.current().workflows, live)
+    mail = providers.Callable(lambda live: lambda: live.current().mail, live)
     timezone = providers.Callable(lambda live: lambda: live.current().timezone, live)
     language = providers.Callable(lambda live: lambda: live.current().language, live)
     ai_notice = providers.Callable(lambda live: lambda: live.current().ai_notice, live)

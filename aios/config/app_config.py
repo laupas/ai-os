@@ -13,6 +13,7 @@ from aios.config.cleanup_config import CleanupConfig
 from aios.config.connector_override import ConnectorOverride
 from aios.config.files_config import FilesConfig
 from aios.config.icons_config import IconsConfig
+from aios.config.mail_config import MailConfig
 from aios.config.owner_config import OwnerConfig
 from aios.config.rate_limit_config import RateLimitConfig
 from aios.config.shell_config import ShellConfig
@@ -45,6 +46,8 @@ class AppConfig(BaseModel):
     approval: ApprovalConfig = ApprovalConfig()
     agent: AgentConfig = AgentConfig()
     triggers: TriggersConfig = TriggersConfig()
+    mail: MailConfig = MailConfig()
+    """Mail people send to ai-os: unknown senders, the authentication asked for."""
     workflows: WorkflowsConfig = WorkflowsConfig()
     files: FilesConfig = FilesConfig()
     web: WebConfig = WebConfig()

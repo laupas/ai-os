@@ -25,6 +25,10 @@ class Artifact(BaseModel):
     format: ArtifactFormat
     content: str
     created_at: datetime
+    from_person: bool = False
+    """A file a person sent (a mail's attachment), not one an agent made: it is
+    not marked as AI-generated, and it is only ever handed out as a download,
+    since it came from outside."""
 
     @property
     def file_name(self) -> str:

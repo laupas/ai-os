@@ -40,6 +40,14 @@ class ChannelType(ABC):
         return []
 
     @property
+    def starts_without_values(self) -> bool:
+        """A chat channel that starts even with values missing (and then only waits,
+        or says what is missing when used). False: it refuses to start, which keeps
+        ai-os from starting, so a channel that was only a sender before stays
+        harmless."""
+        return False
+
+    @property
     def setup(self) -> list[SetupStep]:
         """How to set the channel up on the provider's side, for the console."""
         return []

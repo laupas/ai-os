@@ -15,6 +15,7 @@ import { api, type ChannelSetting, type SetupProblem, type SetupStep } from "@/l
 import { href } from "@/lib/router";
 import { cn } from "@/lib/utils";
 import { EmbeddedChats } from "./settings-embeds";
+import { HeldMails } from "./settings-mail";
 import { WebhookDestinations } from "./settings-webhooks";
 
 
@@ -156,6 +157,7 @@ function ChannelCard({ channel: c }: { channel: ChannelSetting }) {
           ) : null}
           {c.capabilities.includes("webhook") ? <WebhookDestinations /> : null}
           {c.name === "embed" ? <EmbeddedChats /> : null}
+          {c.name === "mail" && c.enabled ? <HeldMails /> : null}
         </CardContent>
       ) : null}
     </Card>

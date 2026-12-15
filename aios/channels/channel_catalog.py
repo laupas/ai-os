@@ -41,7 +41,7 @@ class ChannelCatalog:
 
     def channel_factories(self) -> dict[str, Callable[[], MessageChannel]]:
         return {
-            t.name: self._factory(t, t.create_channel, strict=True)
+            t.name: self._factory(t, t.create_channel, strict=not t.starts_without_values)
             for t in self._types.values()
             if ChannelCapability.CHAT in t.capabilities
         }

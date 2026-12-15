@@ -90,7 +90,7 @@ class ConversationFiles:
         else:
             artifact = await self._artifacts.get(file_id)
             if artifact is not None and artifact.conversation_id == conversation_id:
-                if artifact.format.is_text:
+                if not artifact.format.is_picture:
                     raise ConversationFileError(f"aios:artifact/{file_id} is no picture.")
                 return artifact.format.mime_type, artifact.data
         raise self._not_here(kind, file_id)

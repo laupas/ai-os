@@ -75,7 +75,6 @@ from aios.imaging.local_image_generator import LocalImageGenerator
 from aios.imaging.local_image_models import LocalImageModels
 from aios.imaging.selected_image_generator import SelectedImageGenerator
 from aios.logs.log_reader import LogReader
-from aios.messaging.mail.mail_channel_type import MailChannelType
 from aios.messaging.sender_directory import SenderDirectory
 from aios.messaging.signal.signal_channel_type import SignalChannelType
 from aios.messaging.webhook.webhook_poster import WebhookPoster
@@ -220,6 +219,7 @@ from tests.fakes.fake_release_source import FakeReleases
 from tests.fakes.fake_sender import FakeSender
 from tests.fakes.fake_transcriber import FakeTranscriber
 from tests.fakes.fake_whisper_engine import FakeWhisperEngine, fake_fetch
+from tests.fakes.mail_world import mail_channel_type
 from tests.fakes.recording_store_update_notifier import RecordingStoreUpdateNotifier
 from tests.fakes.world import World
 from tests.web.fake_claude_sign_in_check import FakeClaudeSignInCheck
@@ -458,7 +458,7 @@ class Console:
                 SlackChannelType(self.transcriber, VoiceGate(w.users, w.authorizer)),
                 WebChannelType(self.channel),
                 SignalChannelType(),
-                MailChannelType(),
+                mail_channel_type(w, self.tmp_path),
                 self.fake_type,
             ],
             {"web": ChannelConfig()},

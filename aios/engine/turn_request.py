@@ -1,6 +1,7 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 from aios.admission.turn_slot import TurnSlot
+from aios.entities.artifacts.artifact import Artifact
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.conversations.conversation import Conversation
 from aios.entities.conversations.stored_image import StoredImage
@@ -20,6 +21,8 @@ class TurnRequest(BaseModel):
     """The reply will be read aloud, so it should be written for listening."""
     images: list[StoredImage] = []
     """Images sent with the message; the agent sees them with `text`."""
+    documents: list[Artifact] = []
+    """PDFs sent with the message (`DocumentKeeper`); the agent reads them with `text`."""
     trigger_id: str | None = None
     """The trigger that started the turn, if one did."""
     workflow: str | None = None

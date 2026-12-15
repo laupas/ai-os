@@ -56,6 +56,7 @@ export const NAMESPACES = [
   "settings-embeds",
   "settings-files",
   "settings-login",
+  "settings-mail",
   "settings-page",
   "settings-people",
   "settings-runners",

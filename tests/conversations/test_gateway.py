@@ -168,3 +168,39 @@ async def test_a_change_made_during_a_turn_survives_its_end() -> None:
     conversation = world.resolver.find(BINDING)
     assert conversation is not None
     assert conversation.team_ids == ["sales"] and conversation.agent_session_id == "session-1"
+
+
+async def test_a_message_that_may_not_answer_approvals_never_does() -> None:
+    answers: list[str | None] = []
+
+    async def ask(request: TurnRequest) -> None:
+        if len(engine.requests) == 1:
+            answers.append(
+                await world.approval_service.request(
+                    request.conversation.id, request.binding, "Go?", ["Yes", "No"]
+                )
+            )
+
+    engine = FakeEngine(behaviour=ask)
+    world = await World(engine=engine).setup()
+    turn = asyncio.create_task(world.gateway.handle(_message("alice", "do it")))
+    await asyncio.sleep(0.01)
+    mailed = asyncio.create_task(
+        world.gateway.handle(
+            _message("alice", "yes").model_copy(update={"answers_approvals": False})
+        )
+    )
+    await asyncio.sleep(0.01)
+    assert answers == [] and not mailed.done()  # a message of its own, waiting its turn
+    await world.gateway.handle(_message("alice", "no"))
+    await turn
+    await mailed
+    assert answers == ["No"]
+    assert [r.text for r in engine.requests] == ["do it", "yes"]
+
+
+async def test_a_new_conversation_may_be_given_its_agent_by_the_message() -> None:
+    world = await World().setup()
+    await world.gateway.handle(_message("alice").model_copy(update={"agent": "triage"}))
+    await world.gateway.handle(_message("alice", "again").model_copy(update={"agent": "other"}))
+    assert [r.conversation.agent for r in world.engine.requests] == ["triage", "triage"]

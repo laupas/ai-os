@@ -11,7 +11,9 @@ from aios.conversations.conversation_event import ConversationEvent
 from aios.conversations.conversation_lock_manager import ConversationLockManager
 from aios.conversations.conversation_observer import ConversationObserver
 from aios.conversations.conversation_resolver import ConversationResolver
+from aios.conversations.document_keeper import DocumentKeeper
 from aios.conversations.image_store import ImageStore
+from aios.conversations.inbound_file import InboundFile
 from aios.conversations.inbound_handler import InboundHandler
 from aios.conversations.inbound_image import InboundImage
 from aios.conversations.inbound_message import InboundMessage
@@ -26,6 +28,7 @@ from aios.engine.text_delta import TextDelta
 from aios.engine.turn_failed_error import TurnFailedError
 from aios.engine.turn_request import TurnRequest
 from aios.engine.turn_result import TurnResult
+from aios.entities.artifacts.artifact import Artifact
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.conversations.conversation import Conversation
 from aios.entities.conversations.message_role import MessageRole
@@ -56,6 +59,8 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
     Images sent with a message are kept in `images` (checked and scaled down
     there), shown with the message and handed to the agent with its text; at most
     `MAX_IMAGES` of them, and a message with images never answers an approval.
+    PDFs sent with a message are kept as artifacts of the conversation
+    (`documents`) and read by the agent with its text.
     """
 
     def __init__(
@@ -73,6 +78,7 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
         delivery: ConversationDelivery | None = None,
         images: ImageStore | None = None,
         languages: UserLanguage | None = None,
+        documents: DocumentKeeper | None = None,
     ) -> None:
         self._languages = languages or UserLanguage(lambda: Language.EN)
         self._users = users
@@ -87,6 +93,7 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
         self._observers = list(observers or [])
         self._delivery = delivery or ConversationDelivery(channels)
         self._images = images
+        self._documents = documents
 
     async def handle(self, message: InboundMessage) -> None:
         user = self._chat_user(message.sender)
@@ -101,13 +108,20 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
         known = self._resolver.find(message.binding)
         if (
             known is not None
+            and message.answers_approvals
             and not message.voice
             and not message.images
             and await self._approvals.answer_from_text(known.id, message.sender, message.text)
         ):
             return
         await self._converse(
-            user, message.binding, message.text, voice=message.voice, images=message.images
+            user,
+            message.binding,
+            message.text,
+            voice=message.voice,
+            images=message.images,
+            files=message.files,
+            agent=message.agent,
         )
 
     async def start_turn(
@@ -141,13 +155,16 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
         agent: str | None = None,
         workflow: str | None = None,
         title: str | None = None,
+        documents: list[Artifact] | None = None,
     ) -> TurnAnswer:
         if not self._authorizer.has(user, Permission.CHAT):
             raise TurnFailedError(f"{user.name} may not chat with ai-os")
         conversation = await self._resolver.resolve(binding, user, agent)
         if title and conversation.title is None:
             await self._resolver.update(conversation.id, title=title)
-        result = await self._converse(user, binding, text, mirror=False, workflow=workflow)
+        result = await self._converse(
+            user, binding, text, mirror=False, workflow=workflow, documents=documents
+        )
         if result is None:
             raise TurnFailedError(
                 "the agent's turn failed or was stopped; its conversation says why"
@@ -189,9 +206,14 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
         trigger_id: str | None = None,
         images: list[InboundImage] | None = None,
         workflow: str | None = None,
+        files: list[InboundFile] | None = None,
+        agent: str | None = None,
+        documents: list[Artifact] | None = None,
     ) -> TurnResult | None:
-        """The turn's result; None when it failed or was stopped (and said so)."""
-        conversation = await self._resolver.resolve(binding, user)
+        """The turn's result; None when it failed or was stopped (and said so).
+        `files` are documents sent with the message, kept here; `documents` ones
+        already kept (a workflow step's)."""
+        conversation = await self._resolver.resolve(binding, user, agent)
         kept, unreadable = await self._keep_images(conversation.id, images or [])
         if unreadable and not kept and not text.strip():
             await self._reply(conversation.id, self._phrase(Phrase.NO_IMAGE, user), binding.channel)
@@ -208,10 +230,21 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
             await self._delivery.mirror(conversation, binding, user, self._mirrored(text, kept))
         if unreadable:
             text = f"{text}\n\n({unreadable} attached file(s) could not be opened as an image.)"
+        papers = list(documents or [])
+        if files:
+            if self._documents is None:
+                refused = [f.name for f in files]
+            else:
+                new, refused = await self._documents.keep(
+                    conversation.id, user.id, binding.channel, files
+                )
+                papers += new
+            if refused:
+                text = f"{text}\n\n(Not opened, not a PDF up to 32 MB: {', '.join(refused)}.)"
         async with self._locks.hold(conversation.id):
             task = asyncio.create_task(
                 self._run_turn(
-                    conversation.id, user, binding, text, voice, trigger_id, kept, workflow
+                    conversation.id, user, binding, text, voice, trigger_id, kept, workflow, papers
                 )
             )
             self._canceller.track(conversation.id, task)
@@ -269,6 +302,7 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
         trigger_id: str | None = None,
         images: list[StoredImage] | None = None,
         workflow: str | None = None,
+        documents: list[Artifact] | None = None,
     ) -> TurnResult | None:
         # Re-read under the lock: the previous turn may have stored a new session id.
         conversation = self._resolver.get(conversation_id)
@@ -297,6 +331,7 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
                     text=text,
                     voice=voice,
                     images=list(images or []),
+                    documents=list(documents or []),
                     trigger_id=trigger_id,
                     workflow=workflow,
                 ),

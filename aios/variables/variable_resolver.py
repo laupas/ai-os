@@ -28,6 +28,7 @@ RESERVED = frozenset(
         "SLACK_APP_TOKEN",
         "TEAMS_APP_PASSWORD",
         "RESEND_API_KEY",
+        "RESEND_WEBHOOK_SECRET",
         "OPENAI_API_KEY",
         "AZURE_OPENAI_API_KEY",
     }
