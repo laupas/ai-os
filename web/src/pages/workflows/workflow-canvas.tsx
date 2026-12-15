@@ -520,6 +520,9 @@ function Canvas({ steps, unconnected = NONE, layout = NO_LAYOUT, states = NO_STA
         nodesConnectable={editable}
         elementsSelectable
         edgesFocusable={editable}
+        // React Flow 13 lifts a selected connection above the edge labels, which
+        // would put it over its own cut button.
+        elevateEdgesOnSelect={false}
         deleteKeyCode={editable ? ["Backspace", "Delete"] : null}
         // Deleting a step deletes only the step (what came after it closes up); a
         // connection alone is cut.
