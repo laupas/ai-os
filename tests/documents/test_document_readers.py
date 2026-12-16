@@ -7,6 +7,7 @@ import pytest
 
 from aios.conversations.document_error import DocumentError
 from aios.conversations.document_keeper import DocumentKeeper
+from aios.conversations.document_preview import DocumentPreview
 from aios.conversations.document_readers import DocumentReaders
 from aios.conversations.document_types import DocumentTypes
 from aios.conversations.inbound_file import InboundFile
@@ -227,3 +228,14 @@ def _artifact(format: ArtifactFormat, title: str, data: bytes) -> Artifact:
         created_at=datetime(2026, 12, 16, tzinfo=UTC),
         from_person=True,
     )
+
+
+def test_a_word_document_is_previewed_as_its_outline() -> None:
+    view = DocumentPreview().of(_artifact(ArtifactFormat.DOCX, "Vertrag", _docx()))
+    assert view.kind == "markdown" and view.text.startswith("# Mietvertrag")
+    assert "| Zimmer | 3 |" in view.text
+
+
+def test_a_damaged_workbook_preview_says_so() -> None:
+    view = DocumentPreview().of(_artifact(ArtifactFormat.XLSX, "Bad", b"PK\x03\x04 broken"))
+    assert view.kind == "text" and "cannot be previewed" in view.text

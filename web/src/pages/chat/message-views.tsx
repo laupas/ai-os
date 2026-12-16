@@ -11,6 +11,7 @@ import { commonMessages } from "@/i18n/messages/common";
 import { cn, when } from "@/lib/utils";
 import { ApprovalPreviewView } from "./approval-preview";
 import { DocumentIcon } from "./document-icon";
+import { DocumentPreviewView } from "./document-preview";
 import { Markdown } from "./markdown";
 
 /** Where a message's images are read: the console by its cookie, an embedded chat
@@ -100,21 +101,23 @@ const DOCUMENT_LABELS: Record<string, string> = { pdf: "PDF", xlsx: "Excel", doc
  * (the server's policy says so too), so it cannot reach the console or its session. */
 export function ArtifactCard({ artifact }: { artifact: ArtifactRef }) {
   const t = useT(chatMessageViewsMessages);
-  const [open, setOpen] = useState(true);
   const src = `/api/artifacts/${encodeURIComponent(artifact.id)}`;
   const picture = artifact.format === "png";
   // A document (a file someone sent, or a workbook an agent made) is only ever
-  // downloaded, never shown here.
+  // downloaded, never shown itself: opening its card shows a preview the server
+  // made of it (none for a PDF). Closed at first, so nothing is read until asked.
   const downloadOnly = artifact.format in DOCUMENT_LABELS;
+  const previewable = !downloadOnly || artifact.format !== "pdf";
+  const [open, setOpen] = useState(!downloadOnly);
   const label = picture ? "PNG" : downloadOnly ? DOCUMENT_LABELS[artifact.format] : artifact.format === "html" ? "HTML" : "Markdown";
   return (
     <div className="w-full max-w-full overflow-hidden rounded-xl border md:max-w-[85%]">
       <div className="flex items-center gap-1 bg-muted/40 py-1 pl-3 pr-1">
         {downloadOnly ? <DocumentIcon of={artifact.format} className="size-4" /> : picture ? <ImageIcon className="size-4 shrink-0 text-muted-foreground" /> : <FileText className="size-4 shrink-0 text-muted-foreground" />}
-        <button className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left" onClick={() => setOpen(!open)}>
+        <button className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left disabled:cursor-default" onClick={() => setOpen(!open)} disabled={!previewable}>
           <span className="truncate text-sm font-medium">{artifact.title}</span>
           <span className="shrink-0 text-[11px] uppercase text-muted-foreground">{label}</span>
-          <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open ? "" : "-rotate-90")} />
+          {previewable ? <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open ? "" : "-rotate-90")} /> : null}
         </button>
         {downloadOnly ? null : (
           <Button asChild size="icon-sm" variant="ghost" title={t("openInNewTab")}>
@@ -129,6 +132,7 @@ export function ArtifactCard({ artifact }: { artifact: ArtifactRef }) {
           </a>
         </Button>
       </div>
+      {open && downloadOnly && previewable ? <DocumentPreviewView id={artifact.id} /> : null}
       {open && !downloadOnly ? (
         picture ? (
           <a href={src} target="_blank" rel="noopener noreferrer" className="block border-t bg-muted/20">

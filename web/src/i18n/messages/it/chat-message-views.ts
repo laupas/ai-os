@@ -6,6 +6,9 @@ export default {
   image: "Immagine",
   openInNewTab: "Apri in una nuova scheda",
   download: "Scarica",
+  previewCut: "Sono mostrate solo le prime righe e colonne. Scarica il file per vederlo tutto.",
+  emptySheet: "Foglio vuoto",
+  noPreview: "Nessuna anteprima per questo file.",
   working: "Al lavoro…",
   steps: {
     one: "{count} passo",

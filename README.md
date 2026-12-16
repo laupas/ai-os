@@ -66,7 +66,9 @@ channel (web, Slack, Teams) ──► Gateway ──► Engine (Claude Agent SDK
   comments (tracked deletions left out); a presentation slide by slide in the
   order shown, with the speaker notes; a CSV as it is (UTF-8, UTF-16 or
   Windows-1252). Old binary Office files (.doc, .xls, .ppt) are not read. All are
-  kept with the conversation as a card, download only. Agents write workbooks with
+  kept with the conversation as a card, download only; opening the card shows a
+  preview the server makes of it (a workbook or CSV as tables, a Word or
+  PowerPoint file as its outline, a text file as itself; none for a PDF). Agents write workbooks with
   `create_spreadsheet`.
 - **Audit**: every settings change, and every commit to the configuration, in one
   feed; logs and a health page for the running instance.

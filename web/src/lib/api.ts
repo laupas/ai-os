@@ -1349,3 +1349,10 @@ export interface MemoryConsolidationStatus {
     changes: Partial<Record<ConsolidationStatusValue, number>>;
   }[];
 }
+
+/** What the console shows of a document an artifact card holds (`/api/artifacts/{id}/preview`). */
+export interface DocumentPreview {
+  kind: "sheets" | "text" | "markdown" | "none";
+  sheets: { name: string; rows: string[][]; more_rows: boolean; more_columns: boolean }[];
+  text: string;
+}

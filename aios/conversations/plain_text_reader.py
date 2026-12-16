@@ -46,6 +46,11 @@ class PlainTextReader:
             text = text[:MAX_CHARS] + "\n[The rest of the file is left out: it is too long.]"
         return f'{self._label} "{title}":\n\n{text}'
 
+    @staticmethod
+    def decoded(data: bytes) -> str:
+        """A file already kept as text, decoded the way `text` reads it."""
+        return PlainTextReader(ArtifactFormat.TXT, "")._decode(data, "", strict=False)
+
     def _decode(self, data: bytes, name: str, strict: bool = True) -> str:
         """`strict` is for telling text from binary; reading a file already kept as
         text (by its title, which may have lost its suffix) never refuses it."""

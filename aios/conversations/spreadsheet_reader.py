@@ -8,6 +8,7 @@ from openpyxl.utils import get_column_letter
 from aios.conversations.document_error import DocumentError
 from aios.conversations.document_reader import MAX_CHARS
 from aios.conversations.office_archive import OfficeArchive
+from aios.conversations.preview_sheet import PreviewSheet
 from aios.conversations.spreadsheet_error import SpreadsheetError
 from aios.entities.artifacts.artifact_format import ArtifactFormat
 
@@ -45,6 +46,38 @@ class SpreadsheetReader:
                     parts.append("[The rest of the workbook is left out: it is too long.]")
                     break
             return "\n\n".join(parts)
+        finally:
+            book.close()
+
+    def sheets(self, data: bytes, max_rows: int, max_columns: int) -> list[PreviewSheet]:
+        """The first rows and columns of each sheet, cells as text as `text` reads
+        them (empty rows kept, so a row's place is its number)."""
+        book = self._open(data)
+        try:
+            out: list[PreviewSheet] = []
+            for sheet in book.worksheets:
+                rows: list[list[str]] = []
+                more_rows = more_columns = False
+                for values in sheet.iter_rows(values_only=True):
+                    if len(rows) == max_rows:
+                        more_rows = True
+                        break
+                    cells = [self._cell(v) for v in values]
+                    while cells and not cells[-1]:
+                        cells.pop()
+                    more_columns = more_columns or len(cells) > max_columns
+                    rows.append(cells[:max_columns])
+                while rows and not rows[-1]:
+                    rows.pop()
+                out.append(
+                    PreviewSheet(
+                        name=sheet.title,
+                        rows=rows,
+                        more_rows=more_rows,
+                        more_columns=more_columns,
+                    )
+                )
+            return out
         finally:
             book.close()
 
