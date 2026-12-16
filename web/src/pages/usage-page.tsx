@@ -6,7 +6,8 @@ import { Empty, ErrorBox, Loading, Page, PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { NativeSelect } from "@/components/ui/input";
-import { api, type UsageReport, type UsageTotals, type UserUsage } from "@/lib/api";
+import { BudgetList } from "@/components/budget-list";
+import { api, type BudgetsData, type UsageReport, type UsageTotals, type UserUsage } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { can, useMe } from "@/lib/use-me";
 import { cn } from "@/lib/utils";
@@ -77,6 +78,7 @@ export function UsagePage() {
     queryKey: ["usage", from, to],
     queryFn: () => api<UsageReport>("GET", `/api/usage?from=${from}&to=${to}`),
   });
+  const budgets = useQuery({ queryKey: ["budgets"], queryFn: () => api<BudgetsData>("GET", "/api/budgets") });
   const colors = useMemo(() => new Map((data?.users ?? []).map((u, i) => [u.user_id, COLORS[i % COLORS.length]])), [data]);
   const person = data?.users.find((u) => u.user_id === chosen) ?? (data && !data.everyone ? data.users[0] : undefined);
   return (
@@ -97,7 +99,15 @@ export function UsagePage() {
                 </option>
               ))}
             </NativeSelect>
-            <Button variant="outline" size="icon" onClick={() => refetch()} aria-label={t("reload")}>
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => {
+                void refetch();
+                void budgets.refetch();
+              }}
+              aria-label={t("reload")}
+            >
               <RefreshCw className={cn(isFetching && "animate-spin")} />
             </Button>
             {admin ? <DeleteButton /> : null}
@@ -117,7 +127,15 @@ export function UsagePage() {
               </Button>
             </div>
           ) : null}
-          <Kpis totals={person?.totals ?? data.totals} triggered={person?.triggered} users={person ? [person] : data.users} days={data.days} />
+          {budgets.data && budgets.data.budgets.length ? <BudgetList data={budgets.data} /> : null}
+          <Kpis
+            totals={person?.totals ?? data.totals}
+            triggered={person?.triggered}
+            users={person ? [person] : data.users}
+            days={data.days}
+            services={person ? undefined : data.services}
+            estimated={Boolean(data.estimated)}
+          />
           <Card>
             <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
               <CardTitle>{t("perDay")}</CardTitle>
@@ -155,12 +173,34 @@ export function UsagePage() {
   );
 }
 
-function Kpis({ totals, triggered, users, days }: { totals: UsageTotals; triggered?: UsageTotals; users: UserUsage[]; days: UsageReport["days"] }) {
+function Kpis({
+  totals,
+  triggered,
+  users,
+  days,
+  services,
+  estimated,
+}: {
+  totals: UsageTotals;
+  triggered?: UsageTotals;
+  users: UserUsage[];
+  days: UsageReport["days"];
+  services?: Record<string, number>;
+  estimated: boolean;
+}) {
   const t = useT(usagePageMessages);
   const sum = (f: (u: UserUsage) => number) => users.reduce((n, u) => n + f(u), 0);
   const triggerCost = triggered ? triggered.cost_usd : sum((u) => u.triggered.cost_usd);
+  const serviceCost = Object.values(services ?? {}).reduce((n, v) => n + v, 0);
+  const costNote = [
+    totals.cost_usd ? t("byTriggersAmount", { amount: dollars(triggerCost) }) : null,
+    serviceCost ? t("servicesAmount", { amount: dollars(serviceCost) }) : null,
+    estimated ? t("estimatedShort") : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const tiles: [string, string, string?][] = [
-    [t("cost"), dollars(totals.cost_usd), totals.cost_usd ? t("byTriggersAmount", { amount: dollars(triggerCost) }) : undefined],
+    [t("cost"), dollars(totals.cost_usd), costNote || undefined],
     [t("tokens"), compact.format(tokensOf(totals)), t("written", { amount: compact.format(totals.tokens.output) })],
     [t("turns"), whole.format(totals.turns), totals.errors ? t("failed", { count: totals.errors }) : t("perTurn", { time: seconds(totals) })],
     [t("conversations"), whole.format(sum((u) => u.conversations_new)), t("newActive", { count: whole.format(sum((u) => u.conversations_active)) })],

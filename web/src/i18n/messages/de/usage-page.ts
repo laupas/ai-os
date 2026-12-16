@@ -20,6 +20,8 @@ export default {
   triggers: "Trigger",
   memories: "Erinnerungen",
   byTriggersAmount: "{amount} durch Trigger",
+  servicesAmount: "{amount} für Bilder",
+  estimatedShort: "geschätzt",
   written: "{amount} geschrieben",
   failed: "{count} fehlgeschlagen",
   perTurn: "{time} pro Durchgang",

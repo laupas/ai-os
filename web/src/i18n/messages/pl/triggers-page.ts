@@ -71,6 +71,7 @@ export default {
   runQuiet: "cicho",
   runReported: "zgłoszone",
   runFailed: "nieudane",
+  runSkipped: "pominięte",
   runRunning: "trwa",
   runUnfinished: "niedokończone",
   byScheduleShort: "wg harmonogramu",

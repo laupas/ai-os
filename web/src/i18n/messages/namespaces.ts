@@ -15,6 +15,7 @@ export const NAMESPACES = [
   "audience-badge",
   "audience-picker",
   "audit-page",
+  "budgets",
   "chat-composer",
   "chat-image-files",
   "chat-message-views",

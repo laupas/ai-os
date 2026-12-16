@@ -7,6 +7,7 @@ export default {
   done: "terminé",
   failed: "échoué",
   cancelled: "arrêté",
+  skipped: "ignoré",
   stepRunning: "en cours",
   stepWaiting: "en attente",
   stepDone: "terminé",

@@ -20,6 +20,8 @@ export default {
   triggers: "Wyzwalacze",
   memories: "Wspomnienia",
   byTriggersAmount: "{amount} przez wyzwalacze",
+  servicesAmount: "{amount} za obrazy",
+  estimatedShort: "szacunkowo",
   written: "{amount} zapisanych",
   failed: {
     one: "{count} nieudana",

@@ -71,6 +71,7 @@ export default {
   runQuiet: "silencieuse",
   runReported: "signalée",
   runFailed: "échouée",
+  runSkipped: "ignorée",
   runRunning: "en cours",
   runUnfinished: "inachevée",
   byScheduleShort: "selon le planning",

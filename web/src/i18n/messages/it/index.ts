@@ -13,6 +13,7 @@ import approvalsPage from "./approvals-page";
 import audienceBadge from "./audience-badge";
 import audiencePicker from "./audience-picker";
 import auditPage from "./audit-page";
+import budgets from "./budgets";
 import chatComposer from "./chat-composer";
 import chatImageFiles from "./chat-image-files";
 import chatMessageViews from "./chat-message-views";
@@ -105,6 +106,7 @@ export default {
   "audience-badge": audienceBadge,
   "audience-picker": audiencePicker,
   "audit-page": auditPage,
+  budgets,
   "chat-composer": chatComposer,
   "chat-image-files": chatImageFiles,
   "chat-message-views": chatMessageViews,

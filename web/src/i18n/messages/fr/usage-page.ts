@@ -20,6 +20,8 @@ export default {
   triggers: "Déclencheurs",
   memories: "Mémoires",
   byTriggersAmount: "{amount} par des déclencheurs",
+  servicesAmount: "{amount} pour les images",
+  estimatedShort: "estimé",
   written: "{amount} écrits",
   failed: {
     one: "{count} en échec",

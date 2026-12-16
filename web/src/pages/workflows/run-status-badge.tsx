@@ -10,6 +10,7 @@ const VARIANT = {
   done: "success",
   failed: "destructive",
   cancelled: "outline",
+  skipped: "outline",
 } as const;
 
 const STEP_LABEL = {

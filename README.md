@@ -224,6 +224,7 @@ update anything on its own.
 | `store`, `store_updates` | the Store's sources, and the scheduled check for newer versions (see [Store](#store)) |
 | `aios_updates` | the weekly check for a newer ai-os (see [Updating](#updating)) |
 | `cleanup` | the scheduled deletion of old chats, messages, workflow runs, trigger runs, approvals, transcripts, usage and audit entries (see [Updating](#updating)) |
+| `budgets` | spending limits per user, group, agent and trigger, per day and month, in USD, with `warn_at`, `reserve_usd` and `image_prices` (see [Budgets](#budgets)); applies without a restart (Settings → Budgets) |
 | `rate_limits` | requests a minute per address and per user (see [Web console and login](#web-console-and-login)) |
 | `api_docs` | `enabled`: the Swagger page for administrators (see [API docs](#api-docs)) |
 | `mcp_servers`, `connectors` | older places for connectors and a code connector's fixed settings: moved into the configuration on the first start after, not read again |
@@ -332,10 +333,10 @@ by the Dockerfile. What each person sees depends on their permissions:
 | Store | installing and updating agents, skills, connectors and triggers from git sources; administrators |
 | Connectors | MCP servers and code connectors, starting and signing in; users without `manage_connectors` see only their own sign-ins |
 | Variables | values and secrets for connectors, channels and webhooks |
-| Usage | tokens, cost (Claude's estimate at API prices), turns, conversations, triggers and memories per user and day, by agent, connector, model, channel and trigger; one's own only without `administer`, and administrators may delete recorded usage by month (`<data>/usage/`, one file per month, no message text) |
+| Usage | the budgets that apply, spent of allowed this day and month (all of them for administrators); tokens, cost (Claude's estimate at API prices, plus pictures at ai-os's estimate), turns, conversations, triggers and memories per user and day, by agent, connector, model, channel and trigger; one's own only without `administer`, and administrators may delete recorded usage by month (`<data>/usage/`, one file per month, no message text) |
 | Audit | who changed what when, settings and configuration commits together |
 | Logs, Health | the instance's log, and what is running (channels, connectors, Claude sign-in) |
-| Settings | AI: Claude, Agents, Permissions (tools, data and the approval timeout), Runners. Access: Login, Users, Groups, Teams, Security. System: General (time zone, triggers, rate limits, API docs), Channels (with Webhooks and Embedded chats), Voice, Files, Backup, Updates. Configuration: Repository (the configuration files, editable), Branches (with the remote), aios.yaml |
+| Settings | AI: Claude, Agents, Permissions (tools, data and the approval timeout), Runners. Access: Login, Users, Groups, Teams, Security. System: General (time zone, triggers, rate limits, API docs), Channels (with Webhooks and Embedded chats), Voice, Images, Budgets (limits, and one-off extensions), Files, Backup, Updates. Configuration: Repository (the configuration files, editable), Branches (with the remote), aios.yaml |
 | Your settings | where ai-os reaches one: the chat channels for runs, for a workflow's questions and, for owners, for ai-os's own notices (start, updates, unsaved configuration), the console always; and the one way a message (`send_message`) goes out on when its sender names none, light or dark, the colour theme, and one's language, kept with one's account (in the menu under one's name). The language is the console's and the one ai-os writes to them in on every channel: agents are told it in each turn (and `send_message` each recipient's), voice is transcribed in it, and ai-os's own fixed replies use it. An administrator can set it under People |
 
 Every list has a search box and, behind **Filters**, facets (several values each)
@@ -620,7 +621,7 @@ in the run that asks for it. All pass the approval policy like any tool.
 | `read_logs` | ai-os's own log lines | none |
 | `create_artifact` | an HTML or Markdown document in the conversation, e.g. a report | none |
 | `nothing_to_report` | ends a run of a trigger that only reports when something needs attention without a message; only the run's record is kept (every agent has it; refused anywhere else) | none |
-| `create_image` | draws a picture (or changes one of the conversation's) with the service of Settings → Images; each costs money | none |
+| `create_image` | draws a picture (or changes one of the conversation's) with the service of Settings → Images; each is priced before it is drawn, counts in the usage and the [budgets](#budgets), and is refused when the user's budget does not cover it | none |
 
 ## Agents and skills
 
@@ -1141,6 +1142,8 @@ and what the agent's turn used (tokens and cost, as on the Usage page).
   conversation is kept.
 - **failed**: an error, a timeout, a user who is gone or cannot be reached. The
   record says why, and links to the conversation where the agent said so, if any.
+- **skipped**: not run, because a [budget](#budgets) it counts against was used up
+  (its user's, their groups', its agent's or its own); the record names the budget.
 
 **Last runs** on a trigger's row lists its runs. A conversation a trigger's run opened
 carries the trigger's name: the Conversations list filters by **started** (by a
@@ -1315,6 +1318,61 @@ sending nothing.
   If made for it, and an If's condition is clicked together. A test of a message
   or webhook step really sends it, with the usual approvals; a question is not
   asked.
+
+## Budgets
+
+Administrators set spending limits in `budgets` in aios.yaml, or on Settings →
+Budgets (each save a commit, applied at once). Amounts are in USD, as the Usage
+page counts them: Claude's cost per turn, plus pictures at ai-os's estimate.
+
+```yaml
+budgets:
+  warn_at: 0.8          # tell people at 80%, once per period
+  reserve_usd: 0.05     # the least a running turn holds of a budget
+  users:    { pascal: { day: 5, month: 50 } }
+  groups:   { family: { month: 100 }, staff: { month: 20, per_member: true } }
+  agents:   { research: { day: 2 } }
+  triggers: { morning-brief: { month: 3 } }
+  image_prices: { openai: { high: 0.2 } }   # optional, per provider and quality
+```
+
+- **Periods** are the calendar day and month in ai-os's `timezone`, like the Usage
+  page; at midnight and on the first of the month a budget starts from nothing.
+- **Which budgets apply to a turn**: its user's; each of their groups' (`per_member:
+  false`, the default, is one pool all members share, `true` gives each member the
+  limit on their own); its agent's (the conversation's main agent, `orchestrator`
+  for a chat without one, including what it hands to other agents); and its
+  trigger's. Every one is checked; the strictest decides.
+- **At `warn_at`** the turn's user (where they chose to get ai-os's notices) and the
+  owners are told, once per budget and period, and again when it is used up. Owners
+  hear it once.
+- **At 100%** a new turn that counts against the budget is refused before Claude is
+  asked, with a message in the channel that names the budget; a turn already running
+  finishes, so a budget can end a little over. A trigger's run is **skipped** and
+  recorded as such (see [A trigger's runs](#a-triggers-runs)); a workflow run is kept
+  with status **skipped**, and an agent step of a running workflow whose agent's
+  budget is used up fails the run.
+- **Turns started together near a limit**: an admitted turn holds an estimate of its
+  cost (the average of recent turns, at least `reserve_usd`) until its real cost is
+  recorded, and a turn is refused once what was spent plus what running turns hold
+  reaches the limit. So turns are let in only as far as the limit goes.
+- **Pictures** count at their own estimated price (by provider, quality and shape;
+  the local model is free), in the same budgets rather than a limit of their own, so
+  one number says what someone may spend. `create_image` asks before drawing and
+  refuses a picture the budget does not cover. Transcribing voice notes is not
+  counted yet.
+- **Raising a limit** is a save on Settings → Budgets (a commit, in the audit feed).
+  An **extension** adds an amount to one budget for the current day or month only,
+  with a reason; granting and revoking it are in the audit trail
+  (`budget-extensions`).
+- **With a subscription** (`agent.auth: subscription`) Claude's cost is its estimate at
+  API prices. Budgets apply to the estimate, and the console and the messages say
+  so.
+- **Cheap to check**: a running total per user, group, agent and trigger is kept in
+  memory, read once from the usage log (this month and the last) and then updated
+  from each recorded turn, so it always agrees with the Usage page and a check reads
+  no file. Deleting usage on the Usage page takes effect on the budgets after a
+  restart.
 
 ## Connectors and variables
 

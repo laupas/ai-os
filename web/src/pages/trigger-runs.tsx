@@ -15,6 +15,7 @@ const OUTCOME: Record<string, { label: Text; variant: "secondary" | "success" | 
   quiet: { label: "runQuiet", variant: "secondary" },
   reported: { label: "runReported", variant: "success" },
   failed: { label: "runFailed", variant: "destructive" },
+  skipped: { label: "runSkipped", variant: "outline" },
 };
 
 const STARTED: Record<string, Text> = { schedule: "byScheduleShort", webhook: "byWebhookShort", console: "byConsoleShort" };

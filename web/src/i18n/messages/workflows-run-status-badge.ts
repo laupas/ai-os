@@ -7,6 +7,7 @@ export const workflowsRunStatusBadgeMessages = defineMessages("workflows-run-sta
   done: "done",
   failed: "failed",
   cancelled: "stopped",
+  skipped: "skipped",
   stepRunning: "running",
   stepWaiting: "waiting",
   stepDone: "done",
