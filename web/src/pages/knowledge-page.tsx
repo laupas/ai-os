@@ -8,7 +8,7 @@ import { RenameButton } from "@/components/rename-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CheckRow } from "@/components/ui/checkbox";
-import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
+import { Hint, Input, Label, Textarea } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { useT } from "@/i18n/i18n";
@@ -222,9 +222,7 @@ function CollectionForm({ data, row, onDone }: { data: KnowledgeData; row: Knowl
       ? row.sources
           .filter((s): s is Extract<KnowledgeSource, { type: "storage" }> => s.type === "storage")
           .map((s) => ({ storage: s.storage, folder: s.folder, include: s.include.join("\n"), link_base: s.link_base ?? "" }))
-      : data.storages.length
-        ? [{ storage: data.storages[0].id, folder: "", include: "", link_base: "" }]
-        : [],
+      : [],
   );
   const setStorage = (i: number, change: Partial<StorageDraft>) => setStorages((all) => all.map((d, j) => (j === i ? { ...d, ...change } : d)));
   const patterns = (text: string) => text.split("\n").map((p) => p.trim()).filter(Boolean);
@@ -340,80 +338,90 @@ function CollectionForm({ data, row, onDone }: { data: KnowledgeData; row: Knowl
       </div>
       <fieldset className="space-y-4 rounded-lg border p-4">
         <legend className="px-1 text-sm font-medium">{t("sources")}</legend>
-        {data.storages.length ? null : (
-          <Hint className="block">
-            {t("noStorages")}{" "}
-            <a className="underline" href={href("storage")}>
-              {t("openFiles")}
-            </a>
-          </Hint>
-        )}
-        {storages.map((d, i) => (
-          <div key={`storage-${i}`} className="space-y-3 rounded-md border p-3">
-            <div className="flex items-end gap-2">
-              <Label className="flex-1">
-                {t("storage")}
-                <NativeSelect value={d.storage} onChange={(e) => setStorage(i, { storage: e.target.value })}>
-                  {data.storages.map((sp) => (
-                    <option key={sp.id} value={sp.id}>
-                      {sp.title} ({sp.id})
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Label>
-              <Button type="button" size="icon" variant="ghost" aria-label={t("removeSource")} onClick={() => setStorages((all) => all.filter((_, j) => j !== i))}>
-                <X />
-              </Button>
+        <div className="space-y-2">
+          <div className="text-sm font-medium">{t("storages")}</div>
+          {data.storages.length ? (
+            <div className="divide-y rounded-md border">
+              {data.storages.map((st) => {
+                const drafts = storages.map((d, i) => ({ d, i })).filter(({ d }) => d.storage === st.id);
+                return (
+                  <div key={st.id} className="space-y-2 px-3 py-1">
+                    <CheckRow
+                      label={`${st.title} (${st.id})`}
+                      checked={drafts.length > 0}
+                      onChange={(on) =>
+                        setStorages((all) => (on ? [...all, { storage: st.id, folder: "", include: "", link_base: "" }] : all.filter((d) => d.storage !== st.id)))
+                      }
+                    />
+                    {drafts.map(({ d, i }) => (
+                      <details key={i} className="pb-2 pl-6 text-sm" open={Boolean(d.folder || d.include || d.link_base)}>
+                        <summary className="cursor-pointer text-xs text-muted-foreground">
+                          {d.folder ? t("storageOptionsFolder", { folder: d.folder }) : t("storageOptions")}
+                        </summary>
+                        <div className="mt-2 space-y-3">
+                          <Label>
+                            {t("storageFolder")}
+                            <Input className="font-mono text-xs" value={d.folder} onChange={(e) => setStorage(i, { folder: e.target.value })} placeholder="Released" />
+                            <Hint>{t("storageFolderHint")}</Hint>
+                          </Label>
+                          <Label>
+                            {t("include")}
+                            <Textarea rows={2} className="font-mono text-xs md:text-xs" value={d.include} onChange={(e) => setStorage(i, { include: e.target.value })} placeholder={"**/*.pdf\n**/*.docx"} />
+                            <Hint>{t("includeHint")}</Hint>
+                          </Label>
+                          <Label>
+                            {t("linkBase")}
+                            <Input className="font-mono text-xs" value={d.link_base} onChange={(e) => setStorage(i, { link_base: e.target.value })} placeholder="https://contoso.sharepoint.com/sites/QMS/Released/" />
+                            <Hint>{t("linkBaseHint")}</Hint>
+                          </Label>
+                        </div>
+                      </details>
+                    ))}
+                  </div>
+                );
+              })}
             </div>
-            <Hint className="block">{t("storageHint")}</Hint>
-            <Label>
-              {t("storageFolder")}
-              <Input className="font-mono text-xs" value={d.folder} onChange={(e) => setStorage(i, { folder: e.target.value })} placeholder="Released" />
-              <Hint>{t("storageFolderHint")}</Hint>
-            </Label>
-            <Label>
-              {t("include")}
-              <Textarea rows={2} className="font-mono text-xs md:text-xs" value={d.include} onChange={(e) => setStorage(i, { include: e.target.value })} placeholder={"**/*.pdf\n**/*.docx"} />
-              <Hint>{t("includeHint")}</Hint>
-            </Label>
-            <Label>
-              {t("linkBase")}
-              <Input className="font-mono text-xs" value={d.link_base} onChange={(e) => setStorage(i, { link_base: e.target.value })} placeholder="https://contoso.sharepoint.com/sites/QMS/Released/" />
-              <Hint>{t("linkBaseHint")}</Hint>
-            </Label>
+          ) : (
+            <Hint className="block">
+              {t("noStorages")}{" "}
+              <a className="underline" href={href("storage")}>
+                {t("openFiles")}
+              </a>
+            </Hint>
+          )}
+          <Hint className="block">{t("storageHint")}</Hint>
+        </div>
+        <details className="text-sm" open={folders.length > 0}>
+          <summary className="cursor-pointer font-medium">{t("containerFolders")}</summary>
+          <div className="mt-3 space-y-3">
+            {folders.map((f, i) => (
+              <div key={i} className="space-y-3 rounded-md border p-3">
+                <div className="flex items-end gap-2">
+                  <Label className="flex-1">
+                    {t("folder")}
+                    <Input required className="font-mono text-xs" value={f.path} onChange={(e) => setFolder(i, { path: e.target.value })} placeholder="/mnt/sops" />
+                  </Label>
+                  <Button type="button" size="icon" variant="ghost" aria-label={t("removeFolder")} onClick={() => setFolders((all) => all.filter((_, j) => j !== i))}>
+                    <X />
+                  </Button>
+                </div>
+                <Hint className="block">{t("folderHint")}</Hint>
+                <Label>
+                  {t("include")}
+                  <Textarea rows={2} className="font-mono text-xs md:text-xs" value={f.include} onChange={(e) => setFolder(i, { include: e.target.value })} placeholder={"**/*.pdf\n**/*.docx"} />
+                  <Hint>{t("includeHint")}</Hint>
+                </Label>
+                <Label>
+                  {t("linkBase")}
+                  <Input className="font-mono text-xs" value={f.link_base} onChange={(e) => setFolder(i, { link_base: e.target.value })} placeholder="https://contoso.sharepoint.com/sites/QMS/Released/" />
+                </Label>
+              </div>
+            ))}
+            <Button type="button" size="sm" variant="outline" onClick={() => setFolders((all) => [...all, { path: "", include: "", link_base: "" }])}>
+              <Plus /> {t("addFolder")}
+            </Button>
           </div>
-        ))}
-        {data.storages.length ? (
-          <Button type="button" size="sm" variant="outline" onClick={() => setStorages((all) => [...all, { storage: data.storages[0].id, folder: "", include: "", link_base: "" }])}>
-            <Plus /> {t("addStorage")}
-          </Button>
-        ) : null}
-        {folders.map((f, i) => (
-          <div key={i} className="space-y-3 rounded-md border p-3">
-            <div className="flex items-end gap-2">
-              <Label className="flex-1">
-                {t("folder")}
-                <Input required className="font-mono text-xs" value={f.path} onChange={(e) => setFolder(i, { path: e.target.value })} placeholder="/mnt/sops" />
-              </Label>
-              <Button type="button" size="icon" variant="ghost" aria-label={t("removeFolder")} onClick={() => setFolders((all) => all.filter((_, j) => j !== i))}>
-                <X />
-              </Button>
-            </div>
-            <Hint className="block">{t("folderHint")}</Hint>
-            <Label>
-              {t("include")}
-              <Textarea rows={2} className="font-mono text-xs md:text-xs" value={f.include} onChange={(e) => setFolder(i, { include: e.target.value })} placeholder={"**/*.pdf\n**/*.docx"} />
-              <Hint>{t("includeHint")}</Hint>
-            </Label>
-            <Label>
-              {t("linkBase")}
-              <Input className="font-mono text-xs" value={f.link_base} onChange={(e) => setFolder(i, { link_base: e.target.value })} placeholder="https://contoso.sharepoint.com/sites/QMS/Released/" />
-            </Label>
-          </div>
-        ))}
-        <Button type="button" size="sm" variant="outline" onClick={() => setFolders((all) => [...all, { path: "", include: "", link_base: "" }])}>
-          <Plus /> {t("addFolder")}
-        </Button>
+        </details>
       </fieldset>
       <label className="flex h-9 items-center gap-3 text-sm font-medium">
         <Switch checked={enabled} onCheckedChange={setEnabled} />
