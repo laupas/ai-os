@@ -381,7 +381,7 @@ by the Dockerfile. What each person sees depends on their permissions:
 | Approvals | open approval requests, answered here or on Slack and Teams |
 | Triggers | create, edit, switch off, run now; turn on a trigger's webhook and renew its token; one's own only without `administer` |
 | Workflows | the workflows available to one, to run; with `manage_workflows` a canvas and YAML editor; each run's steps, live, with what they were given and answered; one's own runs only without `administer` |
-| Memories | what ai-os remembers: one's own, their teams' and the shared ones; everyone's for administrators. **Consolidation** shows one's last [consolidation](#memory-consolidation) passes and the changes waiting for one's decision, with Accept, Reject and Undo |
+| Memories | what ai-os remembers: one's own, their teams' and the shared ones; everyone's for administrators. **Consolidation** shows one's last [consolidation](#memory-consolidation) passes and the changes waiting for one's decision, each with its memories before and after and Accept, Reject and Undo; the menu item shows how many wait, as Approvals does |
 | Agents, Skills | prompts, models and grants; instructions |
 | Store | installing and updating agents, skills, connectors and triggers from git sources; administrators |
 | Connectors | MCP servers and code connectors, starting and signing in; users without `manage_connectors` see only their own sign-ins |
