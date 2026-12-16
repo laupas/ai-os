@@ -122,8 +122,14 @@ class ConversationChat:
         return ("🖼️ Image" if len(images) == 1 else f"🖼️ {len(images)} images") if images else ""
 
     def pending(self, conversation_id: str) -> list[Approval]:
+        """The questions its turns wait for; a detached approval (a skill proposal)
+        is answered on the Approvals page, by whoever may."""
         return self._approvals.filter(
-            lambda a: a.conversation_id == conversation_id and a.status is ApprovalStatus.PENDING
+            lambda a: (
+                a.conversation_id == conversation_id
+                and a.status is ApprovalStatus.PENDING
+                and a.subject is None
+            )
         )
 
     async def stream(self, request: web.Request, conversation: Conversation) -> web.StreamResponse:

@@ -10,6 +10,8 @@ export default {
   model1: "Domyślny używa modelu domyślnego z Ustawienia → Agenci.",
   model2: "haiku jest szybki i tani przy prostych wyszukiwaniach, sonnet to zwykły wybór, opus do trudnego rozumowania. Większy model kosztuje więcej za turę; Użycie pokazuje, ile wydaje każdy agent.",
   enabled1: "Wyłączony agent nie jest proponowany orkiestratorowi, a wyzwalacz lub osadzony czat, który go wskazuje, kończy się błędem, dopóki agent nie zostanie znów włączony. Jego ustawienia zostają zachowane. Stali agenci są częścią ai-os i zawsze są włączeni.",
+  proposals1: "Po zadaniu, którego metoda zadziałała, agent może zaproponować ją jako skill, albo lepszą wersję istniejącego, i wskazać agentów, którzy mają go dostać. Administrator zatwierdza lub odrzuca każdą propozycję w Zatwierdzeniach; do tego czasu nic się nie zmienia.",
+  proposals2: "Domyślnie wyłączone dla wszystkich agentów. Propozycja zawierająca sekret, dane osobowe lub osobę znaną ai-os jest odrzucana, a tylko kilka może czekać jednocześnie (skill_proposals w aios.yaml).",
   builtin1: "Narzędzia, które ma sam Claude: wyszukiwanie i czytanie w sieci, czytanie i zapisywanie plików w folderach dozwolonych w Ustawienia → Pliki (domyślnie żadnych), lista zadań, a dla orkiestratora Task, który przekazuje pracę innym agentom.",
   builtin2: "Bash jest oferowany tylko agentom działającym na runnerze, nigdy wewnątrz ai-os. Ustawienia → Agenci określa, jakie narzędzia w ogóle może dostać agent.",
   builtin3: "Obok każdego zaznaczonego narzędzia wybierasz, czy wywołanie najpierw pyta człowieka: Domyślnie postępuje według Ustawienia → Uprawnienia.",

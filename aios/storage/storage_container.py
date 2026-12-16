@@ -25,6 +25,7 @@ from aios.entities.memories.memory import Memory
 from aios.entities.memories.memory_version import MemoryVersion
 from aios.entities.runners.remote_session import RemoteSession
 from aios.entities.runners.runner import Runner
+from aios.entities.skill_proposals.skill_proposal import SkillProposal
 from aios.entities.skills.skill import Skill
 from aios.entities.triggers.trigger import Trigger
 from aios.entities.triggers.trigger_run import TriggerRun
@@ -228,6 +229,14 @@ class StorageContainer(containers.DeclarativeContainer):
     )
     skills_definition = providers.Singleton(
         CollectionDefinition, name="skills", entity=Skill, agent_access=AgentAccess.NONE
+    )
+    # Skills agents proposed, until an administrator decides: not configuration
+    # yet, and closed to agents, which could otherwise approve their own.
+    skill_proposals_definition = providers.Singleton(
+        CollectionDefinition,
+        name="skill-proposals",
+        entity=SkillProposal,
+        agent_access=AgentAccess.NONE,
     )
     # Secrets: in the data dir, never in the configuration repository.
     connector_tokens_definition = providers.Singleton(
@@ -444,6 +453,9 @@ class StorageContainer(containers.DeclarativeContainer):
     approvals = providers.Singleton(
         Collection, definition=approvals_definition, store=document_store
     )
+    skill_proposals = providers.Singleton(
+        Collection, definition=skill_proposals_definition, store=document_store
+    )
     runners = providers.Singleton(Collection, definition=runners_definition, store=config_store)
     remote_sessions = providers.Singleton(
         Collection, definition=remote_sessions_definition, store=document_store
@@ -485,5 +497,6 @@ class StorageContainer(containers.DeclarativeContainer):
             mail_records,
             held_mails,
             mail_approval_tokens,
+            skill_proposals,
         ),
     )

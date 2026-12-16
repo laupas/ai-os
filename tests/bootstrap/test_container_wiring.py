@@ -6,6 +6,7 @@ from aios.bootstrap.application import Application
 from aios.bootstrap.application_container import ApplicationContainer
 from aios.budgets.budgeting_agent_engine import BudgetingAgentEngine
 from aios.connectors.code_connector_approval_rule import CodeConnectorApprovalRule
+from aios.skill_proposals.skill_proposal_rule import SkillProposalRule
 from aios.tools.aios_tool_server import AiosToolServer
 from aios.tools.config_change_approval_rule import ConfigChangeApprovalRule
 
@@ -30,6 +31,11 @@ def test_every_provider_resolves(tmp_path, monkeypatch) -> None:
     assert runner._quiet is container.triggers.quiet()  # type: ignore[attr-defined]
     assert container.triggers.quiet()._verdicts is container.tools.nothing_to_report()._verdicts  # type: ignore[attr-defined]
     assert runner._runs is container.triggers.run_log()  # type: ignore[attr-defined]
+    # A skill proposal's answer reaches the one applier, and the tool is offered.
+    assert container.approvals.service()._listeners == [  # type: ignore[attr-defined]
+        container.skill_proposals.applier()
+    ]
+    assert "propose_skill" in container.tools.server().tool_names()
 
 
 def test_the_console_gets_the_collections_whose_access_can_change(tmp_path, monkeypatch) -> None:
@@ -49,6 +55,9 @@ def test_grants_are_checked_before_anyone_is_asked(tmp_path, monkeypatch) -> Non
     assert rules.index(CodeConnectorApprovalRule) < rules.index(ConfigChangeApprovalRule)
     # The rules ai-os keeps decide before a tool set to `ask` is put to anyone.
     assert rules.index(ConfigChangeApprovalRule) < rules.index(ToolApprovalRule)
+    assert (
+        rules.index(AgentGrantRule) < rules.index(SkillProposalRule) < rules.index(ToolApprovalRule)
+    )
     assert rules[-1] is ToolApprovalRule
 
 

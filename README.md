@@ -667,6 +667,7 @@ in the run that asks for it. All pass the approval policy like any tool.
 | `data_list_collections`, `data_query`, `data_get` | read stored data (users, triggers, memories, …) | as the agent's `data:<collection>` permission allows |
 | `data_put`, `data_delete` | change stored data | asked, except a user's own memories with `write`; refused below `ask` |
 | `config_list`, `config_get`, `config_put`, `config_delete` | read and change agents, skills and connectors | only the `ai-os-configurator`, and every change is asked of an administrator |
+| `propose_skill` | proposes a skill learned from a task, or a better version of one, with the agents that should get it ([Skills agents propose](#skills-agents-propose)) | never granted: the agent's **Proposes skills** setting; each proposal is asked of an administrator without holding up the turn |
 | `conversation_search` | the user's own earlier conversations and their teams' | none |
 | `run_remote_agent` | hands a task to an agent that runs on a [runner](#runners) | the runner's placement and the agent's grants |
 | `run_workflow` | starts a [workflow](#workflows) as the user and waits for its result (up to ten minutes) | per workflow: ask, allow or deny |
@@ -744,6 +745,43 @@ fixed ones cannot be switched off or deleted). Everything else comes from the
 **Skills** are instructions an agent loads when a task calls for them, edited on the
 **Skills** page; which agent may use one is set on the agent. One ships:
 `message-style`, the user's voice for messages and mails.
+
+### Skills agents propose
+
+An agent that has just finished a multi-step task whose method worked can write that
+method down as a skill with `propose_skill`, or propose a better version of a skill
+that exists, and name the agents that should get it. Nothing changes until an
+administrator says yes:
+
+- The proposal is an approval like any configuration change, with the skill's diff
+  (or the whole skill, if new) and the change to each agent's `skills`. It waits
+  under **Approvals** for anyone with `administer`, and the owners are told where
+  they get ai-os's notices. It is not shown in the conversation it came from, and the
+  turn does not wait for it: the answer may come days later, and it outlives a
+  restart.
+- **Yes** writes the skill and its grants in one commit of the configuration
+  repository, authored by ai-os (`skills/<name>: proposed by <agent>, approved by
+  <who>`), so its History shows it like any other change. **No** writes nothing. If
+  the skill or one of the agents changed since the proposal was made, what was
+  approved is no longer what would be written: nothing is written, and the owners
+  are told.
+- Agents propose by their **Proposes skills** setting (`propose_skills` in
+  `agents/<name>.md`): off by default for every agent, until an administrator
+  switches it on.
+  Nothing decides when to propose but the agent itself, guided by the tool's
+  description. No model call is added to any turn, and turns that propose nothing
+  cost nothing.
+- A skill is a method anyone may be given, so a proposal is **refused**, never
+  quietly edited, when it holds a credential (known token formats, a value given to a
+  key or password, a long random string, or the value of any secret ai-os keeps), an
+  email address, phone number, IBAN or card number, or the name, alias or account of
+  a user ai-os knows. The agent is told what kind of thing it was, never the value,
+  and writes placeholders instead. A fact about one user cannot be recognised in
+  general: the tool sends those to memories, and the administrator's review is the
+  last check.
+- At most `skill_proposals.max_open` (default 5) proposals wait at once, from all
+  agents together, and one per skill; another is refused until one is answered. A
+  proposal nobody answers expires after `skill_proposals.max_age_days` (default 30).
 
 ### Runners
 
@@ -1658,7 +1696,8 @@ dir), sign in as the owner, and restore there.
 - Who may chat, approve or be messaged is decided from users and groups in code, never
   by a prompt. Agents cannot read or change agents, skills, connectors, webhook
   destinations, variables or sign-ins; only the configurator changes the first
-  three, and only with an administrator's yes.
+  three, and only with an administrator's yes. Other agents may only propose a
+  skill, which an administrator approves before anything is written.
 - Each agent may use only what it was granted (`AgentGrantRule`), checked before
   any approval is asked.
 - Secrets are environment variables or encrypted variables, under a key that never

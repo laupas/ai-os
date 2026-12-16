@@ -64,14 +64,14 @@ class ToolPermissionGate:
         paths: HostPaths | None = None,
     ) -> CanUseTool:
         async def allow(
-            tool_name: str, tool_input: dict[str, Any]
+            tool_name: str, tool_input: dict[str, Any], agent: str | None
         ) -> PermissionResultAllow | PermissionResultDeny:
             if self._files is not None and self._is_connector(tool_name):
                 try:
                     tool_input = await self._files.fill(context.conversation_id, tool_input)
                 except ConversationFileError as exc:
                     return PermissionResultDeny(message=str(exc))
-            permits.grant(tool_name, tool_input)  # kept only where one is taken
+            permits.grant(tool_name, tool_input, agent)  # kept only where one is taken
             return PermissionResultAllow(updated_input=tool_input)
 
         async def check(
@@ -82,18 +82,19 @@ class ToolPermissionGate:
                     tool_input = await self._resolved(tool_name, tool_input, context, paths)
                 except Exception as exc:
                     return PermissionResultDeny(message=f"Could not check the path: {exc}")
+            agent = tracker.name_of(permission.agent_id)
             decision = self._policy.evaluate(
                 ToolCall(
                     tool_name=tool_name,
                     tool_input=tool_input,
                     user=context.user,
                     conversation_id=context.conversation_id,
-                    agent=tracker.name_of(permission.agent_id),
+                    agent=agent,
                     host=context.host,
                 )
             )
             if decision.verdict is PolicyVerdict.ALLOW:
-                return await allow(tool_name, tool_input)
+                return await allow(tool_name, tool_input, agent)
             if decision.verdict is PolicyVerdict.DENY:
                 return PermissionResultDeny(message=decision.reason)
             # Waiting for a human: the clock stands still and the slot goes to
@@ -111,7 +112,7 @@ class ToolPermissionGate:
                     preview=decision.preview,
                 )
             if answer == YES:
-                return await allow(tool_name, tool_input)
+                return await allow(tool_name, tool_input, agent)
             reason = (
                 "The user declined." if answer else "Nobody approved in time, so it was not done."
             )

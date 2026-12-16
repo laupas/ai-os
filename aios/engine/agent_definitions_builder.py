@@ -1,7 +1,8 @@
 from claude_agent_sdk import AgentDefinition
 
 from aios.agents.agent_catalog import AgentCatalog
-from aios.agents.agent_grant_rule import DATA_TOOLS, DELEGATE_TOOLS, TURN_TOOLS
+from aios.agents.agent_grant_rule import DATA_TOOLS, DELEGATE_TOOLS, SWITCHED_TOOLS, TURN_TOOLS
+from aios.agents.skill_proposal_switch import SkillProposalSwitch
 from aios.approvals.permission_settings import PermissionSettings
 from aios.connectors.connector_catalog import ConnectorCatalog
 from aios.connectors.connector_status_board import ConnectorStatusBoard
@@ -22,7 +23,8 @@ class AgentDefinitionsBuilder:
     Only the agents available to the turn's user are offered, and only with the
     connectors available to them. Agents on runners are not subagents: they are
     reached with `run_remote_agent`. Each one sees the data tools when its
-    `permissions` let it read any collection.
+    `permissions` let it read any collection, and `propose_skill` when its
+    `propose_skills` setting is on.
     """
 
     def __init__(
@@ -33,7 +35,9 @@ class AgentDefinitionsBuilder:
         audience: Audience,
         permissions: PermissionSettings | None = None,
         registry: CollectionRegistry | None = None,
+        proposals: SkillProposalSwitch | None = None,
     ) -> None:
+        self._proposals = proposals or SkillProposalSwitch()
         self._agents = agents
         self._connectors = connectors
         self._board = board
@@ -85,7 +89,14 @@ class AgentDefinitionsBuilder:
             tools += [prefix + name for name in DATA_TOOLS if prefix + name not in tools]
         prefix = f"mcp__{ConnectorCatalog.BUILTIN}__"
         tools += [prefix + name for name in TURN_TOOLS if prefix + name not in tools]
+        if self._proposals.on(spec):
+            tools += [prefix + name for name in SWITCHED_TOOLS if prefix + name not in tools]
         return tools
+
+    def proposes_skills(self, spec: Agent) -> bool:
+        """Whether `spec` sees `propose_skill`: a main thread sees every ai-os tool
+        unless left out."""
+        return self._proposals.on(spec)
 
     def _reaches_data(self, spec: Agent) -> bool:
         if self._permissions is None or self._registry is None:

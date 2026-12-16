@@ -26,6 +26,10 @@ class Approval(BaseModel):
     voice_answerable: bool = False
     """A question an agent asked, which may be answered by speaking. Permission for a
     tool call never is: speech can be misheard, or come from someone else."""
+    subject: str | None = None
+    """What a detached approval decides (`ApprovalService.submit`), such as
+    `skill-proposal:<id>`: nobody waits for it, an `ApprovalListener` acts on the
+    answer, and it outlives a restart. None for a turn's question."""
     status: ApprovalStatus = ApprovalStatus.PENDING
     answer: str | None = None
     answered_by: str | None = None

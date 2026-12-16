@@ -35,6 +35,8 @@ export const agentsPageMessages = defineMessages("agents-page", {
   aboutModel: "About the model",
   enabledFixed: "Enabled (fixed)",
   aboutEnabled: "About enabled",
+  proposesSkills: "Proposes skills",
+  aboutProposals: "About proposing skills",
   builtinTools: "Built-in tools",
   aboutBuiltin: "About built-in tools",
   approvalHint: "Next to a ticked tool: whether a call asks a person first. Default follows Settings → Permissions.",

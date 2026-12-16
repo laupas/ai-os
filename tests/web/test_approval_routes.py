@@ -90,3 +90,22 @@ async def test_a_picture_an_approval_names_is_shown_to_its_approvers_only(tmp_pa
         not_theirs = await c.client.get(url, params={"ref": ref}, headers=c.headers(BOB))
         assert not_theirs.status == 404
         asking.cancel()
+
+
+async def test_a_skill_proposal_is_listed_to_administrators_and_kept_out_of_its_chat(
+    tmp_path,
+) -> None:
+    async with Console(tmp_path) as c:
+        binding = ChannelBinding(channel="web", address=BOB, thread="t")
+        conversation = await c.world.resolver.resolve(binding, c.world.bob)
+        await c.world.approval_service.submit(
+            conversation.id, binding, "Add the skill?", "skill-proposal:1", Permission.ADMINISTER
+        )
+        assert await _listed(c, ALICE) == ["Add the skill?"]
+        assert await _listed(c, BOB) == []
+        # Not in the conversation's own view: Bob reads it and may not answer.
+        response = await c.client.get(
+            f"/api/conversations/{conversation.id}", headers=c.headers(BOB)
+        )
+        assert response.status == 200
+        assert (await response.json())["approvals"] == []

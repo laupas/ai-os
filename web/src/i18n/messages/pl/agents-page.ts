@@ -37,6 +37,8 @@ export default {
   aboutModel: "O modelu",
   enabledFixed: "Włączony (stały)",
   aboutEnabled: "O włączeniu",
+  proposesSkills: "Proponuje skille",
+  aboutProposals: "O proponowaniu skilli",
   builtinTools: "Narzędzia wbudowane",
   aboutBuiltin: "O narzędziach wbudowanych",
   approvalHint: "Obok zaznaczonego narzędzia: czy wywołanie najpierw pyta człowieka. Domyślnie postępuje według Ustawienia → Uprawnienia.",

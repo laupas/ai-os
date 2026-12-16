@@ -58,6 +58,7 @@ class RepoAgentReader:
             connectors=connectors,
             available_to=self._names(meta.get("available_to")) or None,
             permissions=meta.get("permissions") or {},
+            propose_skills=meta.get("propose_skills"),
         )
 
     @staticmethod

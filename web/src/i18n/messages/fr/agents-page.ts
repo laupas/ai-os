@@ -35,6 +35,8 @@ export default {
   aboutModel: "À propos du modèle",
   enabledFixed: "Activé (fixe)",
   aboutEnabled: "À propos d'Activé",
+  proposesSkills: "Propose des skills",
+  aboutProposals: "À propos des propositions de skills",
   builtinTools: "Outils intégrés",
   aboutBuiltin: "À propos des outils intégrés",
   approvalHint: "À côté d'un outil coché : si un appel demande d'abord à une personne. Par défaut suit Paramètres → Autorisations.",

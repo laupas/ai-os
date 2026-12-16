@@ -10,6 +10,8 @@ export default {
   model1: "Predefinito usa il modello predefinito di Impostazioni → Agenti.",
   model2: "haiku è veloce ed economico per ricerche semplici, sonnet la scelta abituale, opus per i ragionamenti difficili. Un modello più grande costa di più per turno; Utilizzo mostra quanto spende ogni agente.",
   enabled1: "Un agente spento non viene offerto all'orchestratore, e un trigger o una chat incorporata che lo nomina fallisce finché non viene riacceso. Le sue impostazioni restano. Gli agenti fissi fanno parte di ai-os e sono sempre accesi.",
+  proposals1: "Dopo un compito il cui metodo ha funzionato, l'agente può proporlo come skill, o una versione migliore di uno esistente, e indicare gli agenti che devono riceverlo. Un amministratore approva o rifiuta ogni proposta in Approvazioni; fino ad allora non cambia nulla.",
+  proposals2: "Spento per impostazione predefinita per tutti gli agenti. Una proposta che contiene un segreto, dati personali o una persona che ai-os conosce viene rifiutata, e solo poche possono attendere contemporaneamente (skill_proposals in aios.yaml).",
   builtin1: "Strumenti forniti con Claude stesso: cercare e leggere sul web, leggere e scrivere file nelle cartelle consentite da Impostazioni → File (nessuna di default), una lista di cose da fare e, per l'orchestratore, Task, che passa lavoro ad altri agenti.",
   builtin2: "Bash viene offerto solo agli agenti che girano su un runner, mai dentro ai-os. Impostazioni → Agenti stabilisce quali strumenti un agente può ricevere.",
   builtin3: "Accanto a ogni strumento spuntato scegli se una chiamata chiede prima a una persona: Predefinito segue Impostazioni → Permessi.",

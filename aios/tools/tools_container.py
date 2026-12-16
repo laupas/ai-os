@@ -3,6 +3,9 @@ from dependency_injector import containers, providers
 from aios.agents.agent_catalog import AgentCatalog
 from aios.agents.skill_catalog import SkillCatalog
 from aios.config.ai_notice_config import AiNoticeConfig
+from aios.skill_proposals.open_skill_proposals import OpenSkillProposals
+from aios.skill_proposals.skill_proposal_rule import SkillProposalRule
+from aios.skill_proposals.skill_proposer import SkillProposer
 from aios.tools.agent_starter_slot import AgentStarterSlot
 from aios.tools.ai_content_mark import AiContentMark
 from aios.tools.ai_image_mark import AiImageMark
@@ -29,6 +32,7 @@ from aios.tools.message_footer import MessageFooter
 from aios.tools.message_recipients import MessageRecipients
 from aios.tools.message_routes import MessageRoutes
 from aios.tools.nothing_to_report_tool import NothingToReportTool
+from aios.tools.propose_skill_tool import ProposeSkillTool
 from aios.tools.quiet_run_approval_rule import QuietRunApprovalRule
 from aios.tools.read_logs_tool import ReadLogsTool
 from aios.tools.remote_agents_slot import RemoteAgentsSlot
@@ -81,6 +85,14 @@ class ToolsContainer(containers.DeclarativeContainer):
     workflows = providers.Dependency()
     ai_notice = providers.Dependency(default=lambda: AiNoticeConfig())
     quiet_verdicts = providers.Dependency()  # shared with the triggers
+    # The parts of `SkillProposalsContainer`, and its settings.
+    approval_store = providers.Dependency()  # the approvals collection
+    skill_proposals = providers.Dependency()  # the collection
+    skill_proposals_config = providers.Dependency()
+    skill_proposal_switch = providers.Dependency()
+    skill_proposal_screen = providers.Dependency()
+    skill_proposal_preview = providers.Dependency()
+    skill_proposal_notifier = providers.Dependency()
 
     agent_catalog = providers.Singleton(AgentCatalog, agents=agents, audience=audience)
     guard = providers.Singleton(CollectionAccessGuard, registry=registry, permissions=permissions)
@@ -157,6 +169,30 @@ class ToolsContainer(containers.DeclarativeContainer):
     run_agent = providers.Singleton(RunAgentTool, agents=agent_catalog, starter=agent_starter)
     wait = providers.Singleton(WaitTool)
     nothing_to_report = providers.Singleton(NothingToReportTool, verdicts=quiet_verdicts)
+    propose_skill = providers.Singleton(
+        ProposeSkillTool,
+        proposer=providers.Singleton(
+            SkillProposer,
+            skills=providers.Singleton(SkillCatalog, skills=skills),
+            agents=agent_catalog,
+            proposals=skill_proposals,
+            open_proposals=providers.Singleton(
+                OpenSkillProposals,
+                proposals=skill_proposals,
+                approvals=approval_store,
+                service=approvals,
+                config=skill_proposals_config,
+                clock=clock,
+            ),
+            screen=skill_proposal_screen,
+            preview=skill_proposal_preview,
+            approvals=approvals,
+            notifier=skill_proposal_notifier,
+            config=skill_proposals_config,
+            clock=clock,
+            ids=ids,
+        ),
+    )
 
     server = providers.Singleton(
         AiosToolServer,
@@ -182,6 +218,7 @@ class ToolsContainer(containers.DeclarativeContainer):
             run_agent,
             wait,
             nothing_to_report,
+            propose_skill,
         ),
     )
 
@@ -197,6 +234,7 @@ class ToolsContainer(containers.DeclarativeContainer):
         providers.Singleton(ConfigChangeApprovalRule, editor=config_editor),
         providers.Singleton(RunWorkflowApprovalRule, workflows=workflows, audience=audience),
         providers.Singleton(QuietRunApprovalRule, conversations=conversations),
+        providers.Singleton(SkillProposalRule, agents=agent_catalog, switch=skill_proposal_switch),
         providers.Singleton(
             RunAgentApprovalRule,
             agents=agent_catalog,

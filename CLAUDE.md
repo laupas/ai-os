@@ -169,6 +169,13 @@ files together. The console and every backup show it.
   `ConfigChangeApprovalRule` keeps to the fixed `ai-os-configurator` agent, whatever
   an agent was granted, and which ask an administrator before every save or delete.
   Never relax either half.
+- `propose_skill` is the one other way an agent reaches skills, and it writes
+  nothing: it stores a proposal (`skill-proposals`, `AgentAccess.NONE`, so no agent
+  can approve its own) and a detached approval for `administer`. Only
+  `SkillProposalApplier` writes, on that yes, as ai-os, and only if neither the skill
+  nor the agents changed since. Keep `ProposalScreen` in front of every proposal
+  (refuse, never strip), and the agent's name from its permit (`ToolContext.agent`),
+  never from the tool's input.
 - The audit trail (`<data>/audit.jsonl`, `AuditedDocumentStore`) records field names,
   and old and new values only where `AuditPolicy.show_values` is set. Never set that
   on a collection that can hold a secret (variables, tokens, remotes). Configuration

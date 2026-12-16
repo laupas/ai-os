@@ -19,6 +19,7 @@ from aios.config.memory_consolidation_config import MemoryConsolidationConfig
 from aios.config.owner_config import OwnerConfig
 from aios.config.rate_limit_config import RateLimitConfig
 from aios.config.shell_config import ShellConfig
+from aios.config.skill_proposals_config import SkillProposalsConfig
 from aios.config.store_config import StoreConfig
 from aios.config.store_updates_config import StoreUpdatesConfig
 from aios.config.triggers_config import TriggersConfig
@@ -51,6 +52,8 @@ class AppConfig(BaseModel):
     mail: MailConfig = MailConfig()
     """Mail people send to ai-os: unknown senders, the authentication asked for."""
     workflows: WorkflowsConfig = WorkflowsConfig()
+    skill_proposals: SkillProposalsConfig = SkillProposalsConfig()
+    """Skills agents propose after a task: how many may wait for an administrator."""
     files: FilesConfig = FilesConfig()
     web: WebConfig = WebConfig()
     store: StoreConfig = StoreConfig()
