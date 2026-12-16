@@ -419,6 +419,8 @@ export interface EmbeddedChat {
   guest_user: string | null;
   appearance: EmbedAppearanceSettings;
   allow_images: boolean;
+  /** Knowledge collections it answers from; empty: whatever its agent is granted. */
+  knowledge: string[];
   allow_voice: boolean;
   enabled: boolean;
 }
@@ -534,6 +536,68 @@ export interface RunnersData {
   users: { id: string; name: string; email: string | null }[];
   groups: AudienceGroup[];
   access_levels: HostAccess[];
+}
+
+/** Where a knowledge collection's documents come from. */
+export type KnowledgeSource =
+  | { type: "upload"; link_base: string | null }
+  | { type: "path"; path: string; include: string[]; link_base: string | null };
+
+export interface KnowledgeStatus {
+  state: "never" | "indexing" | "ready" | "failed";
+  documents: number;
+  chunks: number;
+  processed: number;
+  total: number;
+  last_run_at: string | null;
+  duration_seconds: number | null;
+  changed: number;
+  /** The embedding model it was indexed with; null: keyword search only. */
+  model: string | null;
+  error: string | null;
+  errors: { document: string; error: string }[];
+}
+
+/** A knowledge collection (`knowledge/<name>.yaml`) with its index's state. */
+export interface KnowledgeRow {
+  name: string;
+  title: string;
+  description: string;
+  enabled: boolean;
+  available_to: string[] | null;
+  agents: string[];
+  sources: KnowledgeSource[];
+  status: KnowledgeStatus;
+  indexing: boolean;
+  files: number;
+  /** Embedded chats that answer from it. */
+  embeds: string[];
+}
+
+export interface KnowledgeData {
+  collections: KnowledgeRow[];
+  agents: string[];
+  groups: AudienceGroup[];
+  extensions: string[];
+  max_file_mb: number;
+  embedding: { model: string; available: boolean };
+}
+
+export interface KnowledgeFile {
+  name: string;
+  size: number;
+  modified_at: string;
+}
+
+export interface KnowledgeHit {
+  document: string;
+  name: string;
+  link: string | null;
+  page: number | null;
+  section: string | null;
+  text: string;
+  by_keyword: boolean;
+  by_meaning: boolean;
 }
 
 export interface RunnerInvitation {

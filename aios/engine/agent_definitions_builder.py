@@ -1,13 +1,21 @@
 from claude_agent_sdk import AgentDefinition
 
 from aios.agents.agent_catalog import AgentCatalog
-from aios.agents.agent_grant_rule import DATA_TOOLS, DELEGATE_TOOLS, SWITCHED_TOOLS, TURN_TOOLS
+from aios.agents.agent_grant_rule import (
+    DATA_TOOLS,
+    DELEGATE_TOOLS,
+    KNOWLEDGE_TOOLS,
+    SWITCHED_TOOLS,
+    TURN_TOOLS,
+)
 from aios.agents.skill_proposal_switch import SkillProposalSwitch
 from aios.approvals.permission_settings import PermissionSettings
 from aios.connectors.connector_catalog import ConnectorCatalog
 from aios.connectors.connector_status_board import ConnectorStatusBoard
 from aios.entities.agents.agent import Agent
 from aios.entities.users.user import User
+from aios.knowledge.knowledge_access import KnowledgeAccess
+from aios.knowledge.knowledge_guidance import KnowledgeGuidance
 from aios.storage.collection_registry import CollectionRegistry
 from aios.users.audience import Audience
 
@@ -23,8 +31,9 @@ class AgentDefinitionsBuilder:
     Only the agents available to the turn's user are offered, and only with the
     connectors available to them. Agents on runners are not subagents: they are
     reached with `run_remote_agent`. Each one sees the data tools when its
-    `permissions` let it read any collection, and `propose_skill` when its
-    `propose_skills` setting is on.
+    `permissions` let it read any collection, `propose_skill` when its
+    `propose_skills` setting is on, and the knowledge search, with how to
+    cite, when a knowledge collection available to the user names it.
     """
 
     def __init__(
@@ -36,8 +45,10 @@ class AgentDefinitionsBuilder:
         permissions: PermissionSettings | None = None,
         registry: CollectionRegistry | None = None,
         proposals: SkillProposalSwitch | None = None,
+        knowledge: KnowledgeAccess | None = None,
     ) -> None:
         self._proposals = proposals or SkillProposalSwitch()
+        self._knowledge = knowledge
         self._agents = agents
         self._connectors = connectors
         self._board = board
@@ -48,12 +59,12 @@ class AgentDefinitionsBuilder:
     def delegates_for(self, user: User) -> list[Agent]:
         return [a for a in self._agents.delegates_for(user) if not a.remote]
 
-    def build(self, user: User) -> dict[str, AgentDefinition]:
+    def build(self, user: User, conversation_id: str | None = None) -> dict[str, AgentDefinition]:
         return {
             spec.name: AgentDefinition(
                 description=spec.description,
-                prompt=self._agents.prompt_of(spec, user),
-                tools=self._tools(spec, user),
+                prompt=self._prompt(spec, user, conversation_id),
+                tools=self._tools(spec, user, conversation_id),
                 skills=spec.skills or None,
                 model=spec.model,
             )
@@ -69,7 +80,21 @@ class AgentDefinitionsBuilder:
     def delegates_work(spec: Agent) -> bool:
         return any(t in spec.builtin_tools for t in DELEGATE_TOOLS)
 
-    def _tools(self, spec: Agent, user: User) -> list[str] | None:
+    def _prompt(self, spec: Agent, user: User, conversation_id: str | None) -> str:
+        prompt = self._agents.prompt_of(spec, user)
+        collections = self._collections(spec, user, conversation_id)
+        if not collections:
+            return prompt
+        return "\n".join([prompt, *KnowledgeGuidance.lines(collections)])
+
+    def _collections(self, spec: Agent, user: User, conversation_id: str | None) -> list:
+        if self._knowledge is None:
+            return []
+        return self._knowledge.for_agent(spec.id, user, conversation_id)
+
+    def _tools(
+        self, spec: Agent, user: User, conversation_id: str | None = None
+    ) -> list[str] | None:
         tools = [t for t in spec.builtin_tools if t not in DELEGATE_TOOLS]
         if spec.skills:
             tools.append("Skill")
@@ -88,6 +113,8 @@ class AgentDefinitionsBuilder:
             prefix = f"mcp__{ConnectorCatalog.BUILTIN}__"
             tools += [prefix + name for name in DATA_TOOLS if prefix + name not in tools]
         prefix = f"mcp__{ConnectorCatalog.BUILTIN}__"
+        if self._collections(spec, user, conversation_id):
+            tools += [prefix + name for name in KNOWLEDGE_TOOLS if prefix + name not in tools]
         tools += [prefix + name for name in TURN_TOOLS if prefix + name not in tools]
         if self._proposals.on(spec):
             tools += [prefix + name for name in SWITCHED_TOOLS if prefix + name not in tools]

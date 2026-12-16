@@ -17,6 +17,7 @@ import { ConnectPage } from "@/pages/connect-page";
 import { ConnectorSignInPage } from "@/pages/connector-sign-in-page";
 import { ConnectorsPage, useSignInResult } from "@/pages/connectors-page";
 import { HealthPage } from "@/pages/health-page";
+import { KnowledgePage } from "@/pages/knowledge-page";
 import { LoginScreen } from "@/pages/login-page";
 import { LogsPage } from "@/pages/logs-page";
 import { MemoriesPage } from "@/pages/memories-page";
@@ -81,6 +82,7 @@ export function App() {
     memories: <MemoriesPage />,
     agents: <AgentsPage name={arg} />,
     skills: <SkillsPage />,
+    knowledge: <KnowledgePage />,
     connectors: <ConnectorsPage />,
     store: <StorePage />,
     variables: <VariablesPage />,

@@ -5,6 +5,7 @@ from aios.renames.agent_references import AgentReferences
 from aios.renames.connector_state_references import ConnectorStateReferences
 from aios.renames.conversation_references import ConversationReferences
 from aios.renames.embed_references import EmbedReferences
+from aios.renames.knowledge_references import KnowledgeReferences
 from aios.renames.permission_references import PermissionReferences
 from aios.renames.rename_kind import RenameKind
 from aios.renames.rename_service import RenameService
@@ -36,6 +37,8 @@ class RenamesContainer(containers.DeclarativeContainer):
     installs = providers.Dependency()
     aios_yaml = providers.Dependency()
     state_root = providers.Dependency()
+    knowledge = providers.Dependency()
+    knowledge_data = providers.Dependency()
 
     service = providers.Singleton(
         RenameService,
@@ -48,6 +51,7 @@ class RenamesContainer(containers.DeclarativeContainer):
                 RenameKind.WEBHOOK: webhooks,
                 RenameKind.WORKFLOW: workflows,
                 RenameKind.TRIGGER: triggers,
+                RenameKind.KNOWLEDGE: knowledge,
             }
         ),
         parts=providers.List(
@@ -57,6 +61,7 @@ class RenamesContainer(containers.DeclarativeContainer):
             providers.Singleton(TriggerRunReferences, runs=trigger_runs),
             providers.Singleton(AgentReferences, agents=agents),
             providers.Singleton(EmbedReferences, embeds=embeds),
+            providers.Singleton(KnowledgeReferences, collections=knowledge, data=knowledge_data),
             providers.Singleton(ConversationReferences, conversations=conversations),
             providers.Singleton(
                 PermissionReferences, config=aios_yaml, editor=providers.Singleton(ConfigYamlEditor)

@@ -28,6 +28,8 @@ from aios.tools.data_get_tool import DataGetTool
 from aios.tools.data_list_collections_tool import DataListCollectionsTool
 from aios.tools.data_put_tool import DataPutTool
 from aios.tools.data_query_tool import DataQueryTool
+from aios.tools.knowledge_access_approval_rule import KnowledgeAccessApprovalRule
+from aios.tools.knowledge_search_tool import KnowledgeSearchTool
 from aios.tools.memory_stamp import MemoryStamp
 from aios.tools.message_footer import MessageFooter
 from aios.tools.message_recipients import MessageRecipients
@@ -95,6 +97,8 @@ class ToolsContainer(containers.DeclarativeContainer):
     skill_proposal_screen = providers.Dependency()
     skill_proposal_preview = providers.Dependency()
     skill_proposal_notifier = providers.Dependency()
+    knowledge_access = providers.Dependency()
+    knowledge_search = providers.Dependency()
 
     agent_catalog = providers.Singleton(AgentCatalog, agents=agents, audience=audience)
     guard = providers.Singleton(CollectionAccessGuard, registry=registry, permissions=permissions)
@@ -200,6 +204,9 @@ class ToolsContainer(containers.DeclarativeContainer):
             ids=ids,
         ),
     )
+    search_knowledge = providers.Singleton(
+        KnowledgeSearchTool, access=knowledge_access, search=knowledge_search
+    )
 
     server = providers.Singleton(
         AiosToolServer,
@@ -227,6 +234,7 @@ class ToolsContainer(containers.DeclarativeContainer):
             wait,
             nothing_to_report,
             propose_skill,
+            search_knowledge,
         ),
     )
 
@@ -243,6 +251,7 @@ class ToolsContainer(containers.DeclarativeContainer):
         providers.Singleton(RunWorkflowApprovalRule, workflows=workflows, audience=audience),
         providers.Singleton(QuietRunApprovalRule, conversations=conversations),
         providers.Singleton(SkillProposalRule, agents=agent_catalog, switch=skill_proposal_switch),
+        providers.Singleton(KnowledgeAccessApprovalRule, access=knowledge_access),
         providers.Singleton(
             RunAgentApprovalRule,
             agents=agent_catalog,

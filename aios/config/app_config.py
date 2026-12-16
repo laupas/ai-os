@@ -14,6 +14,7 @@ from aios.config.cleanup_config import CleanupConfig
 from aios.config.connector_override import ConnectorOverride
 from aios.config.files_config import FilesConfig
 from aios.config.icons_config import IconsConfig
+from aios.config.knowledge_config import KnowledgeConfig
 from aios.config.mail_config import MailConfig
 from aios.config.memory_consolidation_config import MemoryConsolidationConfig
 from aios.config.owner_config import OwnerConfig
@@ -61,6 +62,8 @@ class AppConfig(BaseModel):
     aios_updates: AiosUpdatesConfig = AiosUpdatesConfig()
     cleanup: CleanupConfig = CleanupConfig()
     memory_consolidation: MemoryConsolidationConfig = MemoryConsolidationConfig()
+    knowledge: KnowledgeConfig = KnowledgeConfig()
+    """Knowledge collections: when changed files are indexed, and the largest file."""
     api_docs: ApiDocsConfig = ApiDocsConfig()
     shell: ShellConfig = ShellConfig()
     rate_limits: RateLimitConfig = RateLimitConfig()

@@ -6,6 +6,7 @@ from aios.common.clock import Clock
 from aios.connectors.connector_catalog import ConnectorCatalog
 from aios.connectors.sign_in_links import SignInLinks
 from aios.engine.context_prompt_section import ContextPromptSection
+from aios.engine.knowledge_prompt_section import KnowledgePromptSection
 from aios.engine.memory_prompt_section import MemoryPromptSection
 from aios.engine.opening_prompt_section import OpeningPromptSection
 from aios.engine.turn_request import TurnRequest
@@ -26,7 +27,8 @@ class SystemPromptBuilder:
     the connectors this turn goes without because the user has not signed in to them,
     the language to write in (`UserLanguage`), where the conversation was started
     (`ContextPromptSection`), the message it began with if ai-os sent one on someone's
-    behalf (`OpeningPromptSection`), and what `MemoryPromptSection` takes from the
+    behalf (`OpeningPromptSection`), the knowledge collections it may search
+    (`KnowledgePromptSection`), and what `MemoryPromptSection` takes from the
     memories."""
 
     def __init__(
@@ -40,7 +42,9 @@ class SystemPromptBuilder:
         links: SignInLinks | None = None,
         opening: OpeningPromptSection | None = None,
         languages: UserLanguage | None = None,
+        knowledge: KnowledgePromptSection | None = None,
     ) -> None:
+        self._knowledge = knowledge
         self._languages = languages or UserLanguage(lambda: Language.EN)
         self._opening = opening or OpeningPromptSection()
         self._links = links or SignInLinks(None)
@@ -54,8 +58,9 @@ class SystemPromptBuilder:
     def build(self, request: TurnRequest) -> str:
         zone = ZoneInfo(self._timezone())
         now = self._clock.now().astimezone(zone)
+        main = self._agents.main(request.conversation.agent)
         lines = [
-            self._agents.prompt_of(self._agents.main(request.conversation.agent), request.user),
+            self._agents.prompt_of(main, request.user),
             "",
             "# This turn",
             f"- You are talking with {request.user.name} (user id {request.user.id}).",
@@ -76,6 +81,8 @@ class SystemPromptBuilder:
             lines += self._sign_in(request, unavailable)
         lines += self._context.lines(request.conversation)
         lines += self._opening.lines(request.conversation)
+        if self._knowledge is not None:
+            lines += self._knowledge.lines(main.id, request.user, request.conversation)
         # An anonymous visitor is one of many as the same guest user: what the others
         # told it is not theirs to read.
         context = request.conversation.context

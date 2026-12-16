@@ -29,6 +29,7 @@ EDITABLE = [
     "aios_updates",
     "cleanup",
     "memory_consolidation",
+    "knowledge",
     "ai_notice",
     "icons",
     "budgets",

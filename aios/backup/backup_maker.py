@@ -1,7 +1,7 @@
 import asyncio
 from importlib.metadata import version
 
-from aios.backup.backup_archive import LEFT_OUT, BackupArchive
+from aios.backup.backup_archive import LEFT_OUT, LEFT_OUT_FILES, BackupArchive
 from aios.backup.backup_cipher import BackupCipher
 from aios.backup.backup_header import BackupHeader
 from aios.common.clock import Clock
@@ -26,7 +26,7 @@ class BackupMaker:
             created_at=now,
             aios_version=version("aios"),
             key_fingerprint=self._cipher.fingerprint(),
-            left_out=list(LEFT_OUT),
+            left_out=[*LEFT_OUT, *LEFT_OUT_FILES],
         )
         sealed = await asyncio.to_thread(self._cipher.seal, header, archive)
         stamp = now.strftime("%Y-%m-%d-%H%M")

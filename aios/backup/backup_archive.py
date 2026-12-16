@@ -5,7 +5,9 @@ from pathlib import Path, PurePosixPath
 # Left out, relative to the data dir: what can be lost (logs), what must not travel
 # (signed-in browsers, decrypted files, an older ai-os's key file), the Claude
 # CLI's transcripts, sessions and own backups (large, and only for resuming a turn),
-# and downloaded transcription and image models (large, downloaded again).
+# downloaded transcription, image and embedding models (large, downloaded again),
+# and the knowledge collections' indexes (`LEFT_OUT_FILES`, made again from their
+# uploads and sources after a restore).
 LEFT_OUT = (
     "logs",
     "models",
@@ -16,6 +18,8 @@ LEFT_OUT = (
     "claude/sessions",
     "claude/backups",
 )
+# Left out by pattern, relative to the data dir (`*` stands for one folder name).
+LEFT_OUT_FILES = ("knowledge/*/index.sqlite", "knowledge/*/index.sqlite-journal")
 # Never worth keeping, wherever they are: half-written files and macOS litter.
 JUNK_PREFIXES = (".tmp-",)
 JUNK_NAMES = (".DS_Store",)
@@ -33,8 +37,9 @@ class _NoLinks(dict):
 
 
 class BackupArchive:
-    """The data dir as a gzip'd tar, without `LEFT_OUT`. Symbolic links are kept as
-    links, never followed, so nothing outside the data dir comes along."""
+    """The data dir as a gzip'd tar, without `LEFT_OUT` and `LEFT_OUT_FILES`.
+    Symbolic links are kept as links, never followed, so nothing outside the data
+    dir comes along."""
 
     def __init__(self, data_dir: Path) -> None:
         self._root = Path(data_dir)
@@ -54,6 +59,11 @@ class BackupArchive:
         """Whether a path, relative to the data dir, is something a backup holds: the
         same rule for making one and for checking one before a restore."""
         if any(inside == PurePosixPath(p) or PurePosixPath(p) in inside.parents for p in LEFT_OUT):
+            return False
+        if any(
+            len(inside.parts) == len(PurePosixPath(p).parts) and inside.match(p)
+            for p in LEFT_OUT_FILES
+        ):
             return False
         top = inside.parts[0] if inside.parts else ""
         if top in RESTORE_ENTRIES or top.startswith(RESTORE_PREFIXES):

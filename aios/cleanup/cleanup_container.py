@@ -5,6 +5,7 @@ from aios.cleanup.audit_cleanup import AuditCleanup
 from aios.cleanup.cleanup_job import CleanupJob
 from aios.cleanup.cleanup_state_file import CleanupStateFile
 from aios.cleanup.conversation_cleanup import ConversationCleanup
+from aios.cleanup.knowledge_cleanup import KnowledgeCleanup
 from aios.cleanup.message_cleanup import MessageCleanup
 from aios.cleanup.transcript_cleanup import TranscriptCleanup
 from aios.cleanup.trigger_run_cleanup import TriggerRunCleanup
@@ -32,6 +33,9 @@ class CleanupContainer(containers.DeclarativeContainer):
     state_file = providers.Dependency()  # the job's state
     config = providers.Dependency()  # a getter: `cleanup` in aios.yaml now
     timezone = providers.Dependency()  # a getter: `timezone` in aios.yaml now
+    knowledge = providers.Dependency()
+    knowledge_paths = providers.Dependency()
+    knowledge_remover = providers.Dependency()
 
     # In this order: whole conversations first, so their messages are not pruned one
     # by one; the audit trail last.
@@ -55,6 +59,12 @@ class CleanupContainer(containers.DeclarativeContainer):
         providers.Singleton(ApprovalCleanup, approvals=approvals),
         providers.Singleton(TranscriptCleanup, claude_dir=claude_dir),
         providers.Singleton(UsageCleanup, usage=usage_log),
+        providers.Singleton(
+            KnowledgeCleanup,
+            collections=knowledge,
+            paths=knowledge_paths,
+            remover=knowledge_remover,
+        ),
         providers.Singleton(AuditCleanup, log=append_log),
     )
     job = providers.Singleton(

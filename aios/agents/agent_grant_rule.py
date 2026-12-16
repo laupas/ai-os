@@ -11,6 +11,9 @@ REMOTE_DELEGATE_TOOL = "mcp__aios__run_remote_agent"
 DATA_TOOLS = ("data_list_collections", "data_query", "data_get", "data_put", "data_delete")
 """ai-os's data tools: never granted one by one. What an agent may do with them is
 its `permissions` on each collection (`DataAccessApprovalRule`)."""
+KNOWLEDGE_TOOLS = ("knowledge_search",)
+"""ai-os's knowledge search: never granted as a tool. Which collection an agent may
+search is the collection's own `agents` list (`KnowledgeAccessApprovalRule`)."""
 TURN_TOOLS = ("nothing_to_report",)
 """ai-os tools every agent has, never granted: they only act in the run that asks
 for them (a quiet trigger run) and are refused anywhere else."""
@@ -26,7 +29,8 @@ class AgentGrantRule(ApprovalRule):
     work to the agents on runners available to the user, and no other may. The data
     tools (`DATA_TOOLS`) go with every agent; its `permissions` decide what they
     reach. So do `TURN_TOOLS`, which do nothing outside the run that wants them, and
-    `SWITCHED_TOOLS`, which a setting of the agent allows or refuses.
+    `SWITCHED_TOOLS`, which a setting of the agent allows or refuses, and
+    `KNOWLEDGE_TOOLS`, whose collections name the agents they are granted to.
 
     It never allows anything itself: a granted call goes on to the rules after it,
     so approvals still apply.
@@ -59,7 +63,10 @@ class AgentGrantRule(ApprovalRule):
         if tool.startswith("mcp__"):
             server, _, name = tool[5:].partition("__")
             if server == ConnectorCatalog.BUILTIN and (
-                name in DATA_TOOLS or name in TURN_TOOLS or name in SWITCHED_TOOLS
+                name in DATA_TOOLS
+                or name in TURN_TOOLS
+                or name in SWITCHED_TOOLS
+                or name in KNOWLEDGE_TOOLS
             ):
                 return None
             if not self._connectors.is_enabled(server):

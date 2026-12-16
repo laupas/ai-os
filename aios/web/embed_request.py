@@ -22,5 +22,6 @@ class EmbedRequest(BaseModel):
     appearance: EmbedAppearance = EmbedAppearance()
     guest_user: str | None = None
     allow_images: bool = False
+    knowledge: list[str] = []
     allow_voice: bool = False
     enabled: bool = True

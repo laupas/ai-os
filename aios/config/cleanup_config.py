@@ -36,6 +36,10 @@ class CleanupConfig(BaseModel):
     usage: int | None = Field(None, ge=1)
     """Days after which usage statistics are deleted; whole months only, so a month
     goes once all of it is older."""
+    knowledge: int | None = Field(None, ge=1)
+    """Days after which the data (index, uploads) of a knowledge collection that no
+    longer exists is deleted. Deleting one in the console deletes its data at once;
+    this catches one deleted in the configuration repository itself."""
     audit: int | None = Field(None, ge=1)
     """Days after which entries of the audit trail are deleted. Each cleanup that
     deletes something is itself recorded there."""

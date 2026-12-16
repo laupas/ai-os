@@ -345,14 +345,37 @@ files together. The console and every backup show it.
   credentials.
 - The page's metadata goes through `EmbedContextReader` (declared fields, schema,
   size) and reaches the agent as data (`ContextPromptSection`).
-- The orchestrator and the configurator are never an embed's agent, and `embeds`
-  stays `AgentAccess.NONE`.
+- The orchestrator and the configurator are never an embed's agent (refused on save,
+  whatever the console offers), and `embeds` stays `AgentAccess.NONE`.
 - An anonymous embed's visitors are its `guest_user` (`GUEST_MODE` sessions, account
   `embed:<id>` from `GuestAccounts`), who may hold no right but chat and voice
   (`EmbedAccess.guest_problem`, checked on save and every request). A visitor sees
   only conversations whose `context.visitor` is their session, such turns get no
   memories, and `VisitorApprovalPolicy` refuses whatever would be asked (and
   `ask_human`). Keep all four.
+
+### Knowledge collections (`aios/knowledge/`)
+
+- Which agent may search which collection for whom is decided in code, in one place
+  (`KnowledgeAccess`): the collection's own `agents` and `available_to` (none:
+  administrators only), and in an embedded chat bound to collections only those.
+  Keep all three checks: what a subagent sees and is told (`AgentDefinitionsBuilder`,
+  `KnowledgePromptSection`), per call (`KnowledgeAccessApprovalRule`, which allows
+  and never asks, so visitors work), and the tool's own check of the user and the
+  embed (`KnowledgeSearchTool.run`, since a tool cannot tell its agent).
+  `knowledge_search` is never granted as a tool (`KNOWLEDGE_TOOLS`).
+- `knowledge` is `AgentAccess.NONE` and not configurable: an agent that could write
+  a collection could grant itself documents.
+- Passages reach the agent only through `DataFence`, under a label built by
+  `CitationLabel`, which strips what could close or leave the label (line breaks,
+  backticks, brackets, quotes): file and folder names are attacker-chosen too.
+- A path source is refused like a file root (`FileRootGuard`: never the data dir,
+  ai-os's code or a system folder) on save and on every run, and symbolic links in
+  it are not followed. An upload is checked by its bytes as well as its name, under
+  a plain file name only (`KnowledgeFiles`).
+- The index is derived data: it stays out of backups (`LEFT_OUT_FILES`) and is made
+  again; the uploads are backed up. An external embedding service is used only when
+  an administrator chose it: an OpenAI key in place never switches the provider.
 
 ### Received mail (`aios/channels/mail/`)
 

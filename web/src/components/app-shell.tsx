@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
+  BookOpen,
   Activity,
   BarChart3,
   Bot,
@@ -72,6 +73,7 @@ export const NAV: NavEntry[] = [
   { id: "skills", label: "navSkills", icon: Sparkles, group: "Build", needs: "manage_skills" },
   // Everyone who may chat signs in to per-user connectors here; the rest is for manage_connectors.
   { id: "connectors", label: "navConnectors", icon: Plug, group: "Build", needs: "chat" },
+  { id: "knowledge", label: "navKnowledge", icon: BookOpen, group: "Build", needs: "administer" },
   { id: "triggers", label: "navTriggers", icon: CalendarClock, group: "Build", needs: "manage_triggers" },
   { id: "store", label: "navStore", icon: Store, group: "Build", needs: "administer" },
   { id: "variables", label: "navVariables", icon: KeyRound, group: "Operate", needs: "manage_variables" },

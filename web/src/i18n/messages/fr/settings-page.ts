@@ -31,6 +31,7 @@ export default {
   channels: "Canaux",
   voice: "Voix",
   images: "Images",
+  knowledge: "Connaissances",
   files: "Fichiers",
   backup: "Sauvegarde",
   cleanup: "Nettoyage des données",

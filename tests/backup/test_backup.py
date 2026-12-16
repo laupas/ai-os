@@ -4,7 +4,7 @@ import tarfile
 
 import pytest
 
-from aios.backup.backup_archive import LEFT_OUT, BackupArchive
+from aios.backup.backup_archive import LEFT_OUT, LEFT_OUT_FILES, BackupArchive
 from aios.backup.backup_cipher import BackupCipher
 from aios.backup.backup_maker import BackupMaker
 from aios.backup.backup_unreadable import BackupUnreadable
@@ -50,7 +50,10 @@ async def test_a_backup_holds_the_data_dir_without_what_must_not_travel(tmp_path
     assert name.startswith("aios-backup-") and name.endswith(".aiosbackup")
     assert box.fingerprint().replace(" ", "") in name
     header = BackupCipher.header(blob)
-    assert header.key_fingerprint == box.fingerprint() and header.left_out == list(LEFT_OUT)
+    assert header.key_fingerprint == box.fingerprint() and header.left_out == [
+        *LEFT_OUT,
+        *LEFT_OUT_FILES,
+    ]
     assert b"Alice Example" not in blob  # sealed
 
     members = _names(cipher.open(blob))
@@ -104,3 +107,18 @@ def test_a_hard_linked_file_is_kept_whole_under_each_name(tmp_path) -> None:
         assert set(files) == {"data/claude/a.json", "data/claude/b.json"}
         assert all(m.isfile() for m in files.values())
         assert tar.extractfile(files["data/claude/b.json"]).read() == b"same"  # type: ignore[union-attr]
+
+
+def test_a_knowledge_index_is_left_out_and_its_uploads_come_along(tmp_path) -> None:
+    data = tmp_path / "data"
+    files = data / "knowledge" / "sops" / "files"
+    files.mkdir(parents=True)
+    (files / "SOP.pdf").write_bytes(b"%PDF-1.4")
+    (files / "index.sqlite").write_bytes(b"an upload that happens to be called so")
+    (data / "knowledge" / "sops" / "index.sqlite").write_bytes(b"SQLite format 3")
+    (data / "knowledge" / "sops" / "status.json").write_text("{}")
+    members = set(_names(BackupArchive(data).build()))
+    assert "data/knowledge/sops/files/SOP.pdf" in members
+    assert "data/knowledge/sops/status.json" in members
+    assert "data/knowledge/sops/files/index.sqlite" in members
+    assert "data/knowledge/sops/index.sqlite" not in members

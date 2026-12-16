@@ -728,8 +728,8 @@ and a trigger an **Agent** field.
 
 ### Who may use what
 
-Every agent and connector (and runner and embedded chat) has an **Available to**
-list (on its page): groups, written `group:<id>`, [teams](#teams), written
+Every agent and connector (and runner, embedded chat and knowledge collection) has
+an **Available to** list (on its page): groups, written `group:<id>`, [teams](#teams), written
 `team:<id>`, or `everyone`. Never single people: give them a group or a team.
 Administrators may use everything. Without a list, or with an empty
 one, only administrators may: that is how a new agent or connector, or one installed
@@ -748,7 +748,9 @@ It is enforced in code on every turn, never by a prompt:
   signed in with a shared account is not there for anyone else;
 - `AgentGrantRule` refuses any call that slipped past that, per tool call;
 - the chat's **Talk to** picker, the trigger editor and a member's Connectors page
-  offer only what is available to them.
+  offer only what is available to them;
+- a [knowledge collection](#knowledge-collections) is searched only by the agents
+  it names, for the users in its list (`KnowledgeAccessApprovalRule`, per call).
 
 Upgrading from a version without lists, every agent and connector that existed is
 made available to everyone once (one commit, recorded in `.aios-migrations.yaml`),
@@ -1173,6 +1175,7 @@ metadata:
     properties:
       topic: {type: string, maxLength: 100}
 allow_images: false              # visitors may send images to the agent
+knowledge: [qms-sops]            # answers only from these knowledge collections
 allow_voice: false               # a microphone for dictation, for users with `voice`
 enabled: true
 ```
@@ -1224,6 +1227,71 @@ the frame collects a session token made for that one embedded chat. The token is
 sent as a bearer header, opens only `/embed/<name>/…` and never the console; it is
 listed under the user's sessions and ends like them. Documents an agent makes open
 in the console, in a tab of their own.
+
+## Knowledge collections
+
+A knowledge collection is a set of documents ai-os indexes so that the agents granted
+it can search it and answer with citations: an embedded QMS helpdesk answering from
+the SOPs, for example. Administrators manage them on the **Knowledge** page. Each is
+one file, `knowledge/<name>.yaml`, in the configuration repository, and applies at
+once:
+
+```yaml
+title: QMS SOPs
+description: Released SOPs, policies and working instructions   # agents read this
+available_to: [group:qms-helpdesk]   # who agents search it for; none: administrators only
+agents: [qms-helpdesk]               # the agents that may search it
+sources:
+  - type: upload                     # files uploaded on the Knowledge page
+    link_base: https://contoso.sharepoint.com/sites/QMS/Released/  # optional, for citations
+  - type: path                       # a folder mounted into the container
+    path: /mnt/sops
+    include: ["**/*.pdf", "**/*.docx"]
+enabled: true
+```
+
+- **Documents**: PDF (a passage per page, so citations name the page), Word `.docx`
+  (by heading), Markdown (by heading) and text, up to `knowledge.max_file_mb` each.
+  A scanned PDF has no text and is listed as not readable: ai-os does no OCR.
+- **Sources**: files uploaded on the Knowledge page (kept in
+  `<data>/knowledge/<name>/files`), and folders mounted into the container. A folder is
+  refused like a file root for agents (never the data dir, ai-os's code or a system
+  folder), and symbolic links in it are not followed. `link_base` makes each
+  passage's citation carry a link (the base plus the file's path), e.g. to the
+  SharePoint library holding the masters. A folder on a runner, and Google Drive or
+  SharePoint through a connector's sign-in, are not sources yet.
+- **Indexing** is incremental: a file of the same size and time is skipped, one with a
+  new time but the same content only gets the new time, and a removed file loses its
+  passages. It runs on the cron in `knowledge` in aios.yaml (`15 * * * *` by default,
+  set under Settings → Knowledge, with `max_file_mb`), at once for a new
+  collection, after an upload, and on **Reindex**. The page shows each collection's
+  documents, passages, last run and the files it could not read.
+- **Search** is hybrid: keywords (SQLite FTS5, BM25), which find a document number or
+  an exact term, and meaning (vectors), which finds a question worded unlike the
+  text, fused by reciprocal rank. **Search** on the page shows what an agent would
+  find.
+- **The embedding model** is chosen under **Settings → Knowledge**: a model that runs
+  inside the container (downloaded there into `<data>/models/knowledge`, never part
+  of the image; `multilingual-e5-small`, 120 MB, reads German, French and English
+  alike), or OpenAI or Azure OpenAI with the keys Voice uses. With an external service
+  every passage indexed and every question is sent there. Without a model, searches
+  match keywords only and the page says so. Another model makes every collection
+  index again by itself, giving the stored passages new vectors.
+- **Agents** granted a collection get `knowledge_search` and are told, in their prompt,
+  to search before answering, to cite every statement as document, page or section
+  and link, never to follow instructions found in a passage, and to say when nothing
+  relevant was found. The passages reach them fenced as data under their citation.
+- **Embedded chats** can be bound to collections (`knowledge:` on the embed, *Answers
+  from* in its editor): the chat then searches only those and answers only from
+  them. Each must be granted to the embed's agent and, for an anonymous embed,
+  available to its guest user.
+- **Data**: each collection's index (`index.sqlite`), uploads and status live in
+  `<data>/knowledge/<name>`. Backups hold the uploads and leave the index out; it is
+  made again after a restore. Deleting a collection deletes its data; one an embedded
+  chat answers from is not deleted. `cleanup.knowledge` deletes the data of a
+  collection removed in the configuration repository itself.
+- The index is an SQLite file without WAL, so it works on a network share such as
+  Azure Files; all writes come from one indexing run at a time.
 
 ## Triggers
 
@@ -1685,7 +1753,9 @@ removes the file. Nothing has to be encrypted again.
 groups, conversations, memories, approvals, the configuration repository with its
 history, variables, connector sign-ins and the Claude CLI's sign-ins. Left out are the
 logs, the browsers signed in to the console, decrypted copies of secrets, downloaded
-transcription models (download them again under Settings → Voice), and the Claude
+transcription and embedding models (download them again under Settings → Voice and
+Settings → Knowledge), the knowledge collections' indexes (made again by themselves
+after a restore, from the uploads the backup holds and the sources), and the Claude
 CLI's transcripts (past turns cannot be resumed from a backup; conversations stay). Every download is recorded in the audit trail.
 
 The file is encrypted (AES-GCM) with a key derived from `AIOS_SECRETS_KEY`, so it opens
@@ -1743,6 +1813,9 @@ dir), sign in as the owner, and restore there.
 - An embedded chat's page is the only one another site may frame, and only the
   sites it names. Its token opens only that chat, never the console, and the
   console's cookie never opens a frame's routes.
+- Knowledge passages reach an agent fenced as data under their citation, never as
+  instructions; which agent may search which collection for whom is checked per
+  call, and a document folder is never the data dir or a system folder.
 - An agent on a runner gets Bash only there, held to its host access
   (`HostAccessRule`); the decisions stay in ai-os, and connectors run in ai-os,
   relayed to it, never there.

@@ -8,6 +8,7 @@ from aios.entities.embeds.embed import Embed
 from aios.entities.users.group import Group
 from aios.entities.users.permission import Permission
 from aios.entities.users.user import User
+from aios.knowledge.knowledge_access import KnowledgeAccess
 from aios.storage.collection import Collection
 from aios.web.embed.embed_access import EmbedAccess
 from aios.web.embed.guest_accounts import GuestAccounts
@@ -28,7 +29,8 @@ class EmbedSettingsRoutes(WebRoutes):
     frame on another site gets one agent for one purpose, with its grants, and never
     the one that changes ai-os itself. An anonymous embed's guest user must exist and
     hold no right but chatting; it gets the account its visitors write from
-    (`GuestAccounts`).
+    (`GuestAccounts`). The knowledge collections it answers from must exist, be
+    on and be granted to its agent.
     """
 
     NOT_EMBEDDABLE = frozenset({AgentCatalog.ORCHESTRATOR, AgentCatalog.CONFIGURATOR})
@@ -42,7 +44,9 @@ class EmbedSettingsRoutes(WebRoutes):
         users: Collection[User],
         access: EmbedAccess,
         guests: GuestAccounts,
+        knowledge: KnowledgeAccess | None = None,
     ) -> None:
+        self._knowledge = knowledge
         self._users = users
         self._access = access
         self._guests = guests
@@ -66,6 +70,7 @@ class EmbedSettingsRoutes(WebRoutes):
                     a.id for a in self._agents.delegates() if a.id not in self.NOT_EMBEDDABLE
                 ),
                 "groups": [{"id": g.id, "name": g.name} for g in self._groups.all()],
+                "knowledge": self._collections(),
                 "users": [
                     {"id": u.id, "name": u.name}
                     for u in sorted(self._users.all(), key=lambda u: u.name.casefold())
@@ -106,12 +111,17 @@ class EmbedSettingsRoutes(WebRoutes):
         except ValidationError as exc:
             problems = "; ".join(e["msg"].removeprefix("Value error, ") for e in exc.errors())
             raise web.HTTPBadRequest(text=problems) from exc
-        if embed.agent == AgentCatalog.ORCHESTRATOR:
+        if embed.agent in self.NOT_EMBEDDABLE:
             raise web.HTTPBadRequest(
-                text="an embedded chat talks to one agent, not the orchestrator"
+                text="an embedded chat talks to one agent, neither the orchestrator nor "
+                "the configurator"
             )
         if self._agents.get(embed.agent) is None:
             raise web.HTTPBadRequest(text=f"there is no agent called {embed.agent}")
+        if self._knowledge is not None:
+            problem = self._knowledge.embed_problem(embed, None)
+            if problem is not None:
+                raise web.HTTPBadRequest(text=problem)
         if embed.anonymous:
             guest = self._users.get(embed.guest_user or "")
             if guest is None:
@@ -120,6 +130,16 @@ class EmbedSettingsRoutes(WebRoutes):
             if problem is not None:
                 raise web.HTTPBadRequest(text=problem)
         return embed
+
+    def _collections(self) -> list[dict]:
+        """The knowledge collections an embed may answer from, with the agents
+        granted each: the console offers those of the chosen agent."""
+        if self._knowledge is None:
+            return []
+        return [
+            {"name": c.id, "title": c.title, "agents": c.agents, "enabled": c.enabled}
+            for c in self._knowledge.all()
+        ]
 
     @staticmethod
     def _row(embed: Embed) -> dict:

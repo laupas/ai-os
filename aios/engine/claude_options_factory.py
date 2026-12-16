@@ -144,7 +144,7 @@ class ClaudeOptionsFactory:
                 tools = [t for t in tools if t not in DELEGATE_TOOLS]
             if host.scope.shell:
                 tools += list(HOST_TOOLS)
-        agents = self._definitions.build(user) if delegating else {}
+        agents = self._definitions.build(user, request.conversation.id) if delegating else {}
         tracker = AgentTracker(main.name, offered=agents)
         # Only an agent that hands work on sees run_remote_agent; the grant rule
         # refuses it to the others anyway, and offered, it misleads them. The same

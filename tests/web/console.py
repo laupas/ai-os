@@ -99,6 +99,12 @@ from aios.imaging.image_settings import ImageSettings
 from aios.imaging.local_image_generator import LocalImageGenerator
 from aios.imaging.local_image_models import LocalImageModels
 from aios.imaging.selected_image_generator import SelectedImageGenerator
+from aios.knowledge.azure_openai_embedder import AzureOpenAiEmbedder
+from aios.knowledge.embedding_models import EmbeddingModels
+from aios.knowledge.knowledge_settings import KnowledgeSettings
+from aios.knowledge.local_embedder import LocalEmbedder
+from aios.knowledge.openai_embedder import OpenAiEmbedder
+from aios.knowledge.selected_embedder import SelectedEmbedder
 from aios.logs.log_reader import LogReader
 from aios.messaging.sender_directory import SenderDirectory
 from aios.messaging.signal.signal_channel_type import SignalChannelType
@@ -197,6 +203,8 @@ from aios.web.routes.emoji_preview_routes import EmojiPreviewRoutes
 from aios.web.routes.files_settings_routes import FilesSettingsRoutes
 from aios.web.routes.history_routes import HistoryRoutes
 from aios.web.routes.image_settings_routes import ImageSettingsRoutes
+from aios.web.routes.knowledge_routes import KnowledgeRoutes
+from aios.web.routes.knowledge_settings_routes import KnowledgeSettingsRoutes
 from aios.web.routes.language_routes import LanguageRoutes
 from aios.web.routes.log_routes import LogRoutes
 from aios.web.routes.login_routes import LoginRoutes
@@ -251,6 +259,7 @@ from tests.fakes.fake_whisper_engine import FakeWhisperEngine, fake_fetch
 from tests.fakes.mail_world import mail_channel_type
 from tests.fakes.recording_store_update_notifier import RecordingStoreUpdateNotifier
 from tests.fakes.world import World
+from tests.knowledge.knowledge_world import KnowledgeWorld
 from tests.web.fake_claude_sign_in_check import FakeClaudeSignInCheck
 
 EXAMPLES = Path(__file__).parents[2] / "examples" / "code-connectors"
@@ -690,9 +699,15 @@ class Console:
         self.embeds: Collection[Embed] = Collection(
             CollectionDefinition(name="embeds", entity=Embed), w.store
         )
-        self.embed_access = EmbedAccess(
-            self.embeds, aw.agents, self.audience, w.authorizer, w.users
+        self.knowledge = KnowledgeWorld(
+            self.tmp_path, w.store, w.conversations, self.audience, w.clock, embeds=self.embeds
         )
+        self.embed_access = EmbedAccess(
+            self.embeds, aw.agents, self.audience, w.authorizer, w.users, self.knowledge.access
+        )
+        knowledge_settings = KnowledgeSettings(self.variable_resolver)
+        knowledge_models = EmbeddingModels(self.tmp_path / "data" / "models" / "knowledge")
+        knowledge_local = LocalEmbedder(knowledge_settings, knowledge_models)
         identity = self.identities.create(WebConfig(auth=self.auth)) if login else HeaderIdentity()
         server = WebServer(
             WebAuth(
@@ -776,6 +791,34 @@ class Console:
                     w.users,
                     self.embed_access,
                     GuestAccounts(w.users),
+                    self.knowledge.access,
+                ),
+                KnowledgeRoutes(
+                    self.knowledge.collections,
+                    aw.agents,
+                    w.groups,
+                    self.embeds,
+                    self.knowledge.files,
+                    self.knowledge.status,
+                    self.knowledge.job,
+                    self.knowledge.search,
+                    self.knowledge.path_reader,
+                    self.knowledge.extractors,
+                    self.knowledge.embedder,
+                    lambda: self.knowledge.max_bytes,
+                ),
+                KnowledgeSettingsRoutes(
+                    self.variables,
+                    self.variable_resolver,
+                    knowledge_settings,
+                    SelectedEmbedder(
+                        knowledge_settings,
+                        knowledge_local,
+                        OpenAiEmbedder(knowledge_settings),
+                        AzureOpenAiEmbedder(knowledge_settings),
+                    ),
+                    knowledge_models,
+                    knowledge_local,
                 ),
                 AgentRoutes(
                     aw.agents,

@@ -74,6 +74,8 @@ from aios.web.routes.health_routes import HealthRoutes
 from aios.web.routes.held_mail_routes import HeldMailRoutes
 from aios.web.routes.history_routes import HistoryRoutes
 from aios.web.routes.image_settings_routes import ImageSettingsRoutes
+from aios.web.routes.knowledge_routes import KnowledgeRoutes
+from aios.web.routes.knowledge_settings_routes import KnowledgeSettingsRoutes
 from aios.web.routes.language_routes import LanguageRoutes
 from aios.web.routes.load_routes import LoadRoutes
 from aios.web.routes.log_routes import LogRoutes
@@ -238,6 +240,8 @@ class WebContainer(containers.DeclarativeContainer):
     load_board = providers.Dependency(default=None)
     runner_join = providers.Dependency()
     runner_dist = providers.Dependency()
+    knowledge = providers.DependenciesContainer()  # KnowledgeContainer
+    knowledge_collections = providers.Dependency()
 
     # The console's own login (`web.auth.mode` pick, password, code or sso). A new way of
     # signing in is a `WebLogin` plus an entry in `logins`.
@@ -306,6 +310,7 @@ class WebContainer(containers.DeclarativeContainer):
         audience=audience,
         authorizer=authorizer,
         users=users,
+        knowledge=knowledge.access,
     )
     embed_auth = providers.Singleton(
         lambda login, sessions, users, access, authorizer: (
@@ -370,6 +375,8 @@ class WebContainer(containers.DeclarativeContainer):
         installs=store_installs,
         aios_yaml=aios_yaml,
         state_root=providers.Callable(lambda d: Path(d) / "connector-state", data_dir),
+        knowledge=knowledge_collections,
+        knowledge_data=knowledge.remover,
     )
     audit = providers.Singleton(AuditMiddleware, trail=audit_trail)
     audit_feed = providers.Singleton(
@@ -530,6 +537,7 @@ class WebContainer(containers.DeclarativeContainer):
             users=users,
             access=embed_access,
             guests=providers.Singleton(GuestAccounts, users=users),
+            knowledge=knowledge.access,
         ),
         providers.Singleton(
             ArtifactRoutes,
@@ -749,6 +757,30 @@ class WebContainer(containers.DeclarativeContainer):
             resolver=variable_resolver,
             running_auth=providers.Callable(lambda agent: lambda: agent().auth, agent_config),
             sign_in_check=claude_sign_in_check,
+        ),
+        providers.Singleton(
+            KnowledgeRoutes,
+            collections=knowledge_collections,
+            agents=agents,
+            groups=groups,
+            embeds=embeds,
+            files=knowledge.files,
+            status=knowledge.status,
+            job=knowledge.job,
+            search=knowledge.search,
+            paths=knowledge.path_reader,
+            extractors=knowledge.extractors,
+            embedder=knowledge.embedder,
+            max_bytes=knowledge.max_bytes,
+        ),
+        providers.Singleton(
+            KnowledgeSettingsRoutes,
+            variables=variable_catalog,
+            resolver=variable_resolver,
+            settings=knowledge.settings,
+            embedder=knowledge.embedder,
+            models=knowledge.models,
+            local=knowledge.local,
         ),
         providers.Singleton(
             RunnerRoutes,

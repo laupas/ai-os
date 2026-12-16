@@ -37,6 +37,7 @@ export const NAMESPACES = [
   "health-page",
   "history-button",
   "installed-version",
+  "knowledge-page",
   "list-view",
   "login-page",
   "logs-page",

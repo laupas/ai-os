@@ -38,6 +38,7 @@ from aios.conversations.gateway_container import GatewayContainer
 from aios.conversations.thread_opener import ThreadOpener
 from aios.engine.engine_container import EngineContainer
 from aios.imaging.imaging_container import ImagingContainer
+from aios.knowledge.knowledge_container import KnowledgeContainer
 from aios.logs.log_reader import LogReader
 from aios.runners.remote_agents_binding import RemoteAgentsBinding
 from aios.runners.runner_delegation import RunnerDelegation
@@ -130,6 +131,24 @@ class ApplicationContainer(containers.DeclarativeContainer):
         ImagingContainer,
         resolver=variables.resolver,
         data_dir=config.settings.provided.data_dir,
+    )
+    knowledge = providers.Container(
+        KnowledgeContainer,
+        collections=storage.knowledge,
+        embeds=storage.embeds,
+        conversations=storage.conversations,
+        audience=users.audience,
+        resolver=variables.resolver,
+        data_dir=config.settings.provided.data_dir,
+        # Never a source: ai-os's own data and code, the decrypted variables and
+        # the Claude CLI's sign-ins, as for the file tools.
+        protected_dirs=providers.Callable(
+            lambda s: [s.data_dir, s.repo_dir, s.variable_files_dir(), Path.home() / ".claude"],
+            config.settings,
+        ),
+        clock=common.clock,
+        config=providers.Callable(lambda live: lambda: live.current().knowledge, config.live),
+        timezone=config.timezone,
     )
     channels = providers.Container(
         ChannelsContainer,
@@ -257,6 +276,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         skill_proposal_screen=skill_proposals.screen,
         skill_proposal_preview=skill_proposals.preview,
         skill_proposal_notifier=skill_proposals.notifier,
+        knowledge_access=knowledge.access,
+        knowledge_search=knowledge.search,
     )
     connectors = providers.Container(
         ConnectorsContainer,
@@ -344,6 +365,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         relay=connectors.relay,
         permissions=approvals.permissions,
         registry=storage.registry,
+        knowledge=knowledge.access,
         sign_in_links=providers.Singleton(
             SignInLinks, public_url=app_config.provided.web.public_url
         ),
@@ -492,6 +514,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         storage.embeds,
         storage.workflows,
         storage.runners,
+        storage.knowledge,
     )
     config_repo = providers.Container(
         ConfigRepoContainer,
@@ -560,6 +583,9 @@ class ApplicationContainer(containers.DeclarativeContainer):
         state_file=config.settings.provided.cleanup_file.call(),
         config=providers.Callable(lambda live: lambda: live.current().cleanup, config.live),
         timezone=config.timezone,
+        knowledge=storage.knowledge,
+        knowledge_paths=knowledge.paths,
+        knowledge_remover=knowledge.remover,
     )
     consolidation = providers.Container(
         ConsolidationContainer,
@@ -708,6 +734,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         admission=admission.admission,
         load_board=admission.load_board,
         runner_dist=providers.Callable(lambda s: s.repo_dir / "runner-dist", config.settings),
+        knowledge=knowledge,
+        knowledge_collections=storage.knowledge,
     )
 
     # aios.yaml applied while ai-os runs. In the configuration repository only a
@@ -740,6 +768,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         updates.watch,
         cleanup.job,
         consolidation.job,
+        knowledge.job,
     )
     notice = providers.Singleton(
         StartupNotice,
