@@ -83,5 +83,4 @@ export const triggersPageMessages = defineMessages("triggers-page", {
   quiet: "Only report when something needs attention",
   quietHint: "The prompt becomes a checklist. When nothing needs attention the agent says so with nothing_to_report: no message, no conversation, only the run in Last runs. Otherwise the run reaches the user like any other. A failure always does.",
   checklist: "Checklist",
-  checklistHint: "Markdown. What to check, and what counts as needing attention.",
 });

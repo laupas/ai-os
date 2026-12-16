@@ -83,5 +83,4 @@ export default {
   quiet: "Zgłaszaj tylko, gdy coś wymaga uwagi",
   quietHint: "Prompt staje się listą kontrolną. Gdy nic nie wymaga uwagi, agent mówi to przez nothing_to_report: bez wiadomości, bez rozmowy, tylko uruchomienie w Ostatnich uruchomieniach. W przeciwnym razie uruchomienie dociera do użytkownika jak każde inne. Błąd zawsze.",
   checklist: "Lista kontrolna",
-  checklistHint: "Markdown. Co sprawdzić i co wymaga uwagi.",
 } satisfies Translation<typeof triggersPageMessages>;

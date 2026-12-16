@@ -83,5 +83,4 @@ export default {
   quiet: "Segnala solo se qualcosa richiede attenzione",
   quietHint: "Il prompt diventa una checklist. Se nulla richiede attenzione l'agente lo dice con nothing_to_report: nessun messaggio, nessuna conversazione, solo l'esecuzione in Ultime esecuzioni. Altrimenti l'esecuzione raggiunge l'utente come ogni altra. Un errore sempre.",
   checklist: "Checklist",
-  checklistHint: "Markdown. Cosa controllare e cosa richiede attenzione.",
 } satisfies Translation<typeof triggersPageMessages>;

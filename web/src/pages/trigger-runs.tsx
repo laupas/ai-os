@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ErrorBox, Loading } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { api, type Trigger, type TriggerRun } from "@/lib/api";
 import { href } from "@/lib/router";
 import { when } from "@/lib/utils";
@@ -62,6 +63,33 @@ export function TriggerRunList({ trigger }: { trigger: Trigger }) {
         </div>
       ))}
     </Card>
+  );
+}
+
+/** A trigger's last runs in a panel of their own, opened from the trigger's row. */
+export function TriggerRunsSheet({ trigger, onClose }: { trigger: Trigger | null; onClose: () => void }) {
+  const t = useT(triggersPageMessages);
+  return (
+    <Sheet open={trigger !== null} onOpenChange={(open) => !open && onClose()}>
+      <SheetContent side="right" className="gap-0 p-0">
+        {trigger ? (
+          <>
+            <SheetHeader className="border-b">
+              <SheetTitle>{trigger.name}</SheetTitle>
+              <SheetDescription>{t("lastRuns")}</SheetDescription>
+            </SheetHeader>
+            <div className="flex-1 space-y-3 overflow-y-auto p-4">
+              {trigger.workflow ? null : (
+                <a className="text-sm underline-offset-2 hover:underline" href={`${href("chat")}?trigger=${encodeURIComponent(trigger.name)}`}>
+                  {t("itsConversations")}
+                </a>
+              )}
+              <TriggerRunList trigger={trigger} />
+            </div>
+          </>
+        ) : null}
+      </SheetContent>
+    </Sheet>
   );
 }
 

@@ -1142,10 +1142,10 @@ and what the agent's turn used (tokens and cost, as on the Usage page).
 - **failed**: an error, a timeout, a user who is gone or cannot be reached. The
   record says why, and links to the conversation where the agent said so, if any.
 
-The trigger's editor lists its last runs. A conversation a trigger's run opened
+**Last runs** on a trigger's row lists its runs. A conversation a trigger's run opened
 carries the trigger's name: the Conversations list filters by **started** (by a
-trigger, in a chat) and by **trigger**, and **Its conversations** in the trigger's
-editor opens that filter. A rename takes the runs and the conversations along. The
+trigger, in a chat) and by **trigger**, and **Its conversations** under Last runs
+opens that filter. A rename takes the runs and the conversations along. The
 records are deleted by `cleanup.trigger_runs`, if it is set, never with the trigger.
 
 ### Only reporting when something needs attention

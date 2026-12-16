@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BellOff, Bot, CalendarClock, Copy, CopyPlus, KeyRound, Pencil, Play, Plus, Trash2, UsersRound, Workflow, X, Zap } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
+import { Activity, BellOff, Bot, CalendarClock, Copy, CopyPlus, KeyRound, Pencil, Play, Plus, Trash2, UsersRound, Workflow, X, Zap } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { InstalledVersion } from "@/components/installed-version";
 import { byNewest, byText, ListView } from "@/components/list-view";
@@ -26,10 +26,8 @@ import { when } from "@/lib/utils";
 import { tr, useT } from "@/i18n/i18n";
 import { commonMessages } from "@/i18n/messages/common";
 import { triggersPageMessages } from "@/i18n/messages/triggers-page";
-import { href } from "@/lib/router";
-import { RunOutcomeBadge, TriggerRunList } from "@/pages/trigger-runs";
+import { RunOutcomeBadge, TriggerRunsSheet } from "@/pages/trigger-runs";
 
-const CodeEditor = lazy(() => import("@/components/code-editor"));
 
 interface TriggersData {
   triggers: Trigger[];
@@ -84,6 +82,7 @@ export function TriggersPage() {
     queryFn: () => api<TriggersData>("GET", "/api/triggers"),
   });
   const [editing, setEditing] = useState<Trigger | "new" | null>(null);
+  const [showingRuns, setShowingRuns] = useState<Trigger | null>(null);
   const [revealed, setRevealed] = useState<Revealed | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["triggers"] });
   const act = useMutation({
@@ -231,6 +230,9 @@ export function TriggersPage() {
               <Button size="sm" variant="outline" onClick={() => act.mutate({ s, action: "run" })}>
                 <Play /> {t("runNow")}
               </Button>
+              <Button size="sm" variant="outline" onClick={() => setShowingRuns(s)}>
+                <Activity /> {t("lastRuns")}
+              </Button>
               <Button size="sm" variant="outline" onClick={() => act.mutate({ s, action: "duplicate" })}>
                 <CopyPlus /> {common("duplicate")}
               </Button>
@@ -286,6 +288,7 @@ export function TriggersPage() {
           ) : null}
         </SheetContent>
       </Sheet>
+      <TriggerRunsSheet trigger={showingRuns} onClose={() => setShowingRuns(null)} />
     </Page>
   );
 }
@@ -422,23 +425,11 @@ function TriggerForm({
           </label>
           <Hint>{t("quietHint")}</Hint>
         </div>
-        {form.quiet ? (
-          <Label>
-            {t("checklist")}
-            <div className="h-56 overflow-hidden rounded-md border">
-              <Suspense fallback={<Loading />}>
-                <CodeEditor path="checklist.md" value={form.prompt} onChange={(prompt) => set({ prompt })} />
-              </Suspense>
-            </div>
-            <Hint>{t("checklistHint")}</Hint>
-          </Label>
-        ) : (
-          <Label>
-            {t("tabPrompt")}
-            <Textarea required rows={5} value={form.prompt} onChange={(e) => set({ prompt: e.target.value })} />
-            <Hint>{t("promptHint")}</Hint>
-          </Label>
-        )}
+        <Label>
+          {t("tabPrompt")}
+          <Textarea required rows={5} value={form.prompt} onChange={(e) => set({ prompt: e.target.value })} />
+          <Hint>{t("promptHint")}</Hint>
+        </Label>
         <Label>
           {t("agent")}
           <NativeSelect value={form.agent} onChange={(e) => set({ agent: e.target.value })}>
@@ -534,19 +525,6 @@ function TriggerForm({
             <Switch checked={form.enabled} onCheckedChange={(enabled) => set({ enabled })} /> {common("enabled")}
           </label>
         </div>
-        {s ? (
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <span className="flex-1 text-sm font-medium">{t("lastRuns")}</span>
-              {s.workflow ? null : (
-                <a className="text-sm underline-offset-2 hover:underline" href={`${href("chat")}?trigger=${encodeURIComponent(s.name)}`}>
-                  {t("itsConversations")}
-                </a>
-              )}
-            </div>
-            <TriggerRunList trigger={s} />
-          </div>
-        ) : null}
       </div>
       <div className="flex gap-2 border-t p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
         <Button type="submit" disabled={save.isPending} className="flex-1 sm:flex-none">

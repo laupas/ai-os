@@ -83,5 +83,4 @@ export default {
   quiet: "Nur melden, wenn etwas zu tun ist",
   quietHint: "Der Prompt wird zur Checkliste. Ist nichts zu tun, sagt der Agent das mit nothing_to_report: keine Nachricht, kein Gespräch, nur der Lauf unter Letzte Läufe. Sonst erreicht der Lauf den Benutzer wie jeder andere. Ein Fehler immer.",
   checklist: "Checkliste",
-  checklistHint: "Markdown. Was zu prüfen ist, und was als Handlungsbedarf gilt.",
 } satisfies Translation<typeof triggersPageMessages>;
