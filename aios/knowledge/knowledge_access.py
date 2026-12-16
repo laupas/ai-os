@@ -1,6 +1,7 @@
 from aios.entities.conversations.conversation import Conversation
 from aios.entities.embeds.embed import Embed
 from aios.entities.knowledge.knowledge_collection import KnowledgeCollection
+from aios.entities.spaces.space import Space
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
 from aios.users.audience import Audience
@@ -23,7 +24,9 @@ class KnowledgeAccess:
         embeds: Collection[Embed],
         conversations: Collection[Conversation],
         audience: Audience,
+        spaces: Collection[Space] | None = None,
     ) -> None:
+        self._spaces = spaces
         self._collections = collections
         self._embeds = embeds
         self._conversations = conversations
@@ -37,7 +40,9 @@ class KnowledgeAccess:
             (
                 c
                 for c in self._collections.all()
-                if c.enabled and self._audience.includes(user, c.available_to)
+                if c.enabled
+                and self._audience.includes(user, c.available_to)
+                and self._spaces_readable(c, user)
             ),
             key=lambda c: c.id,
         )
@@ -75,7 +80,9 @@ class KnowledgeAccess:
             return f"No knowledge collection called {name!r} is on."
         if agent is None or agent not in collection.agents:
             return f"{agent or 'This agent'} may not search the knowledge collection {name}."
-        if not self._audience.includes(user, collection.available_to):
+        if not self._audience.includes(user, collection.available_to) or not (
+            self._spaces_readable(collection, user)
+        ):
             return f"The knowledge collection {name} is not available to {user.name}."
         bound = self.bound(conversation_id)
         if bound is not None and name not in bound:
@@ -94,6 +101,18 @@ class KnowledgeAccess:
                 return f"the knowledge collection {name} is switched off"
             if embed.agent not in collection.agents:
                 return f"the knowledge collection {name} is not granted to the agent {embed.agent}"
-            if user is not None and not self._audience.includes(user, collection.available_to):
+            if user is not None and not (
+                self._audience.includes(user, collection.available_to)
+                and self._spaces_readable(collection, user)
+            ):
                 return f"the knowledge collection {name} is not available to {user.name}"
         return None
+
+    def _spaces_readable(self, collection: KnowledgeCollection, user: User | None) -> bool:
+        if self._spaces is None:
+            return True
+        for name in collection.spaces():
+            space = self._spaces.get(name)
+            if space is None or not self._audience.includes(user, space.available_to):
+                return False
+        return True

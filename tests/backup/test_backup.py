@@ -109,16 +109,21 @@ def test_a_hard_linked_file_is_kept_whole_under_each_name(tmp_path) -> None:
         assert tar.extractfile(files["data/claude/b.json"]).read() == b"same"  # type: ignore[union-attr]
 
 
-def test_a_knowledge_index_is_left_out_and_its_uploads_come_along(tmp_path) -> None:
+def test_a_knowledge_index_is_left_out_and_the_spaces_files_come_along(tmp_path) -> None:
     data = tmp_path / "data"
-    files = data / "knowledge" / "sops" / "files"
+    files = data / "spaces" / "sops" / "files"
     files.mkdir(parents=True)
     (files / "SOP.pdf").write_bytes(b"%PDF-1.4")
-    (files / "index.sqlite").write_bytes(b"an upload that happens to be called so")
+    (files / "index.sqlite").write_bytes(b"a file that happens to be called so")
+    versions = data / "spaces" / "sops" / ".aios" / "versions" / "SOP.pdf"
+    versions.mkdir(parents=True)
+    (versions / "20261216T120000000000Z.pdf").write_bytes(b"%PDF-1.3")
+    (data / "knowledge" / "sops").mkdir(parents=True)
     (data / "knowledge" / "sops" / "index.sqlite").write_bytes(b"SQLite format 3")
     (data / "knowledge" / "sops" / "status.json").write_text("{}")
     members = set(_names(BackupArchive(data).build()))
-    assert "data/knowledge/sops/files/SOP.pdf" in members
+    assert "data/spaces/sops/files/SOP.pdf" in members
+    assert "data/spaces/sops/files/index.sqlite" in members
+    assert "data/spaces/sops/.aios/versions/SOP.pdf/20261216T120000000000Z.pdf" in members
     assert "data/knowledge/sops/status.json" in members
-    assert "data/knowledge/sops/files/index.sqlite" in members
     assert "data/knowledge/sops/index.sqlite" not in members

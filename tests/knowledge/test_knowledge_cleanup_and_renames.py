@@ -19,8 +19,8 @@ def knowledge(tmp_path) -> KnowledgeWorld:
 async def test_cleanup_deletes_only_the_data_of_collections_that_are_gone(tmp_path) -> None:
     k = knowledge(tmp_path)
     await k.collection("kept")
-    k.upload("kept", "a.md", "x")
-    k.upload("gone", "a.md", "x")
+    k.paths.folder("kept").mkdir(parents=True)
+    k.paths.folder("gone").mkdir(parents=True)
     part = KnowledgeCleanup(k.collections, k.paths, k.remover)
     assert await part.clean(datetime.now(UTC) - timedelta(days=1)) == 0  # too recent
     assert await part.clean(datetime.now(UTC) + timedelta(minutes=1)) == 1
@@ -39,7 +39,8 @@ async def test_renaming_an_agent_follows_into_the_collections_that_grant_it(tmp_
 async def test_a_renamed_collection_takes_its_data_and_its_embeds_along(tmp_path) -> None:
     k = knowledge(tmp_path)
     await k.collection("sops")
-    k.upload("sops", "a.md", "x")
+    k.paths.folder("sops").mkdir(parents=True)
+    (k.paths.folder("sops") / "status.json").write_text("{}")
     embeds: Collection[Embed] = k.embeds
     await embeds.put(
         Embed(
@@ -53,7 +54,7 @@ async def test_a_renamed_collection_takes_its_data_and_its_embeds_along(tmp_path
     await KnowledgeReferences(k.collections, k.remover).apply(
         RenameKind.KNOWLEDGE, "sops", "qms-sops"
     )
-    assert [f.name for f in k.files.list("qms-sops")] == ["a.md"]
+    assert (k.paths.folder("qms-sops") / "status.json").exists()
     assert not k.paths.folder("sops").exists()
     references = EmbedReferences(embeds)
     assert references.uses(RenameKind.KNOWLEDGE, "sops") == ["embedded chat qms"]

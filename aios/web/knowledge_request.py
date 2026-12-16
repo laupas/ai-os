@@ -1,7 +1,6 @@
 from pydantic import BaseModel, Field
 
 from aios.entities.knowledge.knowledge_source import KnowledgeSource
-from aios.entities.knowledge.upload_source import UploadSource
 from aios.entities.users.audience_entry import AudienceEntry
 
 
@@ -15,4 +14,4 @@ class KnowledgeRequest(BaseModel):
     enabled: bool = True
     available_to: list[AudienceEntry] | None = None
     agents: list[str] = []
-    sources: list[KnowledgeSource] = Field(default_factory=lambda: [UploadSource()], max_length=10)
+    sources: list[KnowledgeSource] = Field(default_factory=list, max_length=10)

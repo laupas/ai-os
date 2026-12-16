@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, ExternalLink, FileText, Loader2, Pencil, Plus, RefreshCw, Search, Trash2, TriangleAlert, Upload, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { BookOpen, ExternalLink, FolderOpen, Loader2, Pencil, Plus, RefreshCw, Search, Trash2, TriangleAlert, X } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { AudiencePicker } from "@/components/audience-picker";
 import { ErrorBox, Loading, Page, PageHeader } from "@/components/page";
@@ -8,13 +8,14 @@ import { RenameButton } from "@/components/rename-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CheckRow } from "@/components/ui/checkbox";
-import { Hint, Input, Label, Textarea } from "@/components/ui/input";
+import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { useT } from "@/i18n/i18n";
 import { commonMessages } from "@/i18n/messages/common";
 import { knowledgePageMessages } from "@/i18n/messages/knowledge-page";
-import { api, type KnowledgeData, type KnowledgeFile, type KnowledgeHit, type KnowledgeRow, type KnowledgeSource } from "@/lib/api";
+import { api, type KnowledgeData, type KnowledgeHit, type KnowledgeRow, type KnowledgeSource } from "@/lib/api";
+import { href } from "@/lib/router";
 import { useConfirm } from "@/lib/confirm";
 import { cn, when } from "@/lib/utils";
 
@@ -34,7 +35,6 @@ export function KnowledgePage() {
     refetchInterval: (q) => (q.state.data?.collections.some((k) => k.indexing) ? 2000 : 10_000),
   });
   const [editing, setEditing] = useState<KnowledgeRow | "new" | null>(null);
-  const [files, setFiles] = useState<KnowledgeRow | null>(null);
   const [searching, setSearching] = useState<KnowledgeRow | null>(null);
   if (isLoading) return <Loading />;
   if (error || !data) return <ErrorBox error={error} />;
@@ -87,7 +87,6 @@ export function KnowledgePage() {
               key={k.name}
               row={k}
               onEdit={() => setEditing(k)}
-              onFiles={() => setFiles(k)}
               onSearch={() => setSearching(k)}
               onReindex={() => void reindex(k)}
               onDelete={() => void remove(k)}
@@ -111,11 +110,6 @@ export function KnowledgePage() {
           ) : null}
         </SheetContent>
       </Sheet>
-      <Sheet open={files !== null} onOpenChange={(open) => !open && setFiles(null)}>
-        <SheetContent side="right" className="gap-0 overflow-y-auto p-0 sm:max-w-xl">
-          {files ? <FilesSheet row={files} data={data} onChanged={refresh} /> : null}
-        </SheetContent>
-      </Sheet>
       <Sheet open={searching !== null} onOpenChange={(open) => !open && setSearching(null)}>
         <SheetContent side="right" className="gap-0 overflow-y-auto p-0 sm:max-w-xl">
           {searching ? <SearchSheet row={searching} /> : null}
@@ -128,14 +122,12 @@ export function KnowledgePage() {
 function CollectionRow({
   row: k,
   onEdit,
-  onFiles,
   onSearch,
   onReindex,
   onDelete,
 }: {
   row: KnowledgeRow;
   onEdit: () => void;
-  onFiles: () => void;
   onSearch: () => void;
   onReindex: () => void;
   onDelete: () => void;
@@ -144,7 +136,7 @@ function CollectionRow({
   const c = useT(commonMessages);
   const s = k.status;
   const state = k.indexing ? "indexing" : s.state;
-  const uploads = k.sources.some((source) => source.type === "upload");
+  const spaces = k.sources.flatMap((source) => (source.type === "space" ? [source] : []));
   return (
     <div className={cn("flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-start", !k.enabled && "opacity-70")}>
       <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
@@ -171,7 +163,6 @@ function CollectionRow({
         </div>
         <p className="text-xs text-muted-foreground">
           {t("counts", { documents: s.documents, chunks: s.chunks })}
-          {uploads ? ` · ${t("filesCount", { count: k.files })}` : ""}
           {k.indexing && s.total ? ` · ${t("progress", { processed: s.processed, total: s.total })}` : ""}
           {!k.indexing && s.last_run_at ? ` · ${t("lastRun", { when: when(s.last_run_at), changed: s.changed, seconds: s.duration_seconds ?? 0 })}` : ""}
         </p>
@@ -190,11 +181,13 @@ function CollectionRow({
         ) : null}
       </div>
       <div className="flex flex-wrap gap-2">
-        {uploads ? (
-          <Button size="sm" variant="outline" onClick={onFiles}>
-            <FileText /> {t("files")}
+        {spaces.map((source) => (
+          <Button key={`${source.space}/${source.folder}`} size="sm" variant="outline" asChild>
+            <a href={`${href("files", source.space)}${source.folder ? `?path=${encodeURIComponent(source.folder)}` : ""}`}>
+              <FolderOpen /> {[source.space, source.folder].filter(Boolean).join("/")}
+            </a>
           </Button>
-        ) : null}
+        ))}
         <Button size="sm" variant="outline" onClick={onSearch}>
           <Search /> {t("search")}
         </Button>
@@ -213,19 +206,28 @@ function CollectionRow({
 }
 
 type FolderDraft = { path: string; include: string; link_base: string };
+type SpaceDraft = { space: string; folder: string; include: string; link_base: string };
 
 function CollectionForm({ data, row, onDone }: { data: KnowledgeData; row: KnowledgeRow | null; onDone: () => void }) {
   const t = useT(knowledgePageMessages);
   const c = useT(commonMessages);
-  const upload = row ? row.sources.find((s) => s.type === "upload") : { type: "upload" as const, link_base: null };
   const [name, setName] = useState("");
   const [title, setTitle] = useState(row?.title ?? "");
   const [description, setDescription] = useState(row?.description ?? "");
   const [enabled, setEnabled] = useState(row?.enabled ?? true);
   const [available, setAvailable] = useState<string[] | null>(row?.available_to ?? null);
   const [agents, setAgents] = useState<Set<string>>(new Set(row?.agents ?? []));
-  const [uploads, setUploads] = useState(Boolean(upload));
-  const [uploadLink, setUploadLink] = useState(upload?.link_base ?? "");
+  const [spaces, setSpaces] = useState<SpaceDraft[]>(
+    row
+      ? row.sources
+          .filter((s): s is Extract<KnowledgeSource, { type: "space" }> => s.type === "space")
+          .map((s) => ({ space: s.space, folder: s.folder, include: s.include.join("\n"), link_base: s.link_base ?? "" }))
+      : data.spaces.length
+        ? [{ space: data.spaces[0].id, folder: "", include: "", link_base: "" }]
+        : [],
+  );
+  const setSpace = (i: number, change: Partial<SpaceDraft>) => setSpaces((all) => all.map((d, j) => (j === i ? { ...d, ...change } : d)));
+  const patterns = (text: string) => text.split("\n").map((p) => p.trim()).filter(Boolean);
   const [folders, setFolders] = useState<FolderDraft[]>(
     (row?.sources ?? [])
       .filter((s): s is Extract<KnowledgeSource, { type: "path" }> => s.type === "path")
@@ -236,13 +238,21 @@ function CollectionForm({ data, row, onDone }: { data: KnowledgeData; row: Knowl
 
   const save = async () => {
     const sources: KnowledgeSource[] = [
-      ...(uploads ? [{ type: "upload" as const, link_base: uploadLink.trim() || null }] : []),
+      ...spaces
+        .filter((d) => d.space)
+        .map((d) => ({
+          type: "space" as const,
+          space: d.space,
+          folder: d.folder.trim(),
+          include: patterns(d.include).length ? patterns(d.include) : ["**/*"],
+          link_base: d.link_base.trim() || null,
+        })),
       ...folders
         .filter((f) => f.path.trim())
         .map((f) => ({
           type: "path" as const,
           path: f.path.trim(),
-          include: f.include.split("\n").map((p) => p.trim()).filter(Boolean),
+          include: patterns(f.include),
           link_base: f.link_base.trim() || null,
         })),
     ];
@@ -330,20 +340,54 @@ function CollectionForm({ data, row, onDone }: { data: KnowledgeData; row: Knowl
       </div>
       <fieldset className="space-y-4 rounded-lg border p-4">
         <legend className="px-1 text-sm font-medium">{t("sources")}</legend>
-        <div className="space-y-2">
-          <label className="flex items-center gap-3 text-sm font-medium">
-            <Switch checked={uploads} onCheckedChange={setUploads} />
-            {t("uploads")}
-          </label>
-          {uploads ? (
+        {data.spaces.length ? null : (
+          <Hint className="block">
+            {t("noSpaces")}{" "}
+            <a className="underline" href={href("files")}>
+              {t("openFiles")}
+            </a>
+          </Hint>
+        )}
+        {spaces.map((d, i) => (
+          <div key={`space-${i}`} className="space-y-3 rounded-md border p-3">
+            <div className="flex items-end gap-2">
+              <Label className="flex-1">
+                {t("space")}
+                <NativeSelect value={d.space} onChange={(e) => setSpace(i, { space: e.target.value })}>
+                  {data.spaces.map((sp) => (
+                    <option key={sp.id} value={sp.id}>
+                      {sp.title} ({sp.id})
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Label>
+              <Button type="button" size="icon" variant="ghost" aria-label={t("removeSource")} onClick={() => setSpaces((all) => all.filter((_, j) => j !== i))}>
+                <X />
+              </Button>
+            </div>
+            <Hint className="block">{t("spaceHint")}</Hint>
+            <Label>
+              {t("spaceFolder")}
+              <Input className="font-mono text-xs" value={d.folder} onChange={(e) => setSpace(i, { folder: e.target.value })} placeholder="Released" />
+              <Hint>{t("spaceFolderHint")}</Hint>
+            </Label>
+            <Label>
+              {t("include")}
+              <Textarea rows={2} className="font-mono text-xs md:text-xs" value={d.include} onChange={(e) => setSpace(i, { include: e.target.value })} placeholder={"**/*.pdf\n**/*.docx"} />
+              <Hint>{t("includeHint")}</Hint>
+            </Label>
             <Label>
               {t("linkBase")}
-              <Input className="font-mono text-xs" value={uploadLink} onChange={(e) => setUploadLink(e.target.value)} placeholder="https://contoso.sharepoint.com/sites/QMS/Released/" />
+              <Input className="font-mono text-xs" value={d.link_base} onChange={(e) => setSpace(i, { link_base: e.target.value })} placeholder="https://contoso.sharepoint.com/sites/QMS/Released/" />
               <Hint>{t("linkBaseHint")}</Hint>
             </Label>
-          ) : null}
-          <Hint className="block">{t("uploadsHint")}</Hint>
-        </div>
+          </div>
+        ))}
+        {data.spaces.length ? (
+          <Button type="button" size="sm" variant="outline" onClick={() => setSpaces((all) => [...all, { space: data.spaces[0].id, folder: "", include: "", link_base: "" }])}>
+            <Plus /> {t("addSpace")}
+          </Button>
+        ) : null}
         {folders.map((f, i) => (
           <div key={i} className="space-y-3 rounded-md border p-3">
             <div className="flex items-end gap-2">
@@ -379,90 +423,6 @@ function CollectionForm({ data, row, onDone }: { data: KnowledgeData; row: Knowl
         {c("save")}
       </Button>
     </form>
-  );
-}
-
-function FilesSheet({ row, data, onChanged }: { row: KnowledgeRow; data: KnowledgeData; onChanged: () => void }) {
-  const t = useT(knowledgePageMessages);
-  const c = useT(commonMessages);
-  const confirm = useConfirm();
-  const queryClient = useQueryClient();
-  const input = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState<string | null>(null);
-  const key = ["knowledge-files", row.name];
-  const { data: listing } = useQuery({ queryKey: key, queryFn: () => api<{ files: KnowledgeFile[] }>("GET", `${path(row.name)}/files`) });
-  const changed = () => {
-    void queryClient.invalidateQueries({ queryKey: key });
-    onChanged();
-  };
-
-  const send = async (files: FileList) => {
-    let done = 0;
-    for (const file of Array.from(files)) {
-      setUploading(file.name);
-      const response = await fetch(`${path(row.name)}/files?name=${encodeURIComponent(file.name)}`, {
-        method: "POST",
-        headers: { "X-Aios": "1", "Content-Type": "application/octet-stream" },
-        body: file,
-      });
-      if (response.ok) done += 1;
-      else toast.error(`${file.name}: ${(await response.text()) || response.status}`);
-    }
-    setUploading(null);
-    if (done) toast.success(t("uploaded", { count: done }));
-    changed();
-  };
-  const remove = async (name: string) => {
-    if (!(await confirm({ title: t("deleteFile", { name }), body: t("deleteFileBody"), action: c("delete"), destructive: true }))) return;
-    try {
-      await api("DELETE", `${path(row.name)}/files/${encodeURIComponent(name)}`);
-      changed();
-    } catch (e) {
-      toast.error((e as Error).message);
-    }
-  };
-
-  return (
-    <div className="space-y-4 p-4 md:p-6">
-      <SheetHeader className="p-0">
-        <SheetTitle>{t("filesTitle", { name: row.title })}</SheetTitle>
-        <SheetDescription>{t("filesDescription", { kinds: data.extensions.join(", "), mb: data.max_file_mb })}</SheetDescription>
-      </SheetHeader>
-      <input
-        ref={input}
-        type="file"
-        multiple
-        hidden
-        accept={data.extensions.join(",")}
-        onChange={(e) => {
-          if (e.target.files?.length) void send(e.target.files);
-          e.target.value = "";
-        }}
-      />
-      <Button onClick={() => input.current?.click()} disabled={uploading !== null}>
-        {uploading ? <Loader2 className="animate-spin" /> : <Upload />} {uploading ? t("uploading", { name: uploading }) : t("upload")}
-      </Button>
-      {listing?.files.length ? (
-        <div className="divide-y rounded-lg border">
-          {listing.files.map((f) => (
-            <div key={f.name} className="flex items-center gap-3 px-3 py-2 text-sm">
-              <FileText className="size-4 shrink-0 text-muted-foreground" />
-              <a className="min-w-0 flex-1 truncate hover:underline" href={`${path(row.name)}/files/${encodeURIComponent(f.name)}`}>
-                {f.name}
-              </a>
-              <span className="text-xs text-muted-foreground">
-                {f.size >= 1_000_000 ? `${(f.size / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(f.size / 1000))} KB`} · {when(f.modified_at)}
-              </span>
-              <Button size="icon" variant="ghost" className="text-destructive" aria-label={t("deleteFile", { name: f.name })} onClick={() => void remove(f.name)}>
-                <Trash2 />
-              </Button>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <p className="text-sm text-muted-foreground">{t("noFiles")}</p>
-      )}
-    </div>
   );
 }
 

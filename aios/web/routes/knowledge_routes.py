@@ -1,5 +1,3 @@
-from collections.abc import Callable
-
 from aiohttp import web
 
 from aios.agents.agent_catalog import AgentCatalog
@@ -7,13 +5,12 @@ from aios.entities.embeds.embed import Embed
 from aios.entities.knowledge.index_state import IndexState
 from aios.entities.knowledge.knowledge_collection import KnowledgeCollection
 from aios.entities.knowledge.path_source import PathSource
-from aios.entities.knowledge.upload_source import UploadSource
+from aios.entities.knowledge.space_source import SpaceSource
+from aios.entities.spaces.space import Space
 from aios.entities.users.group import Group
 from aios.entities.users.permission import Permission
 from aios.knowledge.embedder import Embedder
 from aios.knowledge.extractor_registry import ExtractorRegistry
-from aios.knowledge.knowledge_file_error import KnowledgeFileError
-from aios.knowledge.knowledge_files import KnowledgeFiles
 from aios.knowledge.knowledge_reindex_job import KnowledgeReindexJob
 from aios.knowledge.knowledge_search import KnowledgeSearch
 from aios.knowledge.knowledge_status_file import KnowledgeStatusFile
@@ -24,17 +21,16 @@ from aios.web.request_body import RequestBody
 from aios.web.web_auth import WebAuth
 from aios.web.web_routes import WebRoutes
 
-CHUNK = 256 * 1024
-
 
 class KnowledgeRoutes(WebRoutes):
     """Knowledge collections, for administrators only: a collection decides which
     agents read which documents for whom.
 
     A collection is a file in the configuration repository and applies at once;
-    saving one, or uploading or deleting a file, starts indexing. Its uploads and
-    index are in the data dir and go with it when it is deleted; one an embedded
-    chat answers from is not deleted.
+    saving one starts indexing, and so does any change to a space it reads. Its
+    index is in the data dir and goes with it when it is deleted; one an embedded
+    chat answers from is not deleted. It may be available to no one the spaces it
+    reads are not available to.
     """
 
     def __init__(
@@ -43,27 +39,25 @@ class KnowledgeRoutes(WebRoutes):
         agents: AgentCatalog,
         groups: Collection[Group],
         embeds: Collection[Embed],
-        files: KnowledgeFiles,
+        spaces: Collection[Space],
         status: KnowledgeStatusFile,
         job: KnowledgeReindexJob,
         search: KnowledgeSearch,
         paths: PathSourceReader,
         extractors: ExtractorRegistry,
         embedder: Embedder,
-        max_bytes: Callable[[], int],
     ) -> None:
         self._collections = collections
         self._agents = agents
         self._groups = groups
         self._embeds = embeds
-        self._files = files
+        self._spaces = spaces
         self._status = status
         self._job = job
         self._search = search
         self._paths = paths
         self._extractors = extractors
         self._embedder = embedder
-        self._max_bytes = max_bytes
 
     def register(self, app: web.Application) -> None:
         app.router.add_get("/api/knowledge", self._list)
@@ -72,10 +66,6 @@ class KnowledgeRoutes(WebRoutes):
         app.router.add_delete("/api/knowledge/{name}", self._delete)
         app.router.add_post("/api/knowledge/{name}/reindex", self._reindex)
         app.router.add_get("/api/knowledge/{name}/search", self._try_search)
-        app.router.add_get("/api/knowledge/{name}/files", self._file_list)
-        app.router.add_post("/api/knowledge/{name}/files", self._upload)
-        app.router.add_get("/api/knowledge/{name}/files/{file}", self._download)
-        app.router.add_delete("/api/knowledge/{name}/files/{file}", self._delete_file)
 
     async def _list(self, request: web.Request) -> web.Response:
         """The collections with their index's state, and what the editor offers."""
@@ -89,8 +79,14 @@ class KnowledgeRoutes(WebRoutes):
                     ({"id": g.id, "name": g.name} for g in self._groups.all()),
                     key=lambda g: g["name"].casefold(),
                 ),
+                "spaces": sorted(
+                    (
+                        {"id": sp.id, "title": sp.title, "available_to": sp.available_to}
+                        for sp in self._spaces.all()
+                    ),
+                    key=lambda sp: sp["id"],
+                ),
                 "extensions": self._extractors.extensions,
-                "max_file_mb": self._max_bytes() // 1024**2,
                 "embedding": {
                     "model": self._embedder.model_id(),
                     "available": self._embedder.is_available(),
@@ -121,8 +117,8 @@ class KnowledgeRoutes(WebRoutes):
         return web.json_response(self._row(collection))
 
     async def _delete(self, request: web.Request) -> web.Response:
-        """Deletes a collection with its uploads and index, unless an embedded chat
-        answers from it."""
+        """Deletes a collection with its index, unless an embedded chat answers from
+        it. The spaces it read keep their files."""
         WebAuth.caller(request, Permission.ADMINISTER)
         collection = self._existing(request)
         bound = sorted(e.id for e in self._embeds.all() if collection.id in e.knowledge)
@@ -168,71 +164,17 @@ class KnowledgeRoutes(WebRoutes):
             }
         )
 
-    async def _file_list(self, request: web.Request) -> web.Response:
-        """The files uploaded to a collection."""
-        WebAuth.caller(request, Permission.ADMINISTER)
-        collection = self._existing(request)
-        return web.json_response(
-            {"files": [f.model_dump(mode="json") for f in self._files.list(collection.id)]}
-        )
-
-    async def _upload(self, request: web.Request) -> web.Response:
-        """Adds a file, sent as the raw body with its name in `?name=`; the same
-        name again replaces it. Indexing starts at once."""
-        WebAuth.caller(request, Permission.ADMINISTER)
-        collection = self._existing(request)
-        if collection.upload_source() is None:
-            raise web.HTTPConflict(text=f"{collection.id} takes no uploads: add an upload source")
-        name = request.query.get("name", "")
-        data = await self._body(request)
-        try:
-            uploaded = self._files.save(collection.id, name, data)
-        except KnowledgeFileError as exc:
-            raise web.HTTPBadRequest(text=str(exc)) from exc
-        self._job.reindex_now(collection)
-        return web.json_response(uploaded.model_dump(mode="json"), status=201)
-
-    async def _download(self, request: web.Request) -> web.StreamResponse:
-        """An uploaded file, as a download."""
-        WebAuth.caller(request, Permission.ADMINISTER)
-        collection = self._existing(request)
-        try:
-            path = self._files.path(collection.id, request.match_info["file"])
-        except KnowledgeFileError as exc:
-            raise web.HTTPBadRequest(text=str(exc)) from exc
-        if not path.is_file():
-            raise web.HTTPNotFound(text="no such file")
-        return web.FileResponse(
-            path,
-            headers={
-                "Content-Type": "application/octet-stream",
-                "Content-Disposition": "attachment",
-                "X-Content-Type-Options": "nosniff",
-            },
-        )
-
-    async def _delete_file(self, request: web.Request) -> web.Response:
-        """Deletes an uploaded file; its passages go with the next indexing, which
-        starts at once."""
-        WebAuth.caller(request, Permission.ADMINISTER)
-        collection = self._existing(request)
-        try:
-            self._files.delete(collection.id, request.match_info["file"])
-        except KnowledgeFileError as exc:
-            raise web.HTTPNotFound(text=str(exc)) from exc
-        self._job.reindex_now(collection)
-        return web.json_response({"ok": True})
-
     async def _store(self, name: str, body: KnowledgeRequest) -> KnowledgeCollection:
         unknown = [a for a in body.agents if self._agents.get(a) is None]
         if unknown:
             raise web.HTTPBadRequest(text=f"no such agent: {', '.join(unknown)}")
         if AgentCatalog.CONFIGURATOR in body.agents:
             raise web.HTTPBadRequest(text="the configurator is granted no knowledge")
-        uploads = [s for s in body.sources if isinstance(s, UploadSource)]
-        if len(uploads) > 1:
-            raise web.HTTPBadRequest(text="one upload source is enough")
         for source in body.sources:
+            if isinstance(source, SpaceSource):
+                problem = self._space_problem(source, body.available_to)
+                if problem is not None:
+                    raise web.HTTPBadRequest(text=problem)
             if isinstance(source, PathSource):
                 problem = self._paths.problem(source.path)
                 if problem is not None:
@@ -248,16 +190,6 @@ class KnowledgeRoutes(WebRoutes):
         )
         return await self._collections.put(collection)
 
-    async def _body(self, request: web.Request) -> bytes:
-        """The body, read past the server-wide limit up to `max_file_mb`."""
-        limit = self._max_bytes()
-        data = bytearray()
-        async for chunk in request.content.iter_chunked(CHUNK):
-            data += chunk
-            if len(data) > limit:
-                raise web.HTTPRequestEntityTooLarge(max_size=limit, actual_size=len(data))
-        return bytes(data)
-
     def _row(self, collection: KnowledgeCollection) -> dict:
         status = self._status.read(collection.id)
         indexing = self._job.queued(collection.id) or status.state is IndexState.INDEXING
@@ -266,9 +198,25 @@ class KnowledgeRoutes(WebRoutes):
             "name": collection.id,
             "status": status.model_dump(mode="json"),
             "indexing": indexing,
-            "files": len(self._files.list(collection.id)),
             "embeds": sorted(e.id for e in self._embeds.all() if collection.id in e.knowledge),
         }
+
+    def _space_problem(self, source: SpaceSource, available_to: list[str] | None) -> str | None:
+        """Why the collection cannot read `source`: the space must exist, and the
+        collection be available to no one beyond the space's readers."""
+        space = self._spaces.get(source.space)
+        if space is None:
+            return f"there is no space called {source.space}"
+        readers = set(space.available_to or [])
+        if "everyone" in readers:
+            return None
+        wider = sorted(set(available_to or []) - readers)
+        if wider:
+            return (
+                f"the space {space.id} is not available to {', '.join(wider)}: "
+                "the collection may be available only to those who may read it"
+            )
+        return None
 
     def _existing(self, request: web.Request) -> KnowledgeCollection:
         collection = self._collections.get(request.match_info["name"])

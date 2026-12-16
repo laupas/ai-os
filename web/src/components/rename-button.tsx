@@ -10,7 +10,7 @@ import { commonMessages } from "@/i18n/messages/common";
 import { renameButtonMessages } from "@/i18n/messages/rename-button";
 import { api } from "@/lib/api";
 
-export type RenameKind = "agent" | "skill" | "connector" | "webhook" | "workflow" | "trigger" | "knowledge";
+export type RenameKind = "agent" | "skill" | "connector" | "webhook" | "workflow" | "trigger" | "knowledge" | "space";
 
 interface RenameReport {
   uses: string[];
@@ -25,6 +25,7 @@ const RULE: Record<RenameKind, { pattern: string; hint: "hintDashes" | "hintUnde
   workflow: { pattern: "[a-z0-9][a-z0-9_\\-]{0,63}", hint: "hintUnderscore", title: "renameWorkflow" },
   trigger: { pattern: "[a-z0-9][a-z0-9\\-]{0,63}", hint: "hintDashes", title: "renameTrigger" },
   knowledge: { pattern: "[a-z][a-z0-9\\-]{0,40}", hint: "hintDashes", title: "renameKnowledge" },
+  space: { pattern: "[a-z][a-z0-9\\-]{0,40}", hint: "hintDashes", title: "renameSpace" },
 };
 
 /** Renames something whose name is its id, with everything that refers to it, in

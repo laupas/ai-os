@@ -13,6 +13,7 @@ import { ApprovalPreviewView } from "./approval-preview";
 import { DocumentIcon } from "./document-icon";
 import { DocumentPreviewView } from "./document-preview";
 import { Markdown } from "./markdown";
+import { SaveToSpace } from "./save-to-space";
 
 /** Where a message's images are read: the console by its cookie, an embedded chat
  * with its token (as a blob). None: images are not shown. */
@@ -131,6 +132,7 @@ export function ArtifactCard({ artifact }: { artifact: ArtifactRef }) {
             <Download />
           </a>
         </Button>
+        <SaveToSpace artifact={artifact} />
       </div>
       {open && downloadOnly && previewable ? <DocumentPreviewView id={artifact.id} /> : null}
       {open && !downloadOnly ? (

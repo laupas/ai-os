@@ -4,6 +4,7 @@ from aios.agents.agent_catalog import AgentCatalog
 from aios.agents.agent_grant_rule import (
     DATA_TOOLS,
     DELEGATE_TOOLS,
+    FILE_TOOLS,
     KNOWLEDGE_TOOLS,
     SWITCHED_TOOLS,
     TURN_TOOLS,
@@ -16,6 +17,8 @@ from aios.entities.agents.agent import Agent
 from aios.entities.users.user import User
 from aios.knowledge.knowledge_access import KnowledgeAccess
 from aios.knowledge.knowledge_guidance import KnowledgeGuidance
+from aios.spaces.space_access import SpaceAccess
+from aios.spaces.space_guidance import SpaceGuidance
 from aios.storage.collection_registry import CollectionRegistry
 from aios.users.audience import Audience
 
@@ -32,8 +35,9 @@ class AgentDefinitionsBuilder:
     connectors available to them. Agents on runners are not subagents: they are
     reached with `run_remote_agent`. Each one sees the data tools when its
     `permissions` let it read any collection, `propose_skill` when its
-    `propose_skills` setting is on, and the knowledge search, with how to
-    cite, when a knowledge collection available to the user names it.
+    `propose_skills` setting is on, the knowledge search, with how to cite, when a
+    knowledge collection available to the user names it, and the file tools, with
+    the spaces it reaches, when a space the user may read grants it.
     """
 
     def __init__(
@@ -46,8 +50,10 @@ class AgentDefinitionsBuilder:
         registry: CollectionRegistry | None = None,
         proposals: SkillProposalSwitch | None = None,
         knowledge: KnowledgeAccess | None = None,
+        spaces: SpaceAccess | None = None,
     ) -> None:
         self._proposals = proposals or SkillProposalSwitch()
+        self._spaces = spaces
         self._knowledge = knowledge
         self._agents = agents
         self._connectors = connectors
@@ -83,9 +89,16 @@ class AgentDefinitionsBuilder:
     def _prompt(self, spec: Agent, user: User, conversation_id: str | None) -> str:
         prompt = self._agents.prompt_of(spec, user)
         collections = self._collections(spec, user, conversation_id)
-        if not collections:
-            return prompt
-        return "\n".join([prompt, *KnowledgeGuidance.lines(collections)])
+        lines = [prompt]
+        if collections:
+            lines += KnowledgeGuidance.lines(collections)
+        lines += SpaceGuidance.lines(self._reached(spec, user, conversation_id))
+        return prompt if len(lines) == 1 else "\n".join(lines)
+
+    def _reached(self, spec: Agent, user: User, conversation_id: str | None) -> list:
+        if self._spaces is None:
+            return []
+        return self._spaces.for_agent(spec.id, user, conversation_id)
 
     def _collections(self, spec: Agent, user: User, conversation_id: str | None) -> list:
         if self._knowledge is None:
@@ -115,6 +128,8 @@ class AgentDefinitionsBuilder:
         prefix = f"mcp__{ConnectorCatalog.BUILTIN}__"
         if self._collections(spec, user, conversation_id):
             tools += [prefix + name for name in KNOWLEDGE_TOOLS if prefix + name not in tools]
+        if self._reached(spec, user, conversation_id):
+            tools += [prefix + name for name in FILE_TOOLS if prefix + name not in tools]
         tools += [prefix + name for name in TURN_TOOLS if prefix + name not in tools]
         if self._proposals.on(spec):
             tools += [prefix + name for name in SWITCHED_TOOLS if prefix + name not in tools]

@@ -16,6 +16,7 @@ import { ChatPage } from "@/pages/chat/chat-page";
 import { ConnectPage } from "@/pages/connect-page";
 import { ConnectorSignInPage } from "@/pages/connector-sign-in-page";
 import { ConnectorsPage, useSignInResult } from "@/pages/connectors-page";
+import { FilesPage } from "@/pages/files/files-page";
 import { HealthPage } from "@/pages/health-page";
 import { KnowledgePage } from "@/pages/knowledge-page";
 import { LoginScreen } from "@/pages/login-page";
@@ -80,6 +81,7 @@ export function App() {
       </Suspense>
     ),
     memories: <MemoriesPage />,
+    files: <FilesPage space={arg} />,
     agents: <AgentsPage name={arg} />,
     skills: <SkillsPage />,
     knowledge: <KnowledgePage />,

@@ -33,6 +33,7 @@ export const NAMESPACES = [
   "cron-schedule",
   "duplicate-button",
   "embed-app",
+  "files-page",
   "git-page",
   "health-page",
   "history-button",

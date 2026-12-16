@@ -30,6 +30,7 @@ EDITABLE = [
     "cleanup",
     "memory_consolidation",
     "knowledge",
+    "spaces",
     "ai_notice",
     "icons",
     "budgets",

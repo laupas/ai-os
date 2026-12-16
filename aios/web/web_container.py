@@ -12,7 +12,11 @@ from aios.conversations.thread_opener import ThreadOpener
 from aios.engine.memory_prompt_section import MemoryPromptSection
 from aios.renames.renames_container import RenamesContainer
 from aios.shell.shell_launcher import ShellLauncher
+from aios.spaces.readable_artifacts import ReadableArtifacts
+from aios.tools.ai_content_mark import AiContentMark
+from aios.tools.ai_image_mark import AiImageMark
 from aios.tools.message_routes import MessageRoutes
+from aios.tools.space_write_content import SpaceWriteContent
 from aios.users.group_limits import GroupLimits
 from aios.web.agent_edit_scope import AgentEditScope
 from aios.web.aios_yaml_file import AiosYamlFile
@@ -96,6 +100,7 @@ from aios.web.routes.settings_routes import SettingsRoutes
 from aios.web.routes.settings_section_routes import SettingsSectionRoutes
 from aios.web.routes.shell_routes import ShellRoutes
 from aios.web.routes.skill_routes import SkillRoutes
+from aios.web.routes.space_routes import SpaceRoutes
 from aios.web.routes.store_routes import StoreRoutes
 from aios.web.routes.team_routes import TeamRoutes
 from aios.web.routes.trigger_hook_routes import TriggerHookRoutes
@@ -242,6 +247,9 @@ class WebContainer(containers.DeclarativeContainer):
     runner_dist = providers.Dependency()
     knowledge = providers.DependenciesContainer()  # KnowledgeContainer
     knowledge_collections = providers.Dependency()
+    spaces = providers.DependenciesContainer()  # SpacesContainer
+    space_collection = providers.Dependency()
+    artifact_store = providers.Dependency()
 
     # The console's own login (`web.auth.mode` pick, password, code or sso). A new way of
     # signing in is a `WebLogin` plus an entry in `logins`.
@@ -377,6 +385,8 @@ class WebContainer(containers.DeclarativeContainer):
         state_root=providers.Callable(lambda d: Path(d) / "connector-state", data_dir),
         knowledge=knowledge_collections,
         knowledge_data=knowledge.remover,
+        spaces=space_collection,
+        space_data=spaces.remover,
     )
     audit = providers.Singleton(AuditMiddleware, trail=audit_trail)
     audit_feed = providers.Singleton(
@@ -764,14 +774,31 @@ class WebContainer(containers.DeclarativeContainer):
             agents=agents,
             groups=groups,
             embeds=embeds,
-            files=knowledge.files,
+            spaces=space_collection,
             status=knowledge.status,
             job=knowledge.job,
             search=knowledge.search,
             paths=knowledge.path_reader,
             extractors=knowledge.extractors,
             embedder=knowledge.embedder,
-            max_bytes=knowledge.max_bytes,
+        ),
+        providers.Singleton(
+            SpaceRoutes,
+            spaces=space_collection,
+            access=spaces.access,
+            files=spaces.files,
+            agents=agents,
+            groups=groups,
+            knowledge=knowledge_collections,
+            artifacts=providers.Singleton(
+                ReadableArtifacts, artifacts=artifact_store, conversations=conversations
+            ),
+            content=providers.Singleton(
+                SpaceWriteContent,
+                text_mark=providers.Singleton(AiContentMark),
+                image_mark=providers.Singleton(AiImageMark),
+            ),
+            remover=spaces.remover,
         ),
         providers.Singleton(
             KnowledgeSettingsRoutes,

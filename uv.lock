@@ -173,10 +173,13 @@ dependencies = [
     { name = "emoji" },
     { name = "faster-whisper" },
     { name = "httpx2" },
+    { name = "huggingface-hub" },
     { name = "jinja2" },
     { name = "jsonschema" },
     { name = "mcp" },
     { name = "microsoft-teams-apps" },
+    { name = "numpy" },
+    { name = "onnxruntime" },
     { name = "openpyxl" },
     { name = "pillow" },
     { name = "pydantic" },
@@ -187,6 +190,7 @@ dependencies = [
     { name = "pyyaml" },
     { name = "ruamel-yaml" },
     { name = "slack-bolt" },
+    { name = "tokenizers" },
     { name = "tzdata" },
 ]
 
@@ -208,10 +212,13 @@ requires-dist = [
     { name = "emoji", specifier = ">=2.14" },
     { name = "faster-whisper", specifier = ">=1.2" },
     { name = "httpx2", specifier = ">=2.18.1" },
+    { name = "huggingface-hub", specifier = ">=0.25" },
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "jsonschema", specifier = ">=4.23" },
     { name = "mcp", specifier = ">=2.3" },
     { name = "microsoft-teams-apps", specifier = ">=2.3.0,<2.4" },
+    { name = "numpy", specifier = ">=2.0" },
+    { name = "onnxruntime", specifier = ">=1.20" },
     { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "pillow", specifier = ">=11.3" },
     { name = "pydantic", specifier = ">=2.14.4" },
@@ -222,6 +229,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0.4" },
     { name = "ruamel-yaml", specifier = ">=0.18" },
     { name = "slack-bolt", specifier = ">=1.31.1" },
+    { name = "tokenizers", specifier = ">=0.20" },
     { name = "tzdata", specifier = ">=2026.6" },
 ]
 

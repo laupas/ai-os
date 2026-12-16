@@ -7,7 +7,7 @@ from aios.storage.collection import Collection
 
 class KnowledgeReferences(RenamePart):
     """A knowledge collection names the agents granted it; a renamed collection
-    takes its data folder (index, uploads, status) along."""
+    takes its data folder (index, status) along."""
 
     def __init__(
         self, collections: Collection[KnowledgeCollection], data: KnowledgeDataRemover

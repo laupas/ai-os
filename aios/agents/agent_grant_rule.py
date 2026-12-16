@@ -14,6 +14,9 @@ its `permissions` on each collection (`DataAccessApprovalRule`)."""
 KNOWLEDGE_TOOLS = ("knowledge_search",)
 """ai-os's knowledge search: never granted as a tool. Which collection an agent may
 search is the collection's own `agents` list (`KnowledgeAccessApprovalRule`)."""
+FILE_TOOLS = ("file_list", "file_read", "file_write", "file_delete")
+"""ai-os's file tools: never granted as tools. How far an agent reaches into which
+space is the space's own `agents` (`SpaceAccessApprovalRule`)."""
 TURN_TOOLS = ("nothing_to_report",)
 """ai-os tools every agent has, never granted: they only act in the run that asks
 for them (a quiet trigger run) and are refused anywhere else."""
@@ -29,8 +32,9 @@ class AgentGrantRule(ApprovalRule):
     work to the agents on runners available to the user, and no other may. The data
     tools (`DATA_TOOLS`) go with every agent; its `permissions` decide what they
     reach. So do `TURN_TOOLS`, which do nothing outside the run that wants them, and
-    `SWITCHED_TOOLS`, which a setting of the agent allows or refuses, and
-    `KNOWLEDGE_TOOLS`, whose collections name the agents they are granted to.
+    `SWITCHED_TOOLS`, which a setting of the agent allows or refuses,
+    `KNOWLEDGE_TOOLS`, whose collections name the agents they are granted to, and
+    `FILE_TOOLS`, whose spaces do.
 
     It never allows anything itself: a granted call goes on to the rules after it,
     so approvals still apply.
@@ -67,6 +71,7 @@ class AgentGrantRule(ApprovalRule):
                 or name in TURN_TOOLS
                 or name in SWITCHED_TOOLS
                 or name in KNOWLEDGE_TOOLS
+                or name in FILE_TOOLS
             ):
                 return None
             if not self._connectors.is_enabled(server):

@@ -1,0 +1,221 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronRight, Download, FileText, Folder, FolderPlus, Loader2, MoveRight, Sparkles, Trash2, Upload } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { Page, PageHeader } from "@/components/page";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { useT } from "@/i18n/i18n";
+import { commonMessages } from "@/i18n/messages/common";
+import { filesPageMessages } from "@/i18n/messages/files-page";
+import { api, type SpaceEntry, type SpaceRow } from "@/lib/api";
+import { useConfirm } from "@/lib/confirm";
+import { href, setHashParams, useHashParams } from "@/lib/router";
+import { cn, when } from "@/lib/utils";
+import { FileSheet } from "./file-sheet";
+import { PathDialog } from "./path-dialog";
+import { fileUrl, joinPath, parentOf, sizeOf, spaceApi, uploadFile } from "./space-paths";
+
+/** One space: its folders with breadcrumbs, uploads (also by dropping files), new folders, moving and
+ * deleting for its writers. `?path=` in the address is the folder shown, or a file to show. */
+export function SpaceBrowser({ space, maxFileMb, onChanged }: { space: SpaceRow; maxFileMb: number; onChanged: () => void }) {
+  const t = useT(filesPageMessages);
+  const c = useT(commonMessages);
+  const confirm = useConfirm();
+  const queryClient = useQueryClient();
+  const params = useHashParams();
+  const asked = params.get("path") ?? "";
+  const [folder, setFolder] = useState(asked);
+  const [shown, setShown] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<{ kind: "folder" } | { kind: "move"; entry: SpaceEntry } | null>(null);
+  const [uploading, setUploading] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const key = ["space-files", space.name, folder];
+  const { data, error, isLoading } = useQuery({
+    queryKey: key,
+    queryFn: () => api<{ entries: SpaceEntry[] }>("GET", `${spaceApi(space.name)}/files?folder=${encodeURIComponent(folder)}`),
+    retry: false,
+  });
+  // A link to a file (an agent's answer gives one) opens its folder with the file shown.
+  useEffect(() => {
+    if (error && folder) {
+      setShown(folder);
+      setFolder(parentOf(folder));
+    }
+  }, [error, folder]);
+  const openFolder = (path: string) => {
+    setFolder(path);
+    setHashParams({ path: path || null });
+  };
+  const changed = () => {
+    void queryClient.invalidateQueries({ queryKey: ["space-files", space.name] });
+    onChanged();
+  };
+
+  const send = async (files: File[]) => {
+    let done = 0;
+    for (const file of files) {
+      if (file.size > maxFileMb * 1024 ** 2) {
+        toast.error(`${file.name}: > ${maxFileMb} MB`);
+        continue;
+      }
+      setUploading(file.name);
+      try {
+        await uploadFile(space.name, joinPath(folder, file.name), file);
+        done += 1;
+      } catch (e) {
+        toast.error(`${file.name}: ${(e as Error).message}`);
+      }
+    }
+    setUploading(null);
+    if (done) toast.success(t("uploaded", { count: done }));
+    changed();
+  };
+  const remove = async (entry: SpaceEntry) => {
+    const body = entry.folder ? t("deleteFolderBody") : t("deleteFileBody");
+    if (!(await confirm({ title: t("deleteFileTitle", { name: entry.name }), body, action: c("delete"), destructive: true }))) return;
+    try {
+      await api("DELETE", `${spaceApi(space.name)}/file?path=${encodeURIComponent(entry.path)}`);
+      changed();
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+  const submitDialog = async (value: string) => {
+    if (!dialog) return;
+    try {
+      if (dialog.kind === "folder") await api("POST", `${spaceApi(space.name)}/folders`, { path: joinPath(folder, value) });
+      else await api("POST", `${spaceApi(space.name)}/move`, { path: dialog.entry.path, to: value });
+      setDialog(null);
+      changed();
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
+  const crumbs = folder ? folder.split("/") : [];
+  return (
+    <Page>
+      <PageHeader
+        title={space.title}
+        description={space.description}
+        actions={
+          space.can_write ? (
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => setDialog({ kind: "folder" })}>
+                <FolderPlus /> {t("newFolder")}
+              </Button>
+              <Button onClick={() => input.current?.click()} disabled={uploading !== null}>
+                {uploading ? <Loader2 className="animate-spin" /> : <Upload />} {uploading ? t("uploading", { name: uploading }) : t("upload")}
+              </Button>
+            </div>
+          ) : (
+            <Badge variant="secondary">{t("readOnly")}</Badge>
+          )
+        }
+      />
+      <input
+        ref={input}
+        type="file"
+        multiple
+        hidden
+        onChange={(e) => {
+          if (e.target.files?.length) void send(Array.from(e.target.files));
+          e.target.value = "";
+        }}
+      />
+      <nav className="flex flex-wrap items-center gap-1 text-sm">
+        <a className="text-muted-foreground hover:underline" href={href("files")}>
+          {t("allSpaces")}
+        </a>
+        <ChevronRight className="size-3 text-muted-foreground" />
+        <button className={cn("hover:underline", crumbs.length ? "text-muted-foreground" : "font-medium")} onClick={() => openFolder("")}>
+          {space.name}
+        </button>
+        {crumbs.map((part, i) => (
+          <span key={i} className="flex items-center gap-1">
+            <ChevronRight className="size-3 text-muted-foreground" />
+            <button className={cn("hover:underline", i === crumbs.length - 1 ? "font-medium" : "text-muted-foreground")} onClick={() => openFolder(crumbs.slice(0, i + 1).join("/"))}>
+              {part}
+            </button>
+          </span>
+        ))}
+      </nav>
+      <div
+        className={cn("rounded-lg border", dragging && "border-primary bg-primary/5")}
+        onDragOver={(e) => {
+          if (!space.can_write) return;
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          if (space.can_write && e.dataTransfer.files.length) void send(Array.from(e.dataTransfer.files));
+        }}
+      >
+        {isLoading ? (
+          <div className="p-4">
+            <Loader2 className="size-4 animate-spin" />
+          </div>
+        ) : data?.entries.length ? (
+          <div className="divide-y">
+            {data.entries.map((entry) => (
+              <div key={entry.path} className="flex items-center gap-3 px-3 py-2 text-sm">
+                {entry.folder ? <Folder className="size-4 shrink-0 text-muted-foreground" /> : <FileText className="size-4 shrink-0 text-muted-foreground" />}
+                <button className="min-w-0 flex-1 truncate text-left hover:underline" onClick={() => (entry.folder ? openFolder(entry.path) : setShown(entry.path))}>
+                  {entry.name}
+                </button>
+                {entry.ai_generated ? (
+                  <Badge variant="outline" className="hidden sm:inline-flex">
+                    <Sparkles className="size-3" /> {t("aiGenerated")}
+                  </Badge>
+                ) : null}
+                <span className="hidden text-xs text-muted-foreground sm:inline">
+                  {entry.folder ? when(entry.updated_at) : `${sizeOf(entry.size)} · ${when(entry.updated_at)}`}
+                </span>
+                {entry.folder ? null : (
+                  <Button asChild size="icon-sm" variant="ghost" title={t("download")}>
+                    <a href={fileUrl(space.name, entry.path, "&download=1")} download>
+                      <Download />
+                    </a>
+                  </Button>
+                )}
+                {space.can_write ? (
+                  <>
+                    <Button size="icon-sm" variant="ghost" title={t("move")} onClick={() => setDialog({ kind: "move", entry })}>
+                      <MoveRight />
+                    </Button>
+                    <Button size="icon-sm" variant="ghost" className="text-destructive" title={c("delete")} onClick={() => void remove(entry)}>
+                      <Trash2 />
+                    </Button>
+                  </>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="p-4 text-sm text-muted-foreground">{space.can_write ? `${t("emptyFolder")} ${t("dropHere")}.` : t("emptyFolder")}</p>
+        )}
+      </div>
+      <Sheet open={shown !== null} onOpenChange={(o) => !o && setShown(null)}>
+        <SheetContent side="right" className="gap-0 overflow-y-auto p-0 sm:max-w-2xl">
+          {shown ? <FileSheet space={space} path={shown} onChanged={changed} /> : null}
+        </SheetContent>
+      </Sheet>
+      {dialog ? (
+        <PathDialog
+          title={dialog.kind === "folder" ? t("newFolder") : t("move")}
+          label={dialog.kind === "folder" ? t("folderName") : t("moveTo")}
+          initial={dialog.kind === "folder" ? "" : dialog.entry.path}
+          action={dialog.kind === "folder" ? t("create") : c("save")}
+          onSubmit={(value) => void submitDialog(value)}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+    </Page>
+  );
+}

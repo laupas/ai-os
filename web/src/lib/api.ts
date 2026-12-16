@@ -540,7 +540,7 @@ export interface RunnersData {
 
 /** Where a knowledge collection's documents come from. */
 export type KnowledgeSource =
-  | { type: "upload"; link_base: string | null }
+  | { type: "space"; space: string; folder: string; include: string[]; link_base: string | null }
   | { type: "path"; path: string; include: string[]; link_base: string | null };
 
 export interface KnowledgeStatus {
@@ -569,7 +569,6 @@ export interface KnowledgeRow {
   sources: KnowledgeSource[];
   status: KnowledgeStatus;
   indexing: boolean;
-  files: number;
   /** Embedded chats that answer from it. */
   embeds: string[];
 }
@@ -578,15 +577,55 @@ export interface KnowledgeData {
   collections: KnowledgeRow[];
   agents: string[];
   groups: AudienceGroup[];
+  /** The spaces a collection can read, with who may read each. */
+  spaces: { id: string; title: string; available_to: string[] | null }[];
   extensions: string[];
-  max_file_mb: number;
   embedding: { model: string; available: boolean };
 }
 
-export interface KnowledgeFile {
+/** How far an agent reaches into a space. */
+export type SpaceAccessLevel = "read" | "ask" | "write";
+
+/** A space (`spaces/<name>.yaml`): a folder of files people and agents keep. The
+ * settings come only to administrators. */
+export interface SpaceRow {
   name: string;
+  title: string;
+  description: string;
+  can_write: boolean;
+  /** Bytes its files take, versions not counted. */
+  usage: number;
+  max_mb: number | null;
+  /** Knowledge collections that read it. */
+  knowledge: string[];
+  available_to?: string[] | null;
+  writers?: string[] | null;
+  agents?: Record<string, SpaceAccessLevel | "none">;
+}
+
+export interface SpacesData {
+  spaces: SpaceRow[];
+  max_file_mb: number;
+  administrator: boolean;
+  agents?: string[];
+  groups?: AudienceGroup[];
+}
+
+export interface SpaceEntry {
+  path: string;
+  name: string;
+  folder: boolean;
   size: number;
-  modified_at: string;
+  updated_at: string;
+  updated_by: string | null;
+  agent: string | null;
+  ai_generated: boolean;
+}
+
+export interface SpaceVersion {
+  id: string;
+  size: number;
+  saved_at: string;
 }
 
 export interface KnowledgeHit {

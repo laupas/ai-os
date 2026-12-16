@@ -11,15 +11,23 @@ COLLECTION = {
     "description": "The QMS SOPs.",
     "agents": ["messenger"],
     "available_to": ["everyone"],
-    "sources": [{"type": "upload"}],
+    "sources": [{"type": "space", "space": "sops"}],
 }
+SPACE = {"name": "sops", "title": "SOPs", "available_to": ["everyone"], "writers": []}
 SITE = "https://intranet.example.com"
 
 
-async def upload(c: Console, name: str, data: bytes, collection: str = "sops"):
-    return await c.client.post(
-        f"/api/knowledge/{collection}/files",
-        params={"name": name},
+async def space(c: Console, **fields) -> None:
+    made = await c.client.post(
+        "/api/spaces", json={**SPACE, **fields}, headers=c.headers(ALICE, write=True)
+    )
+    assert made.status == 201, await made.text()
+
+
+async def upload(c: Console, name: str, data: bytes, space: str = "sops"):
+    return await c.client.put(
+        f"/api/spaces/{space}/file",
+        params={"path": name},
         data=data,
         headers={**c.headers(ALICE, write=True), "Content-Type": "application/octet-stream"},
     )
@@ -28,6 +36,7 @@ async def upload(c: Console, name: str, data: bytes, collection: str = "sops"):
 async def test_administrators_add_index_search_and_delete_a_collection(tmp_path) -> None:
     async with Console(tmp_path) as c:
         admin = c.headers(ALICE, write=True)
+        await space(c)
         created = await c.client.post("/api/knowledge", json=COLLECTION, headers=admin)
         assert created.status == 201, await created.text()
         stored = c.knowledge.collections.get("sops")
@@ -42,9 +51,10 @@ async def test_administrators_add_index_search_and_delete_a_collection(tmp_path)
 
         listed = await (await c.client.get("/api/knowledge", headers=c.headers(ALICE))).json()
         row = listed["collections"][0]
-        assert row["name"] == "sops" and row["files"] == 1
+        assert row["name"] == "sops"
         assert row["status"]["state"] == "ready" and row["status"]["documents"] == 1
         assert "messenger" in listed["agents"] and ".pdf" in listed["extensions"]
+        assert listed["spaces"][0]["id"] == "sops"
 
         found = await c.client.get(
             "/api/knowledge/sops/search", params={"q": "deviation"}, headers=c.headers(ALICE)
@@ -52,20 +62,16 @@ async def test_administrators_add_index_search_and_delete_a_collection(tmp_path)
         hits = (await found.json())["hits"]
         assert hits[0]["name"] == "SOP_QMS_DEV_001.pdf" and hits[0]["page"] == 1
 
-        files = await (
-            await c.client.get("/api/knowledge/sops/files", headers=c.headers(ALICE))
-        ).json()
-        assert [f["name"] for f in files["files"]] == ["SOP_QMS_DEV_001.pdf"]
-        download = await c.client.get(
-            "/api/knowledge/sops/files/SOP_QMS_DEV_001.pdf", headers=c.headers(ALICE)
-        )
-        assert download.status == 200 and download.headers["Content-Disposition"] == "attachment"
+        assert hits[0]["link"] == ("https://aios.example/#/files/sops?path=SOP_QMS_DEV_001.pdf")
+        # A space a collection reads is not deleted under it.
+        assert (await c.client.delete("/api/spaces/sops", headers=admin)).status == 409
 
         assert (await c.client.post("/api/knowledge/sops/reindex", headers=admin)).status == 200
         await c.knowledge.job.wait("sops")
         assert (await c.client.delete("/api/knowledge/sops", headers=admin)).status == 200
         assert c.knowledge.collections.get("sops") is None
         assert not c.knowledge.paths.folder("sops").exists()
+        assert c.knowledge.spaces.paths.files("sops").exists()  # the files stay
 
 
 async def test_only_administrators_manage_collections(tmp_path) -> None:
@@ -80,14 +86,18 @@ async def test_a_bad_collection_is_refused(tmp_path) -> None:
     async with Console(tmp_path) as c:
         admin = c.headers(ALICE, write=True)
         (tmp_path / "mnt").mkdir()
+        await space(c, name="staff", available_to=["group:staff"])
         for bad in [
             {"name": "Bad Name"},
             {"agents": ["nobody"]},
             {"sources": [{"type": "path", "path": str(tmp_path / "data")}]},
             {"sources": [{"type": "path", "path": "/proc"}]},
             {"sources": [{"type": "path", "path": str(tmp_path / "missing")}]},
-            {"sources": [{"type": "upload"}, {"type": "upload"}]},
-            {"sources": [{"type": "upload", "link_base": "javascript:alert(1)"}]},
+            {"sources": [{"type": "space", "space": "nope"}]},
+            {"sources": [{"type": "upload"}]},
+            {"sources": [{"type": "space", "space": "staff", "link_base": "javascript:x"}]},
+            # wider than the space's readers
+            {"sources": [{"type": "space", "space": "staff"}], "available_to": ["everyone"]},
             {"sources": [{"type": "ftp"}]},
             {"available_to": ["alice"]},
         ]:
@@ -100,24 +110,27 @@ async def test_a_bad_collection_is_refused(tmp_path) -> None:
         assert (await c.client.post("/api/knowledge", json=good, headers=admin)).status == 409
 
 
-async def test_uploads_are_checked_and_capped(tmp_path) -> None:
+async def test_a_change_in_the_space_indexes_the_collection_again(tmp_path) -> None:
     async with Console(tmp_path) as c:
-        c.knowledge.max_bytes = 1000
+        await space(c)
         await c.client.post("/api/knowledge", json=COLLECTION, headers=c.headers(ALICE, write=True))
-        assert (await upload(c, "big.md", b"x" * 2000)).status == 413
-        assert (await upload(c, "fake.pdf", b"not a pdf")).status == 400
-        assert (await upload(c, "../escape.md", b"text")).status == 400
-        assert (await upload(c, "tool.exe", b"MZ")).status == 400
-        assert (await upload(c, "ok.md", b"fine")).status == 201
-        assert (await upload(c, "ok.md", b"fine", collection="nope")).status == 404
+        await c.knowledge.job.wait("sops")
+        assert (await upload(c, "a.md", b"Report deviations at once.")).status == 201
+        assert c.knowledge.job.queued("sops")
+        await c.knowledge.job.wait("sops")
+        assert c.knowledge.status.read("sops").documents == 1
 
 
-async def test_a_collection_without_an_upload_source_takes_no_uploads(tmp_path) -> None:
+async def test_a_collection_is_searched_only_for_who_may_read_its_spaces(tmp_path) -> None:
     async with Console(tmp_path) as c:
-        (tmp_path / "mnt").mkdir()
-        body = {**COLLECTION, "sources": [{"type": "path", "path": str(tmp_path / "mnt")}]}
-        await c.client.post("/api/knowledge", json=body, headers=c.headers(ALICE, write=True))
-        assert (await upload(c, "a.md", b"x")).status == 409
+        await space(c, available_to=["everyone"])
+        await c.client.post("/api/knowledge", json=COLLECTION, headers=c.headers(ALICE, write=True))
+        bob = c.world.users.get("bob")
+        assert bob is not None
+        assert [k.id for k in c.knowledge.access.usable_by(bob)] == ["sops"]
+        await c.knowledge.spaces.space("sops", available_to=["group:staff"])
+        assert c.knowledge.access.usable_by(bob) == []
+        assert "not available" in (c.knowledge.access.refusal("sops", "messenger", bob, None) or "")
 
 
 async def test_an_embedded_chat_answers_only_from_collections_granted_to_its_agent(
@@ -126,6 +139,7 @@ async def test_an_embedded_chat_answers_only_from_collections_granted_to_its_age
     async with Console(tmp_path) as c:
         admin = c.headers(ALICE, write=True)
         await c.agent_world.update("messenger", available_to=["everyone"])
+        await space(c)
         await c.client.post("/api/knowledge", json=COLLECTION, headers=admin)
         embed = {
             "name": "qms",
@@ -156,6 +170,7 @@ async def test_an_anonymous_embeds_guest_must_be_in_the_collections_audience(tmp
         await c.world.groups.put(Group(id="guest", name="Guests", permissions={Permission.CHAT}))
         await c.world.users.put(User(id="guest", name="Guest", group_ids=["guest"]))
         await c.agent_world.update("messenger", available_to=["group:guest"])
+        await space(c, available_to=["group:staff", "group:guest"])
         await c.client.post(
             "/api/knowledge", json={**COLLECTION, "available_to": ["group:staff"]}, headers=admin
         )

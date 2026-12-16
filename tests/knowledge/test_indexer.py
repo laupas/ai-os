@@ -2,7 +2,6 @@ import os
 
 from aios.entities.knowledge.index_state import IndexState
 from aios.entities.knowledge.path_source import PathSource
-from aios.entities.knowledge.upload_source import UploadSource
 from aios.knowledge.knowledge_index import KnowledgeIndex
 from tests.fakes.open_audience import OpenAudience
 from tests.fakes.world import World
@@ -52,7 +51,7 @@ async def test_a_touched_file_with_the_same_content_is_not_read_again(tmp_path) 
     k.upload("sops", "a.md", "Report deviations.")
     await k.indexer.run(collection)
     embedded = k.embedder.passages_embedded
-    path = k.paths.files("sops") / "a.md"
+    path = k.spaces.paths.files("sops") / "a.md"
     os.utime(path, ns=(path.stat().st_atime_ns, path.stat().st_mtime_ns + 10**9))
     status = await k.indexer.run(collection)
     assert status.changed == 0
@@ -65,10 +64,10 @@ async def test_a_removed_file_loses_its_passages(tmp_path) -> None:
     k.upload("sops", "a.md", "Report deviations.")
     k.upload("sops", "b.md", "Something else.")
     await k.indexer.run(collection)
-    k.files.delete("sops", "a.md")
+    k.remove("sops", "a.md")
     status = await k.indexer.run(collection)
     assert (status.documents, status.chunks, status.changed) == (1, 1, 1)
-    assert "upload0/a.md" not in KnowledgeIndex(k.paths.index("sops")).documents()
+    assert "space0/a.md" not in KnowledgeIndex(k.paths.index("sops")).documents()
 
 
 async def test_an_unreadable_file_is_recorded_and_not_retried_until_it_changes(tmp_path) -> None:
@@ -128,7 +127,7 @@ async def test_a_source_that_cannot_be_read_keeps_what_it_indexed(tmp_path) -> N
 
 async def test_a_failed_run_is_recorded_and_keeps_the_index(tmp_path) -> None:
     k = knowledge(tmp_path)
-    collection = await k.collection(sources=[UploadSource()])
+    collection = await k.collection()
     k.upload("sops", "a.md", "Report deviations.")
     await k.indexer.run(collection)
 

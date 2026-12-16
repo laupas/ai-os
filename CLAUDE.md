@@ -371,15 +371,45 @@ files together. The console and every backup show it.
   backticks, brackets, quotes): file and folder names are attacker-chosen too.
 - A path source is refused like a file root (`FileRootGuard`: never the data dir,
   ai-os's code or a system folder) on save and on every run, and symbolic links in
-  it are not followed. An upload is checked by its bytes as well as its name, under
-  a plain file name only (`KnowledgeFiles`).
+  it are not followed. A space source reads only inside the space (`SpaceLocator`).
+- A collection reading spaces is searched only for a user who may read each of them
+  (`KnowledgeAccess._spaces_readable`, on every search), and its `available_to` may
+  not be wider than the space's readers (checked on save): it must never show what a
+  space keeps from someone.
 - The index is derived data: it stays out of backups (`LEFT_OUT_FILES`) and is made
-  again; the uploads are backed up. An external embedding service is used only when
+  again; the spaces' files are backed up. An external embedding service is used only when
   an administrator chose it: an OpenAI key in place never switches the provider.
 - Re-ranking (`ClaudeReranker`) sends passages to Claude fenced as data and reads
   only passage numbers back (`RerankReply`), keeping every passage; keep it that
   way, so text in a document can reorder passages but never reach the agent as
   Claude's words. Its cost goes to the turn through `ServiceCharges`.
+
+### Spaces (`aios/spaces/`)
+
+- Who may do what in which space is decided in one place (`SpaceAccess`): people
+  read with `available_to` and change with `writers` too (none: administrators
+  only); an agent reaches as far as the space's `agents` says, capped by the user it
+  works for (`write` becomes `read` for a user who may not change the space, `none`
+  for one who may not read it), and nothing in an embedded chat. Keep the three
+  checks: what a subagent sees and is told (`AgentDefinitionsBuilder`,
+  `SpacePromptSection`), per call (`SpaceAccessApprovalRule`: reads allow, `write`
+  saves allow, `ask` saves ask, deletes always ask), and the tools' own check of the
+  user and the embed (`SpaceToolBase.space_of`). The file tools are never granted as
+  tools (`FILE_TOOLS`).
+- `spaces` is `AgentAccess.NONE` and not configurable: an agent that could write a
+  space could grant itself the files.
+- Every path goes through `SpacePath` (safe segments, no `..`, no leading dot, at
+  most eight folders) and `SpaceLocator` (no symbolic link on the way, resolved
+  inside the space). Files are served with `nosniff`, HTML under the artifact
+  sandbox (`HTML_CSP`), anything not a picture or text as an attachment; never SVG
+  inline.
+- What a file says reaches an agent only through `DataFence`, with the path cleaned
+  of line breaks and backticks in the label.
+- An artifact is copied into a space only from a conversation the user may read
+  (`ReadableArtifacts`), whether a person or an agent asks.
+- What an agent saves is marked AI-generated in the file where the kind allows it
+  (`SpaceWriteContent`) and in its metadata (`SpaceFileMeta.ai_generated`), which the
+  download's `X-AI-Generated` carries.
 
 ### Received mail (`aios/channels/mail/`)
 

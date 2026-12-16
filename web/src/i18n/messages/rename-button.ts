@@ -11,6 +11,7 @@ export const renameButtonMessages = defineMessages("rename-button", {
   renameWorkflow: "Rename this workflow",
   renameTrigger: "Rename this trigger",
   renameKnowledge: "Rename this collection",
+  renameSpace: "Rename this space",
   renameName: "Rename {name}",
   renamed: "Renamed to {name}.",
   description: "Everything that refers to it by name changes with it, in one commit.",

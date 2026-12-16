@@ -38,12 +38,21 @@ from aios.conversations.gateway_container import GatewayContainer
 from aios.conversations.thread_opener import ThreadOpener
 from aios.engine.engine_container import EngineContainer
 from aios.imaging.imaging_container import ImagingContainer
+from aios.knowledge.docx_extractor import DocxExtractor
+from aios.knowledge.extractor_registry import ExtractorRegistry
 from aios.knowledge.knowledge_container import KnowledgeContainer
+from aios.knowledge.knowledge_space_listener import KnowledgeSpaceListener
+from aios.knowledge.markdown_extractor import MarkdownExtractor
+from aios.knowledge.pdf_extractor import PdfExtractor
+from aios.knowledge.plain_text_extractor import PlainTextExtractor
 from aios.logs.log_reader import LogReader
 from aios.runners.remote_agents_binding import RemoteAgentsBinding
 from aios.runners.runner_delegation import RunnerDelegation
 from aios.runners.runners_container import RunnersContainer
 from aios.skill_proposals.skill_proposals_container import SkillProposalsContainer
+from aios.spaces.space_links import SpaceLinks
+from aios.spaces.space_paths import SpacePaths
+from aios.spaces.spaces_container import SpacesContainer
 from aios.storage.storage_container import StorageContainer
 from aios.store.store_container import StoreContainer
 from aios.tools.tools_container import ToolsContainer
@@ -132,6 +141,21 @@ class ApplicationContainer(containers.DeclarativeContainer):
         resolver=variables.resolver,
         data_dir=config.settings.provided.data_dir,
     )
+    # Shared by spaces and knowledge: where the spaces' files are, how a person opens
+    # one, and the readers of documents (a new kind is a `TextExtractor` here).
+    space_paths = providers.Singleton(
+        SpacePaths, root=providers.Callable(lambda s: s.data_dir / "spaces", config.settings)
+    )
+    space_links = providers.Singleton(SpaceLinks, public_url=app_config.provided.web.public_url)
+    extractors = providers.Singleton(
+        ExtractorRegistry,
+        extractors=providers.List(
+            providers.Singleton(PdfExtractor),
+            providers.Singleton(DocxExtractor),
+            providers.Singleton(MarkdownExtractor),
+            providers.Singleton(PlainTextExtractor),
+        ),
+    )
     knowledge = providers.Container(
         KnowledgeContainer,
         collections=storage.knowledge,
@@ -151,6 +175,25 @@ class ApplicationContainer(containers.DeclarativeContainer):
         timezone=config.timezone,
         agent_config=config.agent,
         repo_dir=config.settings.provided.repo_dir,
+        spaces=storage.spaces,
+        space_paths=space_paths,
+        space_links=space_links,
+        extractors=extractors,
+    )
+    spaces = providers.Container(
+        SpacesContainer,
+        spaces=storage.spaces,
+        conversations=storage.conversations,
+        audience=users.audience,
+        clock=common.clock,
+        config=providers.Callable(lambda live: lambda: live.current().spaces, config.live),
+        paths=space_paths,
+        extractors=extractors,
+        listeners=providers.List(
+            providers.Singleton(
+                KnowledgeSpaceListener, collections=storage.knowledge, job=knowledge.job
+            )
+        ),
     )
     channels = providers.Container(
         ChannelsContainer,
@@ -280,6 +323,11 @@ class ApplicationContainer(containers.DeclarativeContainer):
         skill_proposal_notifier=skill_proposals.notifier,
         knowledge_access=knowledge.access,
         knowledge_search=knowledge.search,
+        space_access=spaces.access,
+        space_files=spaces.files,
+        space_reader=spaces.reader,
+        space_links=space_links,
+        artifact_store=conversations.artifacts,
     )
     connectors = providers.Container(
         ConnectorsContainer,
@@ -368,6 +416,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         permissions=approvals.permissions,
         registry=storage.registry,
         knowledge=knowledge.access,
+        spaces=spaces.access,
         sign_in_links=providers.Singleton(
             SignInLinks, public_url=app_config.provided.web.public_url
         ),
@@ -517,6 +566,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         storage.workflows,
         storage.runners,
         storage.knowledge,
+        storage.spaces,
     )
     config_repo = providers.Container(
         ConfigRepoContainer,
@@ -588,6 +638,9 @@ class ApplicationContainer(containers.DeclarativeContainer):
         knowledge=storage.knowledge,
         knowledge_paths=knowledge.paths,
         knowledge_remover=knowledge.remover,
+        spaces=storage.spaces,
+        space_paths=space_paths,
+        space_remover=spaces.remover,
     )
     consolidation = providers.Container(
         ConsolidationContainer,
@@ -738,6 +791,9 @@ class ApplicationContainer(containers.DeclarativeContainer):
         runner_dist=providers.Callable(lambda s: s.repo_dir / "runner-dist", config.settings),
         knowledge=knowledge,
         knowledge_collections=storage.knowledge,
+        spaces=spaces,
+        space_collection=storage.spaces,
+        artifact_store=conversations.artifacts,
     )
 
     # aios.yaml applied while ai-os runs. In the configuration repository only a

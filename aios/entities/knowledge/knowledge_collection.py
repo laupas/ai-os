@@ -4,14 +4,15 @@ from typing import ClassVar
 from pydantic import BaseModel, Field
 
 from aios.entities.knowledge.knowledge_source import KnowledgeSource
-from aios.entities.knowledge.upload_source import UploadSource
+from aios.entities.knowledge.space_source import SpaceSource
 from aios.entities.users.audience_entry import AudienceEntry
 
 
 class KnowledgeCollection(BaseModel):
     """Documents ai-os indexes so that agents can search them and cite what they
     found. `id` is its name; the file is `knowledge/<id>.yaml` in the configuration
-    repository, the index and uploads are in `<data>/knowledge/<id>`.
+    repository, the index is in `<data>/knowledge/<id>`. Its documents come from
+    spaces (`SpaceSource`) or folders mounted into the container (`PathSource`).
 
     Only the agents named in `agents` may search it, and only for users in
     `available_to` (none: administrators only), checked on every call
@@ -28,11 +29,12 @@ class KnowledgeCollection(BaseModel):
     available_to: list[AudienceEntry] | None = None
     agents: list[str] = []
     """The agents granted it."""
-    sources: list[KnowledgeSource] = Field(default_factory=lambda: [UploadSource()])
+    sources: list[KnowledgeSource] = Field(default_factory=list)
 
     @property
     def name(self) -> str:
         return self.id
 
-    def upload_source(self) -> UploadSource | None:
-        return next((s for s in self.sources if isinstance(s, UploadSource)), None)
+    def spaces(self) -> list[str]:
+        """The spaces it reads."""
+        return sorted({s.space for s in self.sources if isinstance(s, SpaceSource)})

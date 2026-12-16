@@ -11,6 +11,7 @@ export default {
   renameWorkflow: "Rinomina questo workflow",
   renameTrigger: "Rinomina questo trigger",
   renameKnowledge: "Rinomina questa raccolta",
+  renameSpace: "Rinomina questo spazio",
   renameName: "Rinomina {name}",
   renamed: "Rinominato in {name}.",
   description: "Tutto ciò che vi fa riferimento per nome cambia con esso, in un solo commit.",

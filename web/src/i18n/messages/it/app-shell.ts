@@ -13,6 +13,7 @@ export default {
   navAgents: "Agenti",
   navSkills: "Skill",
   navKnowledge: "Conoscenza",
+  navFiles: "File",
   navConnectors: "Connettori",
   navTriggers: "Trigger",
   navStore: "Store",

@@ -35,6 +35,7 @@ import gitPage from "./git-page";
 import healthPage from "./health-page";
 import historyButton from "./history-button";
 import installedVersion from "./installed-version";
+import filesPage from "./files-page";
 import knowledgePage from "./knowledge-page";
 import listView from "./list-view";
 import loginPage from "./login-page";
@@ -130,6 +131,7 @@ export default {
   "health-page": healthPage,
   "history-button": historyButton,
   "installed-version": installedVersion,
+  "files-page": filesPage,
   "knowledge-page": knowledgePage,
   "list-view": listView,
   "login-page": loginPage,

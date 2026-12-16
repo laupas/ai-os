@@ -28,6 +28,7 @@ from aios.entities.runners.remote_session import RemoteSession
 from aios.entities.runners.runner import Runner
 from aios.entities.skill_proposals.skill_proposal import SkillProposal
 from aios.entities.skills.skill import Skill
+from aios.entities.spaces.space import Space
 from aios.entities.triggers.trigger import Trigger
 from aios.entities.triggers.trigger_run import TriggerRun
 from aios.entities.users.appearance import Appearance
@@ -57,7 +58,7 @@ class StorageContainer(containers.DeclarativeContainer):
     collection provider here, plus an entry in `registry`.
 
     Configuration (agents, skills, connectors, triggers, roles, webhooks, embeds,
-    runners, knowledge collections) is kept as
+    runners, knowledge collections, spaces) is kept as
     files in the git repository `config_dir`; everything else as JSON documents in `data_dir`.
     """
 
@@ -126,6 +127,7 @@ class StorageContainer(containers.DeclarativeContainer):
             workflows=providers.Singleton(YamlLayout, "workflows"),
             runners=providers.Singleton(YamlLayout, "runners"),
             knowledge=providers.Singleton(YamlLayout, "knowledge"),
+            spaces=providers.Singleton(YamlLayout, "spaces"),
             **{"mail-routes": providers.Singleton(YamlLayout, "mail-routes")},
         ),
         state=document_store,
@@ -384,13 +386,20 @@ class StorageContainer(containers.DeclarativeContainer):
         CollectionDefinition, name="embeds", entity=Embed, agent_access=AgentAccess.NONE
     )
     # A knowledge collection names the agents that may search it and who for: an
-    # agent that could write one could grant itself documents. Its index and
-    # uploads are runtime data in `<data>/knowledge`, not documents of a collection.
+    # agent that could write one could grant itself documents. Its index is
+    # runtime data in `<data>/knowledge`, not a document of a collection.
     knowledge_definition = providers.Singleton(
         CollectionDefinition,
         name="knowledge",
         entity=KnowledgeCollection,
         agent_access=AgentAccess.NONE,
+    )
+
+    # A space names who may read and change it and how far each agent reaches: an
+    # agent that could write one could grant itself the files. The files are
+    # runtime data in `<data>/spaces`, not documents of a collection.
+    spaces_definition = providers.Singleton(
+        CollectionDefinition, name="spaces", entity=Space, agent_access=AgentAccess.NONE
     )
 
     users = providers.Singleton(Collection, definition=users_definition, store=settings_store)
@@ -413,6 +422,7 @@ class StorageContainer(containers.DeclarativeContainer):
     webhooks = providers.Singleton(Collection, definition=webhooks_definition, store=config_store)
     embeds = providers.Singleton(Collection, definition=embeds_definition, store=config_store)
     knowledge = providers.Singleton(Collection, definition=knowledge_definition, store=config_store)
+    spaces = providers.Singleton(Collection, definition=spaces_definition, store=config_store)
     mail_routes = providers.Singleton(
         Collection, definition=mail_routes_definition, store=config_store
     )
@@ -492,6 +502,7 @@ class StorageContainer(containers.DeclarativeContainer):
             webhooks,
             embeds,
             knowledge,
+            spaces,
             workflows,
             workflow_runs,
             trigger_runs,

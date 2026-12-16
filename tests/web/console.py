@@ -112,6 +112,7 @@ from aios.messaging.signal.signal_channel_type import SignalChannelType
 from aios.messaging.webhook.webhook_poster import WebhookPoster
 from aios.messaging.webhook.webhook_template import WebhookTemplate
 from aios.shell.shell_launcher import ShellLauncher
+from aios.spaces.readable_artifacts import ReadableArtifacts
 from aios.storage.agent_access import AgentAccess
 from aios.storage.collection import Collection
 from aios.storage.collection_definition import CollectionDefinition
@@ -126,7 +127,10 @@ from aios.store.store_update_check import StoreUpdateCheck
 from aios.store.store_update_state_file import StoreUpdateStateFile
 from aios.store.store_update_watch import StoreUpdateWatch
 from aios.store.store_updater import StoreUpdater
+from aios.tools.ai_content_mark import AiContentMark
+from aios.tools.ai_image_mark import AiImageMark
 from aios.tools.message_routes import MessageRoutes
+from aios.tools.space_write_content import SpaceWriteContent
 from aios.transcription.azure_openai_transcriber import AzureOpenAiTranscriber
 from aios.transcription.local_models import LocalModels
 from aios.transcription.local_transcriber import LocalTranscriber
@@ -220,6 +224,7 @@ from aios.web.routes.settings_routes import SettingsRoutes
 from aios.web.routes.settings_section_routes import SettingsSectionRoutes
 from aios.web.routes.shell_routes import ShellRoutes
 from aios.web.routes.skill_routes import SkillRoutes
+from aios.web.routes.space_routes import SpaceRoutes
 from aios.web.routes.store_routes import StoreRoutes
 from aios.web.routes.team_routes import TeamRoutes
 from aios.web.routes.trigger_hook_routes import TriggerHookRoutes
@@ -799,14 +804,24 @@ class Console:
                     aw.agents,
                     w.groups,
                     self.embeds,
-                    self.knowledge.files,
+                    self.knowledge.spaces.spaces,
                     self.knowledge.status,
                     self.knowledge.job,
                     self.knowledge.search,
                     self.knowledge.path_reader,
                     self.knowledge.extractors,
                     self.knowledge.embedder,
-                    lambda: self.knowledge.max_bytes,
+                ),
+                SpaceRoutes(
+                    self.knowledge.spaces.spaces,
+                    self.knowledge.spaces.access,
+                    self.knowledge.spaces.files,
+                    aw.agents,
+                    w.groups,
+                    self.knowledge.collections,
+                    ReadableArtifacts(self.artifacts, w.conversations),
+                    SpaceWriteContent(AiContentMark(), AiImageMark()),
+                    self.knowledge.spaces.remover,
                 ),
                 KnowledgeSettingsRoutes(
                     self.variables,

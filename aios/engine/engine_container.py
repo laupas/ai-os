@@ -10,6 +10,7 @@ from aios.engine.conversation_history import ConversationHistory
 from aios.engine.knowledge_prompt_section import KnowledgePromptSection
 from aios.engine.memory_prompt_section import MemoryPromptSection
 from aios.engine.progress_stream_mapper import ProgressStreamMapper
+from aios.engine.space_prompt_section import SpacePromptSection
 from aios.engine.system_prompt_builder import SystemPromptBuilder
 from aios.engine.text_stream_mapper import TextStreamMapper
 from aios.engine.tool_permission_gate import ToolPermissionGate
@@ -40,6 +41,7 @@ class EngineContainer(containers.DeclarativeContainer):
     languages = providers.Dependency(default=None)
     files = providers.Dependency(default=None)  # a conversation's files for connectors
     knowledge = providers.Dependency(default=None)  # who may search which collection
+    spaces = providers.Dependency(default=None)  # which agent reaches which space
 
     credentials = providers.Singleton(
         ClaudeCredentials,
@@ -60,6 +62,7 @@ class EngineContainer(containers.DeclarativeContainer):
         links=sign_in_links,
         languages=languages,
         knowledge=providers.Singleton(KnowledgePromptSection, access=knowledge),
+        spaces=providers.Singleton(SpacePromptSection, access=spaces),
     )
     definitions = providers.Singleton(
         AgentDefinitionsBuilder,
@@ -70,6 +73,7 @@ class EngineContainer(containers.DeclarativeContainer):
         permissions=permissions,
         registry=registry,
         knowledge=knowledge,
+        spaces=spaces,
     )
     options_factory = providers.Singleton(
         ClaudeOptionsFactory,
