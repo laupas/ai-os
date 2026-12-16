@@ -6,14 +6,16 @@ from pydantic import ValidationError
 from aios.agents.agent_catalog import AgentCatalog
 from aios.agents.agent_unavailable_error import AgentUnavailableError
 from aios.common.clock import Clock
-from aios.common.id_generator import IdGenerator
 from aios.conversations.thread_opener import ThreadOpener
 from aios.entities.triggers.trigger import Trigger
+from aios.entities.triggers.trigger_run_start import TriggerRunStart
 from aios.entities.users.permission import Permission
 from aios.entities.users.reach import WEB
 from aios.entities.users.user import User
 from aios.entities.workflows.workflow import Workflow
 from aios.storage.collection import Collection
+from aios.triggers.trigger_name import TriggerName
+from aios.triggers.trigger_run_log import TriggerRunLog
 from aios.triggers.trigger_runner import TriggerRunner
 from aios.triggers.trigger_timing import TriggerTiming
 from aios.triggers.webhook_token import WebhookToken
@@ -40,6 +42,13 @@ class TriggerRoutes(WebRoutes):
 
     A trigger's webhook token is made here and answered once, as `token`, when the
     webhook is turned on or renewed; the list shows only whether there is one.
+
+    Each trigger's runs (`TriggerRunLog`) are listed for whoever may see the trigger;
+    the list of triggers carries each one's last run.
+
+    A trigger is named when it is made (`name`, turned into a valid one by
+    `TriggerName` if need be), and the name is its file; after that only Rename
+    changes it. The console sees it as `name`; inside ai-os it is the trigger's id.
     """
 
     def __init__(
@@ -48,20 +57,20 @@ class TriggerRoutes(WebRoutes):
         timing: TriggerTiming,
         runner: TriggerRunner,
         clock: Clock,
-        ids: IdGenerator,
         users: Collection[User],
         agents: AgentCatalog,
         audience: Audience,
         workflows: Collection[Workflow] | None = None,
         threads: ThreadOpener | None = None,
+        runs: TriggerRunLog | None = None,
     ) -> None:
+        self._runs = runs
         self._workflows = workflows
         self._threads = threads
         self._triggers = triggers
         self._timing = timing
         self._runner = runner
         self._clock = clock
-        self._ids = ids
         self._users = users
         self._agents = agents
         self._audience = audience
@@ -71,11 +80,12 @@ class TriggerRoutes(WebRoutes):
         app.router.add_get("/api/triggers", self._list)
         app.router.add_post("/api/triggers", self._create)
         app.router.add_post("/api/triggers/preview", self._preview)
-        app.router.add_put("/api/triggers/{id}", self._save)
-        app.router.add_patch("/api/triggers/{id}", self._update)
-        app.router.add_post("/api/triggers/{id}/run", self._run)
-        app.router.add_post("/api/triggers/{id}/webhook", self._renew_token)
-        app.router.add_delete("/api/triggers/{id}", self._delete)
+        app.router.add_put("/api/triggers/{name}", self._save)
+        app.router.add_patch("/api/triggers/{name}", self._update)
+        app.router.add_post("/api/triggers/{name}/run", self._run)
+        app.router.add_get("/api/triggers/{name}/runs", self._history)
+        app.router.add_post("/api/triggers/{name}/webhook", self._renew_token)
+        app.router.add_delete("/api/triggers/{name}", self._delete)
 
     async def _list(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request, Permission.MANAGE_TRIGGERS)
@@ -83,13 +93,16 @@ class TriggerRoutes(WebRoutes):
         now = self._clock.now()
         rows = []
         mine = [t for t in self._triggers.all() if self._may_touch(caller, t.user_id)]
-        for trigger in sorted(mine, key=lambda s: s.name):
+        for trigger in sorted(mine, key=lambda s: s.id):
             upcoming = self._timing.next_after(trigger, now) if trigger.enabled else None
+            last = self._runs.of(trigger.id, 1) if self._runs else []
             rows.append(
                 {
-                    **trigger.model_dump(mode="json", exclude={"webhook_token_sha256"}),
+                    "name": trigger.id,
+                    **trigger.model_dump(mode="json", exclude={"webhook_token_sha256", "id"}),
                     "webhook": trigger.webhook,
                     "next_run": upcoming.isoformat() if upcoming else None,
+                    "last_run": last[0].model_dump(mode="json") if last else None,
                 }
             )
         return web.json_response(
@@ -133,16 +146,19 @@ class TriggerRoutes(WebRoutes):
         caller = WebAuth.caller(request, Permission.MANAGE_TRIGGERS)
         body = await RequestBody.parse(request, TriggerRequest)
         self._check_user(caller, body.user_id)
+        name = self._new_name(body)
         token = WebhookToken.new() if body.webhook else None
         trigger = self._build(
             {
                 **self._fields(body, token, None),
-                "id": self._ids.new_id(),
+                "id": name,
                 "created_at": self._clock.now(),
             }
         )
+        if self._triggers.get(name) is not None:  # after the rest is checked
+            raise web.HTTPConflict(text=f"there is a trigger called {name} already")
         await self._triggers.put(trigger)
-        return web.json_response({"id": trigger.id, "token": token}, status=201)
+        return web.json_response({"name": trigger.id, "token": token}, status=201)
 
     async def _save(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request, Permission.MANAGE_TRIGGERS)
@@ -159,11 +175,25 @@ class TriggerRoutes(WebRoutes):
         await self._triggers.put(trigger)
         return web.json_response({"ok": True, "token": token})
 
+    def _new_name(self, body: TriggerRequest) -> str:
+        if not body.name or not body.name.strip():
+            raise web.HTTPBadRequest(text="a new trigger needs a `name`")
+        name = body.name.strip()
+        if not TriggerName.valid(name):
+            name = TriggerName.of(name)
+        if not TriggerName.valid(name):
+            raise web.HTTPBadRequest(
+                text=f"{name!r} is no trigger name: lower-case letters, digits and -, "
+                "starting with a letter or digit, at most 64"
+            )
+        return name
+
     @staticmethod
     def _fields(body: TriggerRequest, token: str | None, kept: str | None) -> dict[str, object]:
         """The request as `Trigger` fields: the webhook flag becomes the hash of a
-        new token, the one kept, or none."""
-        fields: dict[str, object] = body.model_dump(exclude={"webhook"})
+        new token, the one kept, or none. The name is not one of them: it is set
+        once, when the trigger is made."""
+        fields: dict[str, object] = body.model_dump(exclude={"webhook", "name"})
         if not body.webhook:
             fields["webhook_token_sha256"] = None
         else:
@@ -252,10 +282,23 @@ class TriggerRoutes(WebRoutes):
 
     async def _run(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request, Permission.MANAGE_TRIGGERS)
-        task = asyncio.create_task(self._runner.run(self._get(request, caller)))
+        task = asyncio.create_task(
+            self._runner.run(self._get(request, caller), started_by=TriggerRunStart.CONSOLE)
+        )
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         return web.json_response({"ok": True}, status=202)
+
+    async def _history(self, request: web.Request) -> web.Response:
+        """A trigger's runs, the latest first (`limit`, at most 200)."""
+        caller = WebAuth.caller(request, Permission.MANAGE_TRIGGERS)
+        trigger = self._get(request, caller)
+        try:
+            limit = max(1, min(int(request.query.get("limit", "50")), 200))
+        except ValueError as exc:
+            raise web.HTTPBadRequest(text="limit is a number") from exc
+        runs = self._runs.of(trigger.id, limit) if self._runs else []
+        return web.json_response({"runs": [r.model_dump(mode="json") for r in runs]})
 
     async def _delete(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request, Permission.MANAGE_TRIGGERS)
@@ -263,7 +306,7 @@ class TriggerRoutes(WebRoutes):
         return web.json_response({"ok": True})
 
     def _get(self, request: web.Request, caller: WebCaller) -> Trigger:
-        trigger = self._triggers.get(request.match_info["id"])
+        trigger = self._triggers.get(request.match_info["name"])
         if trigger is None or not self._may_touch(caller, trigger.user_id):
             raise web.HTTPNotFound(text="no such trigger")
         return trigger

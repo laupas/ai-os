@@ -19,15 +19,16 @@ from aios.conversations.inbound_image import InboundImage
 from aios.conversations.inbound_message import InboundMessage
 from aios.conversations.invalid_image_error import InvalidImageError
 from aios.conversations.message_recorder import MessageRecorder
+from aios.conversations.started_turn import StartedTurn
 from aios.conversations.turn_answer import TurnAnswer
 from aios.conversations.turn_asker import TurnAsker
 from aios.conversations.turn_canceller import TurnCanceller
+from aios.conversations.turn_end import TurnEnd
 from aios.conversations.turn_starter import TurnStarter
 from aios.engine.agent_engine import AgentEngine
 from aios.engine.text_delta import TextDelta
 from aios.engine.turn_failed_error import TurnFailedError
 from aios.engine.turn_request import TurnRequest
-from aios.engine.turn_result import TurnResult
 from aios.entities.artifacts.artifact import Artifact
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.conversations.conversation import Conversation
@@ -133,19 +134,22 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
         trigger_id: str | None = None,
         team_ids: list[str] | None = None,
         started_from: str | None = None,
-    ) -> None:
+    ) -> StartedTurn | None:
         if not self._authorizer.has(user, Permission.CHAT):
             log.warning("not starting a turn for %s: no chat permission", user.id)
-            return
+            return None
         conversation = await self._resolver.resolve(bindings[0], user, agent)
         for binding in bindings[1:]:
             conversation = await self._resolver.attach(conversation, binding)
         marks: dict[str, object] = {"team_ids": team_ids} if team_ids else {}
         if started_from:
             marks["started_from"] = started_from
+        if trigger_id:
+            marks["trigger_id"] = trigger_id
         if marks:
             await self._resolver.update(conversation.id, **marks)
-        await self._converse(user, bindings[0], text, mirror=False, trigger_id=trigger_id)
+        end = await self._converse(user, bindings[0], text, mirror=False, trigger_id=trigger_id)
+        return StartedTurn(conversation_id=conversation.id, result=end.result, error=end.error)
 
     async def ask(
         self,
@@ -156,21 +160,32 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
         workflow: str | None = None,
         title: str | None = None,
         documents: list[Artifact] | None = None,
+        trigger_id: str | None = None,
     ) -> TurnAnswer:
         if not self._authorizer.has(user, Permission.CHAT):
             raise TurnFailedError(f"{user.name} may not chat with ai-os")
         conversation = await self._resolver.resolve(binding, user, agent)
         if title and conversation.title is None:
             await self._resolver.update(conversation.id, title=title)
-        result = await self._converse(
-            user, binding, text, mirror=False, workflow=workflow, documents=documents
+        end = await self._converse(
+            user,
+            binding,
+            text,
+            mirror=False,
+            workflow=workflow,
+            documents=documents,
+            trigger_id=trigger_id,
         )
+        result = end.result
         if result is None:
+            why = f": {end.error}" if end.error else ""
             raise TurnFailedError(
-                "the agent's turn failed or was stopped; its conversation says why"
+                f"the agent's turn failed or was stopped{why}; its conversation says why"
             )
         cost = result.metrics.cost_usd if result.metrics else 0.0
-        return TurnAnswer(conversation_id=conversation.id, text=result.text, cost_usd=cost)
+        return TurnAnswer(
+            conversation_id=conversation.id, text=result.text, cost_usd=cost, metrics=result.metrics
+        )
 
     async def continue_conversation(self, conversation_id: str, user_id: str, text: str) -> bool:
         user = self._users.get(user_id)
@@ -209,15 +224,16 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
         files: list[InboundFile] | None = None,
         agent: str | None = None,
         documents: list[Artifact] | None = None,
-    ) -> TurnResult | None:
-        """The turn's result; None when it failed or was stopped (and said so).
+    ) -> TurnEnd:
+        """How the turn ended: its result, or none when it failed or was stopped
+        (and said so).
         `files` are documents sent with the message, kept here; `documents` ones
         already kept (a workflow step's)."""
         conversation = await self._resolver.resolve(binding, user, agent)
         kept, unreadable = await self._keep_images(conversation.id, images or [])
         if unreadable and not kept and not text.strip():
             await self._reply(conversation.id, self._phrase(Phrase.NO_IMAGE, user), binding.channel)
-            return None
+            return TurnEnd(error="no image in the message could be opened")
         await self._recorder.record(
             conversation.id,
             MessageRole.USER,
@@ -257,7 +273,7 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
                 await self._reply(
                     conversation.id, self._phrase(Phrase.STOPPED, user), binding.channel
                 )
-                return None
+                return TurnEnd(error="stopped")
             finally:
                 self._canceller.forget(conversation.id)
 
@@ -303,12 +319,12 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
         images: list[StoredImage] | None = None,
         workflow: str | None = None,
         documents: list[Artifact] | None = None,
-    ) -> TurnResult | None:
+    ) -> TurnEnd:
         # Re-read under the lock: the previous turn may have stored a new session id.
         conversation = self._resolver.get(conversation_id)
         if conversation is None:
             log.info("conversation %s is gone; its queued turn is dropped", conversation_id)
-            return None
+            return TurnEnd(error="the conversation was deleted before its turn")
 
         steps: list[str] = []
 
@@ -350,10 +366,10 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
                 )
         if failure is not None:
             await self._reply(conversation_id, f"Something went wrong: {failure}", binding.channel)
-            return None
+            return TurnEnd(error=str(failure) or type(failure).__name__)
         await self._remember_session(conversation, result.session_id, result.host)
         await self._reply(conversation_id, result.text, binding.channel)
-        return result
+        return TurnEnd(result=result)
 
     def _notify(self, conversation_id: str, kind: str, **fields: object) -> None:
         event = ConversationEvent(conversation_id=conversation_id, kind=kind, **fields)  # type: ignore[arg-type]

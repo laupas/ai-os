@@ -73,6 +73,7 @@ class Renames:
                 RenameKind.CONNECTOR: self.connectors,
                 RenameKind.WEBHOOK: self.webhooks,
                 RenameKind.WORKFLOW: self.workflows,
+                RenameKind.TRIGGER: self.triggers,
             },
             [
                 WorkflowReferences(self.workflows),
@@ -99,14 +100,11 @@ class Renames:
             )
         )
         await self.triggers.put(
-            Trigger(
-                id="t1", name="brief", prompt="", workflow="daily", cron=["0 7 * * *"], user_id="u"
-            )
+            Trigger(id="brief", prompt="", workflow="daily", cron=["0 7 * * *"], user_id="u")
         )
         await self.triggers.put(
             Trigger(
-                id="t2",
-                name="plan",
+                id="plan",
                 prompt="plan",
                 agent="planner",
                 cron=["0 7 * * *"],
@@ -137,7 +135,7 @@ async def test_an_agent_is_renamed_with_its_triggers_and_workflow_steps(tmp_path
     assert r.agents.get("planner") is None and r.agents.get("organiser") is not None
     assert (r.repo.root / "agents" / "organiser.md").is_file()
     assert not (r.repo.root / "agents" / "planner.md").exists()
-    assert r.triggers.get("t2").agent == "organiser"  # type: ignore[union-attr]
+    assert r.triggers.get("plan").agent == "organiser"  # type: ignore[union-attr]
     assert r.workflows.get("daily").steps[0].agent == "organiser"  # type: ignore[union-attr]
     assert r.repo.log("agents/organiser.md")[0]["subject"] == "Rename agent planner to organiser"
 
@@ -178,7 +176,7 @@ async def test_a_workflow_is_renamed_in_triggers_and_calling_workflows(tmp_path)
         )
     )
     await r.service.rename(RenameKind.WORKFLOW, "daily", "morning")
-    assert r.triggers.get("t1").workflow == "morning"  # type: ignore[union-attr]
+    assert r.triggers.get("brief").workflow == "morning"  # type: ignore[union-attr]
     assert r.workflows.get("outer").steps[0].workflow == "morning"  # type: ignore[union-attr]
     # Its history goes with it.
     assert r.runs.get("r1").workflow == "morning"  # type: ignore[union-attr]
@@ -193,3 +191,47 @@ async def test_fixed_names_and_taken_names_are_refused(tmp_path) -> None:
         await r.service.rename(RenameKind.WORKFLOW, "daily", "outer")
     with pytest.raises(RenameError, match="no name"):
         await r.service.rename(RenameKind.AGENT, "planner", "Bad Name")
+
+
+async def test_a_trigger_is_renamed_and_keeps_its_old_name_as_an_alias(tmp_path) -> None:
+    r = await Renames(tmp_path).setup()
+    fired = datetime(2026, 12, 1, 7, tzinfo=UTC)
+    await r.triggers.put(r.triggers.get("plan").model_copy(update={"last_fired_at": fired}))  # type: ignore[union-attr]
+
+    await r.service.rename(RenameKind.TRIGGER, "plan", "weekly-plan")
+
+    assert r.triggers.get("plan") is None
+    moved = r.triggers.get("weekly-plan")
+    assert moved is not None and moved.aliases == ["plan"] and moved.last_fired_at == fired
+    assert (r.repo.root / "triggers" / "weekly-plan.yaml").is_file()
+    with pytest.raises(RenameError, match="no name"):
+        await r.service.rename(RenameKind.TRIGGER, "weekly-plan", "Weekly Plan")
+    # Back again: the name it has is never also an alias.
+    await r.service.rename(RenameKind.TRIGGER, "weekly-plan", "plan")
+    assert r.triggers.get("plan").aliases == ["weekly-plan"]  # type: ignore[union-attr]
+
+
+async def test_without_administer_only_ones_own_trigger_is_renamed(tmp_path) -> None:
+    from aiohttp import web
+    from aiohttp.test_utils import make_mocked_request
+
+    from aios.entities.users.channel_account import ChannelAccount
+    from aios.entities.users.permission import Permission
+    from aios.entities.users.user import User
+    from aios.web.routes.rename_routes import RenameRoutes
+    from aios.web.web_caller import WebCaller
+
+    r = await Renames(tmp_path).setup()  # "plan" runs for u
+    routes = RenameRoutes(r.service, r.triggers)
+    request = make_mocked_request("GET", "/api/rename/trigger/plan", match_info={"id": "plan"})
+
+    def caller(user_id: str, *permissions: Permission) -> WebCaller:
+        account = ChannelAccount(channel="web", address=f"{user_id}@example.com")
+        return WebCaller(
+            user=User(id=user_id, name=user_id), account=account, permissions=set(permissions)
+        )
+
+    routes._check_scope(caller("u", Permission.MANAGE_TRIGGERS), RenameKind.TRIGGER, request)
+    routes._check_scope(caller("x", Permission.ADMINISTER), RenameKind.TRIGGER, request)
+    with pytest.raises(web.HTTPNotFound):
+        routes._check_scope(caller("x", Permission.MANAGE_TRIGGERS), RenameKind.TRIGGER, request)

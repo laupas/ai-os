@@ -8,6 +8,8 @@ export default {
   messagesHint: "Pojedyncze wiadomości (z ich artefaktami i obrazami) w czatach, które zostają. Sesja agenta nadal wie, co zostało powiedziane.",
   workflowRuns: "Uruchomienia przepływów pracy",
   workflowRunsHint: "Zakończone uruchomienia (gotowe, nieudane, anulowane), liczone od chwili zakończenia. Trwające i oczekujące zostają.",
+  triggerRuns: "Uruchomienia wyzwalaczy",
+  triggerRunsHint: "Zapis każdego uruchomienia wyzwalacza (kiedy, jak się skończyło, co zużyło), liczony od jego zakończenia. Rozmowy zostają do ich własnego czyszczenia.",
   approvals: "Pytania i zatwierdzenia",
   approvalsHint: "Te z odpowiedzią lub wygasłe. Otwarte zostają.",
   transcripts: "Transkrypcje agentów",

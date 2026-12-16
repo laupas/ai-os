@@ -5,6 +5,7 @@ from pydantic import ValidationError
 from aios.common.id_generator import IdGenerator
 from aios.tools.aios_tool import AiosTool
 from aios.tools.collection_access_guard import CollectionAccessGuard
+from aios.tools.document_names import DocumentNames
 from aios.tools.document_stamp import DocumentStamp
 from aios.tools.tool_context import ToolContext
 from aios.tools.tool_error import ToolError
@@ -53,9 +54,15 @@ class DataPutTool(AiosTool):
 
     async def run(self, args: dict[str, Any], context: ToolContext) -> str:
         collection = self._guard.writable(str(args["collection"]))
-        document = dict(args["document"])
-        document.setdefault("id", self._ids.new_id())
         definition = collection.definition
+        document = DocumentNames.taken(definition, dict(args["document"]))
+        if definition.name_pattern is None:
+            document.setdefault("id", self._ids.new_id())
+        elif not definition.name_pattern.match(str(document.get("id", ""))):
+            raise ToolError(
+                f"A document in {collection.name} needs a `name`, which is also its file: "
+                "lower-case letters, digits and -, e.g. `morning-brief`."
+            )
         existing = collection.get(str(document["id"]))
         if definition.owner_field is not None:
             document.setdefault(definition.owner_field, context.user.id)

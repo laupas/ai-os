@@ -28,6 +28,8 @@ from aios.tools.memory_stamp import MemoryStamp
 from aios.tools.message_footer import MessageFooter
 from aios.tools.message_recipients import MessageRecipients
 from aios.tools.message_routes import MessageRoutes
+from aios.tools.nothing_to_report_tool import NothingToReportTool
+from aios.tools.quiet_run_approval_rule import QuietRunApprovalRule
 from aios.tools.read_logs_tool import ReadLogsTool
 from aios.tools.remote_agents_slot import RemoteAgentsSlot
 from aios.tools.run_agent_approval_rule import RunAgentApprovalRule
@@ -75,6 +77,7 @@ class ToolsContainer(containers.DeclarativeContainer):
     permissions = providers.Dependency()
     workflows = providers.Dependency()
     ai_notice = providers.Dependency(default=lambda: AiNoticeConfig())
+    quiet_verdicts = providers.Dependency()  # shared with the triggers
 
     agent_catalog = providers.Singleton(AgentCatalog, agents=agents, audience=audience)
     guard = providers.Singleton(CollectionAccessGuard, registry=registry, permissions=permissions)
@@ -147,6 +150,7 @@ class ToolsContainer(containers.DeclarativeContainer):
     agent_starter = providers.Singleton(AgentStarterSlot)
     run_agent = providers.Singleton(RunAgentTool, agents=agent_catalog, starter=agent_starter)
     wait = providers.Singleton(WaitTool)
+    nothing_to_report = providers.Singleton(NothingToReportTool, verdicts=quiet_verdicts)
 
     server = providers.Singleton(
         AiosToolServer,
@@ -171,6 +175,7 @@ class ToolsContainer(containers.DeclarativeContainer):
             run_workflow,
             run_agent,
             wait,
+            nothing_to_report,
         ),
     )
 
@@ -185,6 +190,7 @@ class ToolsContainer(containers.DeclarativeContainer):
         providers.Singleton(DataAccessApprovalRule, registry=registry, permissions=permissions),
         providers.Singleton(ConfigChangeApprovalRule, editor=config_editor),
         providers.Singleton(RunWorkflowApprovalRule, workflows=workflows, audience=audience),
+        providers.Singleton(QuietRunApprovalRule, conversations=conversations),
         providers.Singleton(
             RunAgentApprovalRule,
             agents=agent_catalog,

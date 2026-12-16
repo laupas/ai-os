@@ -23,6 +23,7 @@ from aios.entities.runners.remote_session import RemoteSession
 from aios.entities.runners.runner import Runner
 from aios.entities.skills.skill import Skill
 from aios.entities.triggers.trigger import Trigger
+from aios.entities.triggers.trigger_run import TriggerRun
 from aios.entities.users.appearance import Appearance
 from aios.entities.users.group import Group
 from aios.entities.users.permission import Permission
@@ -208,6 +209,7 @@ class StorageContainer(containers.DeclarativeContainer):
                 name="triggers",
                 former_names=frozenset({"schedules"}),
                 entity=Trigger,
+                name_pattern=Trigger.NAME,
                 agent_access=AgentAccess.WRITE,
             )
         )
@@ -292,6 +294,14 @@ class StorageContainer(containers.DeclarativeContainer):
         agent_access=AgentAccess.NONE,
     )
 
+    # A trigger's history: what happened, in the data dir; config holds the trigger.
+    trigger_runs_definition = providers.Singleton(
+        CollectionDefinition,
+        name="trigger-runs",
+        entity=TriggerRun,
+        agent_access=AgentAccess.NONE,
+    )
+
     # Example data for the editor: real answers, so in the data dir.
     workflow_samples_definition = providers.Singleton(
         CollectionDefinition,
@@ -356,6 +366,9 @@ class StorageContainer(containers.DeclarativeContainer):
     workflow_runs = providers.Singleton(
         Collection, definition=workflow_runs_definition, store=document_store
     )
+    trigger_runs = providers.Singleton(
+        Collection, definition=trigger_runs_definition, store=document_store
+    )
     workflow_samples = providers.Singleton(
         Collection, definition=workflow_samples_definition, store=document_store
     )
@@ -406,6 +419,7 @@ class StorageContainer(containers.DeclarativeContainer):
             embeds,
             workflows,
             workflow_runs,
+            trigger_runs,
             workflow_samples,
             connector_tokens,
             variables,

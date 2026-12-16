@@ -182,6 +182,7 @@ cleanup:
   conversations: 180   # whole chats without a new message; not while a question or run waits in one
   messages: 90         # single messages (and their artifacts, images) in chats that stay
   workflow_runs: 30    # finished workflow runs
+  trigger_runs: 90     # the record of each trigger run (its conversation is the conversations' cleanup's)
   approvals: 30        # answered or expired questions
   transcripts: 90      # the agents' session files under CLAUDE_CONFIG_DIR/projects (only if that is set)
   usage: 400           # whole months of usage statistics
@@ -222,7 +223,7 @@ update anything on its own.
 | `workflows` | limits for [workflow](#workflows) runs: `max_steps` (500), `max_depth` (5), `max_running` (10), `max_items` per `foreach` (100); old runs are deleted by `cleanup.workflow_runs` |
 | `store`, `store_updates` | the Store's sources, and the scheduled check for newer versions (see [Store](#store)) |
 | `aios_updates` | the weekly check for a newer ai-os (see [Updating](#updating)) |
-| `cleanup` | the scheduled deletion of old chats, messages, workflow runs, approvals, transcripts, usage and audit entries (see [Updating](#updating)) |
+| `cleanup` | the scheduled deletion of old chats, messages, workflow runs, trigger runs, approvals, transcripts, usage and audit entries (see [Updating](#updating)) |
 | `rate_limits` | requests a minute per address and per user (see [Web console and login](#web-console-and-login)) |
 | `api_docs` | `enabled`: the Swagger page for administrators (see [API docs](#api-docs)) |
 | `mcp_servers`, `connectors` | older places for connectors and a code connector's fixed settings: moved into the configuration on the first start after, not read again |
@@ -600,8 +601,9 @@ the host and restart.
 ### ai-os tools
 
 What ai-os offers its agents, besides connectors. Each must be granted to an agent
-(connector `aios`), except the data tools, which every agent has: what they reach
-is its permissions on each collection. All pass the approval policy like any tool.
+(connector `aios`), except two kinds every agent has: the data tools, where what they
+reach is its permissions on each collection, and `nothing_to_report`, which works only
+in the run that asks for it. All pass the approval policy like any tool.
 
 | Tool | Does | Approval |
 |---|---|---|
@@ -617,6 +619,7 @@ is its permissions on each collection. All pass the approval policy like any too
 | `run_agent` | starts another agent in a new conversation of the user, in the background, like a trigger firing now (never the orchestrator or the configurator; a conversation started this way cannot start another) | ask, unless the calling agent's `permissions` set `mcp__aios__run_agent: allow` |
 | `read_logs` | ai-os's own log lines | none |
 | `create_artifact` | an HTML or Markdown document in the conversation, e.g. a report | none |
+| `nothing_to_report` | ends a run of a trigger that only reports when something needs attention without a message; only the run's record is kept (every agent has it; refused anywhere else) | none |
 | `create_image` | draws a picture (or changes one of the conversation's) with the service of Settings → Images; each costs money | none |
 
 ## Agents and skills
@@ -1112,11 +1115,85 @@ the chat channels the user chose for runs under **Your settings** (every channel
 have an account on, unless they ticked some), or on the trigger's own **Opens on**
 channels. If none of the chosen channels can reach them, every one is used.
 With a **team** (one the user is in), each run's conversation is shared with it.
+A trigger is named by its file, as agents and skills are: `triggers/morning-brief.yaml`
+is the trigger `morning-brief` (lower-case letters, digits and dashes). The console,
+the API (`name`) and the agents' data tools (`name` in place of `id`) all call it that. The name is
+chosen when it is made and changed only with **Rename**, which keeps the old name as an
+alias: its webhook still answers there, and usage recorded under it still counts for it.
+Until 2026-12-15 a trigger was a random id with a name inside; the first start after the
+update moves each to a file named after it, in one commit, keeping the old id as an alias.
 Manage them on the Triggers page, or ask the `triggers` agent ("remind me tomorrow
 at 9 to …"). Until 2026-11-23 they were called schedules: the first start after the
 update moves `schedules/` to `triggers/` and the `scheduler` agent to `triggers` in
-one commit, `/hooks/schedules/<id>` keeps working, and an agent prompt that still
+one commit, `/hooks/schedules/<name>` keeps working, and an agent prompt that still
 names the `schedules` collection finds the triggers.
+
+### A trigger's runs
+
+Every run of a trigger is recorded, in the data dir rather than in the trigger's file:
+when it started and how (**on schedule**, **by webhook**, **Run now**), how it ended,
+and what the agent's turn used (tokens and cost, as on the Usage page).
+
+- **reported**: it opened a conversation (or started a workflow run) that reached its
+  user; the record links to it.
+- **quiet**: a trigger that only reports when something needs attention had nothing
+  to report (below); the record keeps the agent's one-line summary, and no
+  conversation is kept.
+- **failed**: an error, a timeout, a user who is gone or cannot be reached. The
+  record says why, and links to the conversation where the agent said so, if any.
+
+The trigger's editor lists its last runs. A conversation a trigger's run opened
+carries the trigger's name: the Conversations list filters by **started** (by a
+trigger, in a chat) and by **trigger**, and **Its conversations** in the trigger's
+editor opens that filter. A rename takes the runs and the conversations along. The
+records are deleted by `cleanup.trigger_runs`, if it is set, never with the trigger.
+
+### Only reporting when something needs attention
+
+A trigger with **Only report when something needs attention** (`quiet: true`) is a
+check that runs on its schedule like any other and stays silent while all is well.
+Its prompt is a checklist (Markdown, edited in the trigger's editor). Each run works
+in a conversation hidden from the console while the agent goes through the list;
+then one thing decides, never what the reply says:
+
+- the agent called `nothing_to_report` (an ai-os tool every agent has, refused
+  outside such a run): nothing is sent, the conversation is deleted, and only the
+  run's record stays, with the agent's summary, the time and the tokens;
+- it did not: the conversation is shown, opened where the user gets runs (or on the
+  trigger's **Opens on** channels), and the reply sent there, like any trigger run;
+- the turn failed or timed out: the same, with the error, and the owners are told
+  as well (unless the trigger's user is one). A failure is never quiet, even after a
+  `nothing_to_report`.
+
+In a hidden run `ask_human` is refused (nobody would see the question): the agent
+reports instead. A run cut short by a restart leaves a hidden conversation that is
+deleted when the trigger runs next. Without the web console there is nowhere to
+stay hidden, so the run reports like an ordinary one.
+
+An example, every weekday at 07:00 and 13:00:
+
+```yaml
+# triggers/day-check.yaml
+cron: ["0 7,13 * * 1-5"]
+timezone: Europe/Zurich
+user_id: <your user id>
+quiet: true
+prompt: |
+  ## Calendar
+  - Any events tomorrow that overlap, or that leave less than 15 minutes to get
+    from one place to the other?
+  - Any event tomorrow I have not answered yet?
+
+  ## Mail
+  - Unread mail from the last 6 hours that needs an answer today: from a person
+    (not a newsletter or a notification), with a question, a deadline or a request.
+
+  Report only what needs attention, one line each, with the time or the sender.
+```
+
+The agent it goes to (the orchestrator by default) needs the calendar and mail
+connectors; a `per_user` connector uses the user's own sign-in, so set that up once
+under Connectors.
 
 ### Starting a trigger by webhook
 
@@ -1125,7 +1202,7 @@ A trigger can also be started by a program (n8n, a CI job, Home Assistant): turn
 trigger with no time at all. The console then shows its URL and token, once:
 
 ```sh
-curl -X POST https://ai-os.example.com/hooks/triggers/<id> \
+curl -X POST https://ai-os.example.com/hooks/triggers/<name> \
   -H "Authorization: Bearer aios_..." \
   -H "Content-Type: application/json" \
   -d '{"service": "web", "status": "failed"}'
@@ -1147,13 +1224,15 @@ curl -X POST https://ai-os.example.com/hooks/triggers/<id> \
 
 ### Renaming
 
-Agents, skills, connectors, webhook destinations and workflows are named by their
-file, and other things refer to them by that name. **Rename** (next to the name in
-each editor; it takes the right that edits that kind) changes the file and every
+Agents, skills, connectors, webhook destinations, workflows and triggers are named by
+their file, and other things refer to them by that name. **Rename** (next to the name in
+each editor; it takes the right that edits that kind, and a trigger only by its own
+user or an administrator) changes the file and every
 reference in one commit: triggers, workflow steps, agents' skills, connector grants
 and `mcp__<connector>__…` permissions (in the agents and in aios.yaml), embedded
 chats, conversations with that agent, Store records, and a connector's sign-ins and
-stored state. It first lists what changes, and which prompts or skills only mention
+stored state. A trigger keeps its old name as an alias, so its webhook's URL does not
+change. It first lists what changes, and which prompts or skills only mention
 the old name in their text: those are left for you. The fixed agents and `aios`
 keep their names.
 

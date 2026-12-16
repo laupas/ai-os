@@ -124,3 +124,16 @@ async def test_the_limits_are_edited_as_their_own_section_and_apply_at_once(tmp_
         assert c.live_config.current().rate_limits.messages_per_minute == 5
         needed = await c.client.get("/api/restart-needed", headers=c.headers(ALICE))
         assert (await needed.json())["restart_needed"] is False
+
+
+async def test_every_counted_route_is_one_the_console_has(tmp_path) -> None:
+    """The counted routes are matched by their pattern: a renamed placeholder would
+    silently stop counting one."""
+    from aios.web.rate.rate_limiter import MESSAGES
+
+    async with Console(tmp_path) as c:
+        app = c.client.server.app  # type: ignore[attr-defined]
+        routes = {(r.method, r.resource.canonical) for r in app.router.routes() if r.resource}
+        for method, path in MESSAGES:
+            if path.startswith("/api/"):
+                assert (method, path) in routes, path

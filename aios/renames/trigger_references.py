@@ -17,7 +17,7 @@ class TriggerReferences(RenamePart):
         return [t for t in self._triggers.all() if field and getattr(t, field) == old]
 
     def uses(self, kind: RenameKind, old: str) -> list[str]:
-        return [f"trigger {t.name}" for t in self._using(kind, old)]
+        return [f"trigger {t.id}" for t in self._using(kind, old)]
 
     async def apply(self, kind: RenameKind, old: str, new: str) -> None:
         for trigger in self._using(kind, old):

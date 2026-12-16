@@ -58,6 +58,7 @@ from aios.entities.embeds.embed import Embed
 from aios.entities.memories.memory import Memory
 from aios.entities.skills.skill import Skill
 from aios.entities.triggers.trigger import Trigger
+from aios.entities.triggers.trigger_run import TriggerRun
 from aios.entities.users.appearance import Appearance
 from aios.entities.users.channel_account import ChannelAccount
 from aios.entities.users.permission import Permission
@@ -101,6 +102,7 @@ from aios.transcription.local_transcriber import LocalTranscriber
 from aios.transcription.openai_transcriber import OpenAiTranscriber
 from aios.transcription.selected_transcriber import SelectedTranscriber
 from aios.transcription.transcription_settings import TranscriptionSettings
+from aios.triggers.trigger_run_log import TriggerRunLog
 from aios.triggers.trigger_runner import TriggerRunner
 from aios.triggers.trigger_timing import TriggerTiming
 from aios.updates.aios_update_state_file import AiosUpdateStateFile
@@ -330,6 +332,11 @@ class Console:
         deleter = ConversationDeleter(w.conversations, self.recorder, canceller, images=self.images)
         self.triggers: Collection[Trigger] = Collection(
             CollectionDefinition(name="triggers", entity=Trigger), w.store
+        )
+        self.trigger_runs = TriggerRunLog(
+            Collection(CollectionDefinition(name="trigger-runs", entity=TriggerRun), w.store),
+            w.clock,
+            w.ids,
         )
         self.workflows: Collection[Workflow] = Collection(
             CollectionDefinition(name="workflows", entity=Workflow), w.store
@@ -833,14 +840,14 @@ class Console:
                 TriggerRoutes(
                     self.triggers,
                     TriggerTiming(),
-                    TriggerRunner(w.users, ThreadOpener(channels), gateway),
+                    TriggerRunner(w.users, ThreadOpener(channels), gateway, runs=self.trigger_runs),
                     w.clock,
-                    w.ids,
                     w.users,
                     aw.agents,
                     self.audience,
                     self.workflows,
                     ThreadOpener(channels),
+                    self.trigger_runs,
                 ),
                 WorkflowRoutes(
                     self.workflows,
@@ -859,7 +866,7 @@ class Console:
                 ),
                 TriggerHookRoutes(
                     self.triggers,
-                    TriggerRunner(w.users, ThreadOpener(channels), gateway),
+                    TriggerRunner(w.users, ThreadOpener(channels), gateway, runs=self.trigger_runs),
                     w.clock,
                     lambda: self.triggers_config,
                 ),

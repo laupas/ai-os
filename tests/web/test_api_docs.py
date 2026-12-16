@@ -46,7 +46,7 @@ async def test_the_description_names_every_route_with_its_body_and_permission(tm
         assert ref == "#/components/schemas/StoreInstallRequest"
         assert "id" in spec["components"]["schemas"]["StoreInstallRequest"]["properties"]
         assert "administer" in install["description"]
-        hook = spec["paths"]["/hooks/triggers/{id}"]["post"]
+        hook = spec["paths"]["/hooks/triggers/{name}"]["post"]
         assert hook["security"] == [{"hookToken": []}]
         assert spec["paths"]["/api/openapi.json"]["get"]["summary"] == (
             "The OpenAPI description of this API."

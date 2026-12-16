@@ -15,6 +15,7 @@ from aios.storage.collection_registry import CollectionRegistry
 from aios.tools.aios_tool_server import AiosToolServer
 from aios.tools.data_delete_tool import DataDeleteTool
 from aios.tools.data_put_tool import DataPutTool
+from aios.tools.document_names import DocumentNames
 
 _DATA_PREFIX = AiosToolServer.TOOL_PREFIX + "data_"
 _WRITES = {
@@ -58,12 +59,13 @@ class DataAccessApprovalRule(ApprovalRule):
         ):
             return PolicyDecision.allow()
         raw = call.tool_input.get("document")
-        document = raw if isinstance(raw, dict) else None
-        id_ = call.tool_input.get("id") or (document or {}).get("id")
+        document = DocumentNames.taken(definition, raw) if isinstance(raw, dict) else None
+        id_ = DocumentNames.key(definition, call.tool_input) or (document or {}).get("id")
         old = self._current(collection, call, str(id_)) if id_ else None
         new = None if action == "delete" else self._parsed(collection, call, document or {})
         change, sections = DocumentDiff.change(old, new)
-        fields = [PreviewField(label="Id", value=str(id_))] if id_ else []
+        label = "Name" if DocumentNames.named(definition) else "Id"
+        fields = [PreviewField(label=label, value=str(id_))] if id_ else []
         return PolicyDecision.ask_about(
             ApprovalPreview(
                 title=f"Allow ai-os to {action} this in {name}?",

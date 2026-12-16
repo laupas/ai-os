@@ -8,6 +8,7 @@ from aios.config_repo.git_document_store import GitDocumentStore
 from aios.connectors.connector_catalog import ConnectorCatalog
 from aios.entities.agents.agent import Agent
 from aios.entities.skills.skill import Skill
+from aios.entities.triggers.trigger import Trigger
 from aios.entities.workflows.workflow import Workflow
 from aios.renames.rename_error import RenameError
 from aios.renames.rename_kind import RenameKind
@@ -17,12 +18,14 @@ from aios.storage.collection import Collection
 
 
 class RenameService:
-    """Renames an agent, skill, connector, webhook destination or workflow: its
+    """Renames an agent, skill, connector, webhook destination, workflow or trigger: its
     file in the configuration repository and every reference to it (`parts`), in
     one commit. Text that only mentions the old name (a prompt) is reported, not
     changed: what it means is for a person to decide.
 
-    The fixed agents and ai-os's own connector keep their names."""
+    The fixed agents and ai-os's own connector keep their names. A trigger keeps
+    its old name in `aliases`, so its webhook's URL and its recorded usage still
+    find it."""
 
     def __init__(
         self,
@@ -72,7 +75,10 @@ class RenameService:
         if kind is RenameKind.SKILL:
             # Its folder, with whatever files the skill brings, moves whole.
             await self._store.move_folder(f"skills/{old}", f"skills/{new}", "")
-        await collection.put(item.model_copy(update={"id": new}))
+        changes: dict[str, object] = {"id": new}
+        if isinstance(item, Trigger):
+            changes["aliases"] = [*(a for a in item.aliases if a != new), old]
+        await collection.put(item.model_copy(update=changes))
         await collection.delete(old)
 
     def _mentions(self, kind: RenameKind, old: str) -> list[str]:

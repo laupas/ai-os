@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowLeft, Bot, ChevronDown, Eraser, MessageSquarePlus, Sparkles, Trash2, UsersRound } from "lucide-react";
+import { ArrowDown, ArrowLeft, Bot, CalendarClock, ChevronDown, Eraser, MessageSquarePlus, Sparkles, Trash2, UsersRound } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ListView } from "@/components/list-view";
@@ -79,6 +79,14 @@ function ConversationList({ current }: { current?: string }) {
               { label: t("facetAgents"), value: (c) => c.agent ?? "orchestrator" },
               { label: t("facetPeople"), value: (c) => c.participants },
               { label: t("facetSharing"), value: (c) => ((c.team_ids ?? []).length ? t("sharedWithTeamValue") : t("notShared")) },
+              // `started` and `trigger` by name: the Triggers page links here with them.
+              {
+                id: "started",
+                label: t("facetStarted"),
+                value: (c) => (c.trigger_id ? "trigger" : "chat"),
+                optionLabel: (v) => (v === "trigger" ? t("startedByTrigger") : t("startedInChat")),
+              },
+              { id: "trigger", label: t("facetTriggers"), value: (c) => c.trigger_id },
             ]}
             empty={t("empty")}
             // minmax(0, 1fr): a grid column otherwise grows to the longest title,
@@ -98,6 +106,11 @@ function ConversationList({ current }: { current?: string }) {
                   {c.agent ? (
                     <Badge variant="outline" className="gap-1 px-1.5 py-0 font-normal">
                       <Bot className="size-3" /> {c.agent}
+                    </Badge>
+                  ) : null}
+                  {c.trigger_id ? (
+                    <Badge variant="outline" className="gap-1 px-1.5 py-0 font-normal" title={t("startedByTrigger")}>
+                      <CalendarClock className="size-3" /> {c.trigger_id}
                     </Badge>
                   ) : null}
                   {c.channels.map((ch) => (

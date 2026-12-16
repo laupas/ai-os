@@ -45,7 +45,12 @@ are (a Slack DM, the web console), where the result appears and they can reply.
   must be something that agent can do by itself. A brief that needs several agents
   (weather plus calendar) stays with `null`. If the name the user gave matches none of
   them, say so and ask instead of guessing.
-- `name`: short, lowercase, hyphenated, unique.
+- `name`: the trigger's name, which is also its file: short, lowercase, hyphenated,
+  unique. Once it exists, keep it when you save it back; only the console renames.
+- `quiet`: `true` for a check that should reach the user only when something needs
+  attention ("every hour, tell me only if …"). The `prompt` is then a checklist of
+  what to look at and what counts as needing attention; a run with nothing to
+  report sends nothing. Not for a trigger with a `workflow`.
 - `webhook_token_sha256`: set when a program may start the trigger over HTTP. Only
   an administrator turns a webhook on, in the console's Triggers page, where its
   token is shown; never set or change this field, and keep it as it is when you
@@ -54,14 +59,14 @@ are (a Slack DM, the web console), where the result appears and they can reply.
 
 ## Operations
 
-- **Create**: `data_put` without an `id`. Saving needs the owner's approval, asked
+- **Create**: `data_put` with a new `name`. Saving needs the owner's approval, asked
   automatically.
-- **List**: `data_query` on `triggers`; show name, when (in words, or "by webhook"), enabled, the
+- **List**: `data_query` on `triggers`; show the name, when (in words, or "by webhook"), enabled, the
   agent if one is set, and the prompt shortened.
-- **Change / pause / resume**: read it with `data_get`, change the fields, `data_put`
-  it back with its `id` (`"enabled": false` pauses).
-- **Delete**: `data_delete` by id.
-- **Run now**: create a copy with `once_at` a minute from now and a name ending in
+- **Change / pause / resume**: read it with `data_get` by `name`, change the fields, `data_put`
+  it back with its `name` (`"enabled": false` pauses).
+- **Delete**: `data_delete` by `name`.
+- **Run now**: create a copy with `once_at` a minute from now and a `name` ending in
   `-now`.
 
 Confirm in one line, saying when it runs next in the user's local time.

@@ -10,7 +10,9 @@ from aios.admission.turn_admission import TurnAdmission
 from aios.common.clock import Clock
 from aios.config.triggers_config import TriggersConfig
 from aios.entities.triggers.trigger import Trigger
+from aios.entities.triggers.trigger_run_start import TriggerRunStart
 from aios.storage.collection import Collection
+from aios.triggers.trigger_finder import TriggerFinder
 from aios.triggers.trigger_runner import TriggerRunner
 from aios.triggers.webhook_token import WebhookToken
 from aios.web.web_routes import WebRoutes
@@ -19,7 +21,7 @@ log = logging.getLogger(__name__)
 
 
 class TriggerHookRoutes(WebRoutes):
-    """`POST /hooks/triggers/{id}`: starts a run of a trigger that has a webhook.
+    """`POST /hooks/triggers/{name}`: starts a run of a trigger that has a webhook.
 
     The only routes outside the console's sign-in: the caller is a program, and
     `Authorization: Bearer <token>` is its whole proof. An unknown trigger, one
@@ -30,6 +32,9 @@ class TriggerHookRoutes(WebRoutes):
     cannot start agent turns without end. `triggers` switched off in aios.yaml
     stops these runs as it stops the timed ones. While every slot is taken and the
     queue is full, it answers 503 rather than accepting a run it would drop.
+
+    A trigger is also found by an id it had before (`TriggerFinder`): a renamed one,
+    or one made before triggers were named by their file, keeps its URL.
     """
 
     COOLDOWN = timedelta(seconds=10)
@@ -43,7 +48,7 @@ class TriggerHookRoutes(WebRoutes):
         admission: TurnAdmission | None = None,
     ) -> None:
         self._admission = admission
-        self._triggers = triggers
+        self._triggers = TriggerFinder(triggers)
         self._runner = runner
         self._clock = clock
         self._config = config
@@ -51,12 +56,12 @@ class TriggerHookRoutes(WebRoutes):
         self._tasks: set[asyncio.Task[None]] = set()
 
     def register(self, app: web.Application) -> None:
-        app.router.add_post("/hooks/triggers/{id}", self._trigger)
+        app.router.add_post("/hooks/triggers/{name}", self._trigger)
         # Until 2026-11-23 triggers were schedules: callers set up then keep working.
-        app.router.add_post("/hooks/schedules/{id}", self._trigger)
+        app.router.add_post("/hooks/schedules/{name}", self._trigger)
 
     async def _trigger(self, request: web.Request) -> web.Response:
-        trigger = self._triggers.get(request.match_info["id"])
+        trigger = self._triggers.find(request.match_info["name"])
         token = self._token(request)
         if (
             trigger is None
@@ -76,8 +81,8 @@ class TriggerHookRoutes(WebRoutes):
             raise web.HTTPTooManyRequests(text="started a moment ago; try again shortly")
         self._last[trigger.id] = now
         payload = await self._payload(request)
-        log.info("trigger %s started by its webhook", trigger.name)
-        task = asyncio.create_task(self._runner.run(trigger, payload))
+        log.info("trigger %s started by its webhook", trigger.id)
+        task = asyncio.create_task(self._runner.run(trigger, payload, TriggerRunStart.WEBHOOK))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         return web.json_response({"ok": True}, status=202)

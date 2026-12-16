@@ -1,7 +1,7 @@
 from claude_agent_sdk import AgentDefinition
 
 from aios.agents.agent_catalog import AgentCatalog
-from aios.agents.agent_grant_rule import DATA_TOOLS, DELEGATE_TOOLS
+from aios.agents.agent_grant_rule import DATA_TOOLS, DELEGATE_TOOLS, TURN_TOOLS
 from aios.approvals.permission_settings import PermissionSettings
 from aios.connectors.connector_catalog import ConnectorCatalog
 from aios.connectors.connector_status_board import ConnectorStatusBoard
@@ -83,6 +83,8 @@ class AgentDefinitionsBuilder:
         if self._reaches_data(spec):
             prefix = f"mcp__{ConnectorCatalog.BUILTIN}__"
             tools += [prefix + name for name in DATA_TOOLS if prefix + name not in tools]
+        prefix = f"mcp__{ConnectorCatalog.BUILTIN}__"
+        tools += [prefix + name for name in TURN_TOOLS if prefix + name not in tools]
         return tools
 
     def _reaches_data(self, spec: Agent) -> bool:

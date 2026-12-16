@@ -12,6 +12,7 @@ from aios.renames.run_references import RunReferences
 from aios.renames.store_references import StoreReferences
 from aios.renames.token_references import TokenReferences
 from aios.renames.trigger_references import TriggerReferences
+from aios.renames.trigger_run_references import TriggerRunReferences
 from aios.renames.workflow_references import WorkflowReferences
 
 
@@ -28,6 +29,7 @@ class RenamesContainer(containers.DeclarativeContainer):
     workflow_samples = providers.Dependency()
     workflow_runs = providers.Dependency()
     triggers = providers.Dependency()
+    trigger_runs = providers.Dependency()
     embeds = providers.Dependency()
     conversations = providers.Dependency()
     tokens = providers.Dependency()
@@ -45,12 +47,14 @@ class RenamesContainer(containers.DeclarativeContainer):
                 RenameKind.CONNECTOR: connectors,
                 RenameKind.WEBHOOK: webhooks,
                 RenameKind.WORKFLOW: workflows,
+                RenameKind.TRIGGER: triggers,
             }
         ),
         parts=providers.List(
             providers.Singleton(WorkflowReferences, workflows=workflows, samples=workflow_samples),
             providers.Singleton(RunReferences, runs=workflow_runs),
             providers.Singleton(TriggerReferences, triggers=triggers),
+            providers.Singleton(TriggerRunReferences, runs=trigger_runs),
             providers.Singleton(AgentReferences, agents=agents),
             providers.Singleton(EmbedReferences, embeds=embeds),
             providers.Singleton(ConversationReferences, conversations=conversations),

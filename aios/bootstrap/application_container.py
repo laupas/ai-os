@@ -42,6 +42,8 @@ from aios.storage.storage_container import StorageContainer
 from aios.store.store_container import StoreContainer
 from aios.tools.tools_container import ToolsContainer
 from aios.transcription.transcription_container import TranscriptionContainer
+from aios.triggers.quiet_verdicts import QuietVerdicts
+from aios.triggers.trigger_names_migration import TriggerNamesMigration
 from aios.triggers.triggers_container import TriggersContainer
 from aios.triggers.triggers_migration import TriggersMigration
 from aios.updates.updates_container import UpdatesContainer
@@ -174,8 +176,11 @@ class ApplicationContainer(containers.DeclarativeContainer):
     code_roots = providers.List(
         providers.Callable(lambda s: s.config_dir() / "code", config.settings),
     )
+    # A quiet trigger run's verdict, from `nothing_to_report` to the run.
+    quiet_verdicts = providers.Singleton(QuietVerdicts)
     tools = providers.Container(
         ToolsContainer,
+        quiet_verdicts=quiet_verdicts,
         users=storage.users,
         languages=users.user_language,
         teams=storage.teams,
@@ -386,7 +391,15 @@ class ApplicationContainer(containers.DeclarativeContainer):
     triggers = providers.Container(
         TriggersContainer,
         icons=config.icons,
+        conversations=storage.conversations,
+        resolver=conversations.resolver,
+        deleter=conversations.deleter,
+        delivery=gateway.delivery,
+        verdicts=quiet_verdicts,
+        owners=providers.Singleton(OwnerNotice, users=storage.users, channels=channels.directory),
         triggers=storage.triggers,
+        runs=storage.trigger_runs,
+        ids=common.ids,
         users=storage.users,
         channels=channels.directory,
         turns=gateway.gateway,
@@ -467,6 +480,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         images=conversations.images,
         approvals=storage.approvals,
         workflow_runs=storage.workflow_runs,
+        trigger_runs=storage.trigger_runs,
         usage_log=usage.log,
         append_log=storage.append_log,
         audit_trail=storage.audit_trail,
@@ -519,9 +533,11 @@ class ApplicationContainer(containers.DeclarativeContainer):
         collection_registry=storage.registry,
         trigger_timing=triggers.timing,
         trigger_runner=triggers.runner,
+        trigger_run_log=triggers.run_log,
         triggers_config=config.triggers,
         workflows=storage.workflows,
         workflow_runs=storage.workflow_runs,
+        trigger_runs=storage.trigger_runs,
         workflow_runner=workflows.runner,
         workflow_checker=workflows.checker,
         workflow_samples=storage.workflow_samples,
@@ -645,6 +661,9 @@ class ApplicationContainer(containers.DeclarativeContainer):
                 state=storage.document_store,
                 collections=config_collections,
                 config=web.aios_yaml,
+            ),
+            providers.Singleton(
+                TriggerNamesMigration, store=storage.config_store, triggers=storage.triggers
             ),
             providers.Singleton(
                 AccessListsMigration,

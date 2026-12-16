@@ -9,6 +9,7 @@ from aios.entities.triggers.trigger import Trigger
 from aios.entities.usage.turn_usage import TurnUsage
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
+from aios.triggers.trigger_finder import TriggerFinder
 from aios.usage.day_usage import DayUsage
 from aios.usage.trigger_usage import TriggerUsage
 from aios.usage.usage_log import UsageLog
@@ -35,6 +36,7 @@ class UsageStatistics:
         self._users = users
         self._conversations = conversations
         self._triggers = triggers
+        self._finder = TriggerFinder(triggers)
         self._memories = memories
         self._timezone = timezone
 
@@ -92,14 +94,12 @@ class UsageStatistics:
             person.last_active = turn.at
         if turn.trigger_id is not None:
             person.triggered.add(turn)
-            if turn.trigger_id not in triggers:
-                trigger = self._triggers.get(turn.trigger_id)
-                triggers[turn.trigger_id] = TriggerUsage(
-                    trigger_id=turn.trigger_id,
-                    name=trigger.name if trigger else turn.trigger_id,
-                    user_id=uid,
-                )
-            triggers[turn.trigger_id].totals.add(turn)
+            # Recorded under the id the trigger had then: a renamed one counts as itself.
+            trigger = self._finder.find(turn.trigger_id)
+            key = trigger.id if trigger else turn.trigger_id
+            if key not in triggers:
+                triggers[key] = TriggerUsage(trigger_id=key, name=key, user_id=uid)
+            triggers[key].totals.add(turn)
         self._count(day.turns, uid, 1)
         if turn.queued_seconds >= 1:
             day.queued_turns += 1
@@ -126,7 +126,7 @@ class UsageStatistics:
     def _add_holdings(
         self, people: dict[str, UserUsage], start: date, end: date, zone: ZoneInfo
     ) -> None:
-        for conversation in self._conversations.all():
+        for conversation in self._conversations.filter(lambda c: not c.hidden):
             for uid in conversation.participants:
                 person = people.get(uid)
                 if person is None:

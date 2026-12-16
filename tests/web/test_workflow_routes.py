@@ -93,8 +93,9 @@ async def test_a_trigger_can_start_a_workflow(tmp_path) -> None:
         h = c.headers(ALICE, write=True)
         response = await c.client.post("/api/triggers", json=trigger, headers=h)
         assert response.status == 201
-        saved = c.triggers.get((await response.json())["id"])
+        saved = c.triggers.get((await response.json())["name"])
         assert saved is not None and saved.workflow == "greet" and saved.prompt == ""
+        trigger = {**trigger, "name": "t2"}
         wrong = {**trigger, "workflow": "missing"}
         assert (await c.client.post("/api/triggers", json=wrong, headers=h)).status == 400
         bad = {**trigger, "inputs": {"name": 1}}

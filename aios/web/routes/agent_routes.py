@@ -3,7 +3,7 @@ from collections.abc import Callable
 from aiohttp import web
 
 from aios.agents.agent_catalog import AgentCatalog
-from aios.agents.agent_grant_rule import DATA_TOOLS, REMOTE_DELEGATE_TOOL
+from aios.agents.agent_grant_rule import DATA_TOOLS, REMOTE_DELEGATE_TOOL, TURN_TOOLS
 from aios.agents.catalog_error import CatalogError
 from aios.agents.data_reach import DataReach
 from aios.agents.skill_catalog import SkillCatalog
@@ -88,6 +88,7 @@ class AgentRoutes(WebRoutes):
                         for t in self._connectors.builtin_tools()
                         if f"mcp__{ConnectorCatalog.BUILTIN}__{t}" != REMOTE_DELEGATE_TOOL
                         and t not in DATA_TOOLS
+                        and t not in TURN_TOOLS
                     ],
                 }
             ]
