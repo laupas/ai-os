@@ -145,7 +145,7 @@ def _usage(day: int, user: str, cost: float, month: int = 11, **extra) -> TurnUs
         user_id=user,
         conversation_id="c",
         channel=extra.pop("channel", "slack"),
-        agent="orchestrator",
+        agent=extra.pop("agent", "orchestrator"),
         metrics=TurnMetrics(
             cost_usd=cost,
             tokens=TokenCounts(input=100),
@@ -294,3 +294,34 @@ async def test_the_report_counts_services_in_the_cost_and_says_when_it_is_estima
     assert report.totals.cost_usd == 0.75
     assert report.services == {"images": 0.25}
     assert report.estimated
+
+
+async def test_memory_consolidation_counts_per_user_under_its_own_name() -> None:
+    world = await World().setup()
+    triggers: Collection[Trigger] = Collection(
+        CollectionDefinition(name="triggers", entity=Trigger), world.store
+    )
+    memories: Collection[Memory] = Collection(
+        CollectionDefinition(name="memories", entity=Memory), world.store
+    )
+    usage = UsageLog(InMemoryAppendLog())
+    await usage.record(
+        _usage(2, "alice", 0.5, trigger_id="aios:memory-consolidation", agent="memory")
+    )
+    await usage.record(
+        _usage(2, "bob", 0.25, trigger_id="aios:memory-consolidation", agent="memory")
+    )
+    await usage.record(
+        _usage(3, "bob", 0.25, trigger_id="aios:memory-consolidation", agent="memory")
+    )
+    statistics = UsageStatistics(
+        usage, world.users, world.conversations, triggers, memories, lambda: "Europe/Zurich"
+    )
+
+    report = await statistics.report(date(2026, 11, 1), date(2026, 11, 3))
+
+    rows = {(t.name, t.user_id): (t.totals.turns, t.totals.cost_usd) for t in report.triggers}
+    assert rows == {
+        ("aios:memory-consolidation", "alice"): (1, 0.5),
+        ("aios:memory-consolidation", "bob"): (2, 0.5),
+    }

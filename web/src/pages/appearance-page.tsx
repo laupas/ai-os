@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ChannelChoice } from "@/components/channel-choice";
+import { Switch } from "@/components/ui/switch";
 import { Check, Monitor, Moon, Sun } from "lucide-react";
 import type { ReactNode } from "react";
 import { Page, PageHeader } from "@/components/page";
@@ -8,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { useT } from "@/i18n/i18n";
 import { isLanguage, LANGUAGES, nativeName, SOURCE } from "@/i18n/languages";
 import { appearancePageMessages } from "@/i18n/messages/appearance-page";
+import { memoryConsolidationMessages } from "@/i18n/messages/memory-consolidation";
 import { api } from "@/lib/api";
 import { channelLabel } from "@/lib/channel-label";
 import { saveMyLanguage } from "@/lib/language";
@@ -33,6 +35,7 @@ export function AppearancePage() {
       <PageHeader title={t("title")} description={t("description")} />
       <LanguageCard />
       <ReachCard />
+      <MemoryAutoApplyCard />
       <Card>
         <CardHeader>
           <CardTitle>{t("mode")}</CardTitle>
@@ -259,5 +262,37 @@ function Preview() {
         </span>
       </span>
     </span>
+  );
+}
+
+/** Whether memory consolidation may change their own memories without asking first
+ * (`/api/me/memory-consolidation`). Shared memories are asked either way. */
+function MemoryAutoApplyCard() {
+  const t = useT(memoryConsolidationMessages);
+  const queryClient = useQueryClient();
+  const { data } = useQuery({
+    queryKey: ["me", "memory-consolidation"],
+    queryFn: () => api<{ auto_apply: boolean }>("GET", "/api/me/memory-consolidation"),
+  });
+  const save = useMutation({
+    mutationFn: (auto_apply: boolean) => api<{ auto_apply: boolean }>("PUT", "/api/me/memory-consolidation", { auto_apply }),
+    onSuccess: (saved) => queryClient.setQueryData(["me", "memory-consolidation"], saved),
+    onError: (e) => toast.error(e.message),
+  });
+  if (!data) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("optInTitle")}</CardTitle>
+        <CardDescription>{t("optInDescription")}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        <label className="flex items-center gap-2 text-sm">
+          <Switch checked={data.auto_apply} disabled={save.isPending} onCheckedChange={(on) => save.mutate(on)} aria-label={t("optInLabel")} />
+          {t("optInLabel")}
+        </label>
+        <p className="text-xs text-muted-foreground">{t("optInHint")}</p>
+      </CardContent>
+    </Card>
   );
 }

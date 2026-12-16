@@ -35,6 +35,7 @@ export default {
   backup: "Kopia zapasowa",
   cleanup: "Czyszczenie danych",
   budgets: "Budżety",
+  memory: "Porządkowanie wspomnień",
   updates: "Aktualizacje",
   repository: "Repozytorium",
   shell: "Powłoka",

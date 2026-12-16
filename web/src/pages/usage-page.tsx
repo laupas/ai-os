@@ -13,6 +13,7 @@ import { can, useMe } from "@/lib/use-me";
 import { cn } from "@/lib/utils";
 import { locale, tr, useT } from "@/i18n/i18n";
 import { commonMessages } from "@/i18n/messages/common";
+import { memoryConsolidationMessages } from "@/i18n/messages/memory-consolidation";
 import { usagePageMessages } from "@/i18n/messages/usage-page";
 
 const PERIODS = {
@@ -361,8 +362,12 @@ function Bars({ title, hint, values, show }: { title: string; hint: string; valu
   );
 }
 
+/** What a memory consolidation pass's turn is recorded under: not a trigger, one row per user. */
+const CONSOLIDATION = "aios:memory-consolidation";
+
 function TriggerList({ report, only }: { report: UsageReport; only?: string }) {
   const t = useT(usagePageMessages);
+  const consolidation = useT(memoryConsolidationMessages);
   const rows = report.triggers.filter((t) => !only || t.user_id === only);
   const names = new Map(report.users.map((u) => [u.user_id, u.name]));
   return (
@@ -378,8 +383,8 @@ function TriggerList({ report, only }: { report: UsageReport; only?: string }) {
         ) : (
           <div className="divide-y text-sm">
             {rows.map((r) => (
-              <div key={r.trigger_id} className="flex flex-wrap items-center gap-x-4 gap-y-0.5 py-2">
-                <span className="min-w-0 flex-1 truncate font-medium">{r.name}</span>
+              <div key={`${r.trigger_id}:${r.user_id}`} className="flex flex-wrap items-center gap-x-4 gap-y-0.5 py-2">
+                <span className="min-w-0 flex-1 truncate font-medium">{r.trigger_id === CONSOLIDATION ? consolidation("title") : r.name}</span>
                 {report.everyone ? <span className="text-muted-foreground">{names.get(r.user_id) ?? r.user_id}</span> : null}
                 <span className="tabular-nums text-muted-foreground">{t("runs", { count: r.totals.turns })}</span>
                 <span className="tabular-nums text-muted-foreground">{t("tokensAmount", { amount: compact.format(tokensOf(r.totals)) })}</span>

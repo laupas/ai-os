@@ -29,6 +29,8 @@ from aios.connectors.connector_token_files import ConnectorTokenFiles
 from aios.connectors.connector_tokens import SECRET_FIELDS
 from aios.connectors.connectors_container import ConnectorsContainer
 from aios.connectors.sign_in_links import SignInLinks
+from aios.consolidation.consolidation_container import ConsolidationContainer
+from aios.consolidation.consolidation_run_rule import ConsolidationRunRule
 from aios.conversations.agent_starter_binding import AgentStarterBinding
 from aios.conversations.background_agent_starter import BackgroundAgentStarter
 from aios.conversations.conversations_container import ConversationsContainer
@@ -274,6 +276,9 @@ class ApplicationContainer(containers.DeclarativeContainer):
         ),
         builtin_tools=providers.Callable(lambda agent: lambda: agent().builtin_tools, config.agent),
         tool_prefixes=connectors.catalog.provided.tool_prefixes,
+        guard_rules=providers.List(
+            providers.Singleton(ConsolidationRunRule, conversations=storage.conversations)
+        ),
         grant_rules=providers.List(agents.grant_rule, connectors.approval_rule),
         extra_rules=tools.approval_rules,
     )
@@ -533,6 +538,29 @@ class ApplicationContainer(containers.DeclarativeContainer):
         config=providers.Callable(lambda live: lambda: live.current().cleanup, config.live),
         timezone=config.timezone,
     )
+    consolidation = providers.Container(
+        ConsolidationContainer,
+        users=storage.users,
+        memories=storage.memories,
+        versions=storage.memory_versions,
+        passes=storage.memory_consolidations,
+        conversations=storage.conversations,
+        recorder=conversations.recorder,
+        resolver=conversations.resolver,
+        deleter=conversations.deleter,
+        turns=gateway.gateway,
+        channels=channels.directory,
+        authorizer=users.authorizer,
+        audit_trail=storage.audit_trail,
+        clock=common.clock,
+        ids=common.ids,
+        public_url=app_config.provided.web.public_url,
+        state_file=config.settings.provided.memory_consolidation_file.call(),
+        config=providers.Callable(
+            lambda live: lambda: live.current().memory_consolidation, config.live
+        ),
+        timezone=config.timezone,
+    )
     web = providers.Container(
         WebContainer,
         app_config=app_config,
@@ -646,6 +674,11 @@ class ApplicationContainer(containers.DeclarativeContainer):
         store_update_watch=store.watch,
         aios_update_watch=updates.watch,
         cleanup_job=cleanup.job,
+        consolidation_job=consolidation.job,
+        consolidation_applier=consolidation.applier,
+        consolidation_approvers=consolidation.approvers,
+        consolidation_preview=consolidation.preview,
+        memory_consolidations=storage.memory_consolidations,
         runners=storage.runners,
         runner_registry=runners.registry,
         runner_join=runners.join,
@@ -683,6 +716,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         store.watch,
         updates.watch,
         cleanup.job,
+        consolidation.job,
     )
     notice = providers.Singleton(
         StartupNotice,

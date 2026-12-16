@@ -31,6 +31,7 @@ from aios.channels.web.web_event_hub import WebEventHub
 from aios.cleanup.approval_cleanup import ApprovalCleanup
 from aios.cleanup.cleanup_job import CleanupJob
 from aios.cleanup.cleanup_state_file import CleanupStateFile
+from aios.common.secret_scanner import SecretScanner
 from aios.config.app_config_loader import AppConfigLoader
 from aios.config.channel_config import ChannelConfig
 from aios.config.live_app_config import LiveAppConfig
@@ -46,6 +47,19 @@ from aios.connectors.connector_authorizer import ConnectorAuthorizer
 from aios.connectors.connector_status_board import ConnectorStatusBoard
 from aios.connectors.connector_tokens import ConnectorTokens
 from aios.connectors.oauth_client import OAuthClient
+from aios.consolidation.consolidation_applier import ConsolidationApplier
+from aios.consolidation.consolidation_approvers import ConsolidationApprovers
+from aios.consolidation.consolidation_decider import ConsolidationDecider
+from aios.consolidation.consolidation_input import ConsolidationInput
+from aios.consolidation.consolidation_job import ConsolidationJob
+from aios.consolidation.consolidation_plan_parser import ConsolidationPlanParser
+from aios.consolidation.consolidation_preview import ConsolidationPreview
+from aios.consolidation.consolidation_prompt import ConsolidationPrompt
+from aios.consolidation.consolidation_retention import ConsolidationRetention
+from aios.consolidation.consolidation_state_file import ConsolidationStateFile
+from aios.consolidation.consolidation_summary import ConsolidationSummary
+from aios.consolidation.consolidation_turn import ConsolidationTurn
+from aios.consolidation.user_consolidation import UserConsolidation
 from aios.conversations.artifact_store import ArtifactStore
 from aios.conversations.conversation_deleter import ConversationDeleter
 from aios.conversations.conversation_delivery import ConversationDelivery
@@ -62,7 +76,9 @@ from aios.engine.memory_prompt_section import MemoryPromptSection
 from aios.entities.budgets.budget_extension import BudgetExtension
 from aios.entities.connectors.connector_token import ConnectorToken
 from aios.entities.embeds.embed import Embed
+from aios.entities.memories.consolidation_pass import ConsolidationPass
 from aios.entities.memories.memory import Memory
+from aios.entities.memories.memory_version import MemoryVersion
 from aios.entities.skills.skill import Skill
 from aios.entities.triggers.trigger import Trigger
 from aios.entities.triggers.trigger_run import TriggerRun
@@ -183,6 +199,8 @@ from aios.web.routes.image_settings_routes import ImageSettingsRoutes
 from aios.web.routes.language_routes import LanguageRoutes
 from aios.web.routes.log_routes import LogRoutes
 from aios.web.routes.login_routes import LoginRoutes
+from aios.web.routes.memory_auto_apply_routes import MemoryAutoApplyRoutes
+from aios.web.routes.memory_consolidation_routes import MemoryConsolidationRoutes
 from aios.web.routes.memory_routes import MemoryRoutes
 from aios.web.routes.password_routes import PasswordRoutes
 from aios.web.routes.reach_routes import ReachRoutes
@@ -546,6 +564,48 @@ class Console:
             lambda: self.live_config.current().cleanup,
             lambda: self.live_config.current().timezone,
         )
+        self.memory_versions: Collection[MemoryVersion] = Collection(
+            CollectionDefinition(name="memory-versions", entity=MemoryVersion), w.store
+        )
+        self.memory_passes: Collection[ConsolidationPass] = Collection(
+            CollectionDefinition(name="memory-consolidations", entity=ConsolidationPass), w.store
+        )
+        self.memory_trail = AuditTrail(InMemoryAppendLog(), w.clock)
+        self.consolidation_applier = ConsolidationApplier(
+            self.memories,
+            self.memory_versions,
+            self.memory_passes,
+            self.memory_trail,
+            w.clock,
+            w.ids,
+        )
+        consolidation_turn = ConsolidationTurn(
+            w.conversations, RunPlaces(channels), w.resolver, gateway, deleter
+        )
+        self.consolidation_job = ConsolidationJob(
+            w.users,
+            w.authorizer,
+            UserConsolidation(
+                self.memory_passes,
+                ConsolidationInput(
+                    w.conversations, self.recorder, self.memories, w.users, SecretScanner()
+                ),
+                ConsolidationPrompt(),
+                consolidation_turn,
+                ConsolidationPlanParser(),
+                ConsolidationDecider(SecretScanner(), w.ids),
+                self.consolidation_applier,
+                ConsolidationSummary(ThreadOpener(channels)),
+                w.clock,
+                w.ids,
+            ),
+            consolidation_turn,
+            ConsolidationRetention(self.memory_passes, self.memory_versions),
+            ConsolidationStateFile(self.tmp_path / "memory-consolidation.json"),
+            w.clock,
+            lambda: self.live_config.current().memory_consolidation,
+            lambda: self.live_config.current().timezone,
+        )
         console_users = ConsoleUsers(w.users, w.authorizer)
         self.audience = PermissionAudience(w.authorizer)
         self.workflows_config = WorkflowsConfig()
@@ -857,6 +917,15 @@ class Console:
                 ),
                 AiosUpdateRoutes(self.aios_watch),
                 CleanupRoutes(self.cleanup_job),
+                MemoryConsolidationRoutes(
+                    self.memory_passes,
+                    w.users,
+                    self.consolidation_applier,
+                    ConsolidationApprovers(w.authorizer, self.memories),
+                    self.consolidation_job,
+                    ConsolidationPreview(self.memories, self.memory_versions),
+                ),
+                MemoryAutoApplyRoutes(w.users),
                 TriggerRoutes(
                     self.triggers,
                     TriggerTiming(),

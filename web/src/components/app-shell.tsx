@@ -31,7 +31,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useT } from "@/i18n/i18n";
 import { appShellMessages } from "@/i18n/messages/app-shell";
 import { commonMessages } from "@/i18n/messages/common";
-import { api, type Approval, type GitOverview, type Me, type Permission } from "@/lib/api";
+import { api, type Approval, type ConsolidationReviewItem, type GitOverview, type Me, type Permission } from "@/lib/api";
 import { href } from "@/lib/router";
 import { can, useMe } from "@/lib/use-me";
 import { cn } from "@/lib/utils";
@@ -94,15 +94,24 @@ export function useNav(): NavItem[] {
   ).map((item) => ({ ...item, label: t(item.label), groupLabel: t(GROUP_LABELS[item.group]) }));
 }
 
-function usePending() {
+/** What waits for the caller, by menu item: approvals to answer, and memory
+ * consolidation changes to decide (the same query the Memories page's panel reads,
+ * so deciding one there lowers the count here at once). */
+function usePending(): Record<string, number> {
   const { data: me } = useMe();
-  const { data } = useQuery({
+  const { data: approvals } = useQuery({
     queryKey: ["approvals"],
     queryFn: () => api<{ approvals: Approval[] }>("GET", "/api/approvals"),
     enabled: !!me?.approves,
     refetchInterval: 15_000,
   });
-  return data?.approvals.length ?? 0;
+  const { data: review } = useQuery({
+    queryKey: ["memory-consolidation", "review"],
+    queryFn: () => api<ConsolidationReviewItem[]>("GET", "/api/memory-consolidation/review"),
+    enabled: can(me, "chat"),
+    refetchInterval: 60_000,
+  });
+  return { approvals: approvals?.approvals.length ?? 0, memories: review?.length ?? 0 };
 }
 
 /** The configuration branch ai-os runs, always in view, since switching it
@@ -158,9 +167,9 @@ function NavList({ current, onPick, rail }: { current: string; onPick?: () => vo
             >
               <Icon className="size-4" />
               <span className={cn("flex-1", rail && "hidden xl:inline")}>{label}</span>
-              {id === "approvals" && pending > 0 ? (
+              {pending[id] ? (
                 <>
-                  <span className={cn("rounded-full bg-destructive px-1.5 text-xs text-white", rail && "hidden xl:inline")}>{pending}</span>
+                  <span className={cn("rounded-full bg-destructive px-1.5 text-xs text-white", rail && "hidden xl:inline")}>{pending[id]}</span>
                   {rail ? <span className="absolute top-1.5 right-2.5 size-2 rounded-full bg-destructive xl:hidden" /> : null}
                 </>
               ) : null}
@@ -180,6 +189,8 @@ function TabBar({ current, onMore }: { current: string; onMore: () => void }) {
   const tab = "relative flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium";
   const pill = (on: boolean) => cn("flex h-7 w-14 items-center justify-center rounded-full transition-colors", on && "bg-primary/12 text-primary");
   const more = !TABS.includes(current);
+  // Something behind More is waiting: a dot on it, since its pages are not in the bar.
+  const behindMore = Object.entries(pending).some(([id, n]) => n > 0 && !TABS.includes(id));
   return (
     // Hidden while the on-screen keyboard is up (`keyboard`, see main.tsx): the page needs the room.
     <nav aria-label={t("main")} className="flex shrink-0 border-t bg-background/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden in-[.keyboard]:hidden">
@@ -189,8 +200,8 @@ function TabBar({ current, onMore }: { current: string; onMore: () => void }) {
             <Icon className="size-5" />
           </span>
           {label}
-          {id === "approvals" && pending > 0 ? (
-            <span className="absolute top-1 left-1/2 ml-2 rounded-full bg-destructive px-1.5 text-[10px] leading-4 font-semibold text-white">{pending}</span>
+          {pending[id] ? (
+            <span className="absolute top-1 left-1/2 ml-2 rounded-full bg-destructive px-1.5 text-[10px] leading-4 font-semibold text-white">{pending[id]}</span>
           ) : null}
         </a>
       ))}
@@ -199,6 +210,7 @@ function TabBar({ current, onMore }: { current: string; onMore: () => void }) {
           <LayoutGrid className="size-5" />
         </span>
         {t("more")}
+        {behindMore ? <span className="absolute top-1.5 left-1/2 ml-3 size-2 rounded-full bg-destructive" /> : null}
       </button>
     </nav>
   );
@@ -209,6 +221,7 @@ function MoreSheet({ current, open, onOpenChange, onSearch }: { current: string;
   const t = useT(appShellMessages);
   const { data: me } = useMe();
   const items = useNav().filter((n) => !TABS.includes(n.id));
+  const pending = usePending();
   const groups = GROUPS.map((group) => ({ group, links: items.filter((n) => n.group === group) })).filter((g) => g.links.length);
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -239,7 +252,8 @@ function MoreSheet({ current, open, onOpenChange, onSearch }: { current: string;
                     className={cn("flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium hover:bg-accent", current === id && "bg-primary/10 text-primary")}
                   >
                     <Icon className="size-5 text-muted-foreground" />
-                    {label}
+                    <span className="flex-1">{label}</span>
+                    {pending[id] ? <span className="rounded-full bg-destructive px-1.5 text-xs text-white">{pending[id]}</span> : null}
                   </a>
                 ))}
               </div>

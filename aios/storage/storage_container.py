@@ -20,7 +20,9 @@ from aios.entities.mail.held_mail import HeldMail
 from aios.entities.mail.mail_approval_token import MailApprovalToken
 from aios.entities.mail.mail_record import MailRecord
 from aios.entities.mail.mail_route import MailRoute
+from aios.entities.memories.consolidation_pass import ConsolidationPass
 from aios.entities.memories.memory import Memory
+from aios.entities.memories.memory_version import MemoryVersion
 from aios.entities.runners.remote_session import RemoteSession
 from aios.entities.runners.runner import Runner
 from aios.entities.skills.skill import Skill
@@ -321,6 +323,21 @@ class StorageContainer(containers.DeclarativeContainer):
         agent_access=AgentAccess.NONE,
     )
 
+    # Memory consolidation's record and the previous versions it keeps for undoing:
+    # no agent reads or rewrites them, least of all the pass that wrote them.
+    memory_versions_definition = providers.Singleton(
+        CollectionDefinition,
+        name="memory-versions",
+        entity=MemoryVersion,
+        agent_access=AgentAccess.NONE,
+    )
+    memory_consolidations_definition = providers.Singleton(
+        CollectionDefinition,
+        name="memory-consolidations",
+        entity=ConsolidationPass,
+        agent_access=AgentAccess.NONE,
+    )
+
     # Example data for the editor: real answers, so in the data dir.
     workflow_samples_definition = providers.Singleton(
         CollectionDefinition,
@@ -358,6 +375,12 @@ class StorageContainer(containers.DeclarativeContainer):
 
     users = providers.Singleton(Collection, definition=users_definition, store=settings_store)
     memories = providers.Singleton(Collection, definition=memories_definition, store=document_store)
+    memory_versions = providers.Singleton(
+        Collection, definition=memory_versions_definition, store=document_store
+    )
+    memory_consolidations = providers.Singleton(
+        Collection, definition=memory_consolidations_definition, store=document_store
+    )
     triggers = providers.Singleton(Collection, definition=triggers_definition, store=config_store)
     agents = providers.Singleton(Collection, definition=agents_definition, store=config_store)
     skills = providers.Singleton(Collection, definition=skills_definition, store=config_store)
@@ -436,6 +459,8 @@ class StorageContainer(containers.DeclarativeContainer):
             conversations,
             approvals,
             memories,
+            memory_versions,
+            memory_consolidations,
             triggers,
             agents,
             skills,

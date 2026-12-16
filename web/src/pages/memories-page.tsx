@@ -15,6 +15,7 @@ import { api, type Memory, type MemoryKind, type MemoryOwner } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { changedAt, groupMemories, KINDS, lookAlikes, type MemoryGroup } from "@/lib/memory-groups";
 import { href } from "@/lib/router";
+import { ConsolidationButton } from "@/pages/memory-consolidation-panel";
 import { MEMORY_HELP } from "@/pages/memory-help";
 import { can, useMe } from "@/lib/use-me";
 import { cn, when } from "@/lib/utils";
@@ -107,6 +108,7 @@ export function MemoriesPage() {
         description={t("description")}
         actions={
           <>
+            <ConsolidationButton />
             <Button variant="outline" onClick={() => setPreview(true)}>
               <Eye /> {t("prompt")}
             </Button>

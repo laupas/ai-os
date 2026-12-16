@@ -36,7 +36,9 @@ channel (web, Slack, Teams) ──► Gateway ──► Engine (Claude Agent SDK
 - **Memories** keep what a user asked to remember. Each belongs to one user, whose
   turns alone see it, to a [team](#teams), or is shared with every user; agents save
   shared and team ones only with approval. Shared and team preferences and the
-  user's own go into the system prompt.
+  user's own go into the system prompt. A scheduled
+  [consolidation](#memory-consolidation) proposes what to keep from recent
+  conversations, merges duplicates and drops what is outdated, never without consent.
 - **Teams** are people who work together: they share memories, conversations,
   trigger runs, and the agents and connectors made available to the team. A team
   gives no right; rights come only from groups.
@@ -225,6 +227,7 @@ update anything on its own.
 | `aios_updates` | the weekly check for a newer ai-os (see [Updating](#updating)) |
 | `cleanup` | the scheduled deletion of old chats, messages, workflow runs, trigger runs, approvals, transcripts, usage and audit entries (see [Updating](#updating)) |
 | `budgets` | spending limits per user, group, agent and trigger, per day and month, in USD, with `warn_at`, `reserve_usd` and `image_prices` (see [Budgets](#budgets)); applies without a restart (Settings → Budgets) |
+| `memory_consolidation` | the scheduled tidying of each user's memories from their recent conversations; off by default (see [Memory consolidation](#memory-consolidation)) |
 | `rate_limits` | requests a minute per address and per user (see [Web console and login](#web-console-and-login)) |
 | `api_docs` | `enabled`: the Swagger page for administrators (see [API docs](#api-docs)) |
 | `mcp_servers`, `connectors` | older places for connectors and a code connector's fixed settings: moved into the configuration on the first start after, not read again |
@@ -313,6 +316,56 @@ shares:
 With single sign-on, `team_map` fills teams from the provider's groups, like
 `group_map` (see [Single sign-on](#single-sign-on)).
 
+### Memory consolidation
+
+Memories otherwise come only from someone asking to remember something. Memory
+consolidation goes through each user's recent conversations on a schedule (nightly by
+default) and proposes what is worth keeping: preferences, people, ongoing topics and
+decisions; it also merges duplicates and drops what a conversation showed to be
+outdated. **Off by default**: Settings → Memory consolidation
+(`memory_consolidation` in aios.yaml), where **Run now** starts a pass for everyone at
+once and the last pass of each user is listed.
+
+- **A pass is the user's own.** It runs as that user, with the fixed `memory` agent,
+  and reads only what their turns may see: their conversations and those shared with
+  their teams (never a hidden one or an embedded chat's visitor's), and their own,
+  their teams' and the shared memories. Users who may not chat, and an embedded
+  chat's guest, get none.
+- **The agent proposes, ai-os applies.** The pass's turn uses no tool at all (every
+  call is refused); it answers with a plan, and ai-os checks each change before
+  anything is written: a change naming a memory the user does not see, a team they
+  are not in, or repeating a memory, is dropped.
+- **Who decides** is who would decide an agent's write: changes to the user's own
+  memories wait for them under Memories → Consolidation, unless they turned on
+  **Apply changes to my own memories without asking** under Your settings; a change
+  touching a team's or everyone's memory always waits for someone with
+  `manage_shared_memories`. A user with changes waiting is told where they get
+  trigger runs (Your settings), with a link. A change whose memory was edited in the
+  meantime is not applied (outdated).
+- **Never a secret.** Passwords, keys, tokens, one-time codes, IBANs and card numbers
+  are redacted before the agent reads the conversations, and a proposal that still
+  holds one is dropped without its text: it is never stored, in the memories or in
+  the pass's record.
+- **Everything can be undone.** Every change is in the audit trail (field names, no
+  text), and the memory as it was before a merge or removal is kept for `keep_days`
+  (30): until then **Undo** puts it back, and a change nobody decided expires.
+- **Cost.** A user with nothing new since their last pass is skipped without a turn;
+  a pass reads at most `max_input_chars` (the rest waits for the next one). Its turns
+  are recorded on the Usage page under **Memory consolidation**, per user.
+
+```yaml
+memory_consolidation:
+  enabled: true
+  cron: ["0 3 * * *"]       # nightly at 03:00, in `timezone`
+  max_input_chars: 40000    # memories and new messages one pass reads
+  max_message_chars: 2000   # of one message
+  first_pass_days: 7        # how far back a user's first pass reads
+  keep_days: 30             # undo and waiting changes; then they go
+```
+
+The passes and the kept versions are in the data dir (`memory-consolidations/`,
+`memory-versions/`), out of every agent's reach.
+
 Earlier versions had roles instead; on the first start of this one each role
 becomes a group of the same id, with its permissions and holders (one commit).
 
@@ -328,16 +381,16 @@ by the Dockerfile. What each person sees depends on their permissions:
 | Approvals | open approval requests, answered here or on Slack and Teams |
 | Triggers | create, edit, switch off, run now; turn on a trigger's webhook and renew its token; one's own only without `administer` |
 | Workflows | the workflows available to one, to run; with `manage_workflows` a canvas and YAML editor; each run's steps, live, with what they were given and answered; one's own runs only without `administer` |
-| Memories | what ai-os remembers: one's own, their teams' and the shared ones; everyone's for administrators |
+| Memories | what ai-os remembers: one's own, their teams' and the shared ones; everyone's for administrators. **Consolidation** shows one's last [consolidation](#memory-consolidation) passes and the changes waiting for one's decision, each with its memories before and after and Accept, Reject and Undo; the menu item shows how many wait, as Approvals does |
 | Agents, Skills | prompts, models and grants; instructions |
 | Store | installing and updating agents, skills, connectors and triggers from git sources; administrators |
 | Connectors | MCP servers and code connectors, starting and signing in; users without `manage_connectors` see only their own sign-ins |
 | Variables | values and secrets for connectors, channels and webhooks |
-| Usage | the budgets that apply, spent of allowed this day and month (all of them for administrators); tokens, cost (Claude's estimate at API prices, plus pictures at ai-os's estimate), turns, conversations, triggers and memories per user and day, by agent, connector, model, channel and trigger; one's own only without `administer`, and administrators may delete recorded usage by month (`<data>/usage/`, one file per month, no message text) |
+| Usage | the budgets that apply, spent of allowed this day and month (all of them for administrators); tokens, cost (Claude's estimate at API prices, plus pictures at ai-os's estimate), turns, conversations, triggers and memories per user and day, by agent, connector, model, channel and trigger (memory consolidation per user); one's own only without `administer`, and administrators may delete recorded usage by month (`<data>/usage/`, one file per month, no message text) |
 | Audit | who changed what when, settings and configuration commits together |
 | Logs, Health | the instance's log, and what is running (channels, connectors, Claude sign-in) |
-| Settings | AI: Claude, Agents, Permissions (tools, data and the approval timeout), Runners. Access: Login, Users, Groups, Teams, Security. System: General (time zone, triggers, rate limits, API docs), Channels (with Webhooks and Embedded chats), Voice, Images, Budgets (limits, and one-off extensions), Files, Backup, Updates. Configuration: Repository (the configuration files, editable), Branches (with the remote), aios.yaml |
-| Your settings | where ai-os reaches one: the chat channels for runs, for a workflow's questions and, for owners, for ai-os's own notices (start, updates, unsaved configuration), the console always; and the one way a message (`send_message`) goes out on when its sender names none, light or dark, the colour theme, and one's language, kept with one's account (in the menu under one's name). The language is the console's and the one ai-os writes to them in on every channel: agents are told it in each turn (and `send_message` each recipient's), voice is transcribed in it, and ai-os's own fixed replies use it. An administrator can set it under People |
+| Settings | AI: Claude, Agents, Permissions (tools, data and the approval timeout), Runners, Memory consolidation. Access: Login, Users, Groups, Teams, Security. System: General (time zone, triggers, rate limits, API docs), Channels (with Webhooks and Embedded chats), Voice, Images, Budgets (limits, and one-off extensions), Files, Backup, Updates. Configuration: Repository (the configuration files, editable), Branches (with the remote), aios.yaml |
+| Your settings | where ai-os reaches one: the chat channels for runs, for a workflow's questions and, for owners, for ai-os's own notices (start, updates, unsaved configuration), the console always; and the one way a message (`send_message`) goes out on when its sender names none; whether memory consolidation may change one's own memories without asking; light or dark, the colour theme, and one's language, kept with one's account (in the menu under one's name). The language is the console's and the one ai-os writes to them in on every channel: agents are told it in each turn (and `send_message` each recipient's), voice is transcribed in it, and ai-os's own fixed replies use it. An administrator can set it under People |
 
 Every list has a search box and, behind **Filters**, facets (several values each)
 and an order. Search, filters, order and page are kept in the address
@@ -1627,6 +1680,9 @@ dir), sign in as the owner, and restore there.
 - An agent on a runner gets Bash only there, held to its host access
   (`HostAccessRule`); the decisions stay in ai-os, and connectors run in ai-os,
   relayed to it, never there.
+- A memory consolidation pass uses no tools; ai-os applies its plan only where the
+  user (or, for shared memories, an approver) consented, never stores anything that
+  looks like a credential, and keeps what it replaced for undoing.
 
 ## Intended use and the EU AI Act
 

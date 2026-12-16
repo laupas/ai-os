@@ -15,6 +15,7 @@ from aios.config.connector_override import ConnectorOverride
 from aios.config.files_config import FilesConfig
 from aios.config.icons_config import IconsConfig
 from aios.config.mail_config import MailConfig
+from aios.config.memory_consolidation_config import MemoryConsolidationConfig
 from aios.config.owner_config import OwnerConfig
 from aios.config.rate_limit_config import RateLimitConfig
 from aios.config.shell_config import ShellConfig
@@ -56,6 +57,7 @@ class AppConfig(BaseModel):
     store_updates: StoreUpdatesConfig = StoreUpdatesConfig()
     aios_updates: AiosUpdatesConfig = AiosUpdatesConfig()
     cleanup: CleanupConfig = CleanupConfig()
+    memory_consolidation: MemoryConsolidationConfig = MemoryConsolidationConfig()
     api_docs: ApiDocsConfig = ApiDocsConfig()
     shell: ShellConfig = ShellConfig()
     rate_limits: RateLimitConfig = RateLimitConfig()
