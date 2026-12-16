@@ -6,9 +6,10 @@ from pydantic import BaseModel, Field, field_validator
 from aios.conversations.inbound_image import InboundImage
 
 MAX_IMAGES = 10
-MAX_MESSAGE_BYTES = 24 * 1024**2
-"""A chat message with its images, base64 in JSON. The browser scales images down
-before sending, so this is room to spare, not what a message usually needs."""
+MAX_MESSAGE_BYTES = 48 * 1024**2
+"""A chat message with its images and documents, base64 in JSON: room for one
+document of the 32 MB `DocumentKeeper` takes. The browser scales images down
+before sending, so a message usually needs far less."""
 
 
 class ImageUpload(BaseModel):

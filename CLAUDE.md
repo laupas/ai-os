@@ -137,6 +137,15 @@ files together. The console and every backup show it.
   hook). A call whose agent cannot be named is denied. Agents are passed with
   `agents=`, never loaded from `.claude/agents`, so nothing slips past the catalog.
 
+- A workbook an agent writes (`create_spreadsheet`) gets a formula only from a cell
+  given as one, and only through `FormulaGuard` (nothing that fetches, calls or links
+  out, no other file, no DDE); text starting with `=` is written as text. A workbook
+  someone sends is read by `SpreadsheetReader` only (size checked unpacked,
+  `defusedxml` in place), never opened any other way. Word and PowerPoint files go
+  through `OfficeArchive` the same way (zip bomb check, `defusedxml`) and are read
+  by `WordReader` and `SlidesReader`; a new document kind is one more
+  `DocumentReader` in `DocumentReaders.standard`, nothing else.
+
 ### Approvals and permissions
 
 - A granted connector tool is still subject to approvals; its write tools belong

@@ -7,6 +7,7 @@ from aios.approvals.approver_rights import ApproverRights
 from aios.audit.audit_feed import AuditFeed
 from aios.audit.config_history import ConfigHistory
 from aios.common.build_version import BuildVersion
+from aios.conversations.document_preview import DocumentPreview
 from aios.conversations.thread_opener import ThreadOpener
 from aios.engine.memory_prompt_section import MemoryPromptSection
 from aios.renames.renames_container import RenamesContainer
@@ -530,7 +531,12 @@ class WebContainer(containers.DeclarativeContainer):
             access=embed_access,
             guests=providers.Singleton(GuestAccounts, users=users),
         ),
-        providers.Singleton(ArtifactRoutes, artifacts=artifacts, conversations=conversations),
+        providers.Singleton(
+            ArtifactRoutes,
+            artifacts=artifacts,
+            conversations=conversations,
+            preview=providers.Singleton(DocumentPreview),
+        ),
         providers.Singleton(
             ApprovalRoutes,
             approvals=approvals,

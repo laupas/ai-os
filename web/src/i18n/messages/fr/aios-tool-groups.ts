@@ -9,7 +9,7 @@ export default {
   sendLabel: "Envoyer des messages",
   sendHint: "Écrire à des personnes sur un canal, ou appeler un webhook. Peut d'abord demander une approbation.",
   artifactsLabel: "Créer des artefacts",
-  artifactsHint: "Créer un fichier ou une page que l'utilisateur peut ouvrir.",
+  artifactsHint: "Créer un fichier, une page ou un classeur Excel que l'utilisateur peut ouvrir.",
   imagesLabel: "Créer des images",
   imagesHint: "Dessiner des images avec le service d'images de Paramètres → Images, ou modifier une image du chat. Chaque image coûte de l'argent.",
   logsLabel: "Lire les journaux",

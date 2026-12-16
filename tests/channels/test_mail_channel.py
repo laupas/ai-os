@@ -273,13 +273,13 @@ async def test_pdfs_and_pictures_reach_the_agent(tmp_path) -> None:
             "See attached",
             attachments=[
                 ("contract.pdf", "application/pdf", PDF),
-                ("fake.pdf", "application/pdf", b"not a pdf"),
+                ("fake.pdf", "application/pdf", b"\x00\x01 not a pdf"),
             ],
         )
     )
     request = m.world.engine.requests[-1]
     assert [d.title for d in request.documents] == ["contract"]
-    assert "Not opened, not a PDF up to 32 MB: fake.pdf" in request.text
+    assert "or text file up to 32 MB: fake.pdf" in request.text
     history = await m.world.recorder.history(request.conversation.id)
     assert [h.role for h in history][:2] == [MessageRole.USER, MessageRole.ARTIFACT]
 

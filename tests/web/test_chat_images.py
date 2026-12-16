@@ -167,3 +167,38 @@ async def test_an_embed_transcribes_only_when_it_allows_voice_and_the_caller_may
         heard = await c.client.post("/embed/qms/voice/transcriptions", data=b"x", headers=audio)
         assert heard.status == 200
         assert "text" in await heard.json()
+
+
+def _xlsx() -> str:
+    from aios.tools.sheet_spec import SheetSpec
+    from aios.tools.spreadsheet_writer import SpreadsheetWriter
+
+    data = SpreadsheetWriter().write("Budget", [SheetSpec(rows=[["Rent", 1200]])])
+    return base64.b64encode(data).decode()
+
+
+async def test_a_workbook_reaches_the_agent_and_is_only_downloaded(tmp_path) -> None:
+    engine = FakeEngine()
+    async with Console(tmp_path, engine) as c:
+        cid = await _started(c, {"text": "Sum it", "files": [{"data": _xlsx(), "name": "B.xlsx"}]})
+        await _settle(c, engine, 1)
+
+        [document] = engine.requests[0].documents
+        assert document.format.value == "xlsx" and document.title == "B"
+        read = await (
+            await c.client.get(f"/api/conversations/{cid}", headers=c.headers(ALICE))
+        ).json()
+        card = next(m for m in read["messages"] if m.get("artifact"))
+        assert card["artifact"]["format"] == "xlsx"
+        kept = await c.artifacts.get(card["artifact"]["id"])
+        assert kept is not None and kept.from_person and kept.file_name == "B.xlsx"
+
+
+async def test_a_file_that_is_no_document_is_named_to_the_agent(tmp_path) -> None:
+    engine = FakeEngine()
+    async with Console(tmp_path, engine) as c:
+        junk = base64.b64encode(b"MZ\x90\x00\x03\x00\x00\x00\x04").decode()
+        await _started(c, {"files": [{"data": junk, "name": "tool.exe"}]})
+        await _settle(c, engine, 1)
+        assert engine.requests[0].documents == []
+        assert "Not opened" in engine.requests[0].text and "tool.exe" in engine.requests[0].text

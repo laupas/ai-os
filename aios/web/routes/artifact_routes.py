@@ -1,6 +1,10 @@
+import asyncio
+
 from aiohttp import web
 
 from aios.conversations.artifact_store import ArtifactStore
+from aios.conversations.document_preview import DocumentPreview
+from aios.entities.artifacts.artifact import Artifact
 from aios.entities.artifacts.artifact_format import ArtifactFormat
 from aios.entities.conversations.conversation import Conversation
 from aios.entities.users.permission import Permission
@@ -39,17 +43,26 @@ class ArtifactRoutes(WebRoutes):
     Whoever may read the conversation may open its artifacts (its participants and
     the members of a team it is shared with, administrators all of them), the same
     rule as `ConversationRoutes`. A page is served with a policy of its own
-    (`HTML_CSP`), never the console's.
+    (`HTML_CSP`), never the console's. A document (a workbook, a Word file) is
+    only downloaded; what the console shows of it is its preview, as data
+    (`DocumentPreview`).
     """
 
-    def __init__(self, artifacts: ArtifactStore, conversations: Collection[Conversation]) -> None:
+    def __init__(
+        self,
+        artifacts: ArtifactStore,
+        conversations: Collection[Conversation],
+        preview: DocumentPreview | None = None,
+    ) -> None:
         self._artifacts = artifacts
         self._conversations = conversations
+        self._preview = preview or DocumentPreview()
 
     def register(self, app: web.Application) -> None:
         app.router.add_get("/api/artifacts/{id}", self._read)
+        app.router.add_get("/api/artifacts/{id}/preview", self._preview_of)
 
-    async def _read(self, request: web.Request) -> web.Response:
+    async def _artifact(self, request: web.Request) -> Artifact:
         caller = WebAuth.caller(request)
         artifact = await self._artifacts.get(request.match_info["id"])
         conversation = (
@@ -59,6 +72,19 @@ class ArtifactRoutes(WebRoutes):
             raise web.HTTPNotFound(text="no such artifact")
         if not caller.can(Permission.ADMINISTER) and not conversation.readable_by(caller.user):
             raise web.HTTPNotFound(text="no such artifact")
+        return artifact
+
+    async def _preview_of(self, request: web.Request) -> web.Response:
+        artifact = await self._artifact(request)
+        if not artifact.format.is_document:
+            raise web.HTTPNotFound(text="no preview for this artifact")
+        view = await asyncio.to_thread(self._preview.of, artifact)
+        return web.json_response(
+            view.model_dump(mode="json"), headers={"Cache-Control": "private, no-store"}
+        )
+
+    async def _read(self, request: web.Request) -> web.Response:
+        artifact = await self._artifact(request)
         html = artifact.format is ArtifactFormat.HTML
         headers = {
             "Content-Security-Policy": HTML_CSP if html else TEXT_CSP,
@@ -67,7 +93,7 @@ class ArtifactRoutes(WebRoutes):
         }
         if not artifact.from_person:
             headers["X-AI-Generated"] = "true"
-        if request.query.get("download") or artifact.format is ArtifactFormat.PDF:
+        if request.query.get("download") or artifact.format.download_only:
             headers["Content-Disposition"] = f'attachment; filename="{artifact.file_name}"'
         if not artifact.format.is_text:
             return web.Response(

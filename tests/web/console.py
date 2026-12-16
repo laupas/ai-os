@@ -65,6 +65,7 @@ from aios.conversations.conversation_deleter import ConversationDeleter
 from aios.conversations.conversation_delivery import ConversationDelivery
 from aios.conversations.conversation_files import ConversationFiles
 from aios.conversations.conversation_lock_manager import ConversationLockManager
+from aios.conversations.document_keeper import DocumentKeeper
 from aios.conversations.gateway import Gateway
 from aios.conversations.image_normalizer import ImageNormalizer
 from aios.conversations.image_store import ImageStore
@@ -354,6 +355,7 @@ class Console:
             w.approval_service,
             [self.hub],
             images=self.images,
+            documents=DocumentKeeper(self.artifacts, self.recorder, w.clock, w.ids),
         )
         deleter = ConversationDeleter(w.conversations, self.recorder, canceller, images=self.images)
         self.triggers: Collection[Trigger] = Collection(

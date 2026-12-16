@@ -92,7 +92,7 @@ export type Role = "user" | "assistant" | "tool" | "activity" | "artifact";
 export interface ArtifactRef {
   id: string;
   title: string;
-  format: "html" | "markdown" | "png" | "pdf";
+  format: "html" | "markdown" | "png" | "pdf" | "xlsx" | "docx" | "pptx" | "csv" | "txt";
 }
 
 export interface Message {
@@ -1348,4 +1348,11 @@ export interface MemoryConsolidationStatus {
     last: Omit<ConsolidationPass, "changes"> | null;
     changes: Partial<Record<ConsolidationStatusValue, number>>;
   }[];
+}
+
+/** What the console shows of a document an artifact card holds (`/api/artifacts/{id}/preview`). */
+export interface DocumentPreview {
+  kind: "sheets" | "text" | "markdown" | "none";
+  sheets: { name: string; rows: string[][]; more_rows: boolean; more_columns: boolean }[];
+  text: string;
 }

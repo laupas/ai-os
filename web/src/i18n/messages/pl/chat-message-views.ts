@@ -6,6 +6,9 @@ export default {
   image: "Obraz",
   openInNewTab: "Otwórz w nowej karcie",
   download: "Pobierz",
+  previewCut: "Pokazano tylko pierwsze wiersze i kolumny. Pobierz plik, aby zobaczyć całość.",
+  emptySheet: "Pusty arkusz",
+  noPreview: "Brak podglądu tego pliku.",
   working: "Pracuje…",
   steps: {
     one: "{count} krok",

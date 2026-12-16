@@ -6,6 +6,9 @@ export const chatMessageViewsMessages = defineMessages("chat-message-views", {
   image: "Image",
   openInNewTab: "Open in a new tab",
   download: "Download",
+  previewCut: "Only the first rows and columns are shown. Download the file for all of it.",
+  emptySheet: "Empty sheet",
+  noPreview: "No preview for this file.",
   working: "Working…",
   steps: {
     one: "{count} step",

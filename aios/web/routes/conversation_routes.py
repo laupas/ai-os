@@ -119,7 +119,8 @@ class ConversationRoutes(WebRoutes):
         binding = self._channel.new_binding(caller.account)
         conversation = await self._resolver.resolve(binding, caller.user, agent)
         images = [i.inbound() for i in body.images]
-        self._channel.submit(binding, caller.account, body.text, body.voice, images)
+        files = [f.inbound() for f in body.files]
+        self._channel.submit(binding, caller.account, body.text, body.voice, images, files)
         return web.json_response({"id": conversation.id}, status=201)
 
     async def _chat_agents(self, request: web.Request) -> web.Response:
@@ -144,7 +145,8 @@ class ConversationRoutes(WebRoutes):
         binding = await self._web_binding(caller, self._visible(caller, request))
         body = await RequestBody.parse(request, MessageRequest, MAX_MESSAGE_BYTES)
         images = [i.inbound() for i in body.images]
-        self._channel.submit(binding, caller.account, body.text, body.voice, images)
+        files = [f.inbound() for f in body.files]
+        self._channel.submit(binding, caller.account, body.text, body.voice, images, files)
         return web.json_response({"ok": True}, status=202)
 
     async def _stop(self, request: web.Request) -> web.Response:

@@ -6,6 +6,9 @@ export default {
   image: "Bild",
   openInNewTab: "In neuem Tab öffnen",
   download: "Herunterladen",
+  previewCut: "Nur die ersten Zeilen und Spalten werden gezeigt. Für alles die Datei herunterladen.",
+  emptySheet: "Leeres Blatt",
+  noPreview: "Für diese Datei gibt es keine Vorschau.",
   working: "Arbeitet…",
   steps: {
     one: "{count} Schritt",

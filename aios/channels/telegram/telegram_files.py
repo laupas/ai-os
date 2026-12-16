@@ -3,6 +3,7 @@ import logging
 from aios.channels.telegram.telegram_bot_api import TelegramBotApi
 from aios.channels.telegram.telegram_update_reader import FILE
 from aios.channels.voice_note_download import VoiceNoteDownload
+from aios.conversations.document_types import DocumentTypes
 from aios.conversations.inbound_file import InboundFile
 from aios.conversations.inbound_image import InboundImage
 from aios.conversations.inbound_message import InboundMessage
@@ -15,9 +16,10 @@ MAX_BYTES = 20 * 1024**2
 
 
 class TelegramFiles:
-    """Downloads the pictures and PDFs sent with a Telegram message, so the agent
-    sees them as on Slack. One that fails or is too large is left out; the error
-    is logged without the URL, which carries the token."""
+    """Downloads the pictures and documents (PDFs, Office and text files) sent with
+    a Telegram message, so the agent sees them as on Slack. One that fails or is
+    too large is left out; the error is logged without the URL, which carries the
+    token."""
 
     def __init__(self, api: TelegramBotApi, download: VoiceNoteDownload | None = None) -> None:
         self._api = api
@@ -56,9 +58,10 @@ class TelegramFiles:
 
     @staticmethod
     def kind_of(mime_type: str, name: str) -> str | None:
-        """`image`, `pdf`, or None for what is not downloaded (audio is the voice notes')."""
+        """`image`, `document` (a PDF, an Office or a text file), or None for what is not
+        downloaded (audio is the voice notes')."""
         if mime_type.startswith("image/"):
             return "image"
-        if mime_type == "application/pdf" or name.lower().endswith(".pdf"):
-            return "pdf"
+        if DocumentTypes.wanted(mime_type, name):
+            return "document"
         return None

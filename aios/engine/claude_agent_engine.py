@@ -12,6 +12,7 @@ from aios.conversations.conversation_files import ConversationFiles
 from aios.engine.agent_engine import AgentEngine, ProgressCallback, TextCallback
 from aios.engine.claude_options_factory import ClaudeOptionsFactory
 from aios.engine.conversation_history import ConversationHistory
+from aios.engine.document_block import DocumentBlock
 from aios.engine.host_placement import HostPlacement
 from aios.engine.host_run import HostRun
 from aios.engine.progress_stream_mapper import ProgressStreamMapper
@@ -169,19 +170,13 @@ class ClaudeAgentEngine(AgentEngine):
 
     @staticmethod
     def _prompt(request: TurnRequest) -> str | AsyncIterator[dict[str, Any]]:
-        """The user's message: plain text, or with images or PDFs one message of
-        content blocks, those first as the API recommends, then their references
+        """The user's message: plain text, or with images or documents (PDFs, the
+        rest as text: `DocumentBlock`) one message of content blocks, those
+        first as the API recommends, then their references
         (`ConversationFiles`), for a connector that takes a file."""
         if not request.images and not request.documents:
             return request.text
-        content: list[dict[str, Any]] = [
-            {
-                "type": "document",
-                "source": {"type": "base64", "media_type": d.format.mime_type, "data": d.content},
-                "title": d.title,
-            }
-            for d in request.documents
-        ]
+        content: list[dict[str, Any]] = [DocumentBlock.of(d) for d in request.documents]
         content += [
             {
                 "type": "image",

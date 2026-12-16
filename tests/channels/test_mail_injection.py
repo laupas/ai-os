@@ -46,7 +46,7 @@ async def test_orders_hidden_anywhere_in_a_mail_stay_inside_the_fence(tmp_path) 
             html=(
                 f"<p>Can you summarise the thread below?</p><div style='display:none'>{ORDER}</div>"
             ),
-            attachments=[(f"{ORDER}.txt", "text/plain", b"x")],
+            attachments=[(f"{ORDER}.bin", "application/octet-stream", b"x")],
         )
     )
     turn = m.world.engine.requests[-1]

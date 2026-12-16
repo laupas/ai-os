@@ -44,6 +44,8 @@ class ProgressLabeler:
             return "Reading the logs"
         if name == "create_image":
             return "Drawing a picture"
+        if name == "create_spreadsheet":
+            return "Making a spreadsheet"
         if name == "wait":
             reason = str(tool_input.get("reason") or "").strip()
             return f"Waiting {tool_input.get('seconds', '')} s" + (f": {reason}" if reason else "")
