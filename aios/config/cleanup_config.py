@@ -23,6 +23,9 @@ class CleanupConfig(BaseModel):
     workflow_runs: int | None = Field(None, ge=1)
     """Days after a workflow run finished (done, failed or cancelled) that it is
     deleted. Running and waiting runs are kept."""
+    trigger_runs: int | None = Field(None, ge=1)
+    """Days after a trigger's run ended that its record (when, how it ended, what it
+    used) is deleted from the trigger's history. Its conversation is not touched."""
     approvals: int | None = Field(None, ge=1)
     """Days after which answered or expired questions and approvals are deleted.
     Open ones are kept."""

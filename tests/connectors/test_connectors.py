@@ -41,7 +41,9 @@ async def test_subagents_see_only_their_granted_tools(tmp_path) -> None:
     builder = AgentDefinitionsBuilder(w.agents, w.connectors, board, OpenAudience())
     definitions = builder.build(USER)
     assert set(definitions) == {"calendar", "messenger"}
-    assert definitions["messenger"].tools == ["Skill", "mcp__aios__send_message"]
+    # `nothing_to_report` goes with every agent: it acts only in a quiet trigger run.
+    quiet = "mcp__aios__nothing_to_report"
+    assert definitions["messenger"].tools == ["Skill", "mcp__aios__send_message", quiet]
     assert definitions["messenger"].skills == ["message-style"]
     assert builder.skills(w.agents.orchestrator(), delegating=True, user=USER) == ["message-style"]
     assert builder.skills(w.agents.orchestrator(), delegating=False, user=USER) == []
@@ -49,7 +51,7 @@ async def test_subagents_see_only_their_granted_tools(tmp_path) -> None:
     await w.update("calendar", connectors={"gcal": None})
     assert builder.build(USER)["calendar"].tools is None
     board.record({"tools": ["mcp__gcal__a", "mcp__gcal__b"], "mcp_servers": [{"name": "gcal"}]})
-    assert builder.build(USER)["calendar"].tools == ["mcp__gcal__a", "mcp__gcal__b"]
+    assert builder.build(USER)["calendar"].tools == ["mcp__gcal__a", "mcp__gcal__b", quiet]
 
 
 def test_tool_names_outlive_a_restart_but_the_status_does_not(tmp_path) -> None:

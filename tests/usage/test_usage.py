@@ -175,7 +175,7 @@ async def test_the_report_adds_up_per_user_day_agent_connector_and_trigger() -> 
         CollectionDefinition(name="memories", entity=Memory), world.store
     )
     await triggers.put(
-        Trigger(id="t1", name="morning", prompt="p", cron=["0 7 * * *"], user_id="bob")
+        Trigger(id="morning", aliases=["t1"], prompt="p", cron=["0 7 * * *"], user_id="bob")
     )
     await memories.put(Memory(id="m1", text="x", user_id="bob", created_at=world.clock.now()))
     now = datetime(2026, 11, 2, tzinfo=UTC)

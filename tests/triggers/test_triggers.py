@@ -30,13 +30,12 @@ class _RecordingRunner(TriggerRunner):
         self.ran: list[str] = []
 
     async def run(self, trigger: Trigger) -> None:
-        self.ran.append(trigger.name)
+        self.ran.append(trigger.id)
 
 
 def _trigger(**overrides: object) -> Trigger:
     data: dict[str, object] = {
-        "id": "s1",
-        "name": "brief",
+        "id": "brief",
         "prompt": "brief me",
         "cron": ["0 7 * * *"],
         "user_id": "u",
@@ -96,7 +95,7 @@ async def test_a_new_cron_trigger_waits_for_its_next_slot() -> None:
     loop, triggers, runner, clock = await _loop(_trigger(), start)
     await loop.tick()
     await _settle()
-    assert runner.ran == [] and triggers.get("s1").last_fired_at == start  # type: ignore[union-attr]
+    assert runner.ran == [] and triggers.get("brief").last_fired_at == start  # type: ignore[union-attr]
     clock.current = start + timedelta(minutes=1, seconds=10)
     await loop.tick()
     await _settle()
@@ -112,7 +111,7 @@ async def test_a_long_missed_slot_is_skipped_not_replayed() -> None:
     clock.current = fired + timedelta(days=1, hours=3)  # down over the next 07:00
     await loop.tick()
     await _settle()
-    assert runner.ran == [] and triggers.get("s1").last_fired_at == clock.current  # type: ignore[union-attr]
+    assert runner.ran == [] and triggers.get("brief").last_fired_at == clock.current  # type: ignore[union-attr]
 
 
 async def test_once_fires_and_is_removed() -> None:
@@ -122,7 +121,7 @@ async def test_once_fires_and_is_removed() -> None:
     )
     await loop.tick()
     await _settle()
-    assert runner.ran == ["brief"] and triggers.get("s1") is None
+    assert runner.ran == ["brief"] and triggers.get("brief") is None
 
 
 async def test_disabled_triggers_do_not_fire() -> None:

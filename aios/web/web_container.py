@@ -145,9 +145,11 @@ class WebContainer(containers.DeclarativeContainer):
     collection_registry = providers.Dependency()
     trigger_timing = providers.Dependency()
     trigger_runner = providers.Dependency()
+    trigger_run_log = providers.Dependency()
     triggers_config = providers.Dependency()  # a getter: `triggers` as it is now
     workflows = providers.Dependency()
     workflow_runs = providers.Dependency()
+    trigger_runs = providers.Dependency()
     workflow_runner = providers.Dependency()
     workflow_checker = providers.Dependency()
     workflow_samples = providers.Dependency()
@@ -346,6 +348,7 @@ class WebContainer(containers.DeclarativeContainer):
         workflows=workflows,
         workflow_samples=workflow_samples,
         workflow_runs=workflow_runs,
+        trigger_runs=trigger_runs,
         triggers=triggers,
         embeds=embeds,
         conversations=conversations,
@@ -528,15 +531,15 @@ class WebContainer(containers.DeclarativeContainer):
             triggers=triggers,
             timing=trigger_timing,
             runner=trigger_runner,
+            runs=trigger_run_log,
             clock=clock,
-            ids=ids,
             users=users,
             agents=agents,
             audience=audience,
             workflows=workflows,
             threads=providers.Singleton(ThreadOpener, channels=channels),
         ),
-        providers.Singleton(RenameRoutes, service=renames.service),
+        providers.Singleton(RenameRoutes, service=renames.service, triggers=triggers),
         providers.Singleton(
             WorkflowRoutes,
             workflows=workflows,

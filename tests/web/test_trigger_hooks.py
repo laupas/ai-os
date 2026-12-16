@@ -15,7 +15,7 @@ async def _create(c: Console, **overrides: object) -> tuple[str, str | None]:
     )
     assert response.status == 201, await response.text()
     body = await response.json()
-    return body["id"], body["token"]
+    return body["name"], body["token"]
 
 
 async def _hook(c: Console, trigger_id: str, token: str | None, **kwargs: object):  # type: ignore[no-untyped-def]
@@ -76,11 +76,11 @@ async def test_a_wrong_token_or_trigger_tells_nothing(tmp_path) -> None:
             await (
                 await c.client.post(
                     "/api/triggers",
-                    json={**SCHEDULE, "cron": ["0 7 * * *"]},
+                    json={**SCHEDULE, "name": "plain", "cron": ["0 7 * * *"]},
                     headers=c.headers(ALICE, write=True),
                 )
             ).json()
-        )["id"]
+        )["name"]
 
         assert (await _hook(c, trigger_id, "aios_wrong")).status == 404
         assert (await _hook(c, trigger_id, None)).status == 404
@@ -164,3 +164,18 @@ async def test_the_old_hook_url_still_works(tmp_path) -> None:
         )
 
         assert response.status == 202
+
+
+async def test_a_trigger_is_still_found_by_an_id_it_had(tmp_path) -> None:
+    engine = FakeEngine()
+    async with Console(tmp_path, engine=engine) as c:
+        trigger_id, token = await _create(c)
+        trigger = c.triggers.get(trigger_id)
+        assert trigger is not None
+        # Renamed (or named by its file since 2026-12-15): the old URL keeps working.
+        await c.triggers.put(trigger.model_copy(update={"id": "renamed", "aliases": [trigger_id]}))
+        await c.triggers.delete(trigger_id)
+
+        assert (await _hook(c, trigger_id, token)).status == 202
+        assert (await _hook(c, "renamed", "aios_wrong")).status == 404
+        assert len(await _turns(engine)) == 1

@@ -82,7 +82,16 @@ class ConversationRoutes(WebRoutes):
 
     async def _list(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request)
-        visible = [c for c in self._conversations.all() if self._may_read(caller, c)]
+        # A quiet trigger run's conversation shows only once it has something to say.
+        visible = [
+            c for c in self._conversations.all() if not c.hidden and self._may_read(caller, c)
+        ]
+        # `trigger`: only those a trigger's run started; `any` for every trigger.
+        trigger = request.query.get("trigger")
+        if trigger == "any":
+            visible = [c for c in visible if c.trigger_id is not None]
+        elif trigger:
+            visible = [c for c in visible if c.trigger_id == trigger]
         visible.sort(key=lambda c: c.updated_at, reverse=True)
         try:
             limit = max(1, min(int(request.query.get("limit", "100")), 500))

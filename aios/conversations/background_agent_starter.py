@@ -31,7 +31,7 @@ class BackgroundAgentStarter(AgentStarter):
         self._turns = turns
         self._conversations = conversations
         self._icons = icons
-        self._running: set[asyncio.Task[None]] = set()
+        self._running: set[asyncio.Task[object]] = set()
 
     async def start(
         self, agent: str, user: User, prompt: str, started_from: str
@@ -49,7 +49,7 @@ class BackgroundAgentStarter(AgentStarter):
         task.add_done_callback(self._finished)
         return bindings
 
-    def _finished(self, task: asyncio.Task[None]) -> None:
+    def _finished(self, task: asyncio.Task[object]) -> None:
         self._running.discard(task)
         if not task.cancelled() and task.exception() is not None:
             log.error("a started agent's turn failed", exc_info=task.exception())

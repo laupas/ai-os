@@ -50,6 +50,7 @@ class ConversationChat:
             "team_ids": conversation.team_ids,
             "status": conversation.status,
             "agent": conversation.agent,
+            "trigger_id": conversation.trigger_id,
             "updated_at": conversation.updated_at.isoformat(),
             "writable": writable,
         }

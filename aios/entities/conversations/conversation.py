@@ -33,6 +33,13 @@ class Conversation(BaseModel):
     """The conversation whose agent started this one with `run_agent`; set when it
     starts and kept. Such a conversation may not start another agent, so agents
     cannot start each other in a loop."""
+    hidden: bool = False
+    """A quiet trigger run's conversation while its agent decides whether there is
+    anything to report: listed and searched nowhere. Deleted when it stays quiet,
+    shown when it reports."""
+    trigger_id: str | None = None
+    """The trigger whose run started it; set when it starts and kept (a rename of
+    the trigger follows)."""
     team_ids: list[str] = []
     """Teams it is shared with: their members may read it and write in it, which
     makes them participants. Set by a participant, only to their own teams."""

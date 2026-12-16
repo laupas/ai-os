@@ -8,6 +8,6 @@ class TriggerUsage(BaseModel):
 
     trigger_id: str
     name: str
-    """The trigger's name, or its id once it is deleted."""
+    """The trigger's name (its id now; kept for the console's sake)."""
     user_id: str
     totals: UsageTotals = UsageTotals()

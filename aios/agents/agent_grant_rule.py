@@ -11,6 +11,9 @@ REMOTE_DELEGATE_TOOL = "mcp__aios__run_remote_agent"
 DATA_TOOLS = ("data_list_collections", "data_query", "data_get", "data_put", "data_delete")
 """ai-os's data tools: never granted one by one. What an agent may do with them is
 its `permissions` on each collection (`DataAccessApprovalRule`)."""
+TURN_TOOLS = ("nothing_to_report",)
+"""ai-os tools every agent has, never granted: they only act in the run that asks
+for them (a quiet trigger run) and are refused anywhere else."""
 
 
 class AgentGrantRule(ApprovalRule):
@@ -19,7 +22,7 @@ class AgentGrantRule(ApprovalRule):
     `run_remote_agent` goes with delegation: an agent that may delegate may hand
     work to the agents on runners available to the user, and no other may. The data
     tools (`DATA_TOOLS`) go with every agent; its `permissions` decide what they
-    reach.
+    reach. So do `TURN_TOOLS`, which do nothing outside the run that wants them.
 
     It never allows anything itself: a granted call goes on to the rules after it,
     so approvals still apply.
@@ -51,7 +54,7 @@ class AgentGrantRule(ApprovalRule):
             return self._remote_delegation(spec.name, spec.builtin_tools, call)
         if tool.startswith("mcp__"):
             server, _, name = tool[5:].partition("__")
-            if server == ConnectorCatalog.BUILTIN and name in DATA_TOOLS:
+            if server == ConnectorCatalog.BUILTIN and (name in DATA_TOOLS or name in TURN_TOOLS):
                 return None
             if not self._connectors.is_enabled(server):
                 return PolicyDecision.deny(f"The connector {server} is switched off.")

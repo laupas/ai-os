@@ -81,6 +81,55 @@ async def test_put_validates_and_assigns_an_id() -> None:
         )
 
 
+async def test_a_trigger_is_named_by_its_writer_never_given_a_random_id() -> None:
+    from aios.entities.triggers.trigger import Trigger
+    from aios.storage.agent_access import AgentAccess
+    from aios.storage.collection import Collection
+    from aios.storage.collection_definition import CollectionDefinition
+    from aios.storage.collection_registry import CollectionRegistry
+
+    world = await World().setup()
+    triggers: Collection[Trigger] = Collection(
+        CollectionDefinition(
+            name="triggers",
+            entity=Trigger,
+            agent_access=AgentAccess.WRITE,
+            name_pattern=Trigger.NAME,
+        ),
+        world.store,
+    )
+    guard = CollectionAccessGuard(CollectionRegistry([triggers]), world.permissions)  # type: ignore[list-item]
+    tool = DataPutTool(guard, IdGenerator())
+    document = {"prompt": "brief me", "cron": ["0 7 * * *"], "user_id": "alice"}
+    for named in ({}, {"name": "morning brief"}, {"name": "Morning-Brief"}):
+        with pytest.raises(ToolError, match="needs a `name`"):
+            await tool.run(
+                {"collection": "triggers", "document": {**document, **named}}, _context(world)
+            )
+    await tool.run(
+        {"collection": "triggers", "document": {**document, "name": "morning-brief"}},
+        _context(world),
+    )
+    assert triggers.get("morning-brief") is not None
+    # Agents read it back by its name, and see it as `name`.
+    read = json.loads(
+        await DataGetTool(guard).run(
+            {"collection": "triggers", "name": "morning-brief"}, _context(world)
+        )
+    )
+    assert read["name"] == "morning-brief" and "id" not in read
+    listed = json.loads(
+        await DataQueryTool(guard).run(
+            {"collection": "triggers", "where": {"name": "morning-brief"}}, _context(world)
+        )
+    )
+    assert [d["name"] for d in listed] == ["morning-brief"]
+    await DataDeleteTool(guard).run(
+        {"collection": "triggers", "name": "morning-brief"}, _context(world)
+    )
+    assert triggers.get("morning-brief") is None
+
+
 async def test_query_filters_on_top_level_fields() -> None:
     world = await World().setup()
     tool = DataQueryTool(CollectionAccessGuard(world.registry, world.permissions))

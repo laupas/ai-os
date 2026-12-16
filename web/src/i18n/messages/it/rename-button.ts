@@ -9,6 +9,7 @@ export default {
   renameConnector: "Rinomina questo connettore",
   renameWebhook: "Rinomina questo webhook",
   renameWorkflow: "Rinomina questo workflow",
+  renameTrigger: "Rinomina questo trigger",
   renameName: "Rinomina {name}",
   renamed: "Rinominato in {name}.",
   description: "Tutto ciò che vi fa riferimento per nome cambia con esso, in un solo commit.",

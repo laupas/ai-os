@@ -77,6 +77,8 @@ export interface ConversationSummary {
   status: string;
   /** The agent answering here instead of the orchestrator, if one was chosen. */
   agent: string | null;
+  /** The trigger whose run started it, if one did. */
+  trigger_id?: string | null;
   updated_at: string;
   writable: boolean;
   preview: string;
@@ -159,8 +161,10 @@ export interface Approval {
 }
 
 export interface Trigger {
-  id: string;
+  /** Its name, which is also its file (`triggers/<name>.yaml`); changed only by Rename. */
   name: string;
+  /** Names it had before: its webhook still answers under them. */
+  aliases?: string[];
   /** Empty when the trigger starts a workflow instead. */
   prompt: string;
   /** The workflow each firing starts instead of a prompt. */
@@ -177,12 +181,35 @@ export interface Trigger {
   team_id?: string | null;
   /** Chat channels each run opens on besides the console; null: where its user chose. */
   channels?: string[] | null;
+  /** Only reports when something needs attention: the prompt is a checklist. */
+  quiet?: boolean;
   enabled: boolean;
   max_lateness_minutes: number;
   /** A POST to `/hooks/triggers/<id>` with its token also starts a run. */
   webhook: boolean;
   last_fired_at: string | null;
   next_run: string | null;
+  /** Its latest run, if it ran. */
+  last_run?: TriggerRun | null;
+}
+
+/** One run of a trigger (`/api/triggers/<name>/runs`). */
+export interface TriggerRun {
+  id: string;
+  trigger_id: string;
+  user_id: string;
+  started_by: "schedule" | "webhook" | "console";
+  started_at: string;
+  finished_at: string | null;
+  /** None while it runs, or when ai-os stopped before it ended. */
+  outcome: "quiet" | "reported" | "failed" | null;
+  conversation_id: string | null;
+  workflow_run_id: string | null;
+  /** What the agent said it checked, for a quiet run. */
+  summary: string | null;
+  error: string | null;
+  tokens: { input: number; output: number; cache_read: number; cache_write: number };
+  cost_usd: number;
 }
 
 /** Someone a new conversation can be started with (`/api/chat/agents`). */
@@ -914,7 +941,7 @@ export interface AiosUpdatesStatus {
   last: AiosUpdateOutcome | null;
 }
 
-export type CleanupKind = "conversations" | "messages" | "workflow_runs" | "approvals" | "transcripts" | "usage" | "audit";
+export type CleanupKind = "conversations" | "messages" | "workflow_runs" | "trigger_runs" | "approvals" | "transcripts" | "usage" | "audit";
 
 /** `cleanup` in aios.yaml: days to keep each kind; none means for ever. */
 export type CleanupSettings = { enabled?: boolean; cron?: string[] } & Partial<Record<CleanupKind, number | null>>;

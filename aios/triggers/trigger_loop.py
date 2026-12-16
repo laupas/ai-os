@@ -64,13 +64,13 @@ class TriggerLoop(BackgroundService):
             if due is None or due > now:
                 continue
             if now - due > timedelta(minutes=trigger.max_lateness_minutes):
-                log.warning("trigger %s: skipping the run due at %s", trigger.name, due)
+                log.warning("trigger %s: skipping the run due at %s", trigger.id, due)
                 await self._mark_fired(trigger, now)
                 continue
             await self._mark_fired(trigger, now)
             if trigger.id in self._tasks:
                 log.warning(
-                    "trigger %s: its last run is still going; skipping this one", trigger.name
+                    "trigger %s: its last run is still going; skipping this one", trigger.id
                 )
                 continue
             self._start(trigger)
@@ -82,7 +82,7 @@ class TriggerLoop(BackgroundService):
             await self._triggers.put(trigger.model_copy(update={"last_fired_at": now}))
 
     def _start(self, trigger: Trigger) -> None:
-        log.info("trigger %s firing", trigger.name)
+        log.info("trigger %s firing", trigger.id)
         task = asyncio.create_task(self._runner.run(trigger))
         self._tasks[trigger.id] = task
         task.add_done_callback(lambda _: self._tasks.pop(trigger.id, None))

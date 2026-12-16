@@ -8,6 +8,8 @@ export default {
   messagesHint: "Singoli messaggi (con i loro artefatti e immagini) nelle chat che restano. La sessione dell'agente sa ancora cosa è stato detto.",
   workflowRuns: "Esecuzioni di workflow",
   workflowRunsHint: "Esecuzioni finite (completate, fallite, annullate), contate da quando sono finite. Quelle in corso e in attesa restano.",
+  triggerRuns: "Esecuzioni dei trigger",
+  triggerRunsHint: "La registrazione di ogni esecuzione di un trigger (quando, come è finita, cosa ha usato), contata da quando è finita. Le conversazioni restano fino alla loro pulizia.",
   approvals: "Domande e approvazioni",
   approvalsHint: "Quelle con risposta o scadute. Quelle aperte restano.",
   transcripts: "Trascrizioni degli agenti",

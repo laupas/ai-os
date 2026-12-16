@@ -9,8 +9,13 @@ from aios.conversations.thread_opener import ThreadOpener
 from aios.conversations.turn_starter import TurnStarter
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.triggers.trigger import Trigger
+from aios.entities.triggers.trigger_run_outcome import TriggerRunOutcome
+from aios.entities.triggers.trigger_run_start import TriggerRunStart
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
+from aios.triggers.quiet_trigger_run import QuietTriggerRun
+from aios.triggers.trigger_run_end import TriggerRunEnd
+from aios.triggers.trigger_run_log import TriggerRunLog
 from aios.workflows.workflow_start_error import WorkflowStartError
 from aios.workflows.workflow_starter import WorkflowStarter
 
@@ -32,6 +37,14 @@ class TriggerRunner:
     A trigger with a workflow starts a run of it instead, as its user. What a
     webhook sent is added to the inputs: a JSON object's fields, anything else as
     `payload`.
+
+    A quiet trigger (`Trigger.quiet`) runs hidden first and reaches the user only
+    when its agent did not say there is nothing to report (`QuietTriggerRun`).
+
+    Every run is recorded (`TriggerRunLog`): how it was started, how it ended, the
+    conversation or workflow run it made, and what the agent's turn used. A run
+    that could not happen (its user is gone or cannot be reached) is recorded as
+    failed rather than only logged.
     """
 
     MAX_PAYLOAD_CHARS = 20_000
@@ -43,42 +56,82 @@ class TriggerRunner:
         turns: TurnStarter,
         workflows: WorkflowStarter | None = None,
         icons: Callable[[], IconsConfig] = IconsConfig,
+        runs: TriggerRunLog | None = None,
+        quiet: QuietTriggerRun | None = None,
     ) -> None:
+        self._runs = runs
+        self._quiet = quiet
         self._users = users
         self._threads = threads
         self._turns = turns
         self._workflows = workflows
         self._icons = icons
 
-    async def run(self, trigger: Trigger, payload: str | None = None) -> None:
+    async def run(
+        self,
+        trigger: Trigger,
+        payload: str | None = None,
+        started_by: TriggerRunStart = TriggerRunStart.SCHEDULE,
+    ) -> None:
+        record = await self._runs.start(trigger, started_by) if self._runs else None
+        try:
+            end = await self._run(trigger, payload)
+        except Exception as exc:
+            log.exception("trigger %s: the run failed", trigger.id)
+            end = TriggerRunEnd.failed(str(exc) or type(exc).__name__)
+        if end.outcome is TriggerRunOutcome.FAILED:
+            log.error("trigger %s: %s", trigger.id, end.error)
+        if record is not None and self._runs is not None:
+            await self._runs.finish(
+                record, end.outcome, end.metrics, **end.model_dump(exclude={"outcome", "metrics"})
+            )
+
+    async def _run(self, trigger: Trigger, payload: str | None) -> TriggerRunEnd:
         user = self._users.get(trigger.user_id)
         if user is None:
-            log.error("trigger %s: user %s does not exist", trigger.name, trigger.user_id)
-            return
+            return TriggerRunEnd.failed(f"the user {trigger.user_id} does not exist")
         if trigger.workflow is not None:
-            await self._start_workflow(trigger, user, payload)
-            return
+            return await self._start_workflow(trigger, user, payload)
+        prompt = trigger.prompt if payload is None else self._with_payload(trigger.prompt, payload)
+        if trigger.quiet and self._quiet is not None:
+            title = self._title(trigger, webhook=payload is not None)
+            teams = self._teams(trigger, user)
+            end = await self._quiet.run(trigger, user, prompt, title, teams)
+            if end is not None:
+                return end
         bindings = await self._open(trigger, user, webhook=payload is not None)
         if not bindings:
-            log.error("trigger %s: %s cannot be reached on any channel", trigger.name, user.name)
-            return
-        prompt = trigger.prompt if payload is None else self._with_payload(trigger.prompt, payload)
-        await self._turns.start_turn(
+            return TriggerRunEnd.failed(f"{user.name} cannot be reached on any channel")
+        started = await self._turns.start_turn(
             user, bindings, prompt, trigger.agent, trigger.id, self._teams(trigger, user)
         )
+        if started is None:
+            return TriggerRunEnd.failed(f"{user.name} may not chat with ai-os")
+        if started.result is None:
+            return TriggerRunEnd.failed(
+                started.error or "the turn failed", conversation_id=started.conversation_id
+            )
+        return TriggerRunEnd(
+            outcome=TriggerRunOutcome.REPORTED,
+            metrics=started.result.metrics,
+            conversation_id=started.conversation_id,
+        )
 
-    async def _start_workflow(self, trigger: Trigger, user: User, payload: str | None) -> None:
+    async def _start_workflow(
+        self, trigger: Trigger, user: User, payload: str | None
+    ) -> TriggerRunEnd:
         assert trigger.workflow is not None
         if self._workflows is None:
-            log.error("trigger %s: workflows are not available", trigger.name)
-            return
+            return TriggerRunEnd.failed("workflows are not available")
         inputs: dict[str, Any] = dict(trigger.inputs)
         if payload is not None:
             inputs |= self._payload_inputs(payload)
         try:
-            await self._workflows.start(trigger.workflow, user, inputs, "trigger", trigger.id)
+            run = await self._workflows.start(trigger.workflow, user, inputs, "trigger", trigger.id)
         except WorkflowStartError as exc:
-            log.error("trigger %s: the workflow did not start: %s", trigger.name, exc)
+            return TriggerRunEnd.failed(f"the workflow did not start: {exc}")
+        # How the workflow run itself ends is on the run.
+        return TriggerRunEnd(outcome=TriggerRunOutcome.REPORTED, workflow_run_id=run.id)
 
     @classmethod
     def _payload_inputs(cls, payload: str) -> dict[str, Any]:
@@ -99,7 +152,7 @@ class TriggerRunner:
         if trigger.team_id not in user.team_ids:
             log.warning(
                 "trigger %s: %s is not in the team %s; the run is not shared",
-                trigger.name,
+                trigger.id,
                 user.name,
                 trigger.team_id,
             )
@@ -119,5 +172,7 @@ class TriggerRunner:
     async def _open(
         self, trigger: Trigger, user: User, webhook: bool = False
     ) -> list[ChannelBinding]:
-        title = self._icons().mark("webhook" if webhook else "trigger") + trigger.name
-        return await self._threads.open(user, title, trigger.channels)
+        return await self._threads.open(user, self._title(trigger, webhook), trigger.channels)
+
+    def _title(self, trigger: Trigger, webhook: bool) -> str:
+        return self._icons().mark("webhook" if webhook else "trigger") + trigger.id

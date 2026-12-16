@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 
+from aios.conversations.started_turn import StartedTurn
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.users.user import User
 
@@ -17,10 +18,11 @@ class TurnStarter(ABC):
         trigger_id: str | None = None,
         team_ids: list[str] | None = None,
         started_from: str | None = None,
-    ) -> None:
+    ) -> StartedTurn | None:
         """Opens one conversation in all of `bindings` (the first is where the turn
-        counts as asked from) and runs `text` there. `text` is not shown as if the
-        user had written it. `agent` answers instead of the orchestrator;
-        `trigger_id` names the trigger that started it, for the statistics;
+        counts as asked from), runs `text` there and answers what it came to; None
+        when the user may not chat. `text` is not shown as if the user had written
+        it. `agent` answers instead of the orchestrator; `trigger_id` names the
+        trigger that started it, for the statistics and the conversation's mark;
         `team_ids` are teams the conversation is shared with from the start;
         `started_from` is the conversation whose `run_agent` started it."""

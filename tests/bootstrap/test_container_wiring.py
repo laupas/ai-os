@@ -23,6 +23,11 @@ def test_every_provider_resolves(tmp_path, monkeypatch) -> None:
     assert [c.name for c in container.channels.directory().enabled()] == ["web", "mail"]
     assert container.mail.inbox() is not None
     assert container.engine.options_factory() is not None
+    # A quiet trigger run and `nothing_to_report` hand verdicts through the same object.
+    runner = container.triggers.runner()
+    assert runner._quiet is container.triggers.quiet()  # type: ignore[attr-defined]
+    assert container.triggers.quiet()._verdicts is container.tools.nothing_to_report()._verdicts  # type: ignore[attr-defined]
+    assert runner._runs is container.triggers.run_log()  # type: ignore[attr-defined]
 
 
 def test_the_console_gets_the_collections_whose_access_can_change(tmp_path, monkeypatch) -> None:

@@ -19,9 +19,10 @@ class TurnAsker(ABC):
         workflow: str | None = None,
         title: str | None = None,
         documents: list[Artifact] | None = None,
+        trigger_id: str | None = None,
     ) -> TurnAnswer:
         """Runs `text` as a turn of the conversation at `binding` (made if new, for
         `agent`, titled `title`) and returns the reply. Raises `TurnFailedError`
-        when the turn fails or is stopped. `workflow` names the workflow it is for,
-        for the statistics. `documents` are PDFs, already kept, the agent reads
-        with `text`."""
+        when the turn fails or is stopped. `workflow` and `trigger_id` name the
+        workflow or trigger it is for, for the statistics. `documents` are PDFs,
+        already kept, the agent reads with `text`."""

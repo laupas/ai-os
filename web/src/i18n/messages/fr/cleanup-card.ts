@@ -8,6 +8,8 @@ export default {
   messagesHint: "Messages isolés (avec leurs artefacts et images) dans les chats conservés. La session de l'agent sait toujours ce qui a été dit.",
   workflowRuns: "Exécutions de workflow",
   workflowRunsHint: "Exécutions terminées (réussies, échouées, annulées), comptées à partir de leur fin. Celles en cours ou en attente restent.",
+  triggerRuns: "Exécutions de déclencheurs",
+  triggerRunsHint: "L'enregistrement de chaque exécution d'un déclencheur (quand, comment elle s'est terminée, ce qu'elle a utilisé), compté à partir de sa fin. Les conversations restent jusqu'à leur propre nettoyage.",
   approvals: "Questions et approbations",
   approvalsHint: "Celles répondues ou expirées. Celles ouvertes restent.",
   transcripts: "Transcriptions des agents",

@@ -1,3 +1,5 @@
+import re
+
 from pydantic import BaseModel, ConfigDict
 
 from aios.entities.users.permission import Permission
@@ -26,6 +28,9 @@ class CollectionDefinition(BaseModel):
     user, unless a team field names a team) or a list of user ids. Agents then reach
     only their turn user's documents and shared ones, and every write to a shared
     one asks for approval."""
+    name_pattern: re.Pattern[str] | None = None
+    """Set: a document's id is a name its writer chooses (a trigger's, which is its
+    file), matching this. A new one is never given a random id."""
     team_field: str | None = None
     """With an owner field: the field naming the team a document is shared with (a
     team id, or a list of them). A user sees it when they are in such a team."""

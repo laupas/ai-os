@@ -8,6 +8,8 @@ export const cleanupCardMessages = defineMessages("cleanup-card", {
   messagesHint: "Single messages (with their artifacts and images) in chats that are kept. The agent's session still knows what was said.",
   workflowRuns: "Workflow runs",
   workflowRunsHint: "Finished runs (done, failed, cancelled), counted from when they finished. Running and waiting ones stay.",
+  triggerRuns: "Trigger runs",
+  triggerRunsHint: "The record of each trigger run (when, how it ended, what it used), counted from when it ended. The conversations stay until their own cleanup.",
   approvals: "Questions and approvals",
   approvalsHint: "Answered or expired ones. Open ones stay.",
   transcripts: "Agent transcripts",

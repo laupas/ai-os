@@ -102,8 +102,10 @@ async def test_a_trigger_may_name_an_existing_agent(tmp_path) -> None:
         body = {"name": "b", "prompt": "p", "cron": ["0 7 * * *"], "user_id": "alice"}
         ok = await c.client.post("/api/triggers", json={**body, "agent": "calendar"}, headers=h)
         assert ok.status == 201
-        assert c.triggers.get((await ok.json())["id"]).agent == "calendar"  # type: ignore[union-attr]
-        bad = await c.client.post("/api/triggers", json={**body, "agent": "nobody"}, headers=h)
+        assert c.triggers.get((await ok.json())["name"]).agent == "calendar"  # type: ignore[union-attr]
+        bad = await c.client.post(
+            "/api/triggers", json={**body, "name": "c", "agent": "nobody"}, headers=h
+        )
         assert bad.status == 400
 
 

@@ -8,6 +8,8 @@ export default {
   messagesHint: "Einzelne Nachrichten (mit ihren Artefakten und Bildern) in Chats, die bleiben. Die Sitzung des Agenten weiss weiterhin, was gesagt wurde.",
   workflowRuns: "Workflow-Läufe",
   workflowRunsHint: "Beendete Läufe (fertig, fehlgeschlagen, abgebrochen), gezählt ab ihrem Ende. Laufende und wartende bleiben.",
+  triggerRuns: "Trigger-Läufe",
+  triggerRunsHint: "Der Eintrag jedes Trigger-Laufs (wann, wie er endete, was er brauchte), gezählt ab seinem Ende. Die Gespräche bleiben bis zu ihrer eigenen Bereinigung.",
   approvals: "Fragen und Freigaben",
   approvalsHint: "Beantwortete oder abgelaufene. Offene bleiben.",
   transcripts: "Agenten-Transkripte",

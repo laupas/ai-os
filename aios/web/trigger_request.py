@@ -5,10 +5,12 @@ from pydantic import BaseModel, Field
 
 
 class TriggerRequest(BaseModel):
-    """What the console may set on a trigger. The rest (id, when it last fired,
-    when it was made) is ai-os's to keep."""
+    """What the console may set on a trigger. The rest (when it last fired, when it
+    was made) is ai-os's to keep."""
 
-    name: str = Field(min_length=1)
+    name: str | None = None
+    """The new trigger's name, which is also its file; only when it is made (Rename
+    after). Other text (`Morning brief`) is made into one (`TriggerName`)."""
     prompt: str = ""
     workflow: str | None = None
     """Starts this workflow instead of running a prompt."""
@@ -22,6 +24,8 @@ class TriggerRequest(BaseModel):
     """A team of `user_id`'s that each run is shared with."""
     channels: list[str] | None = Field(default=None, max_length=16)
     """Chat channels each run opens on besides the console; None: the user's choice."""
+    quiet: bool = False
+    """Only reports when something needs attention (`Trigger.quiet`)."""
     enabled: bool = True
     max_lateness_minutes: int = Field(60, ge=1)
     webhook: bool = False

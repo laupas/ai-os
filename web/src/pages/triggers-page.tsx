@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, CalendarClock, Copy, CopyPlus, KeyRound, Pencil, Play, Plus, Trash2, UsersRound, Workflow, X, Zap } from "lucide-react";
+import { Activity, BellOff, Bot, CalendarClock, Copy, CopyPlus, KeyRound, Pencil, Play, Plus, Trash2, UsersRound, Workflow, X, Zap } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { InstalledVersion } from "@/components/installed-version";
@@ -18,6 +18,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api, type Trigger, type UserRef } from "@/lib/api";
 import { describeCron } from "@/lib/cron-schedule";
+import { RenameButton } from "@/components/rename-button";
 import { useConfirm } from "@/lib/confirm";
 import { can, useMe } from "@/lib/use-me";
 import { useTeams } from "@/lib/use-teams";
@@ -25,6 +26,8 @@ import { when } from "@/lib/utils";
 import { tr, useT } from "@/i18n/i18n";
 import { commonMessages } from "@/i18n/messages/common";
 import { triggersPageMessages } from "@/i18n/messages/triggers-page";
+import { RunOutcomeBadge, TriggerRunsSheet } from "@/pages/trigger-runs";
+
 
 interface TriggersData {
   triggers: Trigger[];
@@ -38,7 +41,6 @@ interface TriggersData {
 // A datetime-local input holds local time without a zone; the API wants one.
 /** A webhook token, shown once: right after it was made. */
 interface Revealed {
-  id: string;
   name: string;
   token: string;
 }
@@ -52,7 +54,17 @@ const TIME_ZONES: string[] = (() => {
   }
 })();
 
-const hookUrl = (id: string) => `${window.location.origin}/hooks/triggers/${encodeURIComponent(id)}`;
+/** A free name for a copy of `name`: `<name>-copy`, `<name>-copy-2`, ... */
+const copyName = (name: string, triggers: Trigger[]) => {
+  const taken = new Set(triggers.map((x) => x.name));
+  const base = `${name.slice(0, 59)}-copy`;
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base.slice(0, 63 - String(n).length)}-${n}`)) n++;
+  return `${base.slice(0, 63 - String(n).length)}-${n}`;
+};
+
+const hookUrl = (name: string) => `${window.location.origin}/hooks/triggers/${encodeURIComponent(name)}`;
 
 const toLocalInput = (iso: string | null) => {
   if (!iso) return "";
@@ -70,17 +82,18 @@ export function TriggersPage() {
     queryFn: () => api<TriggersData>("GET", "/api/triggers"),
   });
   const [editing, setEditing] = useState<Trigger | "new" | null>(null);
+  const [showingRuns, setShowingRuns] = useState<Trigger | null>(null);
   const [revealed, setRevealed] = useState<Revealed | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["triggers"] });
   const act = useMutation({
     mutationFn: async ({ s, action }: { s: Trigger; action: "toggle" | "run" | "token" | "delete" | "duplicate" }) => {
-      const path = `/api/triggers/${encodeURIComponent(s.id)}`;
+      const path = `/api/triggers/${encodeURIComponent(s.name)}`;
       if (action === "toggle") return api("PATCH", path, { enabled: !s.enabled });
       if (action === "run") return api("POST", `${path}/run`);
       // Off, and without its webhook: a copy should not fire twice before it is changed.
       if (action === "duplicate")
         return api("POST", "/api/triggers", {
-          name: t("copyName", { name: s.name }),
+          name: copyName(s.name, data?.triggers ?? []),
           prompt: s.prompt,
           workflow: s.workflow ?? null,
           inputs: s.inputs ?? {},
@@ -91,6 +104,7 @@ export function TriggersPage() {
           agent: s.agent,
           team_id: s.team_id ?? null,
           channels: s.channels ?? null,
+          quiet: s.quiet ?? false,
           enabled: false,
           max_lateness_minutes: s.max_lateness_minutes,
           webhook: false,
@@ -100,8 +114,8 @@ export function TriggersPage() {
     },
     onSuccess: (result, { s, action }) => {
       if (action === "run") toast.success(t("started"));
-      if (action === "duplicate") toast.success(t("copied", { name: t("copyName", { name: s.name }) }));
-      if (action === "token") setRevealed({ id: s.id, name: s.name, token: (result as { token: string }).token });
+      if (action === "duplicate") toast.success(t("copied", { name: (result as { name: string }).name }));
+      if (action === "token") setRevealed({ name: s.name, token: (result as { token: string }).token });
       void refresh();
     },
     onError: (e) => toast.error(e.message),
@@ -120,7 +134,7 @@ export function TriggersPage() {
           </Button>
         }
       />
-      {revealed ? <TokenCard revealed={revealed} body={exampleBody(revealed.id, data)} onClose={() => setRevealed(null)} /> : null}
+      {revealed ? <TokenCard revealed={revealed} body={exampleBody(revealed.name, data)} onClose={() => setRevealed(null)} /> : null}
       {isLoading ? <Loading /> : null}
       {error ? <ErrorBox error={error} /> : null}
       {data ? (
@@ -133,7 +147,7 @@ export function TriggersPage() {
             { label: t("sortNextRun"), compare: (a: Trigger, b: Trigger) => (a.next_run ?? "~").localeCompare(b.next_run ?? "~") },
             { label: t("sortLastRun"), compare: byNewest((s: Trigger) => s.last_fired_at) },
           ]}
-          keyOf={(s) => s.id}
+          keyOf={(s) => s.name}
           text={(s) => `${s.name} ${s.prompt} ${s.workflow ?? ""} ${s.cron.join(" ")}`}
           facets={[
             { label: t("facetStates"), value: (s) => (s.enabled ? "on" : "off"), options: ["on", "off"], optionLabel: (v) => (v === "on" ? common("on") : common("off")) },
@@ -151,7 +165,7 @@ export function TriggersPage() {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{s.name}</span>
-                  <InstalledVersion kind="trigger" id={s.id} />
+                  <InstalledVersion kind="trigger" id={s.name} />
                   {!s.enabled ? (
                     <Badge variant="secondary">{t("off")}</Badge>
                   ) : s.next_run ? (
@@ -160,6 +174,11 @@ export function TriggersPage() {
                   {s.webhook ? (
                     <Badge variant="outline" className="gap-1">
                       <Zap className="size-3" /> {t("webhook")}
+                    </Badge>
+                  ) : null}
+                  {s.quiet ? (
+                    <Badge variant="outline" className="gap-1" title={t("quiet")}>
+                      <BellOff className="size-3" /> {t("checklist")}
                     </Badge>
                   ) : null}
                   <Badge variant="outline">{t("forUser", { name: userName(s.user_id) })}</Badge>
@@ -177,6 +196,12 @@ export function TriggersPage() {
                     <Badge variant="outline" className="gap-1">
                       <Workflow className="size-3" /> {s.workflow}
                     </Badge>
+                  ) : null}
+                  {s.last_run ? (
+                    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title={when(s.last_run.started_at)}>
+                      <RunOutcomeBadge run={s.last_run} />
+                      {when(s.last_run.started_at)}
+                    </span>
                   ) : null}
                 </div>
                 <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
@@ -204,6 +229,9 @@ export function TriggersPage() {
               </Button>
               <Button size="sm" variant="outline" onClick={() => act.mutate({ s, action: "run" })}>
                 <Play /> {t("runNow")}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setShowingRuns(s)}>
+                <Activity /> {t("lastRuns")}
               </Button>
               <Button size="sm" variant="outline" onClick={() => act.mutate({ s, action: "duplicate" })}>
                 <CopyPlus /> {common("duplicate")}
@@ -260,6 +288,7 @@ export function TriggersPage() {
           ) : null}
         </SheetContent>
       </Sheet>
+      <TriggerRunsSheet trigger={showingRuns} onClose={() => setShowingRuns(null)} />
     </Page>
   );
 }
@@ -283,7 +312,7 @@ function TriggerForm({
   const { data: teams = [] } = useTeams();
   const defaultUser = users.find((u) => u.name === me?.name)?.id ?? users[0]?.id ?? "";
   const [form, setForm] = useState({
-    name: s?.name ?? "",
+    name: "",
     prompt: s?.prompt ?? "",
     does: s?.workflow ? "workflow" : "prompt",
     workflow: s?.workflow ?? workflows[0]?.id ?? "",
@@ -297,6 +326,7 @@ function TriggerForm({
     agent: s?.agent ?? "",
     team_id: s?.team_id ?? "",
     channels: (s?.channels ?? null) as string[] | null,
+    quiet: s?.quiet ?? false,
     enabled: s?.enabled ?? true,
     max_lateness_minutes: String(s?.max_lateness_minutes ?? 60),
   });
@@ -308,7 +338,7 @@ function TriggerForm({
       if (once && !form.once_at) throw new Error(t("pickWhen"));
       if (form.timing === "cron" && !form.cron.length) throw new Error(t("sayWhen"));
       const body = {
-        name: form.name.trim(),
+        ...(s ? {} : { name: form.name.trim() }),
         prompt: form.does === "prompt" ? form.prompt.trim() : "",
         workflow: form.does === "workflow" ? form.workflow : null,
         inputs: form.does === "workflow" ? prune(form.inputs) : {},
@@ -319,18 +349,19 @@ function TriggerForm({
         agent: form.does === "prompt" ? form.agent || null : null,
         team_id: form.team_id || null,
         channels: form.does === "prompt" ? form.channels : null,
+        quiet: form.does === "prompt" && form.quiet,
         enabled: form.enabled,
         max_lateness_minutes: Number(form.max_lateness_minutes),
         webhook: hookOnly || form.webhook,
       };
       return s
-        ? api<{ token: string | null }>("PUT", `/api/triggers/${encodeURIComponent(s.id)}`, body)
-        : api<{ id: string; token: string | null }>("POST", "/api/triggers", body);
+        ? api<{ token: string | null }>("PUT", `/api/triggers/${encodeURIComponent(s.name)}`, body)
+        : api<{ name: string; token: string | null }>("POST", "/api/triggers", body);
     },
     onSuccess: (result) => {
       toast.success(s ? t("savedDot") : t("createdDot"));
-      const id = s?.id ?? ("id" in result ? String(result.id) : "");
-      onDone(result.token ? { id, name: form.name.trim(), token: result.token } : undefined);
+      const name = s?.name ?? ("name" in result ? String(result.name) : "");
+      onDone(result.token ? { name, token: result.token } : undefined);
     },
     onError: (e) => toast.error(e.message),
   });
@@ -343,14 +374,20 @@ function TriggerForm({
       }}
     >
       <SheetHeader className="border-b">
-        <SheetTitle>{s ? t("editTitle", { name: s.name }) : t("newTrigger")}</SheetTitle>
+        <SheetTitle className="flex items-center gap-1">
+          {s ? t("editTitle", { name: s.name }) : t("newTrigger")}
+          {s ? <RenameButton kind="trigger" name={s.name} size="icon" onRenamed={() => onDone()} /> : null}
+        </SheetTitle>
         <SheetDescription>{t("sheetDescription")}</SheetDescription>
       </SheetHeader>
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
-        <Label>
-          {common("name")}
-          <Input required value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="morning-brief" />
-        </Label>
+        {s ? null : (
+          <Label>
+            {common("name")}
+            <Input required pattern="[a-z0-9][a-z0-9\-]{0,63}" value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="morning-brief" />
+            <Hint>{t("nameHint")}</Hint>
+          </Label>
+        )}
         {workflows.length || form.does === "workflow" ? (
           <Tabs value={form.does} onValueChange={(does) => set({ does })}>
             <TabsList>
@@ -382,6 +419,12 @@ function TriggerForm({
           </>
         ) : (
           <>
+        <div className="space-y-1">
+          <label className="flex items-center gap-3 text-sm font-medium">
+            <Switch checked={form.quiet} onCheckedChange={(quiet) => set({ quiet })} /> {t("quiet")}
+          </label>
+          <Hint>{t("quietHint")}</Hint>
+        </div>
         <Label>
           {t("tabPrompt")}
           <Textarea required rows={5} value={form.prompt} onChange={(e) => set({ prompt: e.target.value })} />
@@ -491,7 +534,7 @@ function TriggerForm({
           {common("cancel")}
         </Button>
         {/* A trigger's history is everyone's triggers' history: for administrators. */}
-        {s && can(me, "administer") ? <HistoryButton kind="triggers" id={s.id} label={s.name} onRestored={onDone} /> : null}
+        {s && can(me, "administer") ? <HistoryButton kind="triggers" id={s.name} label={s.name} onRestored={onDone} /> : null}
       </div>
     </form>
   );
@@ -499,8 +542,8 @@ function TriggerForm({
 
 /** What a call may send: for a trigger that starts a workflow, each of its inputs
  * (those the trigger sets marked as overriding its value), else some text. */
-function exampleBody(id: string, data: TriggersData | undefined): string {
-  const trigger = data?.triggers.find((t) => t.id === id);
+function exampleBody(name: string, data: TriggersData | undefined): string {
+  const trigger = data?.triggers.find((t) => t.name === name);
   const workflow = trigger?.workflow ? data?.workflows?.find((w) => w.id === trigger.workflow) : undefined;
   if (!trigger?.workflow) return JSON.stringify({ text: tr(triggersPageMessages)("exampleText") });
   const names = Object.keys(workflow?.inputs?.properties ?? {});
@@ -512,7 +555,7 @@ function exampleBody(id: string, data: TriggersData | undefined): string {
 }
 
 function TokenCard({ revealed, body, onClose }: { revealed: Revealed; body: string; onClose: () => void }) {
-  const url = hookUrl(revealed.id);
+  const url = hookUrl(revealed.name);
   const curl = `curl -X POST ${url} \\\n  -H "Authorization: Bearer ${revealed.token}" \\\n  -H "Content-Type: application/json" \\\n  -d '${body}'`;
   const t = useT(triggersPageMessages);
   const common = useT(commonMessages);

@@ -63,7 +63,9 @@ class ConversationSearchTool(AiosTool):
         if not words and not only:
             raise ToolError("Give a query, a conversation_id, or both.")
         own = self._conversations.filter(
-            lambda c: c.readable_by(context.user) and c.id != context.conversation_id
+            lambda c: (
+                c.readable_by(context.user) and c.id != context.conversation_id and not c.hidden
+            )
         )
         if only:
             own = [c for c in own if c.id == only]

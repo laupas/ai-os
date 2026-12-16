@@ -3,6 +3,7 @@ from typing import Any
 
 from aios.tools.aios_tool import AiosTool
 from aios.tools.collection_access_guard import CollectionAccessGuard
+from aios.tools.document_names import DocumentNames
 from aios.tools.tool_context import ToolContext
 
 MAX_RESULTS = 50
@@ -35,7 +36,8 @@ class DataQueryTool(AiosTool):
         collection = self._guard.readable(str(args["collection"]))
         where: dict[str, Any] = args.get("where") or {}
         documents = [
-            item.model_dump(mode="json") for item in self._guard.visible(collection, context.user)
+            DocumentNames.shown(collection.definition, item.model_dump(mode="json"))
+            for item in self._guard.visible(collection, context.user)
         ]
         matches = [d for d in documents if all(d.get(k) == v for k, v in where.items())]
         return json.dumps(matches[:MAX_RESULTS], ensure_ascii=False)
