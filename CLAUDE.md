@@ -131,7 +131,10 @@ files together. The console and every backup show it.
   `agent.builtin_tools`, and never Bash: the process environment holds secrets.
 - The file tools reach only `files.read_roots` / `files.write_roots`
   (`FileAccessRule` resolves symlinks and `..`, and refuses a search without a path).
-  Never add `/data` or `/app` there.
+  Never add `/data` or `/app` there. `FileRootGuard` refuses every root in
+  `Settings.protected_dirs()`: the data dir, the configuration and storage roots
+  (`AIOS_CONFIG_DIR`, `AIOS_STORAGES_DIR`, wherever they are), ai-os's code, the
+  variable files and the CLI's home. A new root of ai-os's own goes there too.
 - Each agent may use only the built-in tools, skills, connectors and connector tools
   it was granted (`AgentGrantRule`, fed by `AgentTracker` from the `SubagentStart`
   hook). A call whose agent cannot be named is denied. Agents are passed with

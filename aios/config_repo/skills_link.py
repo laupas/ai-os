@@ -10,8 +10,9 @@ log = logging.getLogger(__name__)
 class SkillsLink(StartupStep):
     """Points `.claude/skills`, the only place the CLI reads skills from, at the
     configuration repository's `skills/`, whose files are already in the CLI's
-    format. The image ships the link; this makes it when running from a checkout.
-    A real directory there is left alone.
+    format. The image ships a link to `/data/config/skills`; this points it at the
+    repository actually in use (`AIOS_CONFIG_DIR`) and makes it when running from a
+    checkout. A real directory there is left alone.
     """
 
     def __init__(self, link: Path, target: Path) -> None:

@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from dependency_injector import containers, providers
 
 from aios.admission.admission_container import AdmissionContainer
@@ -145,7 +143,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
     # Shared by storages and knowledge: where the storages' files are, how a person opens
     # one, and the readers of documents (a new kind is a `TextExtractor` here).
     storage_paths = providers.Singleton(
-        StoragePaths, root=providers.Callable(lambda s: s.data_dir / "storages", config.settings)
+        StoragePaths, root=providers.Callable(lambda s: s.storages_dir(), config.settings)
     )
     storage_links = providers.Singleton(StorageLinks, public_url=app_config.provided.web.public_url)
     extractors = providers.Singleton(
@@ -168,7 +166,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         # Never a source: ai-os's own data and code, the decrypted variables and
         # the Claude CLI's sign-ins, as for the file tools.
         protected_dirs=providers.Callable(
-            lambda s: [s.data_dir, s.repo_dir, s.variable_files_dir(), Path.home() / ".claude"],
+            lambda s: s.protected_dirs(),
             config.settings,
         ),
         clock=common.clock,
@@ -376,7 +374,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         # ai-os's own data and code, the decrypted variables, and the Claude CLI's
         # sign-ins: never reachable by the file tools, whatever aios.yaml says.
         protected_dirs=providers.Callable(
-            lambda s: [s.data_dir, s.repo_dir, s.variable_files_dir(), Path.home() / ".claude"],
+            lambda s: s.protected_dirs(),
             config.settings,
         ),
         builtin_tools=providers.Callable(lambda agent: lambda: agent().builtin_tools, config.agent),
@@ -778,6 +776,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         secrets_rotation=variables.rotation,
         secrets_key_source=variables.key_source,
         backup_maker=backup.maker,
+        backup_roots=backup.roots,
         backup_cipher=backup.cipher,
         backup_extractor=backup.extractor,
         pending_restore=backup.pending,

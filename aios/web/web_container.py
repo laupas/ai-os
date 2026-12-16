@@ -222,6 +222,7 @@ class WebContainer(containers.DeclarativeContainer):
     secrets_rotation = providers.Dependency()
     secrets_key_source = providers.Dependency()
     backup_maker = providers.Dependency()
+    backup_roots = providers.Dependency()
     backup_cipher = providers.Dependency()
     backup_extractor = providers.Dependency()
     pending_restore = providers.Dependency()
@@ -477,7 +478,7 @@ class WebContainer(containers.DeclarativeContainer):
             cipher=backup_cipher,
             extractor=backup_extractor,
             pending=pending_restore,
-            data_dir=data_dir,
+            roots=backup_roots,
         ),
         providers.Singleton(LogRoutes, log_reader=log_reader, clock=clock),
         providers.Singleton(AuditRoutes, feed=audit_feed),

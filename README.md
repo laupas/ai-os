@@ -109,6 +109,24 @@ port on loopback only for that reason.
 same `.env`: see [`.env.example`](.env.example), and uncomment `env_file: .env` in
 the compose file.
 
+### Where the data is
+
+Three folders, and by default the second and third are inside the first:
+
+| Folder | Setting | Holds |
+| --- | --- | --- |
+| `/data` | `AIOS_DATA_DIR` | Runtime state: users, conversations, memories, approvals, sign-ins, the audit trail, knowledge indexes, artifacts, the Claude CLI's transcripts, logs, downloaded models |
+| `<data>/config` | `AIOS_CONFIG_DIR` | The configuration repository (git): `aios.yaml`, agents, skills, connectors, triggers, storages, knowledge collections |
+| `<data>/storages` | `AIOS_STORAGES_DIR` | The storages' files, their earlier versions and what a sync mirrored |
+
+Set `AIOS_CONFIG_DIR` or `AIOS_STORAGES_DIR` to give one a folder (a disk, a share)
+of its own. Storages are what grows, so they are the usual one to put on a bigger
+disk. Each must be an absolute path apart from the others and from ai-os's code.
+Agents' file tools reach none of the three. A backup holds all three and restores
+into whichever layout the machine has. Moving an existing install: stop ai-os,
+move `<data>/config` and `<data>/storages` to their new places, set the two
+settings and start it again.
+
 **On Azure**, ai-os runs as a Web App with its data on an Azure Files share, set up
 with one click or by hand: see [docs/azure.md](docs/azure.md).
 
@@ -219,7 +237,7 @@ update anything on its own.
 
 | Where | What |
 |---|---|
-| environment | secrets and paths: `ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN`, `AIOS_SECRETS_KEY` (required) and `AIOS_SECRETS_KEY_PREVIOUS` (while replacing it), `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, `TEAMS_APP_ID`, `TEAMS_APP_PASSWORD`, `TEAMS_TENANT_ID`, `RESEND_API_KEY`, `AIOS_MAIL_FROM`, `SIGNAL_API_URL`, `SIGNAL_SENDER`, `OPENAI_API_KEY` / `AZURE_OPENAI_ENDPOINT` / `AZURE_OPENAI_API_KEY` (transcription and images, better set under Settings → Voice or Images), `GEMINI_API_KEY` (images), `AIOS_DATA_DIR`, `AIOS_VARIABLE_FILES_DIR` (best a tmpfs; never in the data dir), `AIOS_INITIAL_CONFIG` and `AIOS_OWNER_PASSWORD` (first start only), `AIOS_LOG_LEVEL`; see `.env.example` |
+| environment | secrets and paths: `ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN`, `AIOS_SECRETS_KEY` (required) and `AIOS_SECRETS_KEY_PREVIOUS` (while replacing it), `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, `TEAMS_APP_ID`, `TEAMS_APP_PASSWORD`, `TEAMS_TENANT_ID`, `RESEND_API_KEY`, `AIOS_MAIL_FROM`, `SIGNAL_API_URL`, `SIGNAL_SENDER`, `OPENAI_API_KEY` / `AZURE_OPENAI_ENDPOINT` / `AZURE_OPENAI_API_KEY` (transcription and images, better set under Settings → Voice or Images), `GEMINI_API_KEY` (images), `AIOS_DATA_DIR`, `AIOS_CONFIG_DIR` and `AIOS_STORAGES_DIR` (optional, see [Where the data is](#where-the-data-is)), `AIOS_VARIABLE_FILES_DIR` (best a tmpfs; never in the data dir), `AIOS_INITIAL_CONFIG` and `AIOS_OWNER_PASSWORD` (first start only), `AIOS_LOG_LEVEL`; see `.env.example` |
 | `<data>/config` | the configuration repository (git): `aios.yaml`, agents, skills, connectors, triggers, groups, webhooks |
 | `<data>/users` | who is who, with their accounts on each channel |
 | `<data>/variables` | values and secrets for connectors, set in the console; secrets encrypted |
@@ -1899,9 +1917,11 @@ removes the file. Nothing has to be encrypted again.
 
 ## Backup
 
-**Settings → Backup** (administrators) downloads the data dir as one file: users and
+**Settings → Backup** (administrators) downloads the data dir as one file, with the
+configuration repository and the storages wherever they are
+([Where the data is](#where-the-data-is)): users and
 groups, conversations, memories, approvals, the configuration repository with its
-history, variables, connector sign-ins and the Claude CLI's sign-ins. Left out are the
+history, the storages' files, variables, connector sign-ins and the Claude CLI's sign-ins. Left out are the
 logs, the browsers signed in to the console, decrypted copies of secrets, downloaded
 transcription and embedding models (download them again under Settings → Voice and
 Settings → Knowledge), the knowledge collections' indexes (made again by themselves
@@ -1922,8 +1942,9 @@ be in it or not.
    stays inside the data dir and is something a backup holds. It then shows when the
    backup was made, with which key, and how many files of each kind it holds.
 2. *Restore and restart*. At the start, before anything reads the data dir, the data
-   in place moves into `<data>/.before-restore-<time>/` and the backup is unpacked
-   instead. The logs, the Claude CLI's transcripts and an older `secrets.key` stay
+   in place moves into `<data>/.before-restore-<time>/` (a configuration or storage
+   folder of its own into its own `.before-restore-<time>/`) and the backup is
+   unpacked instead, the configuration and storages into their folders. The logs, the Claude CLI's transcripts and an older `secrets.key` stay
    where they are. If unpacking fails, the data is put back and the reason shown.
    Secrets from a backup under a previous key move onto the key in use in the same
    start.

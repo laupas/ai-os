@@ -25,11 +25,18 @@ services:
       # Only while replacing the key: the one before.
       AIOS_SECRETS_KEY_PREVIOUS: ${AIOS_SECRETS_KEY_PREVIOUS:-}
       AIOS_DATA_DIR: /data
+      # Optional: the configuration repository and the storages' files in folders of
+      # their own (default: /data/config and /data/storages). Uncomment with the
+      # matching volumes below.
+      # AIOS_CONFIG_DIR: /config
+      # AIOS_STORAGES_DIR: /storages
       # Decrypted copies of ${file:NAME} variables: in RAM only (the tmpfs below).
       AIOS_VARIABLE_FILES_DIR: /run/aios-files
       AIOS_LOG_LEVEL: INFO
     volumes:
       - ./data:/data
+      # - ./config:/config
+      # - /path/on/a/bigger/disk:/storages
       # A notes vault for the second-brain agent; also add /vault to files.write_roots.
       # - /path/to/your/vault:/vault
     tmpfs:

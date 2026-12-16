@@ -15,6 +15,7 @@ from aios.backup.backup_archive import BackupArchive
 from aios.backup.backup_cipher import BackupCipher
 from aios.backup.backup_extractor import BackupExtractor
 from aios.backup.backup_maker import BackupMaker
+from aios.backup.backup_roots import BackupRoots
 from aios.backup.pending_restore import PendingRestore
 from aios.budgets.budget_calendar import BudgetCalendar
 from aios.budgets.budget_extensions import BudgetExtensions
@@ -772,11 +773,15 @@ class Console:
                 ),
                 SecurityRoutes(self.secrets_rotation, self.key_source),
                 BackupRoutes(
-                    BackupMaker(BackupArchive(self.tmp_path / "data"), self.backup_cipher, w.clock),
+                    BackupMaker(
+                        BackupArchive(BackupRoots.single(self.tmp_path / "data")),
+                        self.backup_cipher,
+                        w.clock,
+                    ),
                     self.backup_cipher,
                     BackupExtractor(),
                     PendingRestore(self.tmp_path / "data"),
-                    self.tmp_path / "data",
+                    BackupRoots.single(self.tmp_path / "data"),
                 ),
                 LogRoutes(LogReader(log_file), w.clock),
                 ConversationRoutes(

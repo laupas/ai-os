@@ -164,6 +164,23 @@ az webapp config set --resource-group $RG --name $APP --always-on true
 az webapp update --resource-group $RG --name $APP --https-only true
 ```
 
+**Storages on a share of their own** (optional): storages are what grows, so they can
+get a second share, for example a larger or cheaper tier. Mount it at `/storages` and
+tell ai-os, before the first start or after moving `storages/` out of the data share:
+
+```sh
+az storage share-rm create --resource-group $RG --storage-account $STORAGE \
+  --name storages --quota 1024
+az webapp config storage-account add --resource-group $RG --name $APP \
+  --custom-id storages --storage-type AzureFiles --account-name $STORAGE \
+  --share-name storages --access-key "$KEY" --mount-path /storages
+az webapp config appsettings set --resource-group $RG --name $APP \
+  --settings AIOS_STORAGES_DIR=/storages
+```
+
+The configuration repository can move the same way (`AIOS_CONFIG_DIR`, a share at
+`/config`); it is small, so there is rarely a reason to.
+
 Keep the plan at **one instance** and never turn on autoscale: two ai-os
 instances would split the Slack and Teams messages between them.
 

@@ -1,11 +1,10 @@
-from pathlib import Path
-
 from aiohttp import web
 
 from aios.backup.backup_cipher import BackupCipher
 from aios.backup.backup_contents import BackupContents
 from aios.backup.backup_extractor import BackupExtractor
 from aios.backup.backup_maker import BackupMaker
+from aios.backup.backup_roots import BackupRoots
 from aios.backup.backup_unreadable import BackupUnreadable
 from aios.backup.pending_restore import PendingRestore
 from aios.entities.users.permission import Permission
@@ -28,14 +27,14 @@ class BackupRoutes(WebRoutes):
         cipher: BackupCipher,
         extractor: BackupExtractor,
         pending: PendingRestore,
-        data_dir: Path,
+        roots: BackupRoots,
         max_bytes: int = MAX_BACKUP_BYTES,
     ) -> None:
         self._maker = maker
         self._cipher = cipher
         self._extractor = extractor
         self._pending = pending
-        self._data_dir = Path(data_dir)
+        self._roots = roots
         self._max_bytes = max_bytes
 
     def register(self, app: web.Application) -> None:
@@ -78,7 +77,7 @@ class BackupRoutes(WebRoutes):
         try:
             header = BackupCipher.header(blob)
             archive = self._cipher.open(blob)
-            files, size, folders = self._extractor.check(archive, self._data_dir)
+            files, size, folders = self._extractor.check(archive, self._roots)
         except BackupUnreadable as exc:
             raise web.HTTPBadRequest(text=f"this backup cannot be restored: {exc}") from exc
         contents = BackupContents(

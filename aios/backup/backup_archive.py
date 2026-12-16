@@ -1,6 +1,9 @@
 import io
 import tarfile
-from pathlib import Path, PurePosixPath
+from collections.abc import Callable, Collection
+from pathlib import PurePosixPath
+
+from aios.backup.backup_roots import BackupRoots
 
 # Left out, relative to the data dir: what can be lost (logs), what must not travel
 # (signed-in browsers, decrypted files, an older ai-os's key file), the Claude
@@ -37,12 +40,14 @@ class _NoLinks(dict):
 
 
 class BackupArchive:
-    """The data dir as a gzip'd tar, without `LEFT_OUT` and `LEFT_OUT_FILES`.
-    Symbolic links are kept as links, never followed, so nothing outside the data
-    dir comes along."""
+    """The data dir as a gzip'd tar, without `LEFT_OUT` and `LEFT_OUT_FILES`. A
+    configuration or storage root of its own (`BackupRoots.apart`) goes in under
+    `data/config` or `data/storages`, where it would be in a single data dir.
+    Symbolic links are kept as links, never followed, so nothing outside the roots
+    comes along."""
 
-    def __init__(self, data_dir: Path) -> None:
-        self._root = Path(data_dir)
+    def __init__(self, roots: BackupRoots) -> None:
+        self._roots = roots
 
     def build(self) -> bytes:
         buffer = io.BytesIO()
@@ -51,7 +56,11 @@ class BackupArchive:
             # link) as a link, which the filter below has to leave out, and a
             # restore would lose it.
             tar.inodes = _NoLinks()  # type: ignore[assignment]
-            tar.add(self._root, arcname="data", recursive=True, filter=self._keep)
+            apart = self._roots.apart()
+            tar.add(self._roots.data, arcname="data", recursive=True, filter=self._keeper(apart))
+            for name, root in apart.items():
+                if root.is_dir():
+                    tar.add(root, arcname=f"data/{name}", recursive=True, filter=self._keeper(()))
         return buffer.getvalue()
 
     @staticmethod
@@ -66,14 +75,30 @@ class BackupArchive:
         ):
             return False
         top = inside.parts[0] if inside.parts else ""
-        if top in RESTORE_ENTRIES or top.startswith(RESTORE_PREFIXES):
+        if top in RESTORE_ENTRIES:
+            return False
+        # A restore's data aside is at the top of each root: `data/.before-restore-…`,
+        # and `data/config/.before-restore-…` for a configuration root of its own.
+        if any(part.startswith(RESTORE_PREFIXES) for part in inside.parts[:2]):
             return False
         return not (inside.name in JUNK_NAMES or inside.name.startswith(JUNK_PREFIXES))
 
     @staticmethod
-    def _keep(info: tarfile.TarInfo) -> tarfile.TarInfo | None:
-        path = PurePosixPath(info.name)
-        inside = path.relative_to("data") if path != PurePosixPath("data") else PurePosixPath()
+    def _keeper(apart: Collection[str]) -> Callable[[tarfile.TarInfo], tarfile.TarInfo | None]:
+        """The filter for one root; `apart` names the data dir's entries whose root is
+        elsewhere, left out so a stale copy there cannot shadow the real one."""
+
+        def keep(info: tarfile.TarInfo) -> tarfile.TarInfo | None:
+            path = PurePosixPath(info.name)
+            inside = path.relative_to("data") if path != PurePosixPath("data") else PurePosixPath()
+            if inside.parts and inside.parts[0] in apart:
+                return None
+            return BackupArchive._keep(info, inside)
+
+        return keep
+
+    @staticmethod
+    def _keep(info: tarfile.TarInfo, inside: PurePosixPath) -> tarfile.TarInfo | None:
         if inside.parts and not BackupArchive.belongs(inside):
             return None
         if not (info.isfile() or info.isdir() or info.issym()):

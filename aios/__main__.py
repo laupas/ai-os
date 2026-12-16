@@ -3,6 +3,7 @@ import logging
 
 from aios.backup.backup_cipher import BackupCipher
 from aios.backup.backup_extractor import BackupExtractor
+from aios.backup.backup_roots import BackupRoots
 from aios.backup.pending_restore import PendingRestore
 from aios.backup.restore_on_start import RestoreOnStart
 from aios.bootstrap.application_container import ApplicationContainer
@@ -38,7 +39,7 @@ def main() -> None:
         raise SystemExit(2) from exc
     # A restore an administrator confirmed: before anything reads the data dir.
     RestoreOnStart(
-        settings.data_dir,
+        BackupRoots.of(settings),
         PendingRestore(settings.data_dir),
         BackupCipher(SecretBox(keys.current(), keys.previous())),
         BackupExtractor(),

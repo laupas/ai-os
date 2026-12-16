@@ -81,7 +81,13 @@ RUN uv sync --frozen --no-dev \
 COPY --from=diffusion /wheels /tmp/wheels
 RUN uv pip install --python /opt/venv/bin/python --no-deps /tmp/wheels/*.whl && rm -rf /tmp/wheels
 
-RUN useradd --create-home --uid 1000 aios && mkdir /data && chown aios:aios /data
+# /config and /storages are where AIOS_CONFIG_DIR and AIOS_STORAGES_DIR point when
+# they are mounted separately. /app/.claude itself (not what is in it) belongs to
+# the user, so SkillsLink can point the link at a configuration repository that
+# is not /data/config.
+RUN useradd --create-home --uid 1000 aios \
+ && mkdir /data /config /storages && chown aios:aios /data /config /storages \
+ && chown aios:aios /app/.claude
 
 # The commit the console shows beside the version (BuildVersion), `-dirty` when
 # the code built differs from it. Last, so a new commit rebuilds only this layer;
