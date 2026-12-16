@@ -35,6 +35,7 @@ export const settingsPageMessages = defineMessages("settings-page", {
   backup: "Backup",
   cleanup: "Data cleanup",
   budgets: "Budgets",
+  memory: "Memory consolidation",
   updates: "Updates",
   repository: "Repository",
   shell: "Shell",

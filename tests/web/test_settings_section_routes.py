@@ -31,6 +31,7 @@ async def test_sections_come_with_their_schema_and_what_is_set(tmp_path) -> None
             "store_updates",
             "aios_updates",
             "cleanup",
+            "memory_consolidation",
             "ai_notice",
             "icons",
             "budgets",

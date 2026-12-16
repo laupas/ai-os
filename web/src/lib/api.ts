@@ -1260,3 +1260,75 @@ export interface WorkflowSamples {
   inputs: Record<string, unknown>;
   steps: Record<string, StepSample>;
 }
+
+export type ConsolidationStatusValue = "applied" | "pending" | "accepted" | "rejected" | "expired" | "undone" | "outdated" | "dropped";
+export type ConsolidationOutcome = "changed" | "nothing" | "skipped" | "failed";
+
+/** `memory_consolidation` in aios.yaml. */
+export interface MemoryConsolidationSettings {
+  enabled?: boolean;
+  cron?: string[];
+  max_input_chars?: number;
+  max_message_chars?: number;
+  first_pass_days?: number;
+  keep_days?: number;
+}
+
+/** One change a consolidation pass proposed, and what became of it. */
+export interface ConsolidationChange {
+  id: string;
+  action: "add" | "merge" | "remove";
+  scope: "own" | "team" | "everyone";
+  team_id: string | null;
+  kind: MemoryKind | null;
+  subject: string | null;
+  text: string | null;
+  memory_ids: string[];
+  reason: string | null;
+  status: ConsolidationStatusValue;
+  created_id: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  may_decide: boolean;
+  may_undo: boolean;
+}
+
+/** One user's pass. */
+export interface ConsolidationPass {
+  id: string;
+  user_id: string;
+  started_at: string;
+  finished_at: string | null;
+  outcome: ConsolidationOutcome | null;
+  conversations: number;
+  messages: number;
+  input_chars: number;
+  truncated: boolean;
+  error: string | null;
+  tokens: TokenCounts;
+  cost_usd: number;
+  changes: ConsolidationChange[];
+}
+
+/** A change waiting for the caller's decision, with whose pass it came from. */
+export interface ConsolidationReviewItem {
+  pass_id: string;
+  user_id: string;
+  user_name: string;
+  started_at: string;
+  change: ConsolidationChange;
+}
+
+export interface MemoryConsolidationStatus {
+  enabled: boolean;
+  running: boolean;
+  last_run_at: string | null;
+  next_run_at: string | null;
+  users: {
+    user_id: string;
+    name: string;
+    auto_apply: boolean;
+    last: Omit<ConsolidationPass, "changes"> | null;
+    changes: Partial<Record<ConsolidationStatusValue, number>>;
+  }[];
+}

@@ -11,8 +11,9 @@ from aios.approvals.tool_approval_rule import ToolApprovalRule
 
 
 class ApprovalPolicyContainer(containers.DeclarativeContainer):
-    """General rules first (unknown or denied tools refused, files kept in their
-    folders), then the agent's grants and the code connectors' own approvals, then
+    """Guards that decide before anything else first (a memory consolidation pass
+    uses no tool at all), then general rules (unknown or denied tools refused, files
+    kept in their folders), then the agent's grants and the code connectors' own approvals, then
     the rules other domains contribute and ai-os keeps itself, then the tools set to
     `ask`. A kept rule's refusal or question decides before an `ask` setting could
     put the call to any approver (`KeptRule`); its yes still leaves the `ask`. A
@@ -26,6 +27,7 @@ class ApprovalPolicyContainer(containers.DeclarativeContainer):
     files_config = providers.Dependency()  # a getter: aios.yaml as it is now
     builtin_tools = providers.Dependency()
     tool_prefixes = providers.Dependency()
+    guard_rules = providers.Dependency(default=[])
     grant_rules = providers.Dependency(default=[])
     extra_rules = providers.Dependency(default=[])
     protected_dirs = providers.Dependency(default=[])
@@ -43,7 +45,8 @@ class ApprovalPolicyContainer(containers.DeclarativeContainer):
     policy = providers.Singleton(
         RuleBasedApprovalPolicy,
         rules=providers.Callable(
-            lambda known, deny, files, grants, host, ask, extra: [
+            lambda guards, known, deny, files, grants, host, ask, extra: [
+                *guards,
                 known,
                 deny,
                 files,
@@ -52,6 +55,7 @@ class ApprovalPolicyContainer(containers.DeclarativeContainer):
                 *(KeptRule(rule) for rule in extra),
                 ask,
             ],
+            guard_rules,
             known_tools_rule,
             deny_list_rule,
             file_access_rule,

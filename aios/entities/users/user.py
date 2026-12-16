@@ -26,6 +26,9 @@ class User(BaseModel):
     reach: Reach = Reach()
     """Where conversations they did not start are opened for them (a trigger's run, a
     workflow's question). Their own choice, on the console's settings page."""
+    memory_auto_apply: bool = False
+    """Memory consolidation may change their own memories without asking first. Off:
+    each change waits for them to confirm. Shared memories are always asked."""
 
     def has_account(self, channel: str, address: str) -> bool:
         return any(a.channel == channel and a.address == address for a in self.accounts)

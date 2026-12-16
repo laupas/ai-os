@@ -35,6 +35,7 @@ export default {
   backup: "Sauvegarde",
   cleanup: "Nettoyage des données",
   budgets: "Budgets",
+  memory: "Consolidation des mémoires",
   updates: "Mises à jour",
   repository: "Dépôt",
   shell: "Shell",

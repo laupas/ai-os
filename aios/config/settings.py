@@ -104,6 +104,10 @@ class Settings(BaseSettings):
         """The data cleanup's state: when it last ran, what it deleted."""
         return self.data_dir / "cleanup.json"
 
+    def memory_consolidation_file(self) -> Path:
+        """Memory consolidation's schedule state: when it was switched on, when it ran."""
+        return self.data_dir / "memory-consolidation.json"
+
     def aios_updates_file(self) -> Path:
         """The ai-os update check's state: when it last ran, which version it told."""
         return self.data_dir / "aios-updates.json"

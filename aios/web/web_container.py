@@ -77,6 +77,8 @@ from aios.web.routes.language_routes import LanguageRoutes
 from aios.web.routes.load_routes import LoadRoutes
 from aios.web.routes.log_routes import LogRoutes
 from aios.web.routes.login_routes import LoginRoutes
+from aios.web.routes.memory_auto_apply_routes import MemoryAutoApplyRoutes
+from aios.web.routes.memory_consolidation_routes import MemoryConsolidationRoutes
 from aios.web.routes.memory_routes import MemoryRoutes
 from aios.web.routes.password_routes import PasswordRoutes
 from aios.web.routes.reach_routes import ReachRoutes
@@ -224,6 +226,10 @@ class WebContainer(containers.DeclarativeContainer):
     store_update_watch = providers.Dependency()
     aios_update_watch = providers.Dependency()
     cleanup_job = providers.Dependency()
+    consolidation_job = providers.Dependency()
+    consolidation_applier = providers.Dependency()
+    consolidation_approvers = providers.Dependency()
+    memory_consolidations = providers.Dependency()
     runners = providers.Dependency()
     runner_registry = providers.Dependency()
     admission = providers.Dependency(default=None)
@@ -542,6 +548,15 @@ class WebContainer(containers.DeclarativeContainer):
         ),
         providers.Singleton(AiosUpdateRoutes, watch=aios_update_watch),
         providers.Singleton(CleanupRoutes, job=cleanup_job),
+        providers.Singleton(
+            MemoryConsolidationRoutes,
+            passes=memory_consolidations,
+            users=users,
+            applier=consolidation_applier,
+            approvers=consolidation_approvers,
+            job=consolidation_job,
+        ),
+        providers.Singleton(MemoryAutoApplyRoutes, users=users),
         providers.Singleton(
             TriggerRoutes,
             triggers=triggers,

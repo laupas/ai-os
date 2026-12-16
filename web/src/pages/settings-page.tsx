@@ -31,6 +31,7 @@ import { TeamsPanel } from "./settings-teams";
 import { AiosUpdatesCard } from "@/components/aios-updates-card";
 import { BudgetsCard } from "@/components/budgets-card";
 import { CleanupCard } from "@/components/cleanup-card";
+import { MemoryConsolidationCard } from "@/components/memory-consolidation-card";
 
 // The sections, by group. The ids are the addresses (#/settings/git), so old links keep working.
 // Labels are getters, read at render, so they follow the console language.
@@ -49,7 +50,7 @@ const group = (key: SettingsPageKey, items: { id: string; label: string }[]) => 
   items,
 });
 export const SECTIONS = [
-  group("groupAi", [item("claude"), item("agents"), item("permissions"), item("runners")]),
+  group("groupAi", [item("claude"), item("agents"), item("permissions"), item("runners"), item("memory")]),
   group("groupAccess", [item("login"), item("users"), item("groups"), item("teams"), item("security")]),
   group("groupSystem", [item("general"), item("channels"), item("voice"), item("images"), item("budgets"), item("files"), item("backup"), item("cleanup"), item("updates"), item("shell")]),
   group("groupConfiguration", [item("repository"), item("git"), { id: "config", label: "aios.yaml" }]),
@@ -100,6 +101,7 @@ export function SettingsPage({ tab }: { tab?: string }) {
     backup: <BackupPanel />,
     cleanup: <CleanupCard />,
     budgets: <BudgetsCard data={data} />,
+    memory: <MemoryConsolidationCard />,
     updates: <AiosUpdatesCard />,
     shell: <ShellPanel />,
   }[shown.id];

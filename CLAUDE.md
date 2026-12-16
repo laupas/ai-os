@@ -277,6 +277,16 @@ files together. The console and every backup show it.
   - A conversation shared with a team (`Conversation.team_ids`) is read by its
     members; only a participant shares it, only with their own teams, and only a
     participant deletes it.
+- Memory consolidation (`aios/consolidation/`) changes memories only through
+  `ConsolidationApplier`, and only as `ConsolidationDecider` and
+  `ConsolidationApprovers` allow: a user's own when they opted in
+  (`User.memory_auto_apply`) or confirmed it themselves, a team's or everyone's
+  only with `manage_shared_memories`. Its turn uses no tool
+  (`ConsolidationRunRule`, first in the policy); keep it so, or its writes would
+  skip the secret check (`SecretScanner`), the kept versions and the audit trail.
+  A pass reads only what its user's turns may see (`ConsolidationInput`), with
+  credentials redacted, and `memory-consolidations` and `memory-versions` stay
+  `AgentAccess.NONE`.
 - `manage_connectors` is as good as `administer` (a connector runs programs and reads
   secrets): keep it `powerful`.
 - `create_users` (`NewUserMaker`, for SSO per provider and behind a login proxy

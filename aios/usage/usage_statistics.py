@@ -96,10 +96,13 @@ class UsageStatistics:
         if turn.trigger_id is not None:
             person.triggered.add(turn)
             # Recorded under the id the trigger had then: a renamed one counts as itself.
+            # A mark that is no trigger file (a memory consolidation pass, a trigger
+            # deleted since) runs for many users: one row each, not one for all.
             trigger = self._finder.find(turn.trigger_id)
-            key = trigger.id if trigger else turn.trigger_id
+            name = trigger.id if trigger else turn.trigger_id
+            key = name if trigger else f"{name}\n{uid}"
             if key not in triggers:
-                triggers[key] = TriggerUsage(trigger_id=key, name=key, user_id=uid)
+                triggers[key] = TriggerUsage(trigger_id=name, name=name, user_id=uid)
             triggers[key].totals.add(turn)
         self._count(day.turns, uid, 1)
         if turn.queued_seconds >= 1:
