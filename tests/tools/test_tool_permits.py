@@ -117,3 +117,41 @@ def test_the_cli_on_a_runner_asks_ai_os_before_each_tool() -> None:
     assert "--permission-prompt-tool=stdio" in args or (
         ("--permission-prompt-tool", "stdio") in pairs
     )
+
+
+class AgentNoteTool(NoteTool):
+    def __init__(self) -> None:
+        super().__init__()
+        self.agents: list[str | None] = []
+
+    async def run(self, args: dict[str, Any], context: ToolContext) -> str:
+        self.agents.append(context.agent)
+        return await super().run(args, context)
+
+
+async def test_a_tool_learns_the_calling_agent_from_its_permit_not_its_input() -> None:
+    tool, permits, context = AgentNoteTool(), ToolPermits(), _context(on_runner=False)
+    permits.expect(AiosToolServer.TOOL_PREFIX)
+    gate = ToolPermissionGate(RuleBasedApprovalPolicy([]), approvals=None)  # type: ignore[arg-type]
+    check = gate.for_context(context, AgentTracker("general"), permits)
+    await check(NAME, {"text": "hi", "agent": "orchestrator"}, ToolPermissionContext())
+    handler = _handler(tool, context, permits)
+    await handler({"text": "hi", "agent": "orchestrator"})
+    # Without a permit (in ai-os itself it still runs, logged): no agent is named.
+    await handler({"text": "hi", "agent": "orchestrator"})
+    assert tool.agents == ["general", None]
+    assert context.agent is None  # the turn's context is not changed
+
+
+def test_equal_calls_take_their_permits_in_order() -> None:
+    permits = ToolPermits()
+    permits.expect("mcp__aios__")
+    permits.grant(NAME, {"text": "x"}, "general")
+    permits.grant(NAME, {"text": "x"}, "writer")
+    first, second = (
+        permits.take_permit(NAME, {"text": "x"}),
+        permits.take_permit(NAME, {"text": "x"}),
+    )
+    assert first is not None and second is not None
+    assert (first.agent, second.agent) == ("general", "writer")
+    assert permits.take_permit(NAME, {"text": "x"}) is None

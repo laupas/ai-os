@@ -5,7 +5,7 @@ from typing import Any
 from claude_agent_sdk import ClaudeAgentOptions
 
 from aios.agents.agent_catalog import AgentCatalog
-from aios.agents.agent_grant_rule import DELEGATE_TOOLS, REMOTE_DELEGATE_TOOL
+from aios.agents.agent_grant_rule import DELEGATE_TOOLS, REMOTE_DELEGATE_TOOL, SWITCHED_TOOLS
 from aios.agents.agent_tracker import AgentTracker
 from aios.agents.agent_unavailable_error import AgentUnavailableError
 from aios.approvals.host_scope import HOST_TOOLS
@@ -146,15 +146,21 @@ class ClaudeOptionsFactory:
                 tools += list(HOST_TOOLS)
         agents = self._definitions.build(user) if delegating else {}
         tracker = AgentTracker(main.name, offered=agents)
+        # Only an agent that hands work on sees run_remote_agent; the grant rule
+        # refuses it to the others anyway, and offered, it misleads them. The same
+        # for propose_skill when no agent of the turn may propose. It is left in
+        # when only a subagent may: hiding it here hides it from the whole session.
+        hidden = [] if delegating else [REMOTE_DELEGATE_TOOL]
+        turn_agents = [main, *(self._definitions.delegates_for(user) if delegating else [])]
+        if not any(self._definitions.proposes_skills(a) for a in turn_agents):
+            hidden += [AiosToolServer.TOOL_PREFIX + name for name in SWITCHED_TOOLS]
         options = ClaudeAgentOptions(
             system_prompt=self._prompts.build(request),
             cwd=str(self._repo_dir),
             setting_sources=["project"],
             tools=tools,
             allowed_tools=[],
-            # Only an agent that hands work on sees run_remote_agent; the grant rule
-            # refuses it to the others anyway, and offered, it misleads them.
-            disallowed_tools=[] if delegating else [REMOTE_DELEGATE_TOOL],
+            disallowed_tools=hidden,
             agents=agents,
             skills=self._definitions.skills(main, delegating, user),
             mcp_servers={

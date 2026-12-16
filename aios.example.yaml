@@ -86,6 +86,11 @@ files:
 approval:
   timeout_seconds: 86400  # an unanswered approval counts as No after this long
 
+# Skills agents propose after a task (propose_skill); each is approved by an administrator.
+skill_proposals:
+  max_open: 5            # waiting at once, from all agents; more are refused
+  max_age_days: 30       # an unanswered proposal expires after this long
+
 # What every agent may do, unless its own permissions (on its page) say otherwise.
 # A tool, or all of a connector's as mcp__<connector>__*: ask | allow | deny.
 # A collection of stored data as data:<name>: none | read | ask | write. A collection

@@ -42,6 +42,7 @@ from aios.logs.log_reader import LogReader
 from aios.runners.remote_agents_binding import RemoteAgentsBinding
 from aios.runners.runner_delegation import RunnerDelegation
 from aios.runners.runners_container import RunnersContainer
+from aios.skill_proposals.skill_proposals_container import SkillProposalsContainer
 from aios.storage.storage_container import StorageContainer
 from aios.store.store_container import StoreContainer
 from aios.tools.tools_container import ToolsContainer
@@ -148,6 +149,20 @@ class ApplicationContainer(containers.DeclarativeContainer):
         approvals=storage.approvals,
         data_dir=config.settings.provided.data_dir,
     )
+    # Before the approvals: they hand the answers to its applier.
+    skill_proposals = providers.Container(
+        SkillProposalsContainer,
+        proposals=storage.skill_proposals,
+        agents=storage.agents,
+        skills=storage.skills,
+        audience=users.audience,
+        users=storage.users,
+        variables=storage.variables,
+        resolver=variables.resolver,
+        channels=channels.directory,
+        config_store=storage.config_store,
+        clock=common.clock,
+    )
     approvals = providers.Container(
         ApprovalsContainer,
         approvals=storage.approvals,
@@ -161,6 +176,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         configurable_collections=storage.collection_overrides,
         conversations=storage.conversations,
         observers=providers.List(channels.web_hub),
+        listeners=providers.List(skill_proposals.applier),
         agents=storage.agents,
     )
     conversations = providers.Container(
@@ -234,6 +250,13 @@ class ApplicationContainer(containers.DeclarativeContainer):
         permissions=approvals.permissions,
         workflows=storage.workflows,
         ai_notice=config.ai_notice,
+        approval_store=storage.approvals,
+        skill_proposals=storage.skill_proposals,
+        skill_proposals_config=config.skill_proposals,
+        skill_proposal_switch=skill_proposals.switch,
+        skill_proposal_screen=skill_proposals.screen,
+        skill_proposal_preview=skill_proposals.preview,
+        skill_proposal_notifier=skill_proposals.notifier,
     )
     connectors = providers.Container(
         ConnectorsContainer,

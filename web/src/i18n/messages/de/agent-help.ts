@@ -10,6 +10,8 @@ export default {
   model1: "Standard verwendet das Standardmodell aus Einstellungen → Agenten.",
   model2: "haiku ist schnell und günstig für einfache Abfragen, sonnet die übliche Wahl, opus für schwieriges Denken. Ein grösseres Modell kostet mehr pro Durchgang; Nutzung zeigt, was jeder Agent ausgibt.",
   enabled1: "Ein ausgeschalteter Agent wird dem Orchestrator nicht angeboten, und ein Trigger oder eingebetteter Chat, der ihn nennt, schlägt fehl, bis er wieder eingeschaltet ist. Seine Einstellungen bleiben erhalten. Feste Agenten gehören zu ai-os und sind immer eingeschaltet.",
+  proposals1: "Nach einer Aufgabe, deren Vorgehen funktioniert hat, darf der Agent es als Skill vorschlagen, oder eine bessere Fassung eines bestehenden, und die Agenten nennen, die ihn bekommen sollen. Ein Administrator gibt jeden Vorschlag unter Freigaben frei oder lehnt ihn ab; bis dahin ändert sich nichts.",
+  proposals2: "Standardmässig bei allen Agenten aus. Ein Vorschlag mit einem Geheimnis, persönlichen Daten oder einer Person, die ai-os kennt, wird abgelehnt, und nur wenige dürfen gleichzeitig warten (skill_proposals in aios.yaml).",
   builtin1: "Tools, die Claude selbst mitbringt: im Web suchen und lesen, Dateien in den Ordnern lesen und schreiben, die Einstellungen → Dateien erlaubt (standardmässig keine), eine Todo-Liste und für den Orchestrator Task, das Arbeit an andere Agenten übergibt.",
   builtin2: "Bash wird nur Agenten angeboten, die auf einem Runner laufen, nie innerhalb von ai-os. Einstellungen → Agenten legt fest, welche Tools ein Agent überhaupt bekommen darf.",
   builtin3: "Neben jedem angekreuzten Tool wählst du, ob ein Aufruf zuerst eine Person fragt: Standard folgt Einstellungen → Berechtigungen.",

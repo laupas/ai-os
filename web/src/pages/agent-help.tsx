@@ -10,6 +10,7 @@ const TOPICS = {
   description: ["description1", "description2"],
   model: ["model1", "model2"],
   enabled: ["enabled1"],
+  proposals: ["proposals1", "proposals2"],
   builtin: ["builtin1", "builtin2", "builtin3"],
   skills: ["skills1", "skills2"],
   connectors: ["connectors1", "connectors2", "connectors3", "connectors4"],

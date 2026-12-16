@@ -10,6 +10,8 @@ export default {
   model1: "Par défaut utilise le modèle par défaut de Paramètres → Agents.",
   model2: "haiku est rapide et bon marché pour les recherches simples, sonnet le choix habituel, opus pour les raisonnements difficiles. Un modèle plus grand coûte plus par tour ; Utilisation montre ce que chaque agent dépense.",
   enabled1: "Un agent désactivé n'est pas proposé à l'orchestrateur, et un déclencheur ou un chat intégré qui le nomme échoue jusqu'à ce qu'il soit réactivé. Ses paramètres sont conservés. Les agents fixes font partie d'ai-os et sont toujours activés.",
+  proposals1: "Après une tâche dont la méthode a fonctionné, l'agent peut la proposer comme skill, ou une meilleure version d'un skill existant, et nommer les agents qui doivent le recevoir. Un administrateur approuve ou refuse chaque proposition sous Approbations ; d'ici là, rien ne change.",
+  proposals2: "Désactivé par défaut pour tous les agents. Une proposition contenant un secret, des données personnelles ou une personne connue d'ai-os est refusée, et seules quelques-unes peuvent attendre à la fois (skill_proposals dans aios.yaml).",
   builtin1: "Les outils fournis avec Claude lui-même : chercher et lire sur le web, lire et écrire des fichiers dans les dossiers que Paramètres → Fichiers autorise (aucun par défaut), une liste de tâches, et pour l'orchestrateur Task, qui confie du travail à d'autres agents.",
   builtin2: "Bash n'est proposé qu'aux agents qui tournent sur un runner, jamais dans ai-os. Paramètres → Agents définit quels outils un agent peut recevoir.",
   builtin3: "À côté de chaque outil coché, vous choisissez si un appel demande d'abord à une personne : Par défaut suit Paramètres → Autorisations.",

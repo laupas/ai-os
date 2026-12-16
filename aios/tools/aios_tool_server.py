@@ -43,14 +43,16 @@ class AiosToolServer:
         cls, aios_tool: AiosTool, context: ToolContext, permits: ToolPermits
     ) -> SdkMcpTool[Any]:
         async def handler(args: dict[str, Any]) -> dict[str, Any]:
-            if not permits.take(cls.TOOL_PREFIX + aios_tool.name, args):
+            permit = permits.take_permit(cls.TOOL_PREFIX + aios_tool.name, args)
+            if permit is None:
                 if context.host is not None:
                     log.warning("refused %s from a runner: not allowed first", aios_tool.name)
                     refused = "Refused: this call was not allowed."
                     return {"content": [{"type": "text", "text": refused}], "is_error": True}
                 log.warning("%s ran without a permit from can_use_tool", aios_tool.name)
+            call = context.model_copy(update={"agent": permit.agent if permit else None})
             try:
-                text = await aios_tool.run(args, context)
+                text = await aios_tool.run(args, call)
                 return {"content": [{"type": "text", "text": text}]}
             except ToolError as exc:
                 return {"content": [{"type": "text", "text": str(exc)}], "is_error": True}

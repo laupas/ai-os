@@ -42,6 +42,9 @@ class Agent(BaseModel):
     host_access: HostAccess = HostAccess.SANDBOX
     """What it may reach on the runner's computer, at most what the runner allows.
     Means nothing without `runs_on`. Set by administrators only."""
+    propose_skills: bool | None = None
+    """Whether it may propose skills (`propose_skill`), each approved by an
+    administrator. None, the default, means off, like False (`SkillProposalSwitch`)."""
 
     @model_validator(mode="before")
     @classmethod

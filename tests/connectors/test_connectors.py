@@ -43,6 +43,9 @@ async def test_subagents_see_only_their_granted_tools(tmp_path) -> None:
     assert set(definitions) == {"calendar", "messenger"}
     # `nothing_to_report` goes with every agent: it acts only in a quiet trigger run.
     quiet = "mcp__aios__nothing_to_report"
+    # `propose_skill` goes with the `propose_skills` setting, off for every agent
+    # until switched on.
+    propose = "mcp__aios__propose_skill"
     assert definitions["messenger"].tools == ["Skill", "mcp__aios__send_message", quiet]
     assert definitions["messenger"].skills == ["message-style"]
     assert builder.skills(w.agents.orchestrator(), delegating=True, user=USER) == ["message-style"]
@@ -51,7 +54,13 @@ async def test_subagents_see_only_their_granted_tools(tmp_path) -> None:
     await w.update("calendar", connectors={"gcal": None})
     assert builder.build(USER)["calendar"].tools is None
     board.record({"tools": ["mcp__gcal__a", "mcp__gcal__b"], "mcp_servers": [{"name": "gcal"}]})
-    assert builder.build(USER)["calendar"].tools == ["mcp__gcal__a", "mcp__gcal__b", quiet]
+    assert builder.build(USER)["calendar"].tools == [
+        "mcp__gcal__a",
+        "mcp__gcal__b",
+        quiet,
+    ]
+    await w.update("calendar", propose_skills=True)
+    assert propose in (builder.build(USER)["calendar"].tools or [])
 
 
 def test_tool_names_outlive_a_restart_but_the_status_does_not(tmp_path) -> None:

@@ -3,7 +3,12 @@ from collections.abc import Callable
 from aiohttp import web
 
 from aios.agents.agent_catalog import AgentCatalog
-from aios.agents.agent_grant_rule import DATA_TOOLS, REMOTE_DELEGATE_TOOL, TURN_TOOLS
+from aios.agents.agent_grant_rule import (
+    DATA_TOOLS,
+    REMOTE_DELEGATE_TOOL,
+    SWITCHED_TOOLS,
+    TURN_TOOLS,
+)
 from aios.agents.catalog_error import CatalogError
 from aios.agents.data_reach import DataReach
 from aios.agents.skill_catalog import SkillCatalog
@@ -82,13 +87,15 @@ class AgentRoutes(WebRoutes):
                     "name": ConnectorCatalog.BUILTIN,
                     "enabled": True,
                     # run_remote_agent goes with delegation, the data tools with
-                    # `permissions`: neither with a tick.
+                    # `permissions`, propose_skill with its own switch: none with a
+                    # tick.
                     "tools": [
                         t
                         for t in self._connectors.builtin_tools()
                         if f"mcp__{ConnectorCatalog.BUILTIN}__{t}" != REMOTE_DELEGATE_TOOL
                         and t not in DATA_TOOLS
                         and t not in TURN_TOOLS
+                        and t not in SWITCHED_TOOLS
                     ],
                 }
             ]

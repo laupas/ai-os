@@ -10,6 +10,8 @@ export const agentHelpMessages = defineMessages("agent-help", {
   model1: "Default uses the default model from Settings → Agents.",
   model2: "haiku is fast and cheap for simple lookups, sonnet the usual choice, opus for hard reasoning. A bigger model costs more per turn; Usage shows what each agent spends.",
   enabled1: "A switched-off agent is not offered to the orchestrator, and a trigger or embedded chat that names it fails until it is on again. Its settings are kept. Fixed agents are part of ai-os and always on.",
+  proposals1: "After a task whose method worked, the agent may propose it as a skill, or a better version of one, and name the agents that should get it. An administrator approves or declines each proposal under Approvals; until then nothing changes.",
+  proposals2: "Off by default for every agent. A proposal holding a secret, personal data or a person ai-os knows is refused, and only a few may wait at once (skill_proposals in aios.yaml).",
   builtin1: "Tools that come with Claude itself: searching and reading the web, reading and writing files in the folders Settings → Files allows (none by default), a todo list, and for the orchestrator Task, which hands work to other agents.",
   builtin2: "Bash is offered only to agents that run on a runner, never inside ai-os. Settings → Agents sets which tools any agent may be given.",
   builtin3: "Next to each ticked tool you choose whether a call asks a person first: Default follows Settings → Permissions.",

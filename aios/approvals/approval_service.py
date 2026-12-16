@@ -3,6 +3,7 @@ import logging
 from collections.abc import Callable
 
 from aios.approvals.approval_answer_handler import ApprovalAnswerHandler
+from aios.approvals.approval_listener import ApprovalListener
 from aios.approvals.approval_presenter_resolver import ApprovalPresenterResolver
 from aios.common.clock import Clock
 from aios.common.id_generator import IdGenerator
@@ -30,6 +31,10 @@ class ApprovalService(ApprovalAnswerHandler):
     bound to, and to the observers (the web console). The first valid answer wins.
     Approvals are stored, but the waiting turn lives only in memory: after a
     restart, pending approvals are marked expired rather than resumed.
+
+    A detached approval (`submit`) has no turn waiting: it is shown in the console to
+    whoever may answer it, its listeners act on the answer, and it stays pending
+    across a restart.
     """
 
     def __init__(
@@ -43,6 +48,7 @@ class ApprovalService(ApprovalAnswerHandler):
         timeout_seconds: Callable[[], float],
         conversations: Collection[Conversation] | None = None,
         observers: list[ConversationObserver] | None = None,
+        listeners: list[ApprovalListener] | None = None,
     ) -> None:
         self._approvals = approvals
         self._users = users
@@ -53,6 +59,7 @@ class ApprovalService(ApprovalAnswerHandler):
         self._timeout = timeout_seconds
         self._conversations = conversations
         self._observers = list(observers or [])
+        self._listeners = list(listeners or [])
         self._waiting: dict[str, asyncio.Future[str]] = {}
 
     async def request(
@@ -93,6 +100,37 @@ class ApprovalService(ApprovalAnswerHandler):
         finally:
             self._waiting.pop(approval.id, None)
 
+    async def submit(
+        self,
+        conversation_id: str,
+        binding: ChannelBinding,
+        question: str,
+        subject: str,
+        approver_permission: Permission,
+        preview: ApprovalPreview | None = None,
+    ) -> Approval:
+        """Asks without waiting. The approval is only stored: the console's Approvals
+        page lists it to whoever may answer it. It is not shown in its conversation,
+        on a channel or to the tabs watching it, whose people need not be the ones
+        to answer. The listeners get the answer."""
+        return await self._approvals.put(
+            Approval(
+                id=self._ids.new_id(),
+                conversation_id=conversation_id,
+                binding=binding,
+                question=question,
+                options=["Yes", "No"],
+                preview=preview,
+                approver_permission=approver_permission,
+                subject=subject,
+                created_at=self._clock.now(),
+            )
+        )
+
+    async def withdraw(self, approval_id: str) -> None:
+        """Ends a detached approval nobody answered (it expired)."""
+        await self._expire(approval_id)
+
     def may_answer(self, user: User | None, approval: Approval) -> bool:
         """Whether `user` holds the right this approval asks for."""
         return self._authorizer.has(user, approval.approver_permission)
@@ -109,7 +147,7 @@ class ApprovalService(ApprovalAnswerHandler):
             log.warning("approval %s: %s may not answer", approval_id, sender.address)
             return False
         assert user is not None
-        await self._approvals.put(
+        answered = await self._approvals.put(
             approval.model_copy(
                 update={
                     "status": ApprovalStatus.ANSWERED,
@@ -122,6 +160,12 @@ class ApprovalService(ApprovalAnswerHandler):
         future = self._waiting.get(approval_id)
         if future is not None and not future.done():
             future.set_result(option)
+        if answered.subject is not None:
+            for listener in self._listeners:
+                try:
+                    await listener.answered(answered)
+                except Exception:
+                    log.exception("approval %s: a listener failed", approval_id)
         return True
 
     async def answer_from_text(
@@ -132,6 +176,7 @@ class ApprovalService(ApprovalAnswerHandler):
         candidates = self._approvals.filter(
             lambda a: (
                 a.status is ApprovalStatus.PENDING
+                and a.subject is None
                 and a.conversation_id == conversation_id
                 and a.option_matching(text) is not None
             )
@@ -169,7 +214,10 @@ class ApprovalService(ApprovalAnswerHandler):
             observer.notify(event)
 
     async def expire_pending(self) -> None:
-        for approval in self._approvals.filter(lambda a: a.status is ApprovalStatus.PENDING):
+        """After a restart: the turns that waited are gone. Detached approvals keep."""
+        for approval in self._approvals.filter(
+            lambda a: a.status is ApprovalStatus.PENDING and a.subject is None
+        ):
             await self._expire(approval.id)
 
     async def _expire(self, approval_id: str) -> None:

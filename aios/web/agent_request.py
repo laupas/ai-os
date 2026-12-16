@@ -26,6 +26,8 @@ class AgentRequest(BaseModel):
     """Who may use it; None: administrators only."""
     runs_on: list[str] = []
     host_access: HostAccess = HostAccess.SANDBOX
+    propose_skills: bool | None = None
+    """None: the default, off for a fixed agent and on for the others."""
 
     @field_validator("permissions", mode="before")
     @classmethod

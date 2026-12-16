@@ -500,6 +500,8 @@ export interface Agent {
   runs_on?: string[];
   /** What it may reach on the runner, at most what the runner allows. */
   host_access?: HostAccess;
+  /** May propose skills (propose_skill); null: the default, off for a fixed agent and on for the others. */
+  propose_skills?: boolean | null;
   /** Always there and always on: ai-os depends on it. */
   fixed: boolean;
 }

@@ -175,6 +175,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
     available: (a?.available_to ?? null) as string[] | null,
     runsOn: (a?.runs_on ?? []).join(", "),
     hostAccess: (a?.host_access ?? "sandbox") as HostAccess,
+    proposeSkills: a?.propose_skills ?? false,
     builtin: new Set(a?.builtin_tools ?? []),
     skills: new Set(a?.skills ?? []),
     approvals: Object.fromEntries(Object.entries(a?.permissions ?? {}).filter(([k]) => !k.startsWith("data:"))) as Record<string, ToolApproval>,
@@ -274,6 +275,8 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
       available_to: f.available && f.available.length ? f.available : null,
       runs_on: labelsOf(f.runsOn),
       host_access: f.hostAccess,
+      // The default is not written down, so the agent keeps following it.
+      propose_skills: f.proposeSkills ? true : null,
     };
   };
   // Lists of names and the keys of a mapping, in any order, are the same.
@@ -354,6 +357,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
                     available_to: a.available_to ?? null,
                     runs_on: a.runs_on ?? [],
                     host_access: a.host_access ?? "sandbox",
+                    propose_skills: a.propose_skills ?? null,
                   })
                 }
                 onDone={(copy) => {
@@ -404,6 +408,11 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
                 <Switch checked={a.fixed || form.enabled} disabled={a.fixed} onCheckedChange={(enabled) => setForm({ ...form, enabled })} />
                 {a.fixed ? t("enabledFixed") : common("enabled")}
                 <HelpTip label={t("aboutEnabled")}><AgentHelp topic="enabled" /></HelpTip>
+              </label>
+              <label className="flex h-9 items-center gap-3 text-sm font-medium">
+                <Switch checked={form.proposeSkills} disabled={readOnly} onCheckedChange={(proposeSkills) => setForm({ ...form, proposeSkills })} />
+                {t("proposesSkills")}
+                <HelpTip label={t("aboutProposals")}><AgentHelp topic="proposals" /></HelpTip>
               </label>
             </div>
           </CardContent>

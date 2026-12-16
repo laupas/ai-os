@@ -20,6 +20,7 @@ class ApprovalsContainer(containers.DeclarativeContainer):
     configurable_collections = providers.Dependency()
     conversations = providers.Dependency()
     observers = providers.Dependency(default=[])
+    listeners = providers.Dependency(default=[])
     agents = providers.Dependency()
 
     permissions = providers.Singleton(
@@ -40,4 +41,5 @@ class ApprovalsContainer(containers.DeclarativeContainer):
         timeout_seconds=providers.Callable(lambda c: lambda: c().timeout_seconds, approval_config),
         conversations=conversations,
         observers=observers,
+        listeners=listeners,
     )
