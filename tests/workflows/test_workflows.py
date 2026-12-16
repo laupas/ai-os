@@ -106,9 +106,9 @@ def test_templates_cannot_reach_out_of_the_sandbox() -> None:
 def test_a_trigger_runs_a_prompt_or_a_workflow() -> None:
     base = {"id": "t", "name": "t", "user_id": "alice", "cron": ["0 7 * * *"]}
     Trigger.model_validate({**base, "workflow": "w", "inputs": {"a": 1}})
-    with pytest.raises(ValueError, match="either"):
+    with pytest.raises(ValueError, match="set one of"):
         Trigger.model_validate(base)
-    with pytest.raises(ValueError, match="either"):
+    with pytest.raises(ValueError, match="set one of"):
         Trigger.model_validate({**base, "prompt": "p", "workflow": "w"})
 
 

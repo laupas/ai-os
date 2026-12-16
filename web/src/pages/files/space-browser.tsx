@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Download, FileText, Folder, FolderPlus, Loader2, MoveRight, Sparkles, Trash2, Upload } from "lucide-react";
+import { ChevronRight, Download, FileText, Folder, FolderPlus, FolderSync, Loader2, MoveRight, Sparkles, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Page, PageHeader } from "@/components/page";
@@ -19,7 +19,17 @@ import { fileUrl, joinPath, parentOf, sizeOf, spaceApi, uploadFile } from "./spa
 
 /** One space: its folders with breadcrumbs, uploads (also by dropping files), new folders, moving and
  * deleting for its writers. `?path=` in the address is the folder shown, or a file to show. */
-export function SpaceBrowser({ space, maxFileMb, onChanged }: { space: SpaceRow; maxFileMb: number; onChanged: () => void }) {
+export function SpaceBrowser({
+  space,
+  maxFileMb,
+  administrator,
+  onChanged,
+}: {
+  space: SpaceRow;
+  maxFileMb: number;
+  administrator: boolean;
+  onChanged: () => void;
+}) {
   const t = useT(filesPageMessages);
   const c = useT(commonMessages);
   const confirm = useConfirm();
@@ -95,6 +105,16 @@ export function SpaceBrowser({ space, maxFileMb, onChanged }: { space: SpaceRow;
     }
   };
 
+  const syncNow = async () => {
+    try {
+      await api("POST", `${spaceApi(space.name)}/sync`);
+      toast.success(t("syncStarted"));
+      setTimeout(changed, 3000);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
   const crumbs = folder ? folder.split("/") : [];
   return (
     <Page>
@@ -102,7 +122,13 @@ export function SpaceBrowser({ space, maxFileMb, onChanged }: { space: SpaceRow;
         title={space.title}
         description={space.description}
         actions={
-          space.can_write ? (
+          space.sync ? (
+            administrator ? (
+              <Button variant="outline" onClick={() => void syncNow()} disabled={space.sync.running}>
+                {space.sync.running ? <Loader2 className="animate-spin" /> : <FolderSync />} {t("syncNow")}
+              </Button>
+            ) : null
+          ) : space.can_write ? (
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => setDialog({ kind: "folder" })}>
                 <FolderPlus /> {t("newFolder")}
@@ -126,6 +152,35 @@ export function SpaceBrowser({ space, maxFileMb, onChanged }: { space: SpaceRow;
           e.target.value = "";
         }}
       />
+      {space.sync ? (
+        <div className="space-y-1 rounded-lg border bg-muted/30 p-3 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <FolderSync className="size-4 text-muted-foreground" />
+            <span>{t("syncedFrom", { service: space.sync.service ?? space.sync.connector })}</span>
+            <a className="min-w-0 truncate text-xs text-muted-foreground underline" href={space.sync.url} target="_blank" rel="noreferrer noopener">
+              {space.sync.url}
+            </a>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {space.sync.last_run_at
+              ? t("syncLast", { when: when(space.sync.last_run_at), user: space.sync.last_user ?? "?", files: space.sync.files })
+              : t("syncNever")}
+            {space.sync.summary ? ` · ${space.sync.summary}` : ""}
+            {space.sync.triggers.length ? "" : ` · ${t("syncNoTrigger")}`}
+          </p>
+          {space.sync.error ? <p className="text-xs text-destructive">{space.sync.error}</p> : null}
+          {space.sync.problems.length ? (
+            <details className="text-xs">
+              <summary className="cursor-pointer text-warning">{t("syncProblems", { count: space.sync.problems.length })}</summary>
+              <ul className="mt-1 space-y-0.5 text-muted-foreground">
+                {space.sync.problems.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+        </div>
+      ) : null}
       <nav className="flex flex-wrap items-center gap-1 text-sm">
         <a className="text-muted-foreground hover:underline" href={href("files")}>
           {t("allSpaces")}

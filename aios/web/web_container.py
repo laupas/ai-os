@@ -250,6 +250,7 @@ class WebContainer(containers.DeclarativeContainer):
     spaces = providers.DependenciesContainer()  # SpacesContainer
     space_collection = providers.Dependency()
     artifact_store = providers.Dependency()
+    space_sync = providers.DependenciesContainer()  # SpaceSyncContainer
 
     # The console's own login (`web.auth.mode` pick, password, code or sso). A new way of
     # signing in is a `WebLogin` plus an entry in `logins`.
@@ -387,6 +388,7 @@ class WebContainer(containers.DeclarativeContainer):
         knowledge_data=knowledge.remover,
         spaces=space_collection,
         space_data=spaces.remover,
+        space_triggers=triggers,
     )
     audit = providers.Singleton(AuditMiddleware, trail=audit_trail)
     audit_feed = providers.Singleton(
@@ -595,6 +597,8 @@ class WebContainer(containers.DeclarativeContainer):
             audience=audience,
             workflows=workflows,
             threads=providers.Singleton(ThreadOpener, channels=channels),
+            spaces=space_collection,
+            authorizer=authorizer,
         ),
         providers.Singleton(RenameRoutes, service=renames.service, triggers=triggers),
         providers.Singleton(
@@ -799,6 +803,12 @@ class WebContainer(containers.DeclarativeContainer):
                 image_mark=providers.Singleton(AiImageMark),
             ),
             remover=spaces.remover,
+            triggers=triggers,
+            runner=trigger_runner,
+            sync_state=space_sync.state,
+            sync_providers=space_sync.providers_,
+            sync_tokens=space_sync.tokens,
+            running=space_sync.sync,
         ),
         providers.Singleton(
             KnowledgeSettingsRoutes,

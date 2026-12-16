@@ -15,6 +15,8 @@ class TriggerRequest(BaseModel):
     workflow: str | None = None
     """Starts this workflow instead of running a prompt."""
     inputs: dict[str, Any] = {}
+    sync: str | None = None
+    """Mirrors this space's folder instead (administrators only)."""
     cron: list[str] = []
     once_at: datetime | None = None
     timezone: str = "Europe/Zurich"

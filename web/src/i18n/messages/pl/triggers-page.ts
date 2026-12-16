@@ -84,4 +84,8 @@ export default {
   quiet: "Zgłaszaj tylko, gdy coś wymaga uwagi",
   quietHint: "Prompt staje się listą kontrolną. Gdy nic nie wymaga uwagi, agent mówi to przez nothing_to_report: bez wiadomości, bez rozmowy, tylko uruchomienie w Ostatnich uruchomieniach. W przeciwnym razie uruchomienie dociera do użytkownika jak każde inne. Błąd zawsze.",
   checklist: "Lista kontrolna",
+  tabSync: "Synchronizuj przestrzeń",
+  syncSpace: "Przestrzeń",
+  syncHint: "Każde uruchomienie odbija folder SharePoint lub Google Drive przestrzeni z własnym logowaniem tego użytkownika do konektora przestrzeni; żaden agent nie działa i nic nie jest wysyłane. Tylko administratorzy tworzą taki wyzwalacz i tylko dla administratora.",
+  syncsSpace: "Odbija folder przestrzeni {space}",
 } satisfies Translation<typeof triggersPageMessages>;

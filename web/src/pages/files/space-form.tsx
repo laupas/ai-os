@@ -5,10 +5,12 @@ import { RenameButton } from "@/components/rename-button";
 import { Button } from "@/components/ui/button";
 import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Switch } from "@/components/ui/switch";
 import { useT } from "@/i18n/i18n";
 import { commonMessages } from "@/i18n/messages/common";
 import { filesPageMessages } from "@/i18n/messages/files-page";
 import { api, type SpaceAccessLevel, type SpaceRow, type SpacesData } from "@/lib/api";
+import { href } from "@/lib/router";
 import { spaceApi } from "./space-paths";
 
 const LEVELS = { none: "accessNone", read: "accessRead", ask: "accessAsk", write: "accessWrite" } as const;
@@ -25,6 +27,11 @@ export function SpaceForm({ data, row, onDone }: { data: SpacesData; row: SpaceR
   const [writers, setWriters] = useState<string[] | null>(row?.writers ?? null);
   const [agents, setAgents] = useState<Record<string, Level>>({ ...(row?.agents ?? {}) });
   const [maxMb, setMaxMb] = useState(row?.max_mb ? String(row.max_mb) : "");
+  const connectors = data.sync_connectors ?? [];
+  const [mirror, setMirror] = useState(Boolean(row?.sync));
+  const [connector, setConnector] = useState(row?.sync?.connector ?? connectors[0] ?? "");
+  const [url, setUrl] = useState(row?.sync?.url ?? "");
+  const [include, setInclude] = useState((row?.sync?.include ?? []).filter((p) => p !== "**/*").join("\n"));
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
@@ -36,6 +43,15 @@ export function SpaceForm({ data, row, onDone }: { data: SpacesData; row: SpaceR
       writers: writers && writers.length ? writers : null,
       agents: granted,
       max_mb: maxMb.trim() ? Number(maxMb) : null,
+      sync: mirror
+        ? {
+            connector,
+            url: url.trim(),
+            include: include.split("\n").map((p) => p.trim()).filter(Boolean).length
+              ? include.split("\n").map((p) => p.trim()).filter(Boolean)
+              : ["**/*"],
+          }
+        : null,
     };
     setBusy(true);
     try {
@@ -109,6 +125,44 @@ export function SpaceForm({ data, row, onDone }: { data: SpacesData; row: SpaceR
         </div>
         <Hint>{t("agentsHint")}</Hint>
       </div>
+      <fieldset className="space-y-3 rounded-lg border p-4">
+        <legend className="px-1 text-sm font-medium">{t("mirror")}</legend>
+        <label className="flex items-center gap-3 text-sm font-medium">
+          <Switch checked={mirror} onCheckedChange={setMirror} disabled={!connectors.length && !mirror} />
+          {t("mirrorSwitch")}
+        </label>
+        <Hint className="block">{connectors.length ? t("mirrorHint") : t("mirrorNoConnector")}</Hint>
+        {mirror ? (
+          <>
+            <Label>
+              {t("mirrorConnector")}
+              <NativeSelect value={connector} onChange={(e) => setConnector(e.target.value)}>
+                {[...new Set([...connectors, connector])].filter(Boolean).map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Label>
+            <Label>
+              {t("mirrorUrl")}
+              <Input required className="font-mono text-xs" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://contoso.sharepoint.com/sites/QMS/Shared%20Documents/Released" />
+              <Hint>{t("mirrorUrlHint")}</Hint>
+            </Label>
+            <Label>
+              {t("mirrorInclude")}
+              <Textarea rows={2} className="font-mono text-xs md:text-xs" value={include} onChange={(e) => setInclude(e.target.value)} placeholder={"**/*.pdf\n**/*.docx"} />
+              <Hint>{t("mirrorIncludeHint")}</Hint>
+            </Label>
+            <Hint className="block">
+              {t("mirrorTrigger")}{" "}
+              <a className="underline" href={href("triggers")}>
+                {t("openTriggers")}
+              </a>
+            </Hint>
+          </>
+        ) : null}
+      </fieldset>
       <Label>
         {t("maxMb")}
         <Input type="number" min={1} value={maxMb} onChange={(e) => setMaxMb(e.target.value)} className="w-32" />

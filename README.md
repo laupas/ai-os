@@ -1291,7 +1291,70 @@ max_mb: 2000                     # optional limit for the whole space
   deletes its files; `cleanup.spaces` deletes the files of a space removed in the
   configuration repository itself. Renaming a space takes its files along and changes
   the collections that read it.
-- Next: mirroring a SharePoint or Google Drive folder into a space, read-only.
+
+### Mirroring SharePoint or Google Drive
+
+A space can mirror a SharePoint, OneDrive or Google Drive folder, one way: the
+released SOPs stay in SharePoint, and agents and knowledge collections read them in
+the space. The sync reads with a **connector's sign-in**, calls the file service
+directly (Microsoft Graph, the Drive API), and runs as a [trigger](#triggers), which
+names whose sign-in it uses and when it runs.
+
+```yaml
+# spaces/qms.yaml
+title: QMS (released)
+available_to: [everyone]
+agents: {qms-helpdesk: read}
+sync:
+  connector: sharepoint           # or google-drive
+  url: https://contoso.sharepoint.com/sites/QMS/Shared%20Documents/Released
+  include: ["**/*.pdf", "**/*.docx"]   # optional; default everything
+
+# triggers/sync-qms.yaml
+sync: qms
+user_id: pascal                   # an administrator signed in to the connector
+cron: ["0 * * * *"]
+```
+
+1. **A connector that signs in with the service itself**: `sharepoint` from the Store
+   (Entra, `Files.ReadWrite.All` and `Sites.ReadWrite.All`, the same app registration
+   as Outlook; the sync only reads), or `google-drive` (Google's own sign-in with
+   `drive.readonly`). A connector signing in with an MCP server's own OAuth cannot be
+   used: its token is not for Graph or Drive. The administrator whose sign-in the sync
+   uses signs in on the Connectors page, as for their own turns.
+2. **The space** gets **Mirror a folder** in its editor: the connector and the folder's
+   address as you open it in the browser.
+3. **A trigger** of the kind **Sync a space** names the space, the user and the
+   schedule. **Sync now** on the space's page runs it at once.
+
+What to know:
+
+- **What it mirrors**: every file below the folder, in all subfolders (up to eight
+  deep), that matches `include`. A new or changed file (told by the service's version
+  tag) is fetched, one gone from the folder is deleted from the space, the rest is
+  left alone. Google Docs come as Word, Sheets as Excel, Slides as PDF; forms and the
+  like are left out and listed. A file larger than `spaces.max_file_mb` is left out
+  and listed.
+- **Read-only**: a mirrored space is changed only by its sync; uploading, moving,
+  deleting and an agent's `file_write` are refused, whoever asks. Synced files keep
+  no versions, since the source keeps its own history.
+- **Whose rights**: the space shows what the trigger's user may see in that folder,
+  and nothing outside the folder. SharePoint's own permissions are **not** copied:
+  everyone the space is available to reads everything the sync brought, so mirror
+  released documents, not an HR folder. That is why only an administrator makes a
+  sync trigger, and only with an administrator's sign-in.
+- **Links**: each file remembers where its original is; a knowledge passage from it
+  links to the document in SharePoint or Drive, and the file's page in the console
+  has **Open the original**.
+- **Knowledge** indexes the space again once per sync, after it, not once per file.
+- **Its runs**: the trigger's runs say what each did (added, changed, removed,
+  unchanged, left out) or why it failed (no sign-in, a refused sign-in, the folder
+  gone). The space's page shows the last sync, its user and what was left out. A sign-in
+  near its end is renewed first; one the service refuses is renewed once and tried
+  again. Throttling (429, 503) waits as the service asks. A run cut short keeps what
+  it fetched and the next one goes on from there; one run per space at a time.
+- The token goes only to the service's own hosts (Graph's download addresses, which are
+  signed in themselves, get no token).
 
 ## Knowledge collections
 
@@ -1396,6 +1459,12 @@ update moves `schedules/` to `triggers/` and the `scheduler` agent to `triggers`
 one commit, `/hooks/schedules/<name>` keeps working, and an agent prompt that still
 names the `schedules` collection finds the triggers.
 
+A trigger can also start a [workflow](#workflows) instead of a prompt, or **sync a
+space** (`sync: <space>`): mirror that space's SharePoint or Google Drive folder with
+its user's own sign-in to the space's connector, with no agent and no message (see
+[Mirroring SharePoint or Google Drive](#mirroring-sharepoint-or-google-drive)). Only
+administrators make a sync trigger, and only for an administrator.
+
 ### A trigger's runs
 
 Every run of a trigger is recorded, in the data dir rather than in the trigger's file:
@@ -1403,7 +1472,7 @@ when it started and how (**on schedule**, **by webhook**, **Run now**), how it e
 and what the agent's turn used (tokens and cost, as on the Usage page).
 
 - **reported**: it opened a conversation (or started a workflow run) that reached its
-  user; the record links to it.
+  user; the record links to it. For a trigger that syncs a space, what the sync did.
 - **quiet**: a trigger that only reports when something needs attention had nothing
   to report (below); the record keeps the agent's one-line summary, and no
   conversation is kept.

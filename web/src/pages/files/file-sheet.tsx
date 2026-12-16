@@ -56,6 +56,11 @@ export function FileSheet({ space, path, onChanged }: { space: SpaceRow; path: s
           <span className="font-mono text-xs">{path}</span>
           {entry ? <span className="text-xs">{`${sizeOf(entry.size)} · ${when(entry.updated_at)}`}</span> : null}
           {entry?.updated_by ? <span className="text-xs">{t("byUser", { name: entry.updated_by })}</span> : null}
+          {entry?.source_url ? (
+            <a className="text-xs underline" href={entry.source_url} target="_blank" rel="noreferrer noopener">
+              {t("openMaster")}
+            </a>
+          ) : null}
           {entry?.ai_generated ? (
             <Badge variant="outline">
               <Sparkles className="size-3" /> {t("aiGenerated")}

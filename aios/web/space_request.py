@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field
 
 from aios.entities.agents.data_access import DataAccess
+from aios.entities.spaces.space_sync_source import SpaceSyncSource
 from aios.entities.users.audience_entry import AudienceEntry
 
 
@@ -14,3 +15,4 @@ class SpaceRequest(BaseModel):
     writers: list[AudienceEntry] | None = None
     agents: dict[str, DataAccess] = {}
     max_mb: int | None = Field(None, ge=1)
+    sync: SpaceSyncSource | None = None

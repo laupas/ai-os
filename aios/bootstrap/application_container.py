@@ -53,6 +53,7 @@ from aios.skill_proposals.skill_proposals_container import SkillProposalsContain
 from aios.spaces.space_links import SpaceLinks
 from aios.spaces.space_paths import SpacePaths
 from aios.spaces.spaces_container import SpacesContainer
+from aios.spaces.sync.space_sync_container import SpaceSyncContainer
 from aios.storage.storage_container import StorageContainer
 from aios.store.store_container import StoreContainer
 from aios.tools.tools_container import ToolsContainer
@@ -351,6 +352,16 @@ class ApplicationContainer(containers.DeclarativeContainer):
             ),
         ),
     )
+    space_sync = providers.Container(
+        SpaceSyncContainer,
+        spaces=storage.spaces,
+        files=spaces.files,
+        paths=space_paths,
+        connectors=connectors.catalog,
+        connector_authorizer=connectors.authorizer,
+        authorizer=users.authorizer,
+        clock=common.clock,
+    )
     agents = providers.Container(
         AgentsContainer,
         agents=storage.agents,
@@ -548,6 +559,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         channels=channels.directory,
         turns=gateway.gateway,
         workflows=workflows.runner,
+        space_sync=space_sync.sync,
         clock=common.clock,
         triggers_config=config.triggers,
     )
@@ -794,6 +806,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         spaces=spaces,
         space_collection=storage.spaces,
         artifact_store=conversations.artifacts,
+        space_sync=space_sync,
     )
 
     # aios.yaml applied while ai-os runs. In the configuration repository only a

@@ -42,6 +42,7 @@ class RenamesContainer(containers.DeclarativeContainer):
     knowledge_data = providers.Dependency()
     spaces = providers.Dependency()
     space_data = providers.Dependency()
+    space_triggers = providers.Dependency(default=None)
 
     service = providers.Singleton(
         RenameService,
@@ -67,7 +68,11 @@ class RenamesContainer(containers.DeclarativeContainer):
             providers.Singleton(EmbedReferences, embeds=embeds),
             providers.Singleton(KnowledgeReferences, collections=knowledge, data=knowledge_data),
             providers.Singleton(
-                SpaceReferences, spaces=spaces, collections=knowledge, data=space_data
+                SpaceReferences,
+                spaces=spaces,
+                collections=knowledge,
+                data=space_data,
+                triggers=space_triggers,
             ),
             providers.Singleton(ConversationReferences, conversations=conversations),
             providers.Singleton(

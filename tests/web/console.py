@@ -113,6 +113,11 @@ from aios.messaging.webhook.webhook_poster import WebhookPoster
 from aios.messaging.webhook.webhook_template import WebhookTemplate
 from aios.shell.shell_launcher import ShellLauncher
 from aios.spaces.readable_artifacts import ReadableArtifacts
+from aios.spaces.sync.drive_sync_provider import DriveSyncProvider
+from aios.spaces.sync.graph_sync_provider import GraphSyncProvider
+from aios.spaces.sync.space_sync import SpaceSync
+from aios.spaces.sync.sync_providers import SyncProviders
+from aios.spaces.sync.sync_state_file import SyncStateFile
 from aios.storage.agent_access import AgentAccess
 from aios.storage.collection import Collection
 from aios.storage.collection_definition import CollectionDefinition
@@ -266,6 +271,7 @@ from tests.fakes.mail_world import mail_channel_type
 from tests.fakes.recording_store_update_notifier import RecordingStoreUpdateNotifier
 from tests.fakes.world import World
 from tests.knowledge.knowledge_world import KnowledgeWorld
+from tests.spaces.sync.fake_token_source import FakeTokenSource
 from tests.web.fake_claude_sign_in_check import FakeClaudeSignInCheck
 
 EXAMPLES = Path(__file__).parents[2] / "examples" / "code-connectors"
@@ -715,6 +721,22 @@ class Console:
         knowledge_models = EmbeddingModels(self.tmp_path / "data" / "models" / "knowledge")
         knowledge_local = LocalEmbedder(knowledge_settings, knowledge_models)
         identity = self.identities.create(WebConfig(auth=self.auth)) if login else HeaderIdentity()
+        self.sync_tokens = FakeTokenSource()
+        self.sync_tokens.signed_in = set()  # a sync started here fails at once, offline
+        self.sync_state = SyncStateFile(self.knowledge.spaces.paths)
+        self.sync_providers = SyncProviders([GraphSyncProvider(), DriveSyncProvider()])
+        self.space_sync = SpaceSync(
+            self.knowledge.spaces.spaces,
+            self.knowledge.spaces.files,
+            self.sync_providers,
+            self.sync_tokens,  # type: ignore[arg-type]
+            self.sync_state,
+            w.authorizer,
+            w.clock,
+        )
+        self.trigger_runner = TriggerRunner(
+            w.users, ThreadOpener(channels), gateway, runs=self.trigger_runs, sync=self.space_sync
+        )
         server = WebServer(
             WebAuth(
                 identity,
@@ -822,6 +844,12 @@ class Console:
                     ReadableArtifacts(self.artifacts, w.conversations),
                     SpaceWriteContent(AiContentMark(), AiImageMark()),
                     self.knowledge.spaces.remover,
+                    self.triggers,
+                    self.trigger_runner,
+                    self.sync_state,
+                    self.sync_providers,
+                    self.sync_tokens,  # type: ignore[arg-type]
+                    self.space_sync,
                 ),
                 KnowledgeSettingsRoutes(
                     self.variables,
@@ -991,7 +1019,7 @@ class Console:
                 TriggerRoutes(
                     self.triggers,
                     TriggerTiming(),
-                    TriggerRunner(w.users, ThreadOpener(channels), gateway, runs=self.trigger_runs),
+                    self.trigger_runner,
                     w.clock,
                     w.users,
                     aw.agents,
@@ -999,6 +1027,8 @@ class Console:
                     self.workflows,
                     ThreadOpener(channels),
                     self.trigger_runs,
+                    self.knowledge.spaces.spaces,
+                    w.authorizer,
                 ),
                 WorkflowRoutes(
                     self.workflows,

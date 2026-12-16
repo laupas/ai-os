@@ -1,3 +1,4 @@
+import asyncio
 import mimetypes
 from pathlib import PurePosixPath
 from urllib.parse import quote
@@ -7,6 +8,8 @@ from aiohttp import web
 from aios.agents.agent_catalog import AgentCatalog
 from aios.entities.knowledge.knowledge_collection import KnowledgeCollection
 from aios.entities.spaces.space import Space
+from aios.entities.triggers.trigger import Trigger
+from aios.entities.triggers.trigger_run_start import TriggerRunStart
 from aios.entities.users.group import Group
 from aios.entities.users.permission import Permission
 from aios.spaces.readable_artifacts import ReadableArtifacts
@@ -16,8 +19,13 @@ from aios.spaces.space_data_remover import SpaceDataRemover
 from aios.spaces.space_file_error import SpaceFileError
 from aios.spaces.space_files import SpaceFiles
 from aios.spaces.space_path import SpacePath
+from aios.spaces.sync.connector_token_source import ConnectorTokenSource
+from aios.spaces.sync.space_sync import SpaceSync
+from aios.spaces.sync.sync_providers import SyncProviders
+from aios.spaces.sync.sync_state_file import SyncStateFile
 from aios.storage.collection import Collection
 from aios.tools.space_write_content import SpaceWriteContent
+from aios.triggers.trigger_runner import TriggerRunner
 from aios.web.request_body import RequestBody
 from aios.web.routes.artifact_routes import HTML_CSP, TEXT_CSP
 from aios.web.space_file_request import SpaceFileRequest
@@ -39,7 +47,11 @@ class SpaceRoutes(WebRoutes):
 
     A file is served as an attachment unless it is a picture, text or Markdown
     (shown as text) or HTML, which runs sandboxed like an artifact (`HTML_CSP`).
-    A space a knowledge collection reads is not deleted."""
+    A space a knowledge collection reads, or a trigger syncs, is not deleted.
+
+    A space that mirrors a folder (`sync`) is read-only here; its row says how its
+    last sync went, and an administrator may start one now, through the trigger
+    that syncs it (so it runs as that trigger's user, with their sign-in)."""
 
     def __init__(
         self,
@@ -52,7 +64,20 @@ class SpaceRoutes(WebRoutes):
         artifacts: ReadableArtifacts,
         content: SpaceWriteContent,
         remover: SpaceDataRemover,
+        triggers: Collection[Trigger] | None = None,
+        runner: TriggerRunner | None = None,
+        sync_state: SyncStateFile | None = None,
+        sync_providers: SyncProviders | None = None,
+        sync_tokens: ConnectorTokenSource | None = None,
+        running: SpaceSync | None = None,
     ) -> None:
+        self._triggers = triggers
+        self._runner = runner
+        self._sync_state = sync_state
+        self._sync_providers = sync_providers
+        self._sync_tokens = sync_tokens
+        self._running = running
+        self._tasks: set[asyncio.Task[None]] = set()
         self._remover = remover
         self._spaces = spaces
         self._access = access
@@ -77,6 +102,7 @@ class SpaceRoutes(WebRoutes):
         app.router.add_get("/api/spaces/{name}/versions", self._versions)
         app.router.add_post("/api/spaces/{name}/restore", self._restore)
         app.router.add_post("/api/spaces/{name}/from-artifact", self._from_artifact)
+        app.router.add_post("/api/spaces/{name}/sync", self._sync_now)
 
     async def _list(self, request: web.Request) -> web.Response:
         """The spaces available to the caller, with whether they may change each;
@@ -90,6 +116,11 @@ class SpaceRoutes(WebRoutes):
         }
         if admin:
             body["agents"] = [a.id for a in self._agents.all() if a.id != AgentCatalog.CONFIGURATOR]
+            body["sync_connectors"] = (
+                self._sync_tokens.usable(self._sync_providers.all())
+                if self._sync_tokens and self._sync_providers
+                else []
+            )
             body["groups"] = sorted(
                 ({"id": g.id, "name": g.name} for g in self._groups.all()),
                 key=lambda g: g["name"].casefold(),
@@ -121,10 +152,9 @@ class SpaceRoutes(WebRoutes):
         caller = WebAuth.caller(request, Permission.ADMINISTER)
         space = self._readable(request, caller)
         readers = sorted(c.id for c in self._knowledge.all() if space.id in c.spaces())
+        readers += [f"trigger {t.id}" for t in self._syncing(space.id)]
         if readers:
-            raise web.HTTPConflict(
-                text=f"knowledge collections read {space.id}: {', '.join(readers)}"
-            )
+            raise web.HTTPConflict(text=f"{space.id} is in use: {', '.join(readers)}")
         await self._spaces.delete(space.id)
         self._remover.remove(space.id)
         return web.json_response({"ok": True})
@@ -250,12 +280,72 @@ class SpaceRoutes(WebRoutes):
         )
         return web.json_response(entry.model_dump(mode="json"), status=201)
 
+    async def _sync_now(self, request: web.Request) -> web.Response:
+        """Mirrors the space's folder now, through the trigger that syncs it."""
+        caller = WebAuth.caller(request, Permission.ADMINISTER)
+        space = self._readable(request, caller)
+        if space.sync is None:
+            raise web.HTTPBadRequest(text=f"the space {space.id} mirrors no folder")
+        syncing = self._syncing(space.id)
+        if not syncing or self._runner is None:
+            raise web.HTTPConflict(
+                text=f"no trigger syncs {space.id}: make one on the Triggers page"
+            )
+        if self._running is not None and self._running.running(space.id):
+            raise web.HTTPConflict(text=f"a sync of {space.id} is running already")
+        task = asyncio.create_task(self._runner.run(syncing[0], started_by=TriggerRunStart.CONSOLE))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+        return web.json_response({"ok": True, "trigger": syncing[0].id}, status=202)
+
+    def _syncing(self, space: str) -> list[Trigger]:
+        if self._triggers is None:
+            return []
+        return sorted(
+            (t for t in self._triggers.all() if t.sync == space and t.enabled),
+            key=lambda t: t.id,
+        )
+
+    def _sync_row(self, space: Space) -> dict | None:
+        if space.sync is None:
+            return None
+        provider = self._sync_providers.for_url(space.sync.url) if self._sync_providers else None
+        state = self._sync_state.read(space.id) if self._sync_state else None
+        result = state.last_result if state else None
+        return {
+            **space.sync.model_dump(),
+            "service": provider.label if provider else None,
+            "running": bool(self._running and self._running.running(space.id)),
+            "last_run_at": state.last_run_at.isoformat() if state and state.last_run_at else None,
+            "last_user": state.last_user if state else None,
+            "summary": result.summary() if result else None,
+            "files": len(state.files) if state else 0,
+            "problems": [*(result.skipped if result else []), *(result.errors if result else [])],
+            "error": state.error if state else None,
+            "triggers": [t.id for t in self._syncing(space.id)],
+        }
+
+    def _check_sync(self, body: SpaceRequest) -> None:
+        if body.sync is None:
+            return
+        provider = self._sync_providers.for_url(body.sync.url) if self._sync_providers else None
+        if provider is None:
+            raise web.HTTPBadRequest(
+                text="the folder's address is neither SharePoint, OneDrive nor Google Drive"
+            )
+        problem = (
+            self._sync_tokens.problem(body.sync.connector, provider) if self._sync_tokens else None
+        )
+        if problem is not None:
+            raise web.HTTPBadRequest(text=problem)
+
     async def _store(self, name: str, body: SpaceRequest) -> Space:
         unknown = [a for a in body.agents if self._agents.get(a) is None]
         if unknown:
             raise web.HTTPBadRequest(text=f"no such agent: {', '.join(unknown)}")
         if AgentCatalog.CONFIGURATOR in body.agents:
             raise web.HTTPBadRequest(text="the configurator is granted no space")
+        self._check_sync(body)
         space = Space(id=name, **body.model_dump(exclude={"name"}))
         return await self._spaces.put(space)
 
@@ -268,6 +358,7 @@ class SpaceRoutes(WebRoutes):
             "usage": self._files.usage(space.id),
             "max_mb": space.max_mb,
             "knowledge": sorted(c.id for c in self._knowledge.all() if space.id in c.spaces()),
+            "sync": self._sync_row(space),
         }
         if admin:
             row |= {

@@ -84,4 +84,8 @@ export default {
   quiet: "Signaler seulement si quelque chose demande attention",
   quietHint: "Le prompt devient une liste de contrôle. Si rien ne demande attention, l'agent le dit avec nothing_to_report : aucun message, aucune conversation, seulement l'exécution dans Dernières exécutions. Sinon l'exécution atteint l'utilisateur comme toute autre. Un échec, toujours.",
   checklist: "Liste de contrôle",
+  tabSync: "Synchroniser un espace",
+  syncSpace: "Espace",
+  syncHint: "Chaque passage reflète le dossier SharePoint ou Google Drive de l'espace avec la connexion propre de cet utilisateur au connecteur de l'espace ; aucun agent ne tourne et rien n'est envoyé. Seuls les administrateurs créent un tel déclencheur, et seulement pour un administrateur.",
+  syncsSpace: "Reflète le dossier de l'espace {space}",
 } satisfies Translation<typeof triggersPageMessages>;

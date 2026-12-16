@@ -411,6 +411,22 @@ files together. The console and every backup show it.
   (`SpaceWriteContent`) and in its metadata (`SpaceFileMeta.ai_generated`), which the
   download's `X-AI-Generated` carries.
 
+### Space sync (`aios/spaces/sync/`)
+
+- A sync reads with one user's own connector sign-in into a space others read, so it
+  runs only as an administrator (`SpaceSync`, checked on every run) and only an
+  administrator makes or changes a sync trigger (`TriggerRoutes._check_sync`). Keep
+  both.
+- Only a connector that signs in with the service itself qualifies
+  (`ConnectorTokenSource.problem`: its `oauth.token_endpoint` host is the provider's).
+- The token goes only to the provider's own host (`ProviderHttp`, pinned to the base
+  it was made with); next-page links elsewhere are refused, and a redirect (Graph's
+  signed download address) is followed without the token. Keep it that way.
+- A synced space is read-only for people and agents (`SpaceAccess.can_write`,
+  `agent_access`, `refusal`); only `SpaceSync` writes there, through `SpaceFiles`,
+  with `SpaceAuthor.synced_from`, which keeps no versions. SharePoint permissions are
+  not copied: the space's `available_to` is the boundary.
+
 ### Received mail (`aios/channels/mail/`)
 
 - `/hooks/mail/resend` takes only a call Resend signed (`SvixSignature`, fresh, each

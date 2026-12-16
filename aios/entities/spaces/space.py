@@ -4,6 +4,7 @@ from typing import ClassVar
 from pydantic import BaseModel, Field
 
 from aios.entities.agents.data_access import DataAccess
+from aios.entities.spaces.space_sync_source import SpaceSyncSource
 from aios.entities.users.audience_entry import AudienceEntry
 
 
@@ -32,6 +33,9 @@ class Space(BaseModel):
     `write`."""
     max_mb: int | None = Field(None, ge=1)
     """How much the space may hold, in megabytes; None: no limit beyond the disk."""
+    sync: SpaceSyncSource | None = None
+    """A SharePoint or Google Drive folder the space mirrors: then only the sync
+    changes its files, run by a trigger with its user's sign-in (`SpaceSync`)."""
 
     @property
     def name(self) -> str:

@@ -17,7 +17,9 @@ class SpaceAccess:
     when its `writers` do too (none: administrators only). An agent reaches a space
     as far as the space's `agents` grants it, never further than the user it works
     for: a grant to write counts as one to read for a user who may not write, and
-    as none for one who may not read. In an embedded chat no space is reached."""
+    as none for one who may not read. In an embedded chat no space is reached. A
+    space that mirrors a folder (`sync`) is read-only for everyone: only its sync
+    changes it."""
 
     def __init__(
         self,
@@ -42,7 +44,11 @@ class SpaceAccess:
         return self._audience.includes(user, space.available_to)
 
     def can_write(self, space: Space, user: User | None) -> bool:
-        return self.can_read(space, user) and self._audience.includes(user, space.writers)
+        return (
+            space.sync is None
+            and self.can_read(space, user)
+            and self._audience.includes(user, space.writers)
+        )
 
     def agent_access(
         self, space: Space, agent: str | None, user: User, conversation_id: str | None = None
@@ -81,6 +87,11 @@ class SpaceAccess:
         if not access.allows_read():
             return f"{agent or 'This agent'} may not use the space {name}."
         if write and not access.allows_write():
+            if space.sync is not None:
+                return (
+                    f"The space {name} mirrors a folder ({space.sync.connector}): "
+                    "change the files there, not here."
+                )
             if space.agents.get(agent or "", DataAccess.NONE).allows_write():
                 return (
                     f"{user.name} may not change the space {name}, "

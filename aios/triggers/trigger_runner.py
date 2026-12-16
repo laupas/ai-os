@@ -12,6 +12,8 @@ from aios.entities.triggers.trigger import Trigger
 from aios.entities.triggers.trigger_run_outcome import TriggerRunOutcome
 from aios.entities.triggers.trigger_run_start import TriggerRunStart
 from aios.entities.users.user import User
+from aios.spaces.sync.space_sync import SpaceSync
+from aios.spaces.sync.space_sync_error import SpaceSyncError
 from aios.storage.collection import Collection
 from aios.triggers.quiet_trigger_run import QuietTriggerRun
 from aios.triggers.trigger_gate import TriggerGate
@@ -62,7 +64,9 @@ class TriggerRunner:
         runs: TriggerRunLog | None = None,
         quiet: QuietTriggerRun | None = None,
         gate: TriggerGate | None = None,
+        sync: SpaceSync | None = None,
     ) -> None:
+        self._sync = sync
         self._gate = gate
         self._runs = runs
         self._quiet = quiet
@@ -97,6 +101,8 @@ class TriggerRunner:
         user = self._users.get(trigger.user_id)
         if user is None:
             return TriggerRunEnd.failed(f"the user {trigger.user_id} does not exist")
+        if trigger.sync is not None:  # no agent runs: no budget to hold it to
+            return await self._sync_space(trigger.sync, user)
         if self._gate is not None:
             reason = await self._gate.refusal(trigger, user)
             if reason is not None:
@@ -127,6 +133,17 @@ class TriggerRunner:
             metrics=started.result.metrics,
             conversation_id=started.conversation_id,
         )
+
+    async def _sync_space(self, space: str, user: User) -> TriggerRunEnd:
+        if self._sync is None:
+            return TriggerRunEnd.failed("spaces cannot be synced here")
+        try:
+            result = await self._sync.run(space, user)
+        except SpaceSyncError as exc:
+            if exc.busy:
+                return TriggerRunEnd.skipped(str(exc))
+            return TriggerRunEnd.failed(f"the sync of {space} failed: {exc}")
+        return TriggerRunEnd(outcome=TriggerRunOutcome.REPORTED, summary=result.summary())
 
     async def _start_workflow(
         self, trigger: Trigger, user: User, payload: str | None

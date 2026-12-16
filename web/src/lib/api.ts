@@ -171,6 +171,8 @@ export interface Trigger {
   workflow?: string | null;
   /** The workflow's inputs. */
   inputs?: Record<string, unknown>;
+  /** The space whose folder each firing mirrors, instead of a prompt. */
+  sync?: string | null;
   cron: string[];
   once_at: string | null;
   timezone: string;
@@ -601,6 +603,26 @@ export interface SpaceRow {
   available_to?: string[] | null;
   writers?: string[] | null;
   agents?: Record<string, SpaceAccessLevel | "none">;
+  /** The folder it mirrors (SharePoint, Google Drive), with how its last sync went. */
+  sync: SpaceSync | null;
+}
+
+export interface SpaceSync {
+  connector: string;
+  url: string;
+  include: string[];
+  /** SharePoint or Google Drive. */
+  service: string | null;
+  running: boolean;
+  last_run_at: string | null;
+  last_user: string | null;
+  summary: string | null;
+  files: number;
+  /** Files left out or that failed, each with why. */
+  problems: string[];
+  error: string | null;
+  /** The triggers that run it. */
+  triggers: string[];
 }
 
 export interface SpacesData {
@@ -609,6 +631,8 @@ export interface SpacesData {
   administrator: boolean;
   agents?: string[];
   groups?: AudienceGroup[];
+  /** Connectors whose sign-in can read a SharePoint or Google Drive folder. */
+  sync_connectors?: string[];
 }
 
 export interface SpaceEntry {
@@ -620,6 +644,9 @@ export interface SpaceEntry {
   updated_by: string | null;
   agent: string | null;
   ai_generated: boolean;
+  synced_from: string | null;
+  /** Where its master is (SharePoint, Google Drive), for a synced file. */
+  source_url: string | null;
 }
 
 export interface SpaceVersion {

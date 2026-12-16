@@ -29,7 +29,7 @@ export function FilesPage({ space }: { space?: string }) {
   if (error || !data) return <ErrorBox error={error} />;
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["spaces"] });
   const open = space ? data.spaces.find((s) => s.name === space) : undefined;
-  if (open) return <SpaceBrowser space={open} maxFileMb={data.max_file_mb} onChanged={refresh} />;
+  if (open) return <SpaceBrowser space={open} maxFileMb={data.max_file_mb} administrator={data.administrator} onChanged={refresh} />;
 
   const remove = async (s: SpaceRow) => {
     if (!(await confirm({ title: t("deleteSpaceTitle", { name: s.name }), body: t("deleteSpaceBody"), action: c("delete"), destructive: true }))) return;
@@ -66,7 +66,12 @@ export function FilesPage({ space }: { space?: string }) {
                   <span className="flex flex-wrap items-center gap-2">
                     <span className="font-medium hover:underline">{s.title}</span>
                     <code className="text-xs text-muted-foreground">{s.name}</code>
-                    {s.can_write ? null : <Badge variant="secondary">{t("readOnly")}</Badge>}
+                    {s.sync ? (
+                      <Badge variant="outline">{t("syncedFrom", { service: s.sync.service ?? s.sync.connector })}</Badge>
+                    ) : s.can_write ? null : (
+                      <Badge variant="secondary">{t("readOnly")}</Badge>
+                    )}
+                    {s.sync?.error ? <Badge variant="destructive">{t("syncFailed")}</Badge> : null}
                   </span>
                   {s.description ? <span className="block text-sm text-muted-foreground">{s.description}</span> : null}
                   <span className="block text-xs text-muted-foreground">

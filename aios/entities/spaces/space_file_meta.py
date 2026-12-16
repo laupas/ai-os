@@ -16,3 +16,7 @@ class SpaceFileMeta(BaseModel):
     agent: str | None = None
     conversation_id: str | None = None
     ai_generated: bool = False
+    synced_from: str | None = None
+    """The connector a sync brought it through."""
+    source_url: str | None = None
+    """Where its master is (SharePoint, Google Drive)."""

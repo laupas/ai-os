@@ -28,6 +28,8 @@ along, so this is about the least a turn starts with. A token that lives less th
 twice as long is renewed halfway instead, and one whose lifetime is unknown
 `RENEW_AT_LEAST` ahead."""
 RENEW_AT_LEAST = timedelta(minutes=10)
+FRESH_AHEAD = timedelta(minutes=5)
+"""How long a token `fresh` hands out still has to live."""
 NOTE_LENGTH = 200
 """The most of a connector's `note` on a renewal that reaches the log."""
 
@@ -274,10 +276,33 @@ class ConnectorAuthorizer:
                     log.exception("could not renew the sign-in of connector %s", token.id)
                 continue
             self._refused.pop(token.id, None)
-            fields = self._token_fields(data)
-            fields.setdefault("refresh_token", token.refresh_token)  # not every server rotates it
-            await self._tokens.put(token.model_copy(update=fields))
-            log.info("renewed the sign-in of connector %s%s", token.id, self._note(data))
+            await self._store_renewed(token, data)
+
+    async def fresh(self, name: str, user_id: str, force: bool = False) -> ConnectorToken | None:
+        """A user's sign-in to the connector, renewed first when it expires within
+        `FRESH_AHEAD` (or when `force`, after the service refused it), for work that
+        runs without a turn (a space's sync). Also for a switched-off connector: the
+        sync reads with it, it starts no server. None when there is no sign-in, or it
+        has expired and cannot be renewed."""
+        token = self._tokens.of_user(name, user_id)
+        if token is None:
+            return None
+        soon = token.expires_at is not None and token.expires_at <= self._clock.now() + FRESH_AHEAD
+        if (force or soon) and token.refresh_token:
+            token = self._with_current_client(token)
+            try:
+                token = await self._store_renewed(token, await self._renew(token))
+            except OAuthError as exc:
+                log.warning("could not renew the sign-in of connector %s: %s", token.id, exc)
+        return None if self._tokens.expired(token) else token
+
+    async def _store_renewed(self, token: ConnectorToken, data: dict[str, Any]) -> ConnectorToken:
+        fields = self._token_fields(data)
+        fields.setdefault("refresh_token", token.refresh_token)  # not every server rotates it
+        renewed = token.model_copy(update=fields)
+        await self._tokens.put(renewed)
+        log.info("renewed the sign-in of connector %s%s", token.id, self._note(data))
+        return renewed
 
     def _due(self, token: ConnectorToken) -> bool:
         """Whether `token` is to be renewed now: `RENEW_BEFORE` ahead, but at most

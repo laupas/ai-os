@@ -104,3 +104,16 @@ def test_a_space_source_never_leaves_the_space(tmp_path) -> None:
     k = knowledge(tmp_path)
     escape = k.space_reader.list("sops", "s/", SpaceSource(space="sops", folder="../../.."))
     assert escape.failed and not escape.files
+
+
+async def test_a_synced_file_links_to_its_master(tmp_path) -> None:
+    from aios.spaces.space_author import SpaceAuthor
+
+    k = knowledge(tmp_path)
+    await k.collection()
+    master = "https://contoso.sharepoint.com/sites/QMS/SOP%201.pdf"
+    await k.spaces.files.write(
+        "sops", "SOP 1.md", b"x", SpaceAuthor(synced_from="sharepoint", source_url=master)
+    )
+    listing = k.space_reader.list("sops", "space0/", SpaceSource(space="sops"))
+    assert listing.files[0].link == master

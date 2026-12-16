@@ -3,7 +3,8 @@ import hashlib
 import logging
 import os
 import shutil
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -52,6 +53,7 @@ class SpaceFiles:
         self._meta = SpaceMetaStore(self._locator)
         self._versions = SpaceVersions(self._locator, clock, lambda: config().versions)
         self._locks: dict[str, asyncio.Lock] = {}
+        self._batches: dict[str, bool] = {}  # space: changed during the batch
 
     def max_bytes(self) -> int:
         return self._config().max_file_mb * 1024**2
@@ -88,12 +90,23 @@ class SpaceFiles:
         self._changed(space)
         return entry
 
-    async def delete(self, space: str, path: str) -> None:
+    async def delete(self, space: str, path: str, author: SpaceAuthor | None = None) -> None:
         self._space(space)
         path = SpacePath.of(path)
+        keep = author is None or author.synced_from is None
         async with self._lock(space):
-            await asyncio.to_thread(self._delete, space, path)
+            await asyncio.to_thread(self._delete, space, path, keep)
         self._changed(space)
+
+    @asynccontextmanager
+    async def batch(self, space: str) -> AsyncIterator[None]:
+        """Many changes told to the listeners once, at the end (a sync's run)."""
+        self._batches[space] = False
+        try:
+            yield
+        finally:
+            if self._batches.pop(space, False):
+                self._changed(space)
 
     async def make_folder(self, space: str, path: str) -> SpaceEntry:
         self._space(space)
@@ -128,6 +141,28 @@ class SpaceFiles:
         data = await self.read_version(space, path, version)
         return await self.write(space, path, data, author)
 
+    def file_paths(self, space: str) -> set[str]:
+        """Every file of the space, at any depth, without the listing's cap."""
+        root = self._paths.files(space)
+        if not root.is_dir():
+            return set()
+        return {
+            f.relative_to(root).as_posix()
+            for f in root.rglob("*")
+            if f.is_file()
+            and not f.is_symlink()
+            and not any(p.startswith(".") for p in f.relative_to(root).parts)
+        }
+
+    def prune_folders(self, space: str) -> None:
+        """Deletes the empty folders a sync left behind, deepest first."""
+        root = self._paths.files(space)
+        if not root.is_dir():
+            return
+        for folder in sorted((d for d in root.rglob("*") if d.is_dir()), reverse=True):
+            if not folder.is_symlink() and not any(folder.iterdir()):
+                folder.rmdir()
+
     def usage(self, space: str) -> int:
         """Bytes the space's files take, versions not counted."""
         root = self._paths.files(space)
@@ -145,6 +180,9 @@ class SpaceFiles:
         return self._locks.setdefault(space, asyncio.Lock())
 
     def _changed(self, space: str) -> None:
+        if space in self._batches:
+            self._batches[space] = True
+            return
         for listener in self._listeners:
             try:
                 listener.changed(space)
@@ -199,6 +237,8 @@ class SpaceFiles:
             updated_by=meta.updated_by if current and meta else None,
             agent=meta.agent if current and meta else None,
             ai_generated=bool(current and meta and meta.ai_generated),
+            synced_from=meta.synced_from if current and meta else None,
+            source_url=meta.source_url if current and meta else None,
         )
 
     def _write(self, space: Space, path: str, data: bytes, author: SpaceAuthor) -> SpaceEntry:
@@ -214,7 +254,7 @@ class SpaceFiles:
             if folder.exists() and not folder.is_dir():
                 raise SpaceFileError(f"{parent.as_posix()} is a file, not a folder")
         target.parent.mkdir(parents=True, exist_ok=True)
-        if target.is_file():
+        if target.is_file() and author.synced_from is None:
             self._versions.put_aside(space.id, path, target)
         partial = target.with_name(f".tmp-{os.getpid()}-{target.name}")
         partial.write_bytes(data)
@@ -230,12 +270,14 @@ class SpaceFiles:
                 agent=author.agent,
                 conversation_id=author.conversation_id,
                 ai_generated=author.ai_generated,
+                synced_from=author.synced_from,
+                source_url=author.source_url,
             ),
         )
         log.info("spaces: %s saved in %s (%d bytes)", path, space.id, len(data))
         return self._entry_of(space.id, path, target)
 
-    def _delete(self, space: str, path: str) -> None:
+    def _delete(self, space: str, path: str, keep_version: bool = True) -> None:
         target = self._locator.file(space, path)
         if target.is_dir():
             if any(target.iterdir()):
@@ -245,7 +287,8 @@ class SpaceFiles:
             return
         if not target.is_file():
             raise SpaceFileError(f"there is no file {path}")
-        self._versions.put_aside(space, path, target)
+        if keep_version:
+            self._versions.put_aside(space, path, target)
         target.unlink()
         self._meta.delete(space, path)
         log.info("spaces: %s deleted in %s", path, space)

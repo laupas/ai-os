@@ -15,3 +15,5 @@ class SpaceEntry(BaseModel):
     updated_by: str | None = None
     agent: str | None = None
     ai_generated: bool = False
+    synced_from: str | None = None
+    source_url: str | None = None
