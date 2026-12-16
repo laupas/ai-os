@@ -14,8 +14,10 @@ from aios.entities.triggers.trigger_run_start import TriggerRunStart
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
 from aios.triggers.quiet_trigger_run import QuietTriggerRun
+from aios.triggers.trigger_gate import TriggerGate
 from aios.triggers.trigger_run_end import TriggerRunEnd
 from aios.triggers.trigger_run_log import TriggerRunLog
+from aios.workflows.workflow_skipped_error import WorkflowSkippedError
 from aios.workflows.workflow_start_error import WorkflowStartError
 from aios.workflows.workflow_starter import WorkflowStarter
 
@@ -44,7 +46,8 @@ class TriggerRunner:
     Every run is recorded (`TriggerRunLog`): how it was started, how it ended, the
     conversation or workflow run it made, and what the agent's turn used. A run
     that could not happen (its user is gone or cannot be reached) is recorded as
-    failed rather than only logged.
+    failed rather than only logged; one a `TriggerGate` held back (a budget used
+    up) as skipped.
     """
 
     MAX_PAYLOAD_CHARS = 20_000
@@ -58,7 +61,9 @@ class TriggerRunner:
         icons: Callable[[], IconsConfig] = IconsConfig,
         runs: TriggerRunLog | None = None,
         quiet: QuietTriggerRun | None = None,
+        gate: TriggerGate | None = None,
     ) -> None:
+        self._gate = gate
         self._runs = runs
         self._quiet = quiet
         self._users = users
@@ -81,6 +86,8 @@ class TriggerRunner:
             end = TriggerRunEnd.failed(str(exc) or type(exc).__name__)
         if end.outcome is TriggerRunOutcome.FAILED:
             log.error("trigger %s: %s", trigger.id, end.error)
+        elif end.outcome is TriggerRunOutcome.SKIPPED:
+            log.warning("trigger %s: skipped, %s", trigger.id, end.error)
         if record is not None and self._runs is not None:
             await self._runs.finish(
                 record, end.outcome, end.metrics, **end.model_dump(exclude={"outcome", "metrics"})
@@ -90,6 +97,10 @@ class TriggerRunner:
         user = self._users.get(trigger.user_id)
         if user is None:
             return TriggerRunEnd.failed(f"the user {trigger.user_id} does not exist")
+        if self._gate is not None:
+            reason = await self._gate.refusal(trigger, user)
+            if reason is not None:
+                return TriggerRunEnd.skipped(reason)
         if trigger.workflow is not None:
             return await self._start_workflow(trigger, user, payload)
         prompt = trigger.prompt if payload is None else self._with_payload(trigger.prompt, payload)
@@ -128,6 +139,10 @@ class TriggerRunner:
             inputs |= self._payload_inputs(payload)
         try:
             run = await self._workflows.start(trigger.workflow, user, inputs, "trigger", trigger.id)
+        except WorkflowSkippedError as exc:
+            return TriggerRunEnd(
+                outcome=TriggerRunOutcome.SKIPPED, error=str(exc), workflow_run_id=exc.run.id
+            )
         except WorkflowStartError as exc:
             return TriggerRunEnd.failed(f"the workflow did not start: {exc}")
         # How the workflow run itself ends is on the run.

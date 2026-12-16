@@ -23,3 +23,7 @@ class UsageReport(BaseModel):
     connectors: dict[str, int] = {}
     models: dict[str, float] = {}
     channels: dict[str, int] = {}
+    services: dict[str, float] = {}
+    """What paid services cost, estimated by ai-os, e.g. `images`."""
+    estimated: bool = False
+    """Some of the costs are Claude's estimates at API prices (a subscription)."""

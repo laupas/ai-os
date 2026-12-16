@@ -27,3 +27,4 @@ class ConfigContainer(containers.DeclarativeContainer):
     language = providers.Callable(lambda live: lambda: live.current().language, live)
     ai_notice = providers.Callable(lambda live: lambda: live.current().ai_notice, live)
     icons = providers.Callable(lambda live: lambda: live.current().icons, live)
+    budgets = providers.Callable(lambda live: lambda: live.current().budgets, live)

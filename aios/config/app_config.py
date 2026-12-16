@@ -8,6 +8,7 @@ from aios.config.ai_notice_config import AiNoticeConfig
 from aios.config.aios_updates_config import AiosUpdatesConfig
 from aios.config.api_docs_config import ApiDocsConfig
 from aios.config.approval_config import ApprovalConfig
+from aios.config.budgets_config import BudgetsConfig
 from aios.config.channel_config import ChannelConfig
 from aios.config.cleanup_config import CleanupConfig
 from aios.config.connector_override import ConnectorOverride
@@ -61,6 +62,8 @@ class AppConfig(BaseModel):
     icons: IconsConfig = IconsConfig()
     ai_notice: AiNoticeConfig = AiNoticeConfig()
     """How people are told a text came from an AI; applies without a restart."""
+    budgets: BudgetsConfig = BudgetsConfig()
+    """Spending limits per user, group, agent and trigger; applies without a restart."""
     connectors: dict[str, ConnectorOverride] = {}
     """The older place for a code connector's fixed settings, by its name. Moved
     onto the connector at the next start and taken out of here; a manifest's

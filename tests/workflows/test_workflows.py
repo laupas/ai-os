@@ -6,18 +6,26 @@ import yaml
 
 from aios.approvals.policy_verdict import PolicyVerdict
 from aios.approvals.tool_call import ToolCall
+from aios.budgets.budget_workflow_gate import BudgetWorkflowGate
+from aios.budgets.budgeting_agent_engine import BudgetingAgentEngine
+from aios.config.budget_limit import BudgetLimit
+from aios.config.budgets_config import BudgetsConfig
 from aios.engine.turn_request import TurnRequest
 from aios.entities.triggers.trigger import Trigger
 from aios.entities.users.channel_account import ChannelAccount
+from aios.entities.users.language import Language
 from aios.entities.workflows.run_status import RunStatus
 from aios.entities.workflows.step_status import StepStatus
 from aios.entities.workflows.workflow import Workflow
 from aios.tools.aios_tool_server import AiosToolServer
 from aios.tools.run_workflow_approval_rule import RunWorkflowApprovalRule
+from aios.users.user_language import UserLanguage
 from aios.workflows.template_error import TemplateError
+from aios.workflows.workflow_skipped_error import WorkflowSkippedError
 from aios.workflows.workflow_start_error import WorkflowStartError
 from aios.workflows.workflow_templates import WorkflowTemplates
 from aios.workflows.workflow_yaml import WorkflowYaml
+from tests.budgets.budget_bench import BudgetBench
 from tests.workflows.workflow_world import WorkflowWorld
 
 
@@ -400,3 +408,34 @@ async def test_a_step_that_did_not_run_gives_nothing() -> None:
         }
     )
     assert (await w.run("typo")).status is RunStatus.FAILED
+
+
+async def test_a_run_over_budget_is_kept_as_skipped_and_not_started() -> None:
+    w = await WorkflowWorld().setup()
+    await w.add({"id": "brief", "steps": [{"id": "a", "agent": "writer", "prompt": "x"}]})
+    bench = await BudgetBench(BudgetsConfig(users={"alice": BudgetLimit(day=1.0)})).setup()
+    await bench.spend(1.0, user=w.world.alice)
+    w.runner._gate = BudgetWorkflowGate(bench.gate)  # noqa: SLF001
+
+    with pytest.raises(WorkflowSkippedError, match="user alice, day is used up"):
+        await w.runner.start("brief", w.world.alice, {}, "console")
+
+    [run] = w.runs.all()
+    assert run.status is RunStatus.SKIPPED and run.status.finished
+    assert run.error == "over budget: user alice, day is used up"
+    assert w.engine.requests == []
+
+
+async def test_an_agent_step_over_its_agent_s_budget_fails_the_run() -> None:
+    w = await WorkflowWorld().setup()
+    await w.add({"id": "brief", "steps": [{"id": "a", "agent": "writer", "prompt": "x"}]})
+    bench = await BudgetBench(BudgetsConfig(agents={"writer": BudgetLimit(day=0)})).setup()
+    w.gateway._engine = BudgetingAgentEngine(  # noqa: SLF001
+        w.engine, bench.gate, bench.messages, UserLanguage(lambda: Language.EN)
+    )
+
+    run = await w.run("brief")
+
+    assert run.status is RunStatus.FAILED
+    assert "agent writer, day is used up" in (run.error or "")
+    assert w.engine.requests == []

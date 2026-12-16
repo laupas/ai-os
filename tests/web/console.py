@@ -8,12 +8,18 @@ from aios.agents.data_reach import DataReach
 from aios.agents.skill_catalog import SkillCatalog
 from aios.approvals.file_root_guard import FileRootGuard
 from aios.approvals.permission_settings import PermissionSettings
+from aios.audit.audit_policy import AuditPolicy
 from aios.audit.audit_trail import AuditTrail
+from aios.audit.audited_document_store import AuditedDocumentStore
 from aios.backup.backup_archive import BackupArchive
 from aios.backup.backup_cipher import BackupCipher
 from aios.backup.backup_extractor import BackupExtractor
 from aios.backup.backup_maker import BackupMaker
 from aios.backup.pending_restore import PendingRestore
+from aios.budgets.budget_calendar import BudgetCalendar
+from aios.budgets.budget_extensions import BudgetExtensions
+from aios.budgets.budget_ledger import BudgetLedger
+from aios.budgets.budget_policy import BudgetPolicy
 from aios.channels.channel_catalog import ChannelCatalog
 from aios.channels.channel_directory import ChannelDirectory
 from aios.channels.channel_values import ChannelValues
@@ -53,6 +59,7 @@ from aios.conversations.thread_opener import ThreadOpener
 from aios.conversations.turn_canceller import TurnCanceller
 from aios.engine.agent_engine import AgentEngine
 from aios.engine.memory_prompt_section import MemoryPromptSection
+from aios.entities.budgets.budget_extension import BudgetExtension
 from aios.entities.connectors.connector_token import ConnectorToken
 from aios.entities.embeds.embed import Embed
 from aios.entities.memories.memory import Memory
@@ -158,6 +165,7 @@ from aios.web.routes.api_docs_routes import ApiDocsRoutes
 from aios.web.routes.appearance_routes import AppearanceRoutes
 from aios.web.routes.approval_routes import ApprovalRoutes
 from aios.web.routes.backup_routes import BackupRoutes
+from aios.web.routes.budget_routes import BudgetRoutes
 from aios.web.routes.channel_settings_routes import ChannelSettingsRoutes
 from aios.web.routes.claude_settings_routes import ClaudeSettingsRoutes
 from aios.web.routes.cleanup_routes import CleanupRoutes
@@ -358,6 +366,18 @@ class Console:
         )
         self.usage = UsageLog(InMemoryAppendLog())
         self.usage_trail = AuditTrail(InMemoryAppendLog(), w.clock)
+        self.budget_trail = AuditTrail(InMemoryAppendLog(), w.clock)
+        self.budget_extensions: Collection[BudgetExtension] = Collection(
+            CollectionDefinition(name="budget-extensions", entity=BudgetExtension),
+            AuditedDocumentStore(
+                w.store, self.budget_trail, {"budget-extensions": AuditPolicy(show_values=True)}
+            ),
+        )
+        budget_calendar = BudgetCalendar(w.clock, lambda: "Europe/Zurich")
+        self.budget_ledger = BudgetLedger(self.usage, w.users, budget_calendar)
+        self.budget_extension_service = BudgetExtensions(
+            self.budget_extensions, budget_calendar, w.ids
+        )
         self.shell_trail = AuditTrail(InMemoryAppendLog(), w.clock)
         self._channel_task = asyncio.create_task(self.channel.start(gateway, w.approval_service))
         self._embed_task = asyncio.create_task(
@@ -869,6 +889,20 @@ class Console:
                     TriggerRunner(w.users, ThreadOpener(channels), gateway, runs=self.trigger_runs),
                     w.clock,
                     lambda: self.triggers_config,
+                ),
+                BudgetRoutes(
+                    BudgetPolicy(
+                        lambda: self.live_config.current().budgets,
+                        self.budget_ledger,
+                        self.budget_extension_service,
+                        budget_calendar,
+                    ),
+                    self.budget_ledger,
+                    self.budget_extension_service,
+                    w.users,
+                    w.groups,
+                    lambda: self.live_config.current().budgets,
+                    lambda: True,
                 ),
                 UsageRoutes(
                     UsageStatistics(

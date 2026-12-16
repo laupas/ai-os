@@ -1,7 +1,10 @@
 import asyncio
 
+from aios.budgets.budgeting_agent_engine import BudgetingAgentEngine
 from aios.channels.phrase import Phrase
 from aios.channels.phrases import Phrases
+from aios.config.budget_limit import BudgetLimit
+from aios.config.budgets_config import BudgetsConfig
 from aios.conversations.inbound_message import InboundMessage
 from aios.engine.turn_request import TurnRequest
 from aios.entities.conversations.channel_binding import ChannelBinding
@@ -9,6 +12,8 @@ from aios.entities.conversations.message_role import MessageRole
 from aios.entities.users.channel_account import ChannelAccount
 from aios.entities.users.language import Language
 from aios.progress.progress_event import ProgressEvent
+from aios.users.user_language import UserLanguage
+from tests.budgets.budget_bench import BudgetBench
 from tests.fakes.fake_engine import FakeEngine
 from tests.fakes.world import World
 
@@ -204,3 +209,16 @@ async def test_a_new_conversation_may_be_given_its_agent_by_the_message() -> Non
     await world.gateway.handle(_message("alice").model_copy(update={"agent": "triage"}))
     await world.gateway.handle(_message("alice", "again").model_copy(update={"agent": "other"}))
     assert [r.conversation.agent for r in world.engine.requests] == ["triage", "triage"]
+
+
+async def test_a_refused_turn_says_why_in_the_channel_as_it_was_written() -> None:
+    world = await World().setup()
+    bench = await BudgetBench(BudgetsConfig(users={"alice": BudgetLimit(month=0)})).setup()
+    world.gateway._engine = BudgetingAgentEngine(  # noqa: SLF001
+        world.engine, bench.gate, bench.messages, UserLanguage(lambda: Language.EN)
+    )
+    await world.gateway.handle(_message("alice"))
+    [text] = world.channel.texts()
+    assert text.startswith("Not started: the budget user alice, month is used up")
+    assert "Something went wrong" not in text
+    assert world.engine.requests == []  # type: ignore[attr-defined]

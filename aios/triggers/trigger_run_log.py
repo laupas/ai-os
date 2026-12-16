@@ -44,7 +44,7 @@ class TriggerRunLog:
         }
         if metrics is not None:
             changes["tokens"] = metrics.tokens
-            changes["cost_usd"] = metrics.cost_usd
+            changes["cost_usd"] = metrics.total_usd
         finished = run.model_copy(update=changes)
         await self._runs.put(finished)
         return finished

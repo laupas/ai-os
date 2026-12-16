@@ -4,6 +4,7 @@ import pytest
 
 from aios.channels.channel_directory import ChannelDirectory
 from aios.channels.web.web_channel import WebChannel
+from aios.config.budgets_config import BudgetsConfig
 from aios.conversations.artifact_publisher import ArtifactPublisher
 from aios.conversations.artifact_store import ArtifactStore
 from aios.conversations.conversation_files import ConversationFiles
@@ -11,11 +12,18 @@ from aios.conversations.image_normalizer import ImageNormalizer
 from aios.conversations.image_store import ImageStore
 from aios.entities.artifacts.artifact_format import ArtifactFormat
 from aios.entities.conversations.channel_binding import ChannelBinding
+from aios.imaging.image_price_list import ImagePriceList
+from aios.imaging.image_provider import ImageProvider
+from aios.imaging.image_quality import ImageQuality
+from aios.imaging.image_request import ImageRequest
 from aios.imaging.image_settings import ImageSettings
+from aios.imaging.image_shape import ImageShape
 from aios.tools.ai_image_mark import SOURCE_TYPE, AiImageMark
 from aios.tools.create_image_tool import CreateImageTool
+from aios.tools.service_spend_check import ServiceSpendCheck
 from aios.tools.tool_context import ToolContext
 from aios.tools.tool_error import ToolError
+from aios.usage.service_charges import ServiceCharges
 from tests.fakes.fake_image_generator import FakeImageGenerator, tiny_png
 from tests.fakes.world import World
 
@@ -143,3 +151,63 @@ async def test_a_picture_reaches_a_connector_as_a_png_data_url() -> None:
     prefix = "data:image/png;base64,"
     assert filled["image_url"].startswith(prefix)
     assert base64.b64decode(filled["image_url"][len(prefix) :]).startswith(b"\x89PNG")
+
+
+class _OpenAiSettings(ImageSettings):
+    def provider(self) -> ImageProvider:
+        return ImageProvider.OPENAI
+
+
+class _Refusing(ServiceSpendCheck):
+    def __init__(self, answer: str | None) -> None:
+        self.answer = answer
+        self.asked: list[float] = []
+
+    async def refusal(self, user, usd):  # type: ignore[no-untyped-def]
+        self.asked.append(usd)
+        return self.answer
+
+
+async def _priced(spend: ServiceSpendCheck | None = None) -> tuple[Setup, ServiceCharges]:
+    s = await Setup().start(FakeImageGenerator())
+    charges = ServiceCharges()
+    s.tool._settings = _OpenAiSettings(None)  # noqa: SLF001
+    s.tool._charges = charges  # noqa: SLF001
+    s.tool._spend = spend  # noqa: SLF001
+    return s, charges
+
+
+async def test_a_drawn_picture_is_charged_to_the_turn_at_its_price() -> None:
+    s, charges = await _priced()
+    await s.tool.run({"prompt": "a fox", "quality": "medium"}, s.context)
+    await s.tool.run({"prompt": "a wide fox", "shape": "landscape", "quality": "low"}, s.context)
+    assert charges.take(s.cid) == {"images": round(0.042 + 0.011 * 1.5, 6)}
+    assert charges.take(s.cid) == {}
+
+
+async def test_a_picture_the_budget_does_not_cover_is_not_drawn() -> None:
+    check = _Refusing("The budget user alice, day does not cover this.")
+    s, charges = await _priced(check)
+    with pytest.raises(ToolError, match="does not cover"):
+        await s.tool.run({"prompt": "a fox", "quality": "high"}, s.context)
+    assert check.asked == [0.167]
+    assert s.generator.requests == []
+    assert charges.take(s.cid) == {}
+
+
+async def test_the_local_model_is_free_and_asks_no_budget() -> None:
+    check = _Refusing("no")
+    s = await Setup().start(FakeImageGenerator())
+    s.tool._spend = check  # noqa: SLF001
+    await s.tool.run({"prompt": "a fox"}, s.context)
+    assert check.asked == []
+
+
+def test_prices_follow_aios_yaml_where_it_sets_them() -> None:
+    config = BudgetsConfig(image_prices={"gemini": {"high": 0.2}})
+    prices = ImagePriceList(lambda: config)
+    high = ImageRequest(prompt="x", quality=ImageQuality.HIGH, shape=ImageShape.PORTRAIT)
+    low = ImageRequest(prompt="x", quality=ImageQuality.LOW)
+    assert prices.price(ImageProvider.GEMINI, high) == 0.2  # no surcharge for the shape
+    assert prices.price(ImageProvider.GEMINI, low) == 0.039
+    assert prices.price(ImageProvider.AZURE, high) == round(0.167 * 1.5, 6)

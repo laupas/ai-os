@@ -9,6 +9,8 @@ from aios.config_repo.git_repository import GitRepository
 from aios.config_repo.yaml_layout import YamlLayout
 from aios.entities.agents.agent import Agent
 from aios.entities.approvals.approval import Approval
+from aios.entities.budgets.budget_extension import BudgetExtension
+from aios.entities.budgets.budget_notice import BudgetNotice
 from aios.entities.connectors.connector import Connector
 from aios.entities.connectors.connector_token import ConnectorToken
 from aios.entities.conversations.conversation import Conversation
@@ -76,6 +78,8 @@ class StorageContainer(containers.DeclarativeContainer):
             **{
                 # Field names only: who changed whose password, never the hash.
                 "web-passwords": providers.Object(AuditPolicy()),
+                # Who granted how much more of which budget, and why: no secret.
+                "budget-extensions": providers.Object(AuditPolicy(show_values=True)),
                 "git-remotes": providers.Object(
                     AuditPolicy(ignored_fields=frozenset({"updated_at", "updated_by"}))
                 ),
@@ -302,6 +306,21 @@ class StorageContainer(containers.DeclarativeContainer):
         agent_access=AgentAccess.NONE,
     )
 
+    # One-off extensions of a budget, granted in the console; audited.
+    budget_extensions_definition = providers.Singleton(
+        CollectionDefinition,
+        name="budget-extensions",
+        entity=BudgetExtension,
+        agent_access=AgentAccess.NONE,
+    )
+    # Which budget warnings were told this period, so each is told once.
+    budget_notices_definition = providers.Singleton(
+        CollectionDefinition,
+        name="budget-notices",
+        entity=BudgetNotice,
+        agent_access=AgentAccess.NONE,
+    )
+
     # Example data for the editor: real answers, so in the data dir.
     workflow_samples_definition = providers.Singleton(
         CollectionDefinition,
@@ -369,6 +388,12 @@ class StorageContainer(containers.DeclarativeContainer):
     trigger_runs = providers.Singleton(
         Collection, definition=trigger_runs_definition, store=document_store
     )
+    budget_extensions = providers.Singleton(
+        Collection, definition=budget_extensions_definition, store=settings_store
+    )
+    budget_notices = providers.Singleton(
+        Collection, definition=budget_notices_definition, store=document_store
+    )
     workflow_samples = providers.Singleton(
         Collection, definition=workflow_samples_definition, store=document_store
     )
@@ -420,6 +445,8 @@ class StorageContainer(containers.DeclarativeContainer):
             workflows,
             workflow_runs,
             trigger_runs,
+            budget_extensions,
+            budget_notices,
             workflow_samples,
             connector_tokens,
             variables,

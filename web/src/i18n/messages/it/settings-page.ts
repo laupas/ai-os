@@ -34,6 +34,7 @@ export default {
   files: "File",
   backup: "Backup",
   cleanup: "Pulizia dei dati",
+  budgets: "Budget",
   updates: "Aggiornamenti",
   repository: "Repository",
   shell: "Shell",

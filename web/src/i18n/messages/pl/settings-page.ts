@@ -34,6 +34,7 @@ export default {
   files: "Pliki",
   backup: "Kopia zapasowa",
   cleanup: "Czyszczenie danych",
+  budgets: "Budżety",
   updates: "Aktualizacje",
   repository: "Repozytorium",
   shell: "Powłoka",

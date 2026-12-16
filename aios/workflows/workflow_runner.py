@@ -14,6 +14,8 @@ from aios.entities.workflows.workflow_run import WorkflowRun
 from aios.storage.collection import Collection
 from aios.workflows.run_factory import RunFactory
 from aios.workflows.workflow_executor import WorkflowExecutor
+from aios.workflows.workflow_gate import WorkflowGate
+from aios.workflows.workflow_skipped_error import WorkflowSkippedError
 from aios.workflows.workflow_start_error import WorkflowStartError
 from aios.workflows.workflow_starter import WorkflowStarter
 
@@ -22,6 +24,9 @@ log = logging.getLogger(__name__)
 
 class WorkflowRunner(WorkflowStarter, BackgroundService):
     """Starts runs, each in a task of its own, stops and restarts them.
+
+    A run a `WorkflowGate` holds back (a budget used up) is kept as skipped, and
+    the start fails with the reason.
 
     At start it resumes the runs a restart interrupted (those another run called
     are resumed by that run). Old runs are deleted by the cleanup
@@ -35,7 +40,9 @@ class WorkflowRunner(WorkflowStarter, BackgroundService):
         executor: WorkflowExecutor,
         clock: Clock,
         config: Callable[[], WorkflowsConfig],
+        gate: WorkflowGate | None = None,
     ) -> None:
+        self._gate = gate
         self._runs = runs
         self._factory = factory
         self._executor = executor
@@ -63,6 +70,15 @@ class WorkflowRunner(WorkflowStarter, BackgroundService):
         if len(self._tasks) >= limit:
             raise WorkflowStartError(f"{limit} workflow runs are running already; try later")
         run = self._factory.make(workflow, user, inputs, started_by, trigger_id)
+        reason = await self._gate.refusal(user, trigger_id) if self._gate else None
+        if reason is not None:
+            now = self._clock.now()
+            skipped = run.model_copy(
+                update={"status": RunStatus.SKIPPED, "error": reason, "finished_at": now}
+            )
+            await self._runs.put(skipped)
+            log.warning("workflow %s for %s skipped: %s", workflow, user.name, reason)
+            raise WorkflowSkippedError(reason, skipped)
         await self._runs.put(run)
         log.info("workflow %s started for %s (%s)", workflow, user.name, started_by)
         self._launch(run.id)

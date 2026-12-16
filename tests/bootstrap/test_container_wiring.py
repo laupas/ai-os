@@ -1,8 +1,10 @@
+from aios.admission.admitting_agent_engine import AdmittingAgentEngine
 from aios.agents.agent_grant_rule import AgentGrantRule
 from aios.approvals.kept_rule import KeptRule
 from aios.approvals.tool_approval_rule import ToolApprovalRule
 from aios.bootstrap.application import Application
 from aios.bootstrap.application_container import ApplicationContainer
+from aios.budgets.budgeting_agent_engine import BudgetingAgentEngine
 from aios.connectors.code_connector_approval_rule import CodeConnectorApprovalRule
 from aios.tools.aios_tool_server import AiosToolServer
 from aios.tools.config_change_approval_rule import ConfigChangeApprovalRule
@@ -62,3 +64,22 @@ def test_the_permissions_migration_knows_a_new_installation(tmp_path, monkeypatc
     assert migration._new_installation() is False
     container.config_repo.initializer().created = True
     assert migration._new_installation() is True
+
+
+def test_budgets_come_before_admission_and_see_every_metered_turn(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("AIOS_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("AIOS_SECRETS_KEY", "a test key, long enough for one")
+    container = ApplicationContainer()
+    budgeted = container.gateway.gateway()._engine  # type: ignore[attr-defined]
+    assert isinstance(budgeted, BudgetingAgentEngine)
+    assert isinstance(budgeted._inner, AdmittingAgentEngine)  # type: ignore[attr-defined]
+    # Work handed to a runner skips the gateway, not the budgets.
+    delegated = container.runner_delegation()._engine  # type: ignore[attr-defined]
+    assert isinstance(delegated, BudgetingAgentEngine)
+    assert delegated._inner is container.usage.metered_engine()  # type: ignore[attr-defined]
+    # What is metered goes to the log and then to the budgets.
+    metered = container.usage.metered_engine()
+    assert metered._usage is container.budgets.sink()  # type: ignore[attr-defined]
+    assert container.triggers.runner()._gate is container.budgets.trigger_gate()  # type: ignore[attr-defined]
+    assert container.workflows.runner()._gate is container.budgets.workflow_gate()  # type: ignore[attr-defined]
+    assert container.tools.create_image()._spend is container.budgets.spend_check()  # type: ignore[attr-defined]

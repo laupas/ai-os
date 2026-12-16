@@ -20,6 +20,8 @@ export default {
   triggers: "Trigger",
   memories: "Memorie",
   byTriggersAmount: "{amount} dai trigger",
+  servicesAmount: "{amount} per le immagini",
+  estimatedShort: "stimato",
   written: "{amount} scritti",
   failed: {
     one: "{count} fallito",

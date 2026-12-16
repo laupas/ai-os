@@ -163,6 +163,15 @@ store:
 #   done: white_check_mark
 #   voice: studio_microphone
 
+# Optional: spending limits in USD, per day and/or month (Settings → Budgets).
+# At warn_at the user and the owners are told; at 100% new turns are refused.
+# budgets:
+#   warn_at: 0.8
+#   users: {pascal: {month: 50}}
+#   groups: {family: {month: 100, per_member: false}}
+#   agents: {research: {day: 2}}
+#   triggers: {morning-brief: {month: 3}}
+
 # Optional: MCP servers, copied into the console's Connectors on the first start.
 # ${VAR} is filled in from the environment (or a Variable) when a server starts.
 # mcp_servers:

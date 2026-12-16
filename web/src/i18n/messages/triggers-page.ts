@@ -71,6 +71,7 @@ export const triggersPageMessages = defineMessages("triggers-page", {
   runQuiet: "quiet",
   runReported: "reported",
   runFailed: "failed",
+  runSkipped: "skipped",
   runRunning: "running",
   runUnfinished: "unfinished",
   byScheduleShort: "on schedule",

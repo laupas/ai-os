@@ -29,6 +29,7 @@ import { AgentsSettingsPanel, GeneralPanel, ImagesPanel, PermissionsPanel, Voice
 import { GroupsPanel, UsersPanel } from "./settings-people";
 import { TeamsPanel } from "./settings-teams";
 import { AiosUpdatesCard } from "@/components/aios-updates-card";
+import { BudgetsCard } from "@/components/budgets-card";
 import { CleanupCard } from "@/components/cleanup-card";
 
 // The sections, by group. The ids are the addresses (#/settings/git), so old links keep working.
@@ -50,7 +51,7 @@ const group = (key: SettingsPageKey, items: { id: string; label: string }[]) => 
 export const SECTIONS = [
   group("groupAi", [item("claude"), item("agents"), item("permissions"), item("runners")]),
   group("groupAccess", [item("login"), item("users"), item("groups"), item("teams"), item("security")]),
-  group("groupSystem", [item("general"), item("channels"), item("voice"), item("images"), item("files"), item("backup"), item("cleanup"), item("updates"), item("shell")]),
+  group("groupSystem", [item("general"), item("channels"), item("voice"), item("images"), item("budgets"), item("files"), item("backup"), item("cleanup"), item("updates"), item("shell")]),
   group("groupConfiguration", [item("repository"), item("git"), { id: "config", label: "aios.yaml" }]),
 ];
 const ALL = SECTIONS.flatMap((g) => g.items);
@@ -98,6 +99,7 @@ export function SettingsPage({ tab }: { tab?: string }) {
     security: <SecurityPanel />,
     backup: <BackupPanel />,
     cleanup: <CleanupCard />,
+    budgets: <BudgetsCard data={data} />,
     updates: <AiosUpdatesCard />,
     shell: <ShellPanel />,
   }[shown.id];

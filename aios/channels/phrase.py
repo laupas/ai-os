@@ -11,3 +11,6 @@ class Phrase(StrEnum):
     NO_VOICE = "no_voice"
     NO_VOICE_RIGHT = "no_voice_right"
     AI_FOOTER = "ai_footer"
+    OVER_BUDGET = "over_budget"
+    BUDGET_WARNING = "budget_warning"
+    BUDGET_ESTIMATED = "budget_estimated"

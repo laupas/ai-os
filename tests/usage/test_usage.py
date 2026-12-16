@@ -19,6 +19,7 @@ from aios.storage.collection import Collection
 from aios.storage.collection_definition import CollectionDefinition
 from aios.storage.in_memory_append_log import InMemoryAppendLog
 from aios.usage.metered_agent_engine import MeteredAgentEngine
+from aios.usage.service_charges import ServiceCharges
 from aios.usage.usage_log import UsageLog
 from aios.usage.usage_statistics import UsageStatistics
 from tests.fakes.fake_engine import FakeEngine
@@ -228,3 +229,68 @@ async def test_a_turn_just_after_local_midnight_counts_in_its_local_month() -> N
     december = await statistics.report(date(2026, 12, 1), date(2026, 12, 31))
     november = await statistics.report(date(2026, 11, 1), date(2026, 11, 30))
     assert (december.totals.turns, november.totals.turns) == (1, 0)
+
+
+async def test_service_charges_and_the_estimate_are_in_the_record_and_the_result() -> None:
+    world = await World().setup()
+    usage = UsageLog(InMemoryAppendLog())
+    charges = ServiceCharges()
+    engine = MeteredAgentEngine(
+        MetricsEngine(TurnMetrics(cost_usd=0.1)), usage, world.clock, charges, lambda: True
+    )
+    binding = ChannelBinding(channel="fake", address="alice", thread="t")
+    conversation = await world.resolver.resolve(binding, world.alice)
+    charges.add(conversation.id, "images", 0.042)
+    charges.add(conversation.id, "images", 0.042)
+    charges.add("another", "images", 1.0)
+
+    result = await _turn(world, engine)
+
+    assert result.metrics is not None and result.metrics.services == {"images": 0.084}
+    [turn] = await usage.read(date(2026, 10, 1), date(2026, 10, 31))
+    assert turn.estimated and turn.group_ids == list(world.alice.group_ids)
+    assert round(turn.total_usd, 6) == 0.184
+    assert charges.take("another") == {"images": 1.0}
+
+
+def test_a_record_from_before_budgets_still_reads() -> None:
+    old = {
+        "at": "2026-10-07T12:00:00Z",
+        "user_id": "alice",
+        "conversation_id": "c",
+        "channel": "web",
+        "agent": "orchestrator",
+        "metrics": {"cost_usd": 0.5},
+    }
+    turn = TurnUsage.model_validate(old)
+    assert (turn.estimated, turn.group_ids, turn.total_usd) == (False, [], 0.5)
+
+
+async def test_the_report_counts_services_in_the_cost_and_says_when_it_is_estimated() -> None:
+    world = await World().setup()
+    usage = UsageLog(InMemoryAppendLog())
+    at = datetime(2026, 10, 7, 12, 0, tzinfo=UTC)
+    await usage.record(
+        TurnUsage(
+            at=at,
+            user_id="alice",
+            conversation_id="c",
+            channel="web",
+            agent="orchestrator",
+            metrics=TurnMetrics(cost_usd=0.5, services={"images": 0.25}),
+            estimated=True,
+        )
+    )
+    triggers: Collection[Trigger] = Collection(
+        CollectionDefinition(name="triggers", entity=Trigger), world.store
+    )
+    memories: Collection[Memory] = Collection(
+        CollectionDefinition(name="memories", entity=Memory), world.store
+    )
+    statistics = UsageStatistics(
+        usage, world.users, world.conversations, triggers, memories, lambda: "UTC"
+    )
+    report = await statistics.report(date(2026, 10, 1), date(2026, 10, 31))
+    assert report.totals.cost_usd == 0.75
+    assert report.services == {"images": 0.25}
+    assert report.estimated

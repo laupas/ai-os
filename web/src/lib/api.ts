@@ -202,7 +202,7 @@ export interface TriggerRun {
   started_at: string;
   finished_at: string | null;
   /** None while it runs, or when ai-os stopped before it ended. */
-  outcome: "quiet" | "reported" | "failed" | null;
+  outcome: "quiet" | "reported" | "failed" | "skipped" | null;
   conversation_id: string | null;
   workflow_run_id: string | null;
   /** What the agent said it checked, for a quiet run. */
@@ -1028,6 +1028,81 @@ export interface UsageReport {
   connectors: Record<string, number>;
   models: Record<string, number>;
   channels: Record<string, number>;
+  /** What paid services cost, estimated by ai-os (`images`); included in the costs. */
+  services?: Record<string, number>;
+  /** Some costs are Claude's estimates at API prices: ai-os signs in with a subscription. */
+  estimated?: boolean;
+}
+
+export type BudgetScope = "user" | "group" | "agent" | "trigger";
+export type BudgetPeriod = "day" | "month";
+
+/** One budget for one period as it stands (`BudgetStatus` in Python). */
+export interface BudgetStatus {
+  scope: BudgetScope;
+  target: string;
+  /** For a group's budget per member: whose share this is. */
+  user_id: string | null;
+  /** The user's or group's name; an agent's or trigger's is its id. */
+  target_name: string;
+  /** The member's name, empty unless the budget is per member. */
+  user_name: string;
+  period: BudgetPeriod;
+  period_start: string;
+  limit_usd: number;
+  extension_usd: number;
+  allowance_usd: number;
+  spent_usd: number;
+  /** Held by turns that are running now. */
+  reserved_usd: number;
+  fraction: number;
+  label: string;
+}
+
+/** More of one budget for one period, granted in the console (audited). */
+export interface BudgetExtension {
+  id: string;
+  scope: BudgetScope;
+  target: string;
+  user_id: string | null;
+  target_name: string;
+  user_name: string;
+  period: BudgetPeriod;
+  period_start: string;
+  amount_usd: number;
+  reason: string;
+  granted_by: string;
+  granted_by_name: string;
+  at: string;
+}
+
+/** GET /api/budgets. */
+export interface BudgetsData {
+  /** Costs are estimates at API prices: ai-os signs in to Claude with a subscription. */
+  estimated: boolean;
+  warn_at: number;
+  /** True for an administrator: every budget, and the extensions. */
+  everyone: boolean;
+  budgets: BudgetStatus[];
+  extensions?: BudgetExtension[];
+}
+
+/** One limit in `budgets` in aios.yaml. */
+export interface BudgetLimit {
+  day?: number | null;
+  month?: number | null;
+  per_member?: boolean;
+}
+
+/** `budgets` in aios.yaml. */
+export interface BudgetsSettings {
+  warn_at?: number;
+  reserve_usd?: number;
+  users?: Record<string, BudgetLimit>;
+  groups?: Record<string, BudgetLimit>;
+  agents?: Record<string, BudgetLimit>;
+  triggers?: Record<string, BudgetLimit>;
+  image_prices?: Record<string, Record<string, number>>;
 }
 
 /** A workflow step: exactly one of `agent`, `webhook`, `send_message`, `approve`,
@@ -1076,7 +1151,7 @@ export interface WorkflowDoc {
   layout?: Record<string, number[]>;
 }
 
-export type RunStatus = "running" | "waiting" | "done" | "failed" | "cancelled";
+export type RunStatus = "running" | "waiting" | "done" | "failed" | "cancelled" | "skipped";
 export type StepStatus = "running" | "waiting" | "done" | "failed";
 
 export interface WorkflowRunSummary {

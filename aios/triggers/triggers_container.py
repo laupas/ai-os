@@ -18,6 +18,7 @@ class TriggersContainer(containers.DeclarativeContainer):
     delivery = providers.Dependency()
     verdicts = providers.Dependency()  # `QuietVerdicts`, shared with `nothing_to_report`
     owners = providers.Dependency(default=None)  # `OwnerNotice`
+    gate = providers.Dependency(default=None)  # a `TriggerGate`: budgets
     ids = providers.Dependency()
     users = providers.Dependency()
     channels = providers.Dependency()
@@ -50,6 +51,7 @@ class TriggersContainer(containers.DeclarativeContainer):
         icons=icons,
         runs=run_log,
         quiet=quiet,
+        gate=gate,
     )
     loop = providers.Singleton(
         TriggerLoop,

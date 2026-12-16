@@ -2,13 +2,14 @@ from datetime import date, timedelta
 
 from aios.entities.usage.turn_usage import TurnUsage
 from aios.storage.append_log import AppendLog
+from aios.usage.usage_sink import UsageSink
 
 FOLDER = "usage"
 # How far back a deletion looks for months to remove.
 MAX_MONTHS_BACK = 240
 
 
-class UsageLog:
+class UsageLog(UsageSink):
     """Every turn's usage, one log per month (`<data>/usage/2026-12.jsonl`), so a
     report reads only the months it covers and old months can be deleted whole."""
 
