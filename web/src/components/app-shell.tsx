@@ -68,8 +68,8 @@ export const NAV: NavEntry[] = [
   { id: "approvals", label: "navApprovals", icon: ShieldCheck, group: "Work", shows: (me) => !!me?.approves },
   // Everyone keeps their own memories; shared and other people's need more.
   { id: "memories", label: "navMemories", icon: Brain, group: "Work", needs: "chat" },
-  // Everyone sees the spaces available to them; administrators make them.
-  { id: "files", label: "navFiles", icon: FolderOpen, group: "Work", needs: "chat" },
+  // Everyone sees the storages available to them; administrators make them.
+  { id: "storage", label: "navStorage", icon: FolderOpen, group: "Work", needs: "chat" },
   // Everyone runs the workflows available to them; manage_workflows writes them.
   { id: "workflows", label: "navWorkflows", icon: Workflow, group: "Build", needs: "chat" },
   { id: "agents", label: "navAgents", icon: Bot, group: "Build", needs: "manage_agents" },

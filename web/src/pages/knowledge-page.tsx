@@ -136,7 +136,7 @@ function CollectionRow({
   const c = useT(commonMessages);
   const s = k.status;
   const state = k.indexing ? "indexing" : s.state;
-  const spaces = k.sources.flatMap((source) => (source.type === "space" ? [source] : []));
+  const storages = k.sources.flatMap((source) => (source.type === "storage" ? [source] : []));
   return (
     <div className={cn("flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-start", !k.enabled && "opacity-70")}>
       <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
@@ -181,10 +181,10 @@ function CollectionRow({
         ) : null}
       </div>
       <div className="flex flex-wrap gap-2">
-        {spaces.map((source) => (
-          <Button key={`${source.space}/${source.folder}`} size="sm" variant="outline" asChild>
-            <a href={`${href("files", source.space)}${source.folder ? `?path=${encodeURIComponent(source.folder)}` : ""}`}>
-              <FolderOpen /> {[source.space, source.folder].filter(Boolean).join("/")}
+        {storages.map((source) => (
+          <Button key={`${source.storage}/${source.folder}`} size="sm" variant="outline" asChild>
+            <a href={`${href("storage", source.storage)}${source.folder ? `?path=${encodeURIComponent(source.folder)}` : ""}`}>
+              <FolderOpen /> {[source.storage, source.folder].filter(Boolean).join("/")}
             </a>
           </Button>
         ))}
@@ -206,7 +206,7 @@ function CollectionRow({
 }
 
 type FolderDraft = { path: string; include: string; link_base: string };
-type SpaceDraft = { space: string; folder: string; include: string; link_base: string };
+type StorageDraft = { storage: string; folder: string; include: string; link_base: string };
 
 function CollectionForm({ data, row, onDone }: { data: KnowledgeData; row: KnowledgeRow | null; onDone: () => void }) {
   const t = useT(knowledgePageMessages);
@@ -217,16 +217,16 @@ function CollectionForm({ data, row, onDone }: { data: KnowledgeData; row: Knowl
   const [enabled, setEnabled] = useState(row?.enabled ?? true);
   const [available, setAvailable] = useState<string[] | null>(row?.available_to ?? null);
   const [agents, setAgents] = useState<Set<string>>(new Set(row?.agents ?? []));
-  const [spaces, setSpaces] = useState<SpaceDraft[]>(
+  const [storages, setStorages] = useState<StorageDraft[]>(
     row
       ? row.sources
-          .filter((s): s is Extract<KnowledgeSource, { type: "space" }> => s.type === "space")
-          .map((s) => ({ space: s.space, folder: s.folder, include: s.include.join("\n"), link_base: s.link_base ?? "" }))
-      : data.spaces.length
-        ? [{ space: data.spaces[0].id, folder: "", include: "", link_base: "" }]
+          .filter((s): s is Extract<KnowledgeSource, { type: "storage" }> => s.type === "storage")
+          .map((s) => ({ storage: s.storage, folder: s.folder, include: s.include.join("\n"), link_base: s.link_base ?? "" }))
+      : data.storages.length
+        ? [{ storage: data.storages[0].id, folder: "", include: "", link_base: "" }]
         : [],
   );
-  const setSpace = (i: number, change: Partial<SpaceDraft>) => setSpaces((all) => all.map((d, j) => (j === i ? { ...d, ...change } : d)));
+  const setStorage = (i: number, change: Partial<StorageDraft>) => setStorages((all) => all.map((d, j) => (j === i ? { ...d, ...change } : d)));
   const patterns = (text: string) => text.split("\n").map((p) => p.trim()).filter(Boolean);
   const [folders, setFolders] = useState<FolderDraft[]>(
     (row?.sources ?? [])
@@ -238,11 +238,11 @@ function CollectionForm({ data, row, onDone }: { data: KnowledgeData; row: Knowl
 
   const save = async () => {
     const sources: KnowledgeSource[] = [
-      ...spaces
-        .filter((d) => d.space)
+      ...storages
+        .filter((d) => d.storage)
         .map((d) => ({
-          type: "space" as const,
-          space: d.space,
+          type: "storage" as const,
+          storage: d.storage,
           folder: d.folder.trim(),
           include: patterns(d.include).length ? patterns(d.include) : ["**/*"],
           link_base: d.link_base.trim() || null,
@@ -340,52 +340,52 @@ function CollectionForm({ data, row, onDone }: { data: KnowledgeData; row: Knowl
       </div>
       <fieldset className="space-y-4 rounded-lg border p-4">
         <legend className="px-1 text-sm font-medium">{t("sources")}</legend>
-        {data.spaces.length ? null : (
+        {data.storages.length ? null : (
           <Hint className="block">
-            {t("noSpaces")}{" "}
-            <a className="underline" href={href("files")}>
+            {t("noStorages")}{" "}
+            <a className="underline" href={href("storage")}>
               {t("openFiles")}
             </a>
           </Hint>
         )}
-        {spaces.map((d, i) => (
-          <div key={`space-${i}`} className="space-y-3 rounded-md border p-3">
+        {storages.map((d, i) => (
+          <div key={`storage-${i}`} className="space-y-3 rounded-md border p-3">
             <div className="flex items-end gap-2">
               <Label className="flex-1">
-                {t("space")}
-                <NativeSelect value={d.space} onChange={(e) => setSpace(i, { space: e.target.value })}>
-                  {data.spaces.map((sp) => (
+                {t("storage")}
+                <NativeSelect value={d.storage} onChange={(e) => setStorage(i, { storage: e.target.value })}>
+                  {data.storages.map((sp) => (
                     <option key={sp.id} value={sp.id}>
                       {sp.title} ({sp.id})
                     </option>
                   ))}
                 </NativeSelect>
               </Label>
-              <Button type="button" size="icon" variant="ghost" aria-label={t("removeSource")} onClick={() => setSpaces((all) => all.filter((_, j) => j !== i))}>
+              <Button type="button" size="icon" variant="ghost" aria-label={t("removeSource")} onClick={() => setStorages((all) => all.filter((_, j) => j !== i))}>
                 <X />
               </Button>
             </div>
-            <Hint className="block">{t("spaceHint")}</Hint>
+            <Hint className="block">{t("storageHint")}</Hint>
             <Label>
-              {t("spaceFolder")}
-              <Input className="font-mono text-xs" value={d.folder} onChange={(e) => setSpace(i, { folder: e.target.value })} placeholder="Released" />
-              <Hint>{t("spaceFolderHint")}</Hint>
+              {t("storageFolder")}
+              <Input className="font-mono text-xs" value={d.folder} onChange={(e) => setStorage(i, { folder: e.target.value })} placeholder="Released" />
+              <Hint>{t("storageFolderHint")}</Hint>
             </Label>
             <Label>
               {t("include")}
-              <Textarea rows={2} className="font-mono text-xs md:text-xs" value={d.include} onChange={(e) => setSpace(i, { include: e.target.value })} placeholder={"**/*.pdf\n**/*.docx"} />
+              <Textarea rows={2} className="font-mono text-xs md:text-xs" value={d.include} onChange={(e) => setStorage(i, { include: e.target.value })} placeholder={"**/*.pdf\n**/*.docx"} />
               <Hint>{t("includeHint")}</Hint>
             </Label>
             <Label>
               {t("linkBase")}
-              <Input className="font-mono text-xs" value={d.link_base} onChange={(e) => setSpace(i, { link_base: e.target.value })} placeholder="https://contoso.sharepoint.com/sites/QMS/Released/" />
+              <Input className="font-mono text-xs" value={d.link_base} onChange={(e) => setStorage(i, { link_base: e.target.value })} placeholder="https://contoso.sharepoint.com/sites/QMS/Released/" />
               <Hint>{t("linkBaseHint")}</Hint>
             </Label>
           </div>
         ))}
-        {data.spaces.length ? (
-          <Button type="button" size="sm" variant="outline" onClick={() => setSpaces((all) => [...all, { space: data.spaces[0].id, folder: "", include: "", link_base: "" }])}>
-            <Plus /> {t("addSpace")}
+        {data.storages.length ? (
+          <Button type="button" size="sm" variant="outline" onClick={() => setStorages((all) => [...all, { storage: data.storages[0].id, folder: "", include: "", link_base: "" }])}>
+            <Plus /> {t("addStorage")}
           </Button>
         ) : null}
         {folders.map((f, i) => (

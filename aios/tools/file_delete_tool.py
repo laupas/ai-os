@@ -1,20 +1,20 @@
 from typing import Any
 
-from aios.spaces.space_access import SpaceAccess
-from aios.spaces.space_file_error import SpaceFileError
-from aios.spaces.space_files import SpaceFiles
-from aios.tools.space_tool_base import SpaceToolBase
+from aios.storages.storage_access import StorageAccess
+from aios.storages.storage_file_error import StorageFileError
+from aios.storages.storage_files import StorageFiles
+from aios.tools.storage_tool_base import StorageToolBase
 from aios.tools.tool_context import ToolContext
 from aios.tools.tool_error import ToolError
 
 
-class FileDeleteTool(SpaceToolBase):
-    """Deletes a file, or an empty folder, in a space; a file is kept as a version.
-    A person is always asked first (`SpaceAccessApprovalRule`)."""
+class FileDeleteTool(StorageToolBase):
+    """Deletes a file, or an empty folder, in a storage; a file is kept as a version.
+    A person is always asked first (`StorageAccessApprovalRule`)."""
 
     NAME = "file_delete"
 
-    def __init__(self, access: SpaceAccess, files: SpaceFiles) -> None:
+    def __init__(self, access: StorageAccess, files: StorageFiles) -> None:
         super().__init__(access)
         self._files = files
 
@@ -25,7 +25,7 @@ class FileDeleteTool(SpaceToolBase):
     @property
     def description(self) -> str:
         return (
-            "Delete a file or an empty folder in a space. The user is asked first; a "
+            "Delete a file or an empty folder in a storage. The user is asked first; a "
             "deleted file is kept as a version they can restore."
         )
 
@@ -33,17 +33,17 @@ class FileDeleteTool(SpaceToolBase):
         return {
             "type": "object",
             "properties": {
-                "space": self.space_property(names),
-                "path": {"type": "string", "description": "The file or folder in the space"},
+                "storage": self.storage_property(names),
+                "path": {"type": "string", "description": "The file or folder in the storage"},
             },
-            "required": ["space", "path"],
+            "required": ["storage", "path"],
         }
 
     async def run(self, args: dict[str, Any], context: ToolContext) -> str:
-        space = self.space_of(args, context)
+        storage = self.storage_of(args, context)
         path = str(args.get("path", ""))
         try:
-            await self._files.delete(space.id, path)
-        except SpaceFileError as exc:
+            await self._files.delete(storage.id, path)
+        except StorageFileError as exc:
             raise ToolError(str(exc)) from exc
-        return f"Deleted {path} in the space {space.id}."
+        return f"Deleted {path} in the storage {storage.id}."

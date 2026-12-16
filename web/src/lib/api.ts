@@ -171,7 +171,7 @@ export interface Trigger {
   workflow?: string | null;
   /** The workflow's inputs. */
   inputs?: Record<string, unknown>;
-  /** The space whose folder each firing mirrors, instead of a prompt. */
+  /** The storage whose folder each firing mirrors, instead of a prompt. */
   sync?: string | null;
   cron: string[];
   once_at: string | null;
@@ -542,7 +542,7 @@ export interface RunnersData {
 
 /** Where a knowledge collection's documents come from. */
 export type KnowledgeSource =
-  | { type: "space"; space: string; folder: string; include: string[]; link_base: string | null }
+  | { type: "storage"; storage: string; folder: string; include: string[]; link_base: string | null }
   | { type: "path"; path: string; include: string[]; link_base: string | null };
 
 export interface KnowledgeStatus {
@@ -579,18 +579,18 @@ export interface KnowledgeData {
   collections: KnowledgeRow[];
   agents: string[];
   groups: AudienceGroup[];
-  /** The spaces a collection can read, with who may read each. */
-  spaces: { id: string; title: string; available_to: string[] | null }[];
+  /** The storages a collection can read, with who may read each. */
+  storages: { id: string; title: string; available_to: string[] | null }[];
   extensions: string[];
   embedding: { model: string; available: boolean };
 }
 
-/** How far an agent reaches into a space. */
-export type SpaceAccessLevel = "read" | "ask" | "write";
+/** How far an agent reaches into a storage. */
+export type StorageAccessLevel = "read" | "ask" | "write";
 
-/** A space (`spaces/<name>.yaml`): a folder of files people and agents keep. The
+/** A storage (`storages/<name>.yaml`): a folder of files people and agents keep. The
  * settings come only to administrators. */
-export interface SpaceRow {
+export interface StorageRow {
   name: string;
   title: string;
   description: string;
@@ -602,12 +602,12 @@ export interface SpaceRow {
   knowledge: string[];
   available_to?: string[] | null;
   writers?: string[] | null;
-  agents?: Record<string, SpaceAccessLevel | "none">;
+  agents?: Record<string, StorageAccessLevel | "none">;
   /** The folder it mirrors (SharePoint, Google Drive), with how its last sync went. */
-  sync: SpaceSync | null;
+  sync: StorageSync | null;
 }
 
-export interface SpaceSync {
+export interface StorageSync {
   connector: string;
   url: string;
   include: string[];
@@ -625,8 +625,8 @@ export interface SpaceSync {
   triggers: string[];
 }
 
-export interface SpacesData {
-  spaces: SpaceRow[];
+export interface StoragesData {
+  storages: StorageRow[];
   max_file_mb: number;
   administrator: boolean;
   agents?: string[];
@@ -635,7 +635,7 @@ export interface SpacesData {
   sync_connectors?: string[];
 }
 
-export interface SpaceEntry {
+export interface StorageEntry {
   path: string;
   name: string;
   folder: boolean;
@@ -649,7 +649,7 @@ export interface SpaceEntry {
   source_url: string | null;
 }
 
-export interface SpaceVersion {
+export interface StorageVersion {
   id: string;
   size: number;
   saved_at: string;

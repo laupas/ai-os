@@ -112,18 +112,18 @@ from aios.messaging.signal.signal_channel_type import SignalChannelType
 from aios.messaging.webhook.webhook_poster import WebhookPoster
 from aios.messaging.webhook.webhook_template import WebhookTemplate
 from aios.shell.shell_launcher import ShellLauncher
-from aios.spaces.readable_artifacts import ReadableArtifacts
-from aios.spaces.sync.drive_sync_provider import DriveSyncProvider
-from aios.spaces.sync.graph_sync_provider import GraphSyncProvider
-from aios.spaces.sync.space_sync import SpaceSync
-from aios.spaces.sync.sync_providers import SyncProviders
-from aios.spaces.sync.sync_state_file import SyncStateFile
 from aios.storage.agent_access import AgentAccess
 from aios.storage.collection import Collection
 from aios.storage.collection_definition import CollectionDefinition
 from aios.storage.collection_registry import CollectionRegistry
 from aios.storage.configurable_collections import ConfigurableCollections
 from aios.storage.in_memory_append_log import InMemoryAppendLog
+from aios.storages.readable_artifacts import ReadableArtifacts
+from aios.storages.sync.drive_sync_provider import DriveSyncProvider
+from aios.storages.sync.graph_sync_provider import GraphSyncProvider
+from aios.storages.sync.storage_sync import StorageSync
+from aios.storages.sync.sync_providers import SyncProviders
+from aios.storages.sync.sync_state_file import SyncStateFile
 from aios.store.store_installer import StoreInstaller
 from aios.store.store_installs import StoreInstalls
 from aios.store.store_source_reader import StoreSourceReader
@@ -135,7 +135,7 @@ from aios.store.store_updater import StoreUpdater
 from aios.tools.ai_content_mark import AiContentMark
 from aios.tools.ai_image_mark import AiImageMark
 from aios.tools.message_routes import MessageRoutes
-from aios.tools.space_write_content import SpaceWriteContent
+from aios.tools.storage_write_content import StorageWriteContent
 from aios.transcription.azure_openai_transcriber import AzureOpenAiTranscriber
 from aios.transcription.local_models import LocalModels
 from aios.transcription.local_transcriber import LocalTranscriber
@@ -229,7 +229,7 @@ from aios.web.routes.settings_routes import SettingsRoutes
 from aios.web.routes.settings_section_routes import SettingsSectionRoutes
 from aios.web.routes.shell_routes import ShellRoutes
 from aios.web.routes.skill_routes import SkillRoutes
-from aios.web.routes.space_routes import SpaceRoutes
+from aios.web.routes.storage_routes import StorageRoutes
 from aios.web.routes.store_routes import StoreRoutes
 from aios.web.routes.team_routes import TeamRoutes
 from aios.web.routes.trigger_hook_routes import TriggerHookRoutes
@@ -271,7 +271,7 @@ from tests.fakes.mail_world import mail_channel_type
 from tests.fakes.recording_store_update_notifier import RecordingStoreUpdateNotifier
 from tests.fakes.world import World
 from tests.knowledge.knowledge_world import KnowledgeWorld
-from tests.spaces.sync.fake_token_source import FakeTokenSource
+from tests.storages.sync.fake_token_source import FakeTokenSource
 from tests.web.fake_claude_sign_in_check import FakeClaudeSignInCheck
 
 EXAMPLES = Path(__file__).parents[2] / "examples" / "code-connectors"
@@ -723,11 +723,11 @@ class Console:
         identity = self.identities.create(WebConfig(auth=self.auth)) if login else HeaderIdentity()
         self.sync_tokens = FakeTokenSource()
         self.sync_tokens.signed_in = set()  # a sync started here fails at once, offline
-        self.sync_state = SyncStateFile(self.knowledge.spaces.paths)
+        self.sync_state = SyncStateFile(self.knowledge.storages.paths)
         self.sync_providers = SyncProviders([GraphSyncProvider(), DriveSyncProvider()])
-        self.space_sync = SpaceSync(
-            self.knowledge.spaces.spaces,
-            self.knowledge.spaces.files,
+        self.storage_sync = StorageSync(
+            self.knowledge.storages.storages,
+            self.knowledge.storages.files,
             self.sync_providers,
             self.sync_tokens,  # type: ignore[arg-type]
             self.sync_state,
@@ -735,7 +735,7 @@ class Console:
             w.clock,
         )
         self.trigger_runner = TriggerRunner(
-            w.users, ThreadOpener(channels), gateway, runs=self.trigger_runs, sync=self.space_sync
+            w.users, ThreadOpener(channels), gateway, runs=self.trigger_runs, sync=self.storage_sync
         )
         server = WebServer(
             WebAuth(
@@ -826,7 +826,7 @@ class Console:
                     aw.agents,
                     w.groups,
                     self.embeds,
-                    self.knowledge.spaces.spaces,
+                    self.knowledge.storages.storages,
                     self.knowledge.status,
                     self.knowledge.job,
                     self.knowledge.search,
@@ -834,22 +834,22 @@ class Console:
                     self.knowledge.extractors,
                     self.knowledge.embedder,
                 ),
-                SpaceRoutes(
-                    self.knowledge.spaces.spaces,
-                    self.knowledge.spaces.access,
-                    self.knowledge.spaces.files,
+                StorageRoutes(
+                    self.knowledge.storages.storages,
+                    self.knowledge.storages.access,
+                    self.knowledge.storages.files,
                     aw.agents,
                     w.groups,
                     self.knowledge.collections,
                     ReadableArtifacts(self.artifacts, w.conversations),
-                    SpaceWriteContent(AiContentMark(), AiImageMark()),
-                    self.knowledge.spaces.remover,
+                    StorageWriteContent(AiContentMark(), AiImageMark()),
+                    self.knowledge.storages.remover,
                     self.triggers,
                     self.trigger_runner,
                     self.sync_state,
                     self.sync_providers,
                     self.sync_tokens,  # type: ignore[arg-type]
-                    self.space_sync,
+                    self.storage_sync,
                 ),
                 KnowledgeSettingsRoutes(
                     self.variables,
@@ -1027,7 +1027,7 @@ class Console:
                     self.workflows,
                     ThreadOpener(channels),
                     self.trigger_runs,
-                    self.knowledge.spaces.spaces,
+                    self.knowledge.storages.storages,
                     w.authorizer,
                 ),
                 WorkflowRoutes(

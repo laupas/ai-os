@@ -371,50 +371,50 @@ files together. The console and every backup show it.
   backticks, brackets, quotes): file and folder names are attacker-chosen too.
 - A path source is refused like a file root (`FileRootGuard`: never the data dir,
   ai-os's code or a system folder) on save and on every run, and symbolic links in
-  it are not followed. A space source reads only inside the space (`SpaceLocator`).
-- A collection reading spaces is searched only for a user who may read each of them
-  (`KnowledgeAccess._spaces_readable`, on every search), and its `available_to` may
-  not be wider than the space's readers (checked on save): it must never show what a
-  space keeps from someone.
+  it are not followed. A storage source reads only inside the storage (`StorageLocator`).
+- A collection reading storages is searched only for a user who may read each of them
+  (`KnowledgeAccess._storages_readable`, on every search), and its `available_to` may
+  not be wider than the storage's readers (checked on save): it must never show what a
+  storage keeps from someone.
 - The index is derived data: it stays out of backups (`LEFT_OUT_FILES`) and is made
-  again; the spaces' files are backed up. An external embedding service is used only when
+  again; the storages' files are backed up. An external embedding service is used only when
   an administrator chose it: an OpenAI key in place never switches the provider.
 - Re-ranking (`ClaudeReranker`) sends passages to Claude fenced as data and reads
   only passage numbers back (`RerankReply`), keeping every passage; keep it that
   way, so text in a document can reorder passages but never reach the agent as
   Claude's words. Its cost goes to the turn through `ServiceCharges`.
 
-### Spaces (`aios/spaces/`)
+### Storages (`aios/storages/`)
 
-- Who may do what in which space is decided in one place (`SpaceAccess`): people
+- Who may do what in which storage is decided in one place (`StorageAccess`): people
   read with `available_to` and change with `writers` too (none: administrators
-  only); an agent reaches as far as the space's `agents` says, capped by the user it
-  works for (`write` becomes `read` for a user who may not change the space, `none`
+  only); an agent reaches as far as the storage's `agents` says, capped by the user it
+  works for (`write` becomes `read` for a user who may not change the storage, `none`
   for one who may not read it), and nothing in an embedded chat. Keep the three
   checks: what a subagent sees and is told (`AgentDefinitionsBuilder`,
-  `SpacePromptSection`), per call (`SpaceAccessApprovalRule`: reads allow, `write`
+  `StoragePromptSection`), per call (`StorageAccessApprovalRule`: reads allow, `write`
   saves allow, `ask` saves ask, deletes always ask), and the tools' own check of the
-  user and the embed (`SpaceToolBase.space_of`). The file tools are never granted as
+  user and the embed (`StorageToolBase.storage_of`). The file tools are never granted as
   tools (`FILE_TOOLS`).
-- `spaces` is `AgentAccess.NONE` and not configurable: an agent that could write a
-  space could grant itself the files.
-- Every path goes through `SpacePath` (safe segments, no `..`, no leading dot, at
-  most eight folders) and `SpaceLocator` (no symbolic link on the way, resolved
-  inside the space). Files are served with `nosniff`, HTML under the artifact
+- `storages` is `AgentAccess.NONE` and not configurable: an agent that could write a
+  storage could grant itself the files.
+- Every path goes through `StoragePath` (safe segments, no `..`, no leading dot, at
+  most eight folders) and `StorageLocator` (no symbolic link on the way, resolved
+  inside the storage). Files are served with `nosniff`, HTML under the artifact
   sandbox (`HTML_CSP`), anything not a picture or text as an attachment; never SVG
   inline.
 - What a file says reaches an agent only through `DataFence`, with the path cleaned
   of line breaks and backticks in the label.
-- An artifact is copied into a space only from a conversation the user may read
+- An artifact is copied into a storage only from a conversation the user may read
   (`ReadableArtifacts`), whether a person or an agent asks.
 - What an agent saves is marked AI-generated in the file where the kind allows it
-  (`SpaceWriteContent`) and in its metadata (`SpaceFileMeta.ai_generated`), which the
+  (`StorageWriteContent`) and in its metadata (`StorageFileMeta.ai_generated`), which the
   download's `X-AI-Generated` carries.
 
-### Space sync (`aios/spaces/sync/`)
+### Storage sync (`aios/storages/sync/`)
 
-- A sync reads with one user's own connector sign-in into a space others read, so it
-  runs only as an administrator (`SpaceSync`, checked on every run) and only an
+- A sync reads with one user's own connector sign-in into a storage others read, so it
+  runs only as an administrator (`StorageSync`, checked on every run) and only an
   administrator makes or changes a sync trigger (`TriggerRoutes._check_sync`). Keep
   both.
 - Only a connector that signs in with the service itself qualifies
@@ -422,10 +422,10 @@ files together. The console and every backup show it.
 - The token goes only to the provider's own host (`ProviderHttp`, pinned to the base
   it was made with); next-page links elsewhere are refused, and a redirect (Graph's
   signed download address) is followed without the token. Keep it that way.
-- A synced space is read-only for people and agents (`SpaceAccess.can_write`,
-  `agent_access`, `refusal`); only `SpaceSync` writes there, through `SpaceFiles`,
-  with `SpaceAuthor.synced_from`, which keeps no versions. SharePoint permissions are
-  not copied: the space's `available_to` is the boundary.
+- A synced storage is read-only for people and agents (`StorageAccess.can_write`,
+  `agent_access`, `refusal`); only `StorageSync` writes there, through `StorageFiles`,
+  with `StorageAuthor.synced_from`, which keeps no versions. SharePoint permissions are
+  not copied: the storage's `available_to` is the boundary.
 
 ### Received mail (`aios/channels/mail/`)
 

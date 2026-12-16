@@ -21,7 +21,7 @@ from aios.config.owner_config import OwnerConfig
 from aios.config.rate_limit_config import RateLimitConfig
 from aios.config.shell_config import ShellConfig
 from aios.config.skill_proposals_config import SkillProposalsConfig
-from aios.config.spaces_config import SpacesConfig
+from aios.config.storages_config import StoragesConfig
 from aios.config.store_config import StoreConfig
 from aios.config.store_updates_config import StoreUpdatesConfig
 from aios.config.triggers_config import TriggersConfig
@@ -65,8 +65,8 @@ class AppConfig(BaseModel):
     memory_consolidation: MemoryConsolidationConfig = MemoryConsolidationConfig()
     knowledge: KnowledgeConfig = KnowledgeConfig()
     """Knowledge collections: when changed files are indexed, and the largest file."""
-    spaces: SpacesConfig = SpacesConfig()
-    """Spaces, the folders people and agents keep files in: the largest file, and
+    storages: StoragesConfig = StoragesConfig()
+    """Storages, the folders people and agents keep files in: the largest file, and
     how many earlier versions are kept."""
     api_docs: ApiDocsConfig = ApiDocsConfig()
     shell: ShellConfig = ShellConfig()

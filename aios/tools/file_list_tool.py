@@ -1,22 +1,22 @@
 from typing import Any
 
 from aios.knowledge.glob_pattern import GlobPattern
-from aios.spaces.space_access import SpaceAccess
-from aios.spaces.space_file_error import SpaceFileError
-from aios.spaces.space_files import SpaceFiles
-from aios.tools.space_tool_base import SpaceToolBase
+from aios.storages.storage_access import StorageAccess
+from aios.storages.storage_file_error import StorageFileError
+from aios.storages.storage_files import StorageFiles
+from aios.tools.storage_tool_base import StorageToolBase
 from aios.tools.tool_context import ToolContext
 from aios.tools.tool_error import ToolError
 
 MAX_ENTRIES = 500
 
 
-class FileListTool(SpaceToolBase):
-    """Lists the files and folders of a space, or of a folder in it."""
+class FileListTool(StorageToolBase):
+    """Lists the files and folders of a storage, or of a folder in it."""
 
     NAME = "file_list"
 
-    def __init__(self, access: SpaceAccess, files: SpaceFiles) -> None:
+    def __init__(self, access: StorageAccess, files: StorageFiles) -> None:
         super().__init__(access)
         self._files = files
 
@@ -27,7 +27,7 @@ class FileListTool(SpaceToolBase):
     @property
     def description(self) -> str:
         return (
-            "List the files and folders in a space (or a folder in it), with size, "
+            "List the files and folders in a storage (or a folder in it), with size, "
             "date and who saved each."
         )
 
@@ -35,10 +35,10 @@ class FileListTool(SpaceToolBase):
         return {
             "type": "object",
             "properties": {
-                "space": self.space_property(names),
+                "storage": self.storage_property(names),
                 "folder": {
                     "type": "string",
-                    "description": "A folder in the space; empty: the top",
+                    "description": "A folder in the storage; empty: the top",
                 },
                 "pattern": {
                     "type": "string",
@@ -47,23 +47,23 @@ class FileListTool(SpaceToolBase):
                     ),
                 },
             },
-            "required": ["space"],
+            "required": ["storage"],
         }
 
     async def run(self, args: dict[str, Any], context: ToolContext) -> str:
-        space = self.space_of(args, context)
+        storage = self.storage_of(args, context)
         pattern = str(args.get("pattern") or "").strip()
         try:
             entries = await self._files.list(
-                space.id, str(args.get("folder") or ""), recursive=bool(pattern)
+                storage.id, str(args.get("folder") or ""), recursive=bool(pattern)
             )
-        except SpaceFileError as exc:
+        except StorageFileError as exc:
             raise ToolError(str(exc)) from exc
         if pattern:
             glob = GlobPattern(pattern)
             entries = [e for e in entries if not e.folder and glob.matches(e.path)]
         if not entries:
-            return f"Nothing in {space.id} there."
+            return f"Nothing in {storage.id} there."
         lines = []
         for entry in entries[:MAX_ENTRIES]:
             if entry.folder:

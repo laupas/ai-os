@@ -36,8 +36,8 @@ interface TriggersData {
   agents: string[];
   /** Workflows a trigger can start, with their inputs' schema. */
   workflows?: { id: string; inputs: Record<string, any> }[];
-  /** Spaces a trigger can sync (administrators only). */
-  spaces?: { id: string; title: string }[];
+  /** Storages a trigger can sync (administrators only). */
+  storages?: { id: string; title: string }[];
 }
 
 // A datetime-local input holds local time without a zone; the API wants one.
@@ -212,7 +212,7 @@ export function TriggersPage() {
                   ) : null}
                 </div>
                 <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
-                  {s.sync ? t("syncsSpace", { space: s.sync }) : s.workflow ? t("startsWorkflow", { workflow: s.workflow }) : s.prompt}
+                  {s.sync ? t("syncsStorage", { storage: s.sync }) : s.workflow ? t("startsWorkflow", { workflow: s.workflow }) : s.prompt}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {s.cron.length ? (
@@ -286,7 +286,7 @@ export function TriggersPage() {
               users={data.users}
               agents={data.agents}
               workflows={data.workflows ?? []}
-              spaces={data.spaces ?? []}
+              storages={data.storages ?? []}
               onDone={(made) => {
                 setEditing(null);
                 if (made) setRevealed(made);
@@ -306,14 +306,14 @@ function TriggerForm({
   users,
   agents,
   workflows,
-  spaces,
+  storages,
   onDone,
 }: {
   trigger: Trigger | null;
   users: UserRef[];
   agents: string[];
   workflows: { id: string; inputs: Record<string, any> }[];
-  spaces: { id: string; title: string }[];
+  storages: { id: string; title: string }[];
   onDone: (made?: Revealed) => void;
 }) {
   const t = useT(triggersPageMessages);
@@ -326,7 +326,7 @@ function TriggerForm({
     prompt: s?.prompt ?? "",
     does: s?.sync ? "sync" : s?.workflow ? "workflow" : "prompt",
     workflow: s?.workflow ?? workflows[0]?.id ?? "",
-    sync: s?.sync ?? spaces[0]?.id ?? "",
+    sync: s?.sync ?? storages[0]?.id ?? "",
     inputs: (s?.inputs ?? {}) as Record<string, unknown>,
     timing: s?.once_at ? "once" : s && !s.cron.length ? "webhook" : "cron",
     webhook: s?.webhook ?? false,
@@ -400,22 +400,22 @@ function TriggerForm({
             <Hint>{t("nameHint")}</Hint>
           </Label>
         )}
-        {workflows.length || spaces.length || form.does !== "prompt" ? (
+        {workflows.length || storages.length || form.does !== "prompt" ? (
           <Tabs value={form.does} onValueChange={(does) => set({ does })}>
             <TabsList>
               <TabsTrigger value="prompt">{t("tabPrompt")}</TabsTrigger>
               {workflows.length || form.does === "workflow" ? <TabsTrigger value="workflow">{t("tabWorkflow")}</TabsTrigger> : null}
-              {spaces.length || form.does === "sync" ? <TabsTrigger value="sync">{t("tabSync")}</TabsTrigger> : null}
+              {storages.length || form.does === "sync" ? <TabsTrigger value="sync">{t("tabSync")}</TabsTrigger> : null}
             </TabsList>
           </Tabs>
         ) : null}
         {form.does === "sync" ? (
           <Label>
-            {t("syncSpace")}
+            {t("syncStorage")}
             <NativeSelect value={form.sync} onChange={(e) => set({ sync: e.target.value })}>
-              {[...new Set([...spaces.map((x) => x.id), form.sync])].filter(Boolean).map((id) => (
+              {[...new Set([...storages.map((x) => x.id), form.sync])].filter(Boolean).map((id) => (
                 <option key={id} value={id}>
-                  {spaces.find((x) => x.id === id)?.title ?? id} ({id})
+                  {storages.find((x) => x.id === id)?.title ?? id} ({id})
                 </option>
               ))}
             </NativeSelect>

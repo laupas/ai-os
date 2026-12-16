@@ -11,22 +11,22 @@ COLLECTION = {
     "description": "The QMS SOPs.",
     "agents": ["messenger"],
     "available_to": ["everyone"],
-    "sources": [{"type": "space", "space": "sops"}],
+    "sources": [{"type": "storage", "storage": "sops"}],
 }
-SPACE = {"name": "sops", "title": "SOPs", "available_to": ["everyone"], "writers": []}
+STORAGE = {"name": "sops", "title": "SOPs", "available_to": ["everyone"], "writers": []}
 SITE = "https://intranet.example.com"
 
 
-async def space(c: Console, **fields) -> None:
+async def storage(c: Console, **fields) -> None:
     made = await c.client.post(
-        "/api/spaces", json={**SPACE, **fields}, headers=c.headers(ALICE, write=True)
+        "/api/storages", json={**STORAGE, **fields}, headers=c.headers(ALICE, write=True)
     )
     assert made.status == 201, await made.text()
 
 
-async def upload(c: Console, name: str, data: bytes, space: str = "sops"):
+async def upload(c: Console, name: str, data: bytes, storage: str = "sops"):
     return await c.client.put(
-        f"/api/spaces/{space}/file",
+        f"/api/storages/{storage}/file",
         params={"path": name},
         data=data,
         headers={**c.headers(ALICE, write=True), "Content-Type": "application/octet-stream"},
@@ -36,7 +36,7 @@ async def upload(c: Console, name: str, data: bytes, space: str = "sops"):
 async def test_administrators_add_index_search_and_delete_a_collection(tmp_path) -> None:
     async with Console(tmp_path) as c:
         admin = c.headers(ALICE, write=True)
-        await space(c)
+        await storage(c)
         created = await c.client.post("/api/knowledge", json=COLLECTION, headers=admin)
         assert created.status == 201, await created.text()
         stored = c.knowledge.collections.get("sops")
@@ -54,7 +54,7 @@ async def test_administrators_add_index_search_and_delete_a_collection(tmp_path)
         assert row["name"] == "sops"
         assert row["status"]["state"] == "ready" and row["status"]["documents"] == 1
         assert "messenger" in listed["agents"] and ".pdf" in listed["extensions"]
-        assert listed["spaces"][0]["id"] == "sops"
+        assert listed["storages"][0]["id"] == "sops"
 
         found = await c.client.get(
             "/api/knowledge/sops/search", params={"q": "deviation"}, headers=c.headers(ALICE)
@@ -62,16 +62,16 @@ async def test_administrators_add_index_search_and_delete_a_collection(tmp_path)
         hits = (await found.json())["hits"]
         assert hits[0]["name"] == "SOP_QMS_DEV_001.pdf" and hits[0]["page"] == 1
 
-        assert hits[0]["link"] == ("https://aios.example/#/files/sops?path=SOP_QMS_DEV_001.pdf")
-        # A space a collection reads is not deleted under it.
-        assert (await c.client.delete("/api/spaces/sops", headers=admin)).status == 409
+        assert hits[0]["link"] == ("https://aios.example/#/storage/sops?path=SOP_QMS_DEV_001.pdf")
+        # A storage a collection reads is not deleted under it.
+        assert (await c.client.delete("/api/storages/sops", headers=admin)).status == 409
 
         assert (await c.client.post("/api/knowledge/sops/reindex", headers=admin)).status == 200
         await c.knowledge.job.wait("sops")
         assert (await c.client.delete("/api/knowledge/sops", headers=admin)).status == 200
         assert c.knowledge.collections.get("sops") is None
         assert not c.knowledge.paths.folder("sops").exists()
-        assert c.knowledge.spaces.paths.files("sops").exists()  # the files stay
+        assert c.knowledge.storages.paths.files("sops").exists()  # the files stay
 
 
 async def test_only_administrators_manage_collections(tmp_path) -> None:
@@ -86,18 +86,18 @@ async def test_a_bad_collection_is_refused(tmp_path) -> None:
     async with Console(tmp_path) as c:
         admin = c.headers(ALICE, write=True)
         (tmp_path / "mnt").mkdir()
-        await space(c, name="staff", available_to=["group:staff"])
+        await storage(c, name="staff", available_to=["group:staff"])
         for bad in [
             {"name": "Bad Name"},
             {"agents": ["nobody"]},
             {"sources": [{"type": "path", "path": str(tmp_path / "data")}]},
             {"sources": [{"type": "path", "path": "/proc"}]},
             {"sources": [{"type": "path", "path": str(tmp_path / "missing")}]},
-            {"sources": [{"type": "space", "space": "nope"}]},
+            {"sources": [{"type": "storage", "storage": "nope"}]},
             {"sources": [{"type": "upload"}]},
-            {"sources": [{"type": "space", "space": "staff", "link_base": "javascript:x"}]},
-            # wider than the space's readers
-            {"sources": [{"type": "space", "space": "staff"}], "available_to": ["everyone"]},
+            {"sources": [{"type": "storage", "storage": "staff", "link_base": "javascript:x"}]},
+            # wider than the storage's readers
+            {"sources": [{"type": "storage", "storage": "staff"}], "available_to": ["everyone"]},
             {"sources": [{"type": "ftp"}]},
             {"available_to": ["alice"]},
         ]:
@@ -110,9 +110,9 @@ async def test_a_bad_collection_is_refused(tmp_path) -> None:
         assert (await c.client.post("/api/knowledge", json=good, headers=admin)).status == 409
 
 
-async def test_a_change_in_the_space_indexes_the_collection_again(tmp_path) -> None:
+async def test_a_change_in_the_storage_indexes_the_collection_again(tmp_path) -> None:
     async with Console(tmp_path) as c:
-        await space(c)
+        await storage(c)
         await c.client.post("/api/knowledge", json=COLLECTION, headers=c.headers(ALICE, write=True))
         await c.knowledge.job.wait("sops")
         assert (await upload(c, "a.md", b"Report deviations at once.")).status == 201
@@ -121,14 +121,14 @@ async def test_a_change_in_the_space_indexes_the_collection_again(tmp_path) -> N
         assert c.knowledge.status.read("sops").documents == 1
 
 
-async def test_a_collection_is_searched_only_for_who_may_read_its_spaces(tmp_path) -> None:
+async def test_a_collection_is_searched_only_for_who_may_read_its_storages(tmp_path) -> None:
     async with Console(tmp_path) as c:
-        await space(c, available_to=["everyone"])
+        await storage(c, available_to=["everyone"])
         await c.client.post("/api/knowledge", json=COLLECTION, headers=c.headers(ALICE, write=True))
         bob = c.world.users.get("bob")
         assert bob is not None
         assert [k.id for k in c.knowledge.access.usable_by(bob)] == ["sops"]
-        await c.knowledge.spaces.space("sops", available_to=["group:staff"])
+        await c.knowledge.storages.storage("sops", available_to=["group:staff"])
         assert c.knowledge.access.usable_by(bob) == []
         assert "not available" in (c.knowledge.access.refusal("sops", "messenger", bob, None) or "")
 
@@ -139,7 +139,7 @@ async def test_an_embedded_chat_answers_only_from_collections_granted_to_its_age
     async with Console(tmp_path) as c:
         admin = c.headers(ALICE, write=True)
         await c.agent_world.update("messenger", available_to=["everyone"])
-        await space(c)
+        await storage(c)
         await c.client.post("/api/knowledge", json=COLLECTION, headers=admin)
         embed = {
             "name": "qms",
@@ -170,7 +170,7 @@ async def test_an_anonymous_embeds_guest_must_be_in_the_collections_audience(tmp
         await c.world.groups.put(Group(id="guest", name="Guests", permissions={Permission.CHAT}))
         await c.world.users.put(User(id="guest", name="Guest", group_ids=["guest"]))
         await c.agent_world.update("messenger", available_to=["group:guest"])
-        await space(c, available_to=["group:staff", "group:guest"])
+        await storage(c, available_to=["group:staff", "group:guest"])
         await c.client.post(
             "/api/knowledge", json={**COLLECTION, "available_to": ["group:staff"]}, headers=admin
         )

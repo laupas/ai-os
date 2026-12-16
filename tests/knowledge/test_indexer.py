@@ -51,7 +51,7 @@ async def test_a_touched_file_with_the_same_content_is_not_read_again(tmp_path) 
     k.upload("sops", "a.md", "Report deviations.")
     await k.indexer.run(collection)
     embedded = k.embedder.passages_embedded
-    path = k.spaces.paths.files("sops") / "a.md"
+    path = k.storages.paths.files("sops") / "a.md"
     os.utime(path, ns=(path.stat().st_atime_ns, path.stat().st_mtime_ns + 10**9))
     status = await k.indexer.run(collection)
     assert status.changed == 0
@@ -67,7 +67,7 @@ async def test_a_removed_file_loses_its_passages(tmp_path) -> None:
     k.remove("sops", "a.md")
     status = await k.indexer.run(collection)
     assert (status.documents, status.chunks, status.changed) == (1, 1, 1)
-    assert "space0/a.md" not in KnowledgeIndex(k.paths.index("sops")).documents()
+    assert "storage0/a.md" not in KnowledgeIndex(k.paths.index("sops")).documents()
 
 
 async def test_an_unreadable_file_is_recorded_and_not_retried_until_it_changes(tmp_path) -> None:

@@ -281,7 +281,7 @@ class ConnectorAuthorizer:
     async def fresh(self, name: str, user_id: str, force: bool = False) -> ConnectorToken | None:
         """A user's sign-in to the connector, renewed first when it expires within
         `FRESH_AHEAD` (or when `force`, after the service refused it), for work that
-        runs without a turn (a space's sync). Also for a switched-off connector: the
+        runs without a turn (a storage's sync). Also for a switched-off connector: the
         sync reads with it, it starts no server. None when there is no sign-in, or it
         has expired and cannot be renewed."""
         token = self._tokens.of_user(name, user_id)

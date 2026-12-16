@@ -7,7 +7,7 @@ from aios.agents.agent_catalog import AgentCatalog
 from aios.agents.agent_unavailable_error import AgentUnavailableError
 from aios.common.clock import Clock
 from aios.conversations.thread_opener import ThreadOpener
-from aios.entities.spaces.space import Space
+from aios.entities.storages.storage import Storage
 from aios.entities.triggers.trigger import Trigger
 from aios.entities.triggers.trigger_run_start import TriggerRunStart
 from aios.entities.users.permission import Permission
@@ -52,7 +52,7 @@ class TriggerRoutes(WebRoutes):
     `TriggerName` if need be), and the name is its file; after that only Rename
     changes it. The console sees it as `name`; inside ai-os it is the trigger's id.
 
-    A trigger that syncs a space reads with its user's sign-in into a space others
+    A trigger that syncs a storage reads with its user's sign-in into a storage others
     read, so only an administrator makes or changes one, and only for an
     administrator.
     """
@@ -69,10 +69,10 @@ class TriggerRoutes(WebRoutes):
         workflows: Collection[Workflow] | None = None,
         threads: ThreadOpener | None = None,
         runs: TriggerRunLog | None = None,
-        spaces: Collection[Space] | None = None,
+        storages: Collection[Storage] | None = None,
         authorizer: Authorizer | None = None,
     ) -> None:
-        self._spaces = spaces
+        self._storages = storages
         self._authorizer = authorizer
         self._runs = runs
         self._workflows = workflows
@@ -132,9 +132,11 @@ class TriggerRoutes(WebRoutes):
                     for a in self._agents.delegates()
                     if admin or self._audience.includes(caller.user, a.available_to)
                 ],
-                "spaces": [
+                "storages": [
                     {"id": sp.id, "title": sp.title}
-                    for sp in sorted(self._spaces.all() if self._spaces else [], key=lambda x: x.id)
+                    for sp in sorted(
+                        self._storages.all() if self._storages else [], key=lambda x: x.id
+                    )
                     if admin and sp.sync is not None
                 ],
                 "workflows": [
@@ -248,13 +250,13 @@ class TriggerRoutes(WebRoutes):
             return
         if not caller.can(Permission.ADMINISTER):
             raise web.HTTPForbidden(
-                text="only administrators make or change a trigger that syncs a space"
+                text="only administrators make or change a trigger that syncs a storage"
             )
         if not body.sync:
             return
-        space = self._spaces.get(body.sync) if self._spaces else None
-        if space is None or space.sync is None:
-            raise web.HTTPBadRequest(text=f"the space {body.sync} mirrors no folder")
+        storage = self._storages.get(body.sync) if self._storages else None
+        if storage is None or storage.sync is None:
+            raise web.HTTPBadRequest(text=f"the storage {body.sync} mirrors no folder")
         user = self._users.get(body.user_id)
         if (
             user is None

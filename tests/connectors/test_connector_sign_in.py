@@ -224,7 +224,7 @@ async def test_a_renewal_takes_the_current_client_secret_and_a_refused_one_waits
 
 
 async def test_fresh_renews_a_users_sign_in_only_when_it_runs_out_soon(tmp_path) -> None:
-    """A space's sync reads with it outside a turn, also from a switched-off connector."""
+    """A storage's sync reads with it outside a turn, also from a switched-off connector."""
     oauth, w, tokens, clock, authorizer = await _world(tmp_path)
     try:
         homey = w.connector_store.get("homey")

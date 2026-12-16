@@ -4,7 +4,7 @@ from typing import ClassVar
 from pydantic import BaseModel, Field
 
 from aios.entities.knowledge.knowledge_source import KnowledgeSource
-from aios.entities.knowledge.space_source import SpaceSource
+from aios.entities.knowledge.storage_source import StorageSource
 from aios.entities.users.audience_entry import AudienceEntry
 
 
@@ -12,7 +12,7 @@ class KnowledgeCollection(BaseModel):
     """Documents ai-os indexes so that agents can search them and cite what they
     found. `id` is its name; the file is `knowledge/<id>.yaml` in the configuration
     repository, the index is in `<data>/knowledge/<id>`. Its documents come from
-    spaces (`SpaceSource`) or folders mounted into the container (`PathSource`).
+    storages (`StorageSource`) or folders mounted into the container (`PathSource`).
 
     Only the agents named in `agents` may search it, and only for users in
     `available_to` (none: administrators only), checked on every call
@@ -35,6 +35,6 @@ class KnowledgeCollection(BaseModel):
     def name(self) -> str:
         return self.id
 
-    def spaces(self) -> list[str]:
-        """The spaces it reads."""
-        return sorted({s.space for s in self.sources if isinstance(s, SpaceSource)})
+    def storages(self) -> list[str]:
+        """The storages it reads."""
+        return sorted({s.storage for s in self.sources if isinstance(s, StorageSource)})

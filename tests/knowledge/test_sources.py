@@ -1,5 +1,5 @@
 from aios.entities.knowledge.path_source import PathSource
-from aios.entities.knowledge.space_source import SpaceSource
+from aios.entities.knowledge.storage_source import StorageSource
 from aios.knowledge.glob_pattern import GlobPattern
 from tests.fakes.open_audience import OpenAudience
 from tests.fakes.world import World
@@ -68,7 +68,7 @@ def test_a_symbolic_link_out_of_the_folder_is_not_followed(tmp_path) -> None:
     assert [f.name for f in listing.files] == ["ok.md"]
 
 
-async def test_a_space_source_lists_what_the_space_holds_and_links_into_the_console(
+async def test_a_storage_source_lists_what_the_storage_holds_and_links_into_the_console(
     tmp_path,
 ) -> None:
     k = knowledge(tmp_path)
@@ -76,44 +76,44 @@ async def test_a_space_source_lists_what_the_space_holds_and_links_into_the_cons
     k.upload("sops", "SOP 1.md", "x")
     k.upload("sops", "Released/SOP 2.pdf", Documents.pdf(["x"]))
     k.upload("sops", "image.png", b"\x89PNG")
-    (k.spaces.paths.folder("sops") / ".aios").mkdir(parents=True, exist_ok=True)
-    listing = k.space_reader.list("sops", "space0/", SpaceSource(space="sops"))
+    (k.storages.paths.folder("sops") / ".aios").mkdir(parents=True, exist_ok=True)
+    listing = k.storage_reader.list("sops", "storage0/", StorageSource(storage="sops"))
     assert sorted(f.name for f in listing.files) == ["Released/SOP 2.pdf", "SOP 1.md"]
     first = next(f for f in listing.files if f.name == "SOP 1.md")
-    assert first.key == "space0/SOP 1.md"
-    assert first.link == "https://aios.example/#/files/sops?path=SOP%201.md"
+    assert first.key == "storage0/SOP 1.md"
+    assert first.link == "https://aios.example/#/storage/sops?path=SOP%201.md"
 
 
-async def test_a_space_source_can_take_one_folder_and_a_link_base(tmp_path) -> None:
+async def test_a_storage_source_can_take_one_folder_and_a_link_base(tmp_path) -> None:
     k = knowledge(tmp_path)
     await k.collection()
     k.upload("sops", "Released/SOP 2.md", "x")
     k.upload("sops", "Draft/SOP 3.md", "x")
-    source = SpaceSource(space="sops", folder="Released", link_base="https://sp.example/lib")
-    listing = k.space_reader.list("sops", "space0/", source)
+    source = StorageSource(storage="sops", folder="Released", link_base="https://sp.example/lib")
+    listing = k.storage_reader.list("sops", "storage0/", source)
     assert [(f.name, f.link) for f in listing.files] == [
         ("SOP 2.md", "https://sp.example/lib/SOP%202.md")
     ]
-    plain = SpaceSource(space="sops", folder="Released", link_base="javascript:alert(1)")
-    assert k.space_reader.list("sops", "s/", plain).files[0].link is None
-    console = k.space_reader.list("sops", "s/", SpaceSource(space="sops", folder="Released"))
-    assert console.files[0].link == "https://aios.example/#/files/sops?path=Released/SOP%202.md"
+    plain = StorageSource(storage="sops", folder="Released", link_base="javascript:alert(1)")
+    assert k.storage_reader.list("sops", "s/", plain).files[0].link is None
+    console = k.storage_reader.list("sops", "s/", StorageSource(storage="sops", folder="Released"))
+    assert console.files[0].link == "https://aios.example/#/storage/sops?path=Released/SOP%202.md"
 
 
-def test_a_space_source_never_leaves_the_space(tmp_path) -> None:
+def test_a_storage_source_never_leaves_the_storage(tmp_path) -> None:
     k = knowledge(tmp_path)
-    escape = k.space_reader.list("sops", "s/", SpaceSource(space="sops", folder="../../.."))
+    escape = k.storage_reader.list("sops", "s/", StorageSource(storage="sops", folder="../../.."))
     assert escape.failed and not escape.files
 
 
 async def test_a_synced_file_links_to_its_master(tmp_path) -> None:
-    from aios.spaces.space_author import SpaceAuthor
+    from aios.storages.storage_author import StorageAuthor
 
     k = knowledge(tmp_path)
     await k.collection()
     master = "https://contoso.sharepoint.com/sites/QMS/SOP%201.pdf"
-    await k.spaces.files.write(
-        "sops", "SOP 1.md", b"x", SpaceAuthor(synced_from="sharepoint", source_url=master)
+    await k.storages.files.write(
+        "sops", "SOP 1.md", b"x", StorageAuthor(synced_from="sharepoint", source_url=master)
     )
-    listing = k.space_reader.list("sops", "space0/", SpaceSource(space="sops"))
+    listing = k.storage_reader.list("sops", "storage0/", StorageSource(storage="sops"))
     assert listing.files[0].link == master

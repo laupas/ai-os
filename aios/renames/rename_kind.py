@@ -2,7 +2,7 @@ import re
 from enum import StrEnum
 
 from aios.entities.knowledge.knowledge_collection import KnowledgeCollection
-from aios.entities.spaces.space import Space
+from aios.entities.storages.storage import Storage
 from aios.entities.triggers.trigger import Trigger
 from aios.entities.users.permission import Permission
 
@@ -17,7 +17,7 @@ class RenameKind(StrEnum):
     WORKFLOW = "workflow"
     TRIGGER = "trigger"
     KNOWLEDGE = "knowledge"
-    SPACE = "space"
+    STORAGE = "storage"
 
     @property
     def permission(self) -> Permission:
@@ -30,7 +30,7 @@ class RenameKind(StrEnum):
             RenameKind.WORKFLOW: Permission.MANAGE_WORKFLOWS,
             RenameKind.TRIGGER: Permission.MANAGE_TRIGGERS,
             RenameKind.KNOWLEDGE: Permission.ADMINISTER,
-            RenameKind.SPACE: Permission.ADMINISTER,
+            RenameKind.STORAGE: Permission.ADMINISTER,
         }[self]
 
     @property
@@ -44,7 +44,7 @@ class RenameKind(StrEnum):
             RenameKind.WORKFLOW: re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$"),
             RenameKind.TRIGGER: Trigger.NAME,
             RenameKind.KNOWLEDGE: KnowledgeCollection.NAME,
-            RenameKind.SPACE: Space.NAME,
+            RenameKind.STORAGE: Storage.NAME,
         }[self]
 
     @property
@@ -57,5 +57,5 @@ class RenameKind(StrEnum):
             RenameKind.WORKFLOW: "workflows",
             RenameKind.TRIGGER: "triggers",
             RenameKind.KNOWLEDGE: "knowledge",
-            RenameKind.SPACE: "spaces",
+            RenameKind.STORAGE: "storages",
         }[self]

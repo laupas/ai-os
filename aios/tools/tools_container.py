@@ -6,7 +6,7 @@ from aios.config.ai_notice_config import AiNoticeConfig
 from aios.skill_proposals.open_skill_proposals import OpenSkillProposals
 from aios.skill_proposals.skill_proposal_rule import SkillProposalRule
 from aios.skill_proposals.skill_proposer import SkillProposer
-from aios.spaces.readable_artifacts import ReadableArtifacts
+from aios.storages.readable_artifacts import ReadableArtifacts
 from aios.tools.agent_starter_slot import AgentStarterSlot
 from aios.tools.ai_content_mark import AiContentMark
 from aios.tools.ai_image_mark import AiImageMark
@@ -53,9 +53,9 @@ from aios.tools.send_message_approval_rule import SendMessageApprovalRule
 from aios.tools.send_message_tool import SendMessageTool
 from aios.tools.send_webhook_approval_rule import SendWebhookApprovalRule
 from aios.tools.send_webhook_tool import SendWebhookTool
-from aios.tools.space_access_approval_rule import SpaceAccessApprovalRule
-from aios.tools.space_write_content import SpaceWriteContent
 from aios.tools.spreadsheet_writer import SpreadsheetWriter
+from aios.tools.storage_access_approval_rule import StorageAccessApprovalRule
+from aios.tools.storage_write_content import StorageWriteContent
 from aios.tools.wait_tool import WaitTool
 from aios.tools.workflows_slot import WorkflowsSlot
 
@@ -106,10 +106,10 @@ class ToolsContainer(containers.DeclarativeContainer):
     skill_proposal_notifier = providers.Dependency()
     knowledge_access = providers.Dependency()
     knowledge_search = providers.Dependency()
-    space_access = providers.Dependency()
-    space_files = providers.Dependency()
-    space_reader = providers.Dependency()
-    space_links = providers.Dependency()
+    storage_access = providers.Dependency()
+    storage_files = providers.Dependency()
+    storage_reader = providers.Dependency()
+    storage_links = providers.Dependency()
     artifact_store = providers.Dependency()
 
     agent_catalog = providers.Singleton(AgentCatalog, agents=agents, audience=audience)
@@ -222,23 +222,23 @@ class ToolsContainer(containers.DeclarativeContainer):
         search=knowledge_search,
         charges=service_charges,
     )
-    file_list = providers.Singleton(FileListTool, access=space_access, files=space_files)
-    file_read = providers.Singleton(FileReadTool, access=space_access, reader=space_reader)
+    file_list = providers.Singleton(FileListTool, access=storage_access, files=storage_files)
+    file_read = providers.Singleton(FileReadTool, access=storage_access, reader=storage_reader)
     file_write = providers.Singleton(
         FileWriteTool,
-        access=space_access,
-        files=space_files,
+        access=storage_access,
+        files=storage_files,
         artifacts=providers.Singleton(
             ReadableArtifacts, artifacts=artifact_store, conversations=conversations
         ),
         content=providers.Singleton(
-            SpaceWriteContent,
+            StorageWriteContent,
             text_mark=providers.Singleton(AiContentMark),
             image_mark=providers.Singleton(AiImageMark),
         ),
-        links=space_links,
+        links=storage_links,
     )
-    file_delete = providers.Singleton(FileDeleteTool, access=space_access, files=space_files)
+    file_delete = providers.Singleton(FileDeleteTool, access=storage_access, files=storage_files)
 
     server = providers.Singleton(
         AiosToolServer,
@@ -288,7 +288,7 @@ class ToolsContainer(containers.DeclarativeContainer):
         providers.Singleton(QuietRunApprovalRule, conversations=conversations),
         providers.Singleton(SkillProposalRule, agents=agent_catalog, switch=skill_proposal_switch),
         providers.Singleton(KnowledgeAccessApprovalRule, access=knowledge_access),
-        providers.Singleton(SpaceAccessApprovalRule, access=space_access),
+        providers.Singleton(StorageAccessApprovalRule, access=storage_access),
         providers.Singleton(
             RunAgentApprovalRule,
             agents=agent_catalog,

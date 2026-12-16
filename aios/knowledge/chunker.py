@@ -8,7 +8,7 @@ PARAGRAPH = re.compile(r"\n\s*\n")
 
 class Chunker:
     """Cuts units into passages of about `size` characters, at paragraph breaks
-    where it can and at spaces where it must, each starting with the last
+    where it can and at storages where it must, each starting with the last
     `overlap` characters of the one before, so a sentence across the cut is found
     either way. A passage never spans two units: its page or section stays exact."""
 
@@ -48,7 +48,7 @@ class Chunker:
         return out
 
     def _hard(self, paragraph: str) -> list[str]:
-        """A paragraph longer than a passage, cut at spaces."""
+        """A paragraph longer than a passage, cut at storages."""
         room = self._size - self._overlap
         parts = []
         while len(paragraph) > room:
@@ -64,5 +64,5 @@ class Chunker:
         if len(text) <= self._overlap:
             return text
         tail = text[-self._overlap :]
-        space = tail.find(" ")
-        return tail[space + 1 :] if 0 <= space < len(tail) - 1 else tail
+        storage = tail.find(" ")
+        return tail[storage + 1 :] if 0 <= storage < len(tail) - 1 else tail

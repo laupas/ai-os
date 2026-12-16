@@ -17,9 +17,9 @@ from aios.entities.agents.agent import Agent
 from aios.entities.users.user import User
 from aios.knowledge.knowledge_access import KnowledgeAccess
 from aios.knowledge.knowledge_guidance import KnowledgeGuidance
-from aios.spaces.space_access import SpaceAccess
-from aios.spaces.space_guidance import SpaceGuidance
 from aios.storage.collection_registry import CollectionRegistry
+from aios.storages.storage_access import StorageAccess
+from aios.storages.storage_guidance import StorageGuidance
 from aios.users.audience import Audience
 
 
@@ -37,7 +37,7 @@ class AgentDefinitionsBuilder:
     `permissions` let it read any collection, `propose_skill` when its
     `propose_skills` setting is on, the knowledge search, with how to cite, when a
     knowledge collection available to the user names it, and the file tools, with
-    the spaces it reaches, when a space the user may read grants it.
+    the storages it reaches, when a storage the user may read grants it.
     """
 
     def __init__(
@@ -50,10 +50,10 @@ class AgentDefinitionsBuilder:
         registry: CollectionRegistry | None = None,
         proposals: SkillProposalSwitch | None = None,
         knowledge: KnowledgeAccess | None = None,
-        spaces: SpaceAccess | None = None,
+        storages: StorageAccess | None = None,
     ) -> None:
         self._proposals = proposals or SkillProposalSwitch()
-        self._spaces = spaces
+        self._storages = storages
         self._knowledge = knowledge
         self._agents = agents
         self._connectors = connectors
@@ -92,13 +92,13 @@ class AgentDefinitionsBuilder:
         lines = [prompt]
         if collections:
             lines += KnowledgeGuidance.lines(collections)
-        lines += SpaceGuidance.lines(self._reached(spec, user, conversation_id))
+        lines += StorageGuidance.lines(self._reached(spec, user, conversation_id))
         return prompt if len(lines) == 1 else "\n".join(lines)
 
     def _reached(self, spec: Agent, user: User, conversation_id: str | None) -> list:
-        if self._spaces is None:
+        if self._storages is None:
             return []
-        return self._spaces.for_agent(spec.id, user, conversation_id)
+        return self._storages.for_agent(spec.id, user, conversation_id)
 
     def _collections(self, spec: Agent, user: User, conversation_id: str | None) -> list:
         if self._knowledge is None:

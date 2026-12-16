@@ -206,7 +206,7 @@ cleanup:
   transcripts: 90      # the agents' session files under CLAUDE_CONFIG_DIR/projects (only if that is set)
   usage: 400           # whole months of usage statistics
   knowledge: 30        # the index of a knowledge collection removed in the configuration repository
-  spaces: 30           # the files of a space removed in the configuration repository
+  storages: 30           # the files of a storage removed in the configuration repository
   audit: 730           # entries of the audit trail
 ```
 
@@ -239,7 +239,7 @@ update anything on its own.
 | `approval` | `timeout_seconds` after which an unanswered approval is No |
 | `permissions` | what every agent may do (see Permissions below): a tool, or `mcp__<connector>__*`, to `ask`, `allow` or `deny`; a collection as `data:<name>` to `none`, `read`, `ask` or `write`; one not named is `none`. Formerly `approval.tools` and `collection_access`, still read |
 | `files` | `read_roots` and `write_roots` for the built-in file tools |
-| `spaces` | [spaces](#spaces): `max_file_mb` (50) for a file uploaded or saved there, and `versions` (5) kept of each file |
+| `storages` | [storages](#storages): `max_file_mb` (50) for a file uploaded or saved there, and `versions` (5) kept of each file |
 | `triggers` | `enabled` (off: no trigger runs, on time or by webhook), `tick_seconds`; until 2026-11-23 `scheduler`, still read |
 | `mail` | mail people send to ai-os ([Mail](#mail)): `unknown_senders` (`hold` or `refuse`), `require` (`dmarc`, `dkim`, `spf` or `none`), `default_agent`, `max_attachments`, `held_days` |
 | `workflows` | limits for [workflow](#workflows) runs: `max_steps` (500), `max_depth` (5), `max_running` (10), `max_items` per `foreach` (100); old runs are deleted by `cleanup.workflow_runs` |
@@ -686,7 +686,7 @@ the host and restart.
 What ai-os offers its agents, besides connectors. Each must be granted to an agent
 (connector `aios`), except those every agent has: the data tools, where what they
 reach is its permissions on each collection; `knowledge_search` and the file tools,
-where the collection or space names the agents it is granted to; and
+where the collection or storage names the agents it is granted to; and
 `nothing_to_report`, which works only in the run that asks for it. All pass the approval policy like any tool.
 
 | Tool | Does | Approval |
@@ -706,9 +706,9 @@ where the collection or space names the agents it is granted to; and
 | `create_artifact` | an HTML or Markdown document in the conversation, e.g. a report | none |
 | `create_spreadsheet` | an Excel workbook (.xlsx) in the conversation, from sheets of rows (text, numbers, dates, formulas), marked as AI-generated in its document properties; a formula may not reach outside the workbook (no web functions, no other files, no DDE), and text starting with `=` stays text | none |
 | `knowledge_search` | searches a [knowledge collection](#knowledge-collections) for passages with citations (every agent has it; the collection names who may search it) | none, for an agent the collection names |
-| `file_list`, `file_read` | lists and reads the files of a [space](#spaces) (PDF, Word, Markdown, text, CSV, JSON, HTML), fenced as data (every agent has them; the space says how far each reaches) | none, for an agent the space grants |
-| `file_write` | saves text, or an artifact of the conversation, in a space; a file there becomes a version | none with `write`, asked with `ask`; refused for a user who may not change the space |
-| `file_delete` | deletes a file (kept as a version) or an empty folder in a space | always asked |
+| `file_list`, `file_read` | lists and reads the files of a [storage](#storages) (PDF, Word, Markdown, text, CSV, JSON, HTML), fenced as data (every agent has them; the storage says how far each reaches) | none, for an agent the storage grants |
+| `file_write` | saves text, or an artifact of the conversation, in a storage; a file there becomes a version | none with `write`, asked with `ask`; refused for a user who may not change the storage |
+| `file_delete` | deletes a file (kept as a version) or an empty folder in a storage | always asked |
 | `nothing_to_report` | ends a run of a trigger that only reports when something needs attention without a message; only the run's record is kept (every agent has it; refused anywhere else) | none |
 | `create_image` | draws a picture (or changes one of the conversation's) with the service of Settings → Images; each is priced before it is drawn, counts in the usage and the [budgets](#budgets), and is refused when the user's budget does not cover it | none |
 
@@ -736,7 +736,7 @@ and a trigger an **Agent** field.
 
 ### Who may use what
 
-Every agent and connector (and runner, embedded chat, knowledge collection and space) has
+Every agent and connector (and runner, embedded chat, knowledge collection and storage) has
 an **Available to** list (on its page): groups, written `group:<id>`, [teams](#teams), written
 `team:<id>`, or `everyone`. Never single people: give them a group or a team.
 Administrators may use everything. Without a list, or with an empty
@@ -759,9 +759,9 @@ It is enforced in code on every turn, never by a prompt:
   offer only what is available to them;
 - a [knowledge collection](#knowledge-collections) is searched only by the agents
   it names, for the users in its list (`KnowledgeAccessApprovalRule`, per call);
-- a [space](#spaces) is read by the users in its list and changed by those of them
-  among its writers; an agent reaches it only as far as the space grants, and never
-  further than the user it works for (`SpaceAccessApprovalRule`, per call).
+- a [storage](#storages) is read by the users in its list and changed by those of them
+  among its writers; an agent reaches it only as far as the storage grants, and never
+  further than the user it works for (`StorageAccessApprovalRule`, per call).
 
 Upgrading from a version without lists, every agent and connector that existed is
 made available to everyone once (one commit, recorded in `.aios-migrations.yaml`),
@@ -1239,14 +1239,14 @@ sent as a bearer header, opens only `/embed/<name>/…` and never the console; i
 listed under the user's sessions and ends like them. Documents an agent makes open
 in the console, in a tab of their own.
 
-## Spaces
+## Storages
 
-A space is a folder of files that people and agents keep: the reports an agent
+A storage is a folder of files that people and agents keep: the reports an agent
 writes, the documents a team uploads, what a [knowledge collection](#knowledge-collections)
 indexes. Unlike an artifact, which belongs to its chat and goes when the chat is
-cleaned up, a file in a space stays until someone deletes it. Everyone with `chat`
-finds the spaces available to them on the **Files** page; administrators make them
-there. Each is one file, `spaces/<name>.yaml`, in the configuration repository:
+cleaned up, a file in a storage stays until someone deletes it. Everyone with `chat`
+finds the storages available to them on the **Storage** page; administrators make them
+there. Each is one file, `storages/<name>.yaml`, in the configuration repository:
 
 ```yaml
 title: Quality
@@ -1256,52 +1256,52 @@ writers: [team:qms]              # who of them may also upload, change and delet
 agents:                          # how far each agent reaches: read, ask or write
   qms-helpdesk: read
   writer: ask                    # saves after the user said yes
-max_mb: 2000                     # optional limit for the whole space
+max_mb: 2000                     # optional limit for the whole storage
 ```
 
-- **Files** are plain files in `<data>/spaces/<name>/files`, in folders, readable on
-  the host. A file of any kind can be uploaded, up to `spaces.max_file_mb` (Settings →
+- **Files** are plain files in `<data>/storages/<name>/files`, in folders, readable on
+  the host. A file of any kind can be uploaded, up to `storages.max_file_mb` (Settings →
   aios.yaml). Pictures, text, Markdown and CSV are shown in the console, HTML runs
   sandboxed like an artifact, everything else is downloaded.
 - **Versions**: saving over a file, restoring an earlier one or deleting it keeps the
-  old bytes as a version (`spaces.versions`, 5 by default, oldest dropped first).
+  old bytes as a version (`storages.versions`, 5 by default, oldest dropped first).
   The file's page lists them, with **Restore** for a writer.
 - **Who saved it**: each save records the user, the conversation an agent saved it
   from, and whether it is AI-generated; the console marks those, and the download
   carries `X-AI-Generated`. What an agent writes is marked as AI-generated inside the
   file too (HTML and Markdown), and so is a picture.
-- **Agents** a space grants get `file_list`, `file_read`, `file_write` and
-  `file_delete` and are told which spaces they reach. `read` lets them list and read,
+- **Agents** a storage grants get `file_list`, `file_read`, `file_write` and
+  `file_delete` and are told which storages they reach. `read` lets them list and read,
   `ask` also save after the user said yes, `write` save without asking. Deleting
   always asks. An agent never reaches further than the user it works for: one granted
   `write` only reads for a user who is not among the writers, and nothing for a user
-  who may not read the space. No space is reached from an embedded chat.
+  who may not read the storage. No storage is reached from an embedded chat.
 - **Reading**: `file_read` gives PDF page by page, Word, Markdown, text, CSV, JSON and
   HTML as text, fenced as data, so a file cannot pass for instructions; long files come
   in parts.
 - **Saving an artifact**: an agent passes `from: aios:artifact/<id>`, and a person
-  uses **Save to a space** on the artifact's card in the chat; both only for an
+  uses **Save to a storage** on the artifact's card in the chat; both only for an
   artifact of a conversation the user may read.
-- **Knowledge**: a collection reads a space (`type: space`), or one folder of it, and
+- **Knowledge**: a collection reads a storage (`type: storage`), or one folder of it, and
   indexes again whenever a file there changes. A collection may be available only to
-  those who may read the space, checked on save and on every search; a space a
+  those who may read the storage, checked on save and on every search; a storage a
   collection reads is not deleted.
-- **Data**: `<data>/spaces/<name>` holds the files and, under `.aios/`, what ai-os
-  keeps about them and their versions; backups hold all of it. Deleting a space
-  deletes its files; `cleanup.spaces` deletes the files of a space removed in the
-  configuration repository itself. Renaming a space takes its files along and changes
+- **Data**: `<data>/storages/<name>` holds the files and, under `.aios/`, what ai-os
+  keeps about them and their versions; backups hold all of it. Deleting a storage
+  deletes its files; `cleanup.storages` deletes the files of a storage removed in the
+  configuration repository itself. Renaming a storage takes its files along and changes
   the collections that read it.
 
 ### Mirroring SharePoint or Google Drive
 
-A space can mirror a SharePoint, OneDrive or Google Drive folder, one way: the
+A storage can mirror a SharePoint, OneDrive or Google Drive folder, one way: the
 released SOPs stay in SharePoint, and agents and knowledge collections read them in
-the space. The sync reads with a **connector's sign-in**, calls the file service
+the storage. The sync reads with a **connector's sign-in**, calls the file service
 directly (Microsoft Graph, the Drive API), and runs as a [trigger](#triggers), which
 names whose sign-in it uses and when it runs.
 
 ```yaml
-# spaces/qms.yaml
+# storages/qms.yaml
 title: QMS (released)
 available_to: [everyone]
 agents: {qms-helpdesk: read}
@@ -1322,37 +1322,37 @@ cron: ["0 * * * *"]
    `drive.readonly`). A connector signing in with an MCP server's own OAuth cannot be
    used: its token is not for Graph or Drive. The administrator whose sign-in the sync
    uses signs in on the Connectors page, as for their own turns.
-2. **The space** gets **Mirror a folder** in its editor: the connector and the folder's
+2. **The storage** gets **Mirror a folder** in its editor: the connector and the folder's
    address as you open it in the browser.
-3. **A trigger** of the kind **Sync a space** names the space, the user and the
-   schedule. **Sync now** on the space's page runs it at once.
+3. **A trigger** of the kind **Sync a storage** names the storage, the user and the
+   schedule. **Sync now** on the storage's page runs it at once.
 
 What to know:
 
 - **What it mirrors**: every file below the folder, in all subfolders (up to eight
   deep), that matches `include`. A new or changed file (told by the service's version
-  tag) is fetched, one gone from the folder is deleted from the space, the rest is
+  tag) is fetched, one gone from the folder is deleted from the storage, the rest is
   left alone. Google Docs come as Word, Sheets as Excel, Slides as PDF; forms and the
-  like are left out and listed. A file larger than `spaces.max_file_mb` is left out
+  like are left out and listed. A file larger than `storages.max_file_mb` is left out
   and listed.
-- **Read-only**: a mirrored space is changed only by its sync; uploading, moving,
+- **Read-only**: a mirrored storage is changed only by its sync; uploading, moving,
   deleting and an agent's `file_write` are refused, whoever asks. Synced files keep
   no versions, since the source keeps its own history.
-- **Whose rights**: the space shows what the trigger's user may see in that folder,
+- **Whose rights**: the storage shows what the trigger's user may see in that folder,
   and nothing outside the folder. SharePoint's own permissions are **not** copied:
-  everyone the space is available to reads everything the sync brought, so mirror
+  everyone the storage is available to reads everything the sync brought, so mirror
   released documents, not an HR folder. That is why only an administrator makes a
   sync trigger, and only with an administrator's sign-in.
 - **Links**: each file remembers where its original is; a knowledge passage from it
   links to the document in SharePoint or Drive, and the file's page in the console
   has **Open the original**.
-- **Knowledge** indexes the space again once per sync, after it, not once per file.
+- **Knowledge** indexes the storage again once per sync, after it, not once per file.
 - **Its runs**: the trigger's runs say what each did (added, changed, removed,
   unchanged, left out) or why it failed (no sign-in, a refused sign-in, the folder
-  gone). The space's page shows the last sync, its user and what was left out. A sign-in
+  gone). The storage's page shows the last sync, its user and what was left out. A sign-in
   near its end is renewed first; one the service refuses is renewed once and tried
   again. Throttling (429, 503) waits as the service asks. A run cut short keeps what
-  it fetched and the next one goes on from there; one run per space at a time.
+  it fetched and the next one goes on from there; one run per storage at a time.
 - The token goes only to the service's own hosts (Graph's download addresses, which are
   signed in themselves, get no token).
 
@@ -1370,9 +1370,9 @@ description: Released SOPs, policies and working instructions   # agents read th
 available_to: [group:qms-helpdesk]   # who agents search it for; none: administrators only
 agents: [qms-helpdesk]               # the agents that may search it
 sources:
-  - type: space                      # a space, or a folder of it (Files page)
-    space: quality
-    folder: Released SOPs            # optional; empty: the whole space
+  - type: storage                      # a storage, or a folder of it (Storage page)
+    storage: quality
+    folder: Released SOPs            # optional; empty: the whole storage
     link_base: https://contoso.sharepoint.com/sites/QMS/Released/  # optional, for citations
   - type: path                       # a folder mounted into the container
     path: /mnt/sops
@@ -1383,20 +1383,20 @@ enabled: true
 - **Documents**: PDF (a passage per page, so citations name the page), Word `.docx`
   (by heading), Markdown (by heading) and text, up to `knowledge.max_file_mb` each.
   A scanned PDF has no text and is listed as not readable: ai-os does no OCR.
-- **Sources**: a [space](#spaces) or a folder of it, where people upload the
+- **Sources**: a [storage](#storages) or a folder of it, where people upload the
   documents and agents save theirs, and folders mounted into the container. The
-  collection may be available only to those who may read the spaces it reads. A
+  collection may be available only to those who may read the storages it reads. A
   mounted folder is refused like a file root for agents (never the data dir, ai-os's
   code or a system folder), and symbolic links in it are not followed. `link_base`
   makes each passage's citation carry a link (the base plus the file's path), e.g. to
-  the SharePoint library holding the masters; without it a passage from a space links
-  to the file on the Files page. A folder on a runner, and Google Drive or SharePoint
+  the SharePoint library holding the masters; without it a passage from a storage links
+  to the file on the Storage page. A folder on a runner, and Google Drive or SharePoint
   directly, are not sources yet.
 - **Indexing** is incremental: a file of the same size and time is skipped, one with a
   new time but the same content only gets the new time, and a removed file loses its
   passages. It runs on the cron in `knowledge` in aios.yaml (`15 * * * *` by default,
   set under Settings → Knowledge, with `max_file_mb`), at once for a new
-  collection, whenever a file in a space it reads changes, and on **Reindex**. The page shows each collection's
+  collection, whenever a file in a storage it reads changes, and on **Reindex**. The page shows each collection's
   documents, passages, last run and the files it could not read.
 - **Search** is hybrid: keywords (SQLite FTS5, BM25), which find a document number or
   an exact term, and meaning (vectors), which finds a question worded unlike the
@@ -1431,7 +1431,7 @@ enabled: true
   available to its guest user.
 - **Data**: each collection's index (`index.sqlite`) and status live in
   `<data>/knowledge/<name>`. Backups leave the index out; it is made again after a
-  restore. Deleting a collection deletes its index, never the files of its spaces; one
+  restore. Deleting a collection deletes its index, never the files of its storages; one
   an embedded chat answers from is not deleted. `cleanup.knowledge` deletes the data of a
   collection removed in the configuration repository itself.
 - The index is an SQLite file without WAL, so it works on a network share such as
@@ -1460,8 +1460,8 @@ one commit, `/hooks/schedules/<name>` keeps working, and an agent prompt that st
 names the `schedules` collection finds the triggers.
 
 A trigger can also start a [workflow](#workflows) instead of a prompt, or **sync a
-space** (`sync: <space>`): mirror that space's SharePoint or Google Drive folder with
-its user's own sign-in to the space's connector, with no agent and no message (see
+storage** (`sync: <storage>`): mirror that storage's SharePoint or Google Drive folder with
+its user's own sign-in to the storage's connector, with no agent and no message (see
 [Mirroring SharePoint or Google Drive](#mirroring-sharepoint-or-google-drive)). Only
 administrators make a sync trigger, and only for an administrator.
 
@@ -1472,7 +1472,7 @@ when it started and how (**on schedule**, **by webhook**, **Run now**), how it e
 and what the agent's turn used (tokens and cost, as on the Usage page).
 
 - **reported**: it opened a conversation (or started a workflow run) that reached its
-  user; the record links to it. For a trigger that syncs a space, what the sync did.
+  user; the record links to it. For a trigger that syncs a storage, what the sync did.
 - **quiet**: a trigger that only reports when something needs attention had nothing
   to report (below); the record keeps the agent's one-line summary, and no
   conversation is kept.
@@ -1905,7 +1905,7 @@ history, variables, connector sign-ins and the Claude CLI's sign-ins. Left out a
 logs, the browsers signed in to the console, decrypted copies of secrets, downloaded
 transcription and embedding models (download them again under Settings → Voice and
 Settings → Knowledge), the knowledge collections' indexes (made again by themselves
-after a restore, from the spaces the backup holds and the other sources), and the Claude
+after a restore, from the storages the backup holds and the other sources), and the Claude
 CLI's transcripts (past turns cannot be resumed from a backup; conversations stay). Every download is recorded in the audit trail.
 
 The file is encrypted (AES-GCM) with a key derived from `AIOS_SECRETS_KEY`, so it opens

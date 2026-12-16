@@ -24,8 +24,8 @@ class Trigger(BaseModel):
     With `workflow` instead of `prompt`, each firing starts a run of that workflow
     as the user, with `inputs`; what a webhook sent is added to them.
 
-    With `sync`, each firing mirrors that space's folder (SharePoint, Google Drive)
-    with the user's own sign-in to the space's connector (`SpaceSync`); no agent
+    With `sync`, each firing mirrors that storage's folder (SharePoint, Google Drive)
+    with the user's own sign-in to the storage's connector (`StorageSync`); no agent
     runs and nothing is sent.
     """
 
@@ -42,7 +42,7 @@ class Trigger(BaseModel):
     inputs: dict[str, Any] = {}
     """The workflow's inputs."""
     sync: str | None = None
-    """The space whose folder each firing mirrors, instead of a prompt."""
+    """The storage whose folder each firing mirrors, instead of a prompt."""
     cron: list[str] = []
     """Five-field cron expressions in `timezone`; the earliest next one fires."""
     once_at: datetime | None = None
@@ -92,7 +92,7 @@ class Trigger(BaseModel):
         if sum(kinds) != 1:
             raise ValueError("set one of a `prompt`, a `workflow` or a `sync`")
         if self.sync is not None and (self.agent or self.channels is not None or self.quiet):
-            raise ValueError("a trigger that syncs a space names no agent or channels")
+            raise ValueError("a trigger that syncs a storage names no agent or channels")
         if self.workflow is not None and self.agent is not None:
             raise ValueError("a trigger that starts a workflow names no agent")
         if self.workflow is not None and self.channels is not None:

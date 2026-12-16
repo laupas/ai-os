@@ -41,7 +41,7 @@ from aios.imaging.imaging_container import ImagingContainer
 from aios.knowledge.docx_extractor import DocxExtractor
 from aios.knowledge.extractor_registry import ExtractorRegistry
 from aios.knowledge.knowledge_container import KnowledgeContainer
-from aios.knowledge.knowledge_space_listener import KnowledgeSpaceListener
+from aios.knowledge.knowledge_storage_listener import KnowledgeStorageListener
 from aios.knowledge.markdown_extractor import MarkdownExtractor
 from aios.knowledge.pdf_extractor import PdfExtractor
 from aios.knowledge.plain_text_extractor import PlainTextExtractor
@@ -50,11 +50,11 @@ from aios.runners.remote_agents_binding import RemoteAgentsBinding
 from aios.runners.runner_delegation import RunnerDelegation
 from aios.runners.runners_container import RunnersContainer
 from aios.skill_proposals.skill_proposals_container import SkillProposalsContainer
-from aios.spaces.space_links import SpaceLinks
-from aios.spaces.space_paths import SpacePaths
-from aios.spaces.spaces_container import SpacesContainer
-from aios.spaces.sync.space_sync_container import SpaceSyncContainer
 from aios.storage.storage_container import StorageContainer
+from aios.storages.storage_links import StorageLinks
+from aios.storages.storage_paths import StoragePaths
+from aios.storages.storages_container import StoragesContainer
+from aios.storages.sync.storage_sync_container import StorageSyncContainer
 from aios.store.store_container import StoreContainer
 from aios.tools.tools_container import ToolsContainer
 from aios.transcription.transcription_container import TranscriptionContainer
@@ -142,12 +142,12 @@ class ApplicationContainer(containers.DeclarativeContainer):
         resolver=variables.resolver,
         data_dir=config.settings.provided.data_dir,
     )
-    # Shared by spaces and knowledge: where the spaces' files are, how a person opens
+    # Shared by storages and knowledge: where the storages' files are, how a person opens
     # one, and the readers of documents (a new kind is a `TextExtractor` here).
-    space_paths = providers.Singleton(
-        SpacePaths, root=providers.Callable(lambda s: s.data_dir / "spaces", config.settings)
+    storage_paths = providers.Singleton(
+        StoragePaths, root=providers.Callable(lambda s: s.data_dir / "storages", config.settings)
     )
-    space_links = providers.Singleton(SpaceLinks, public_url=app_config.provided.web.public_url)
+    storage_links = providers.Singleton(StorageLinks, public_url=app_config.provided.web.public_url)
     extractors = providers.Singleton(
         ExtractorRegistry,
         extractors=providers.List(
@@ -176,23 +176,23 @@ class ApplicationContainer(containers.DeclarativeContainer):
         timezone=config.timezone,
         agent_config=config.agent,
         repo_dir=config.settings.provided.repo_dir,
-        spaces=storage.spaces,
-        space_paths=space_paths,
-        space_links=space_links,
+        storages=storage.storages,
+        storage_paths=storage_paths,
+        storage_links=storage_links,
         extractors=extractors,
     )
-    spaces = providers.Container(
-        SpacesContainer,
-        spaces=storage.spaces,
+    storages = providers.Container(
+        StoragesContainer,
+        storages=storage.storages,
         conversations=storage.conversations,
         audience=users.audience,
         clock=common.clock,
-        config=providers.Callable(lambda live: lambda: live.current().spaces, config.live),
-        paths=space_paths,
+        config=providers.Callable(lambda live: lambda: live.current().storages, config.live),
+        paths=storage_paths,
         extractors=extractors,
         listeners=providers.List(
             providers.Singleton(
-                KnowledgeSpaceListener, collections=storage.knowledge, job=knowledge.job
+                KnowledgeStorageListener, collections=storage.knowledge, job=knowledge.job
             )
         ),
     )
@@ -324,10 +324,10 @@ class ApplicationContainer(containers.DeclarativeContainer):
         skill_proposal_notifier=skill_proposals.notifier,
         knowledge_access=knowledge.access,
         knowledge_search=knowledge.search,
-        space_access=spaces.access,
-        space_files=spaces.files,
-        space_reader=spaces.reader,
-        space_links=space_links,
+        storage_access=storages.access,
+        storage_files=storages.files,
+        storage_reader=storages.reader,
+        storage_links=storage_links,
         artifact_store=conversations.artifacts,
     )
     connectors = providers.Container(
@@ -352,11 +352,11 @@ class ApplicationContainer(containers.DeclarativeContainer):
             ),
         ),
     )
-    space_sync = providers.Container(
-        SpaceSyncContainer,
-        spaces=storage.spaces,
-        files=spaces.files,
-        paths=space_paths,
+    storage_sync = providers.Container(
+        StorageSyncContainer,
+        storages=storage.storages,
+        files=storages.files,
+        paths=storage_paths,
         connectors=connectors.catalog,
         connector_authorizer=connectors.authorizer,
         authorizer=users.authorizer,
@@ -427,7 +427,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         permissions=approvals.permissions,
         registry=storage.registry,
         knowledge=knowledge.access,
-        spaces=spaces.access,
+        storages=storages.access,
         sign_in_links=providers.Singleton(
             SignInLinks, public_url=app_config.provided.web.public_url
         ),
@@ -559,7 +559,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         channels=channels.directory,
         turns=gateway.gateway,
         workflows=workflows.runner,
-        space_sync=space_sync.sync,
+        storage_sync=storage_sync.sync,
         clock=common.clock,
         triggers_config=config.triggers,
     )
@@ -578,7 +578,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         storage.workflows,
         storage.runners,
         storage.knowledge,
-        storage.spaces,
+        storage.storages,
     )
     config_repo = providers.Container(
         ConfigRepoContainer,
@@ -650,9 +650,9 @@ class ApplicationContainer(containers.DeclarativeContainer):
         knowledge=storage.knowledge,
         knowledge_paths=knowledge.paths,
         knowledge_remover=knowledge.remover,
-        spaces=storage.spaces,
-        space_paths=space_paths,
-        space_remover=spaces.remover,
+        storages=storage.storages,
+        storage_paths=storage_paths,
+        storage_remover=storages.remover,
     )
     consolidation = providers.Container(
         ConsolidationContainer,
@@ -803,10 +803,10 @@ class ApplicationContainer(containers.DeclarativeContainer):
         runner_dist=providers.Callable(lambda s: s.repo_dir / "runner-dist", config.settings),
         knowledge=knowledge,
         knowledge_collections=storage.knowledge,
-        spaces=spaces,
-        space_collection=storage.spaces,
+        storages=storages,
+        storage_collection=storage.storages,
         artifact_store=conversations.artifacts,
-        space_sync=space_sync,
+        storage_sync=storage_sync,
     )
 
     # aios.yaml applied while ai-os runs. In the configuration repository only a

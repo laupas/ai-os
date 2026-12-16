@@ -5,8 +5,8 @@ from aios.entities.embeds.embed import Embed
 from aios.entities.knowledge.index_state import IndexState
 from aios.entities.knowledge.knowledge_collection import KnowledgeCollection
 from aios.entities.knowledge.path_source import PathSource
-from aios.entities.knowledge.space_source import SpaceSource
-from aios.entities.spaces.space import Space
+from aios.entities.knowledge.storage_source import StorageSource
+from aios.entities.storages.storage import Storage
 from aios.entities.users.group import Group
 from aios.entities.users.permission import Permission
 from aios.knowledge.embedder import Embedder
@@ -27,9 +27,9 @@ class KnowledgeRoutes(WebRoutes):
     agents read which documents for whom.
 
     A collection is a file in the configuration repository and applies at once;
-    saving one starts indexing, and so does any change to a space it reads. Its
+    saving one starts indexing, and so does any change to a storage it reads. Its
     index is in the data dir and goes with it when it is deleted; one an embedded
-    chat answers from is not deleted. It may be available to no one the spaces it
+    chat answers from is not deleted. It may be available to no one the storages it
     reads are not available to.
     """
 
@@ -39,7 +39,7 @@ class KnowledgeRoutes(WebRoutes):
         agents: AgentCatalog,
         groups: Collection[Group],
         embeds: Collection[Embed],
-        spaces: Collection[Space],
+        storages: Collection[Storage],
         status: KnowledgeStatusFile,
         job: KnowledgeReindexJob,
         search: KnowledgeSearch,
@@ -51,7 +51,7 @@ class KnowledgeRoutes(WebRoutes):
         self._agents = agents
         self._groups = groups
         self._embeds = embeds
-        self._spaces = spaces
+        self._storages = storages
         self._status = status
         self._job = job
         self._search = search
@@ -79,10 +79,10 @@ class KnowledgeRoutes(WebRoutes):
                     ({"id": g.id, "name": g.name} for g in self._groups.all()),
                     key=lambda g: g["name"].casefold(),
                 ),
-                "spaces": sorted(
+                "storages": sorted(
                     (
                         {"id": sp.id, "title": sp.title, "available_to": sp.available_to}
-                        for sp in self._spaces.all()
+                        for sp in self._storages.all()
                     ),
                     key=lambda sp: sp["id"],
                 ),
@@ -118,7 +118,7 @@ class KnowledgeRoutes(WebRoutes):
 
     async def _delete(self, request: web.Request) -> web.Response:
         """Deletes a collection with its index, unless an embedded chat answers from
-        it. The spaces it read keep their files."""
+        it. The storages it read keep their files."""
         WebAuth.caller(request, Permission.ADMINISTER)
         collection = self._existing(request)
         bound = sorted(e.id for e in self._embeds.all() if collection.id in e.knowledge)
@@ -171,8 +171,8 @@ class KnowledgeRoutes(WebRoutes):
         if AgentCatalog.CONFIGURATOR in body.agents:
             raise web.HTTPBadRequest(text="the configurator is granted no knowledge")
         for source in body.sources:
-            if isinstance(source, SpaceSource):
-                problem = self._space_problem(source, body.available_to)
+            if isinstance(source, StorageSource):
+                problem = self._storage_problem(source, body.available_to)
                 if problem is not None:
                     raise web.HTTPBadRequest(text=problem)
             if isinstance(source, PathSource):
@@ -201,19 +201,19 @@ class KnowledgeRoutes(WebRoutes):
             "embeds": sorted(e.id for e in self._embeds.all() if collection.id in e.knowledge),
         }
 
-    def _space_problem(self, source: SpaceSource, available_to: list[str] | None) -> str | None:
-        """Why the collection cannot read `source`: the space must exist, and the
-        collection be available to no one beyond the space's readers."""
-        space = self._spaces.get(source.space)
-        if space is None:
-            return f"there is no space called {source.space}"
-        readers = set(space.available_to or [])
+    def _storage_problem(self, source: StorageSource, available_to: list[str] | None) -> str | None:
+        """Why the collection cannot read `source`: the storage must exist, and the
+        collection be available to no one beyond the storage's readers."""
+        storage = self._storages.get(source.storage)
+        if storage is None:
+            return f"there is no storage called {source.storage}"
+        readers = set(storage.available_to or [])
         if "everyone" in readers:
             return None
         wider = sorted(set(available_to or []) - readers)
         if wider:
             return (
-                f"the space {space.id} is not available to {', '.join(wider)}: "
+                f"the storage {storage.id} is not available to {', '.join(wider)}: "
                 "the collection may be available only to those who may read it"
             )
         return None

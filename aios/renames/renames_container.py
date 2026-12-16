@@ -10,7 +10,7 @@ from aios.renames.permission_references import PermissionReferences
 from aios.renames.rename_kind import RenameKind
 from aios.renames.rename_service import RenameService
 from aios.renames.run_references import RunReferences
-from aios.renames.space_references import SpaceReferences
+from aios.renames.storage_references import StorageReferences
 from aios.renames.store_references import StoreReferences
 from aios.renames.token_references import TokenReferences
 from aios.renames.trigger_references import TriggerReferences
@@ -40,9 +40,9 @@ class RenamesContainer(containers.DeclarativeContainer):
     state_root = providers.Dependency()
     knowledge = providers.Dependency()
     knowledge_data = providers.Dependency()
-    spaces = providers.Dependency()
-    space_data = providers.Dependency()
-    space_triggers = providers.Dependency(default=None)
+    storages = providers.Dependency()
+    storage_data = providers.Dependency()
+    storage_triggers = providers.Dependency(default=None)
 
     service = providers.Singleton(
         RenameService,
@@ -56,7 +56,7 @@ class RenamesContainer(containers.DeclarativeContainer):
                 RenameKind.WORKFLOW: workflows,
                 RenameKind.TRIGGER: triggers,
                 RenameKind.KNOWLEDGE: knowledge,
-                RenameKind.SPACE: spaces,
+                RenameKind.STORAGE: storages,
             }
         ),
         parts=providers.List(
@@ -68,11 +68,11 @@ class RenamesContainer(containers.DeclarativeContainer):
             providers.Singleton(EmbedReferences, embeds=embeds),
             providers.Singleton(KnowledgeReferences, collections=knowledge, data=knowledge_data),
             providers.Singleton(
-                SpaceReferences,
-                spaces=spaces,
+                StorageReferences,
+                storages=storages,
                 collections=knowledge,
-                data=space_data,
-                triggers=space_triggers,
+                data=storage_data,
+                triggers=storage_triggers,
             ),
             providers.Singleton(ConversationReferences, conversations=conversations),
             providers.Singleton(

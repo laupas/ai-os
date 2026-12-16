@@ -7,7 +7,7 @@ from aios.cleanup.cleanup_state_file import CleanupStateFile
 from aios.cleanup.conversation_cleanup import ConversationCleanup
 from aios.cleanup.knowledge_cleanup import KnowledgeCleanup
 from aios.cleanup.message_cleanup import MessageCleanup
-from aios.cleanup.space_cleanup import SpaceCleanup
+from aios.cleanup.storage_cleanup import StorageCleanup
 from aios.cleanup.transcript_cleanup import TranscriptCleanup
 from aios.cleanup.trigger_run_cleanup import TriggerRunCleanup
 from aios.cleanup.usage_cleanup import UsageCleanup
@@ -37,9 +37,9 @@ class CleanupContainer(containers.DeclarativeContainer):
     knowledge = providers.Dependency()
     knowledge_paths = providers.Dependency()
     knowledge_remover = providers.Dependency()
-    spaces = providers.Dependency()
-    space_paths = providers.Dependency()
-    space_remover = providers.Dependency()
+    storages = providers.Dependency()
+    storage_paths = providers.Dependency()
+    storage_remover = providers.Dependency()
 
     # In this order: whole conversations first, so their messages are not pruned one
     # by one; the audit trail last.
@@ -69,7 +69,9 @@ class CleanupContainer(containers.DeclarativeContainer):
             paths=knowledge_paths,
             remover=knowledge_remover,
         ),
-        providers.Singleton(SpaceCleanup, spaces=spaces, paths=space_paths, remover=space_remover),
+        providers.Singleton(
+            StorageCleanup, storages=storages, paths=storage_paths, remover=storage_remover
+        ),
         providers.Singleton(AuditCleanup, log=append_log),
     )
     job = providers.Singleton(

@@ -20,13 +20,13 @@ from aios.knowledge.local_embedder import LocalEmbedder
 from aios.knowledge.openai_embedder import OpenAiEmbedder
 from aios.knowledge.path_source_reader import PathSourceReader
 from aios.knowledge.selected_embedder import SelectedEmbedder
-from aios.knowledge.space_source_reader import SpaceSourceReader
+from aios.knowledge.storage_source_reader import StorageSourceReader
 from aios.knowledge.voyage_embedder import VoyageEmbedder
 
 
 class KnowledgeContainer(containers.DeclarativeContainer):
     """Knowledge collections: their sources, index, search and who may use them.
-    A new kind of document is a `TextExtractor` in the spaces' `extractors`; a new kind of
+    A new kind of document is a `TextExtractor` in the storages' `extractors`; a new kind of
     source a `SourceReader` in `sources`; a new embedding service an `Embedder` in
     `embedder`."""
 
@@ -42,10 +42,10 @@ class KnowledgeContainer(containers.DeclarativeContainer):
     timezone = providers.Dependency()  # a getter: `timezone` in aios.yaml now
     agent_config = providers.Dependency()  # a getter: `agent` in aios.yaml, for the sign-in
     repo_dir = providers.Dependency()
-    spaces = providers.Dependency(default=None)  # the space collection, for who may search
-    space_paths = providers.Dependency()
-    space_links = providers.Dependency()
-    extractors = providers.Dependency()  # `ExtractorRegistry`, shared with the spaces
+    storages = providers.Dependency(default=None)  # the storage collection, for who may search
+    storage_paths = providers.Dependency()
+    storage_links = providers.Dependency()
+    extractors = providers.Dependency()  # `ExtractorRegistry`, shared with the storages
 
     max_bytes = providers.Callable(lambda c: lambda: c().max_file_mb * 1024**2, config)
     paths = providers.Singleton(
@@ -84,7 +84,9 @@ class KnowledgeContainer(containers.DeclarativeContainer):
     sources = providers.Singleton(
         KnowledgeSources,
         readers=providers.List(
-            providers.Singleton(SpaceSourceReader, paths=space_paths, walk=walk, links=space_links),
+            providers.Singleton(
+                StorageSourceReader, paths=storage_paths, walk=walk, links=storage_links
+            ),
             path_reader,
         ),
     )
@@ -97,7 +99,7 @@ class KnowledgeContainer(containers.DeclarativeContainer):
         embeds=embeds,
         conversations=conversations,
         audience=audience,
-        spaces=spaces,
+        storages=storages,
     )
     indexer = providers.Singleton(
         KnowledgeIndexer,

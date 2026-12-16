@@ -85,7 +85,7 @@ export default {
   quietHint: "Der Prompt wird zur Checkliste. Ist nichts zu tun, sagt der Agent das mit nothing_to_report: keine Nachricht, kein Gespräch, nur der Lauf unter Letzte Läufe. Sonst erreicht der Lauf den Benutzer wie jeder andere. Ein Fehler immer.",
   checklist: "Checkliste",
   tabSync: "Ablage synchronisieren",
-  syncSpace: "Ablage",
+  syncStorage: "Ablage",
   syncHint: "Jeder Lauf spiegelt den SharePoint- oder Google-Drive-Ordner der Ablage mit der eigenen Anmeldung dieser Person beim Connector der Ablage; kein Agent läuft und nichts wird gesendet. Nur Administratoren legen einen solchen Trigger an, und nur für einen Administrator.",
-  syncsSpace: "Spiegelt den Ordner der Ablage {space}",
+  syncsStorage: "Spiegelt den Ordner der Ablage {storage}",
 } satisfies Translation<typeof triggersPageMessages>;

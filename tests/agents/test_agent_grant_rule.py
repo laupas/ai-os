@@ -84,10 +84,10 @@ def test_knowledge_search_is_no_grant_its_collections_decide(tmp_path) -> None:
     assert denied(w, call(None, "mcp__aios__knowledge_search", collection="x"))
 
 
-def test_the_file_tools_are_no_grant_their_spaces_decide(tmp_path) -> None:
-    """Every agent passes this rule with them; `SpaceAccessApprovalRule` refuses an
-    agent a space does not grant."""
+def test_the_file_tools_are_no_grant_their_storages_decide(tmp_path) -> None:
+    """Every agent passes this rule with them; `StorageAccessApprovalRule` refuses an
+    agent a storage does not grant."""
     w = AgentWorld(tmp_path)
     for tool in ("file_list", "file_read", "file_write", "file_delete"):
-        assert w.rule.evaluate(call("calendar", f"mcp__aios__{tool}", space="x")) is None
-    assert denied(w, call(None, "mcp__aios__file_write", space="x"))
+        assert w.rule.evaluate(call("calendar", f"mcp__aios__{tool}", storage="x")) is None
+    assert denied(w, call(None, "mcp__aios__file_write", storage="x"))

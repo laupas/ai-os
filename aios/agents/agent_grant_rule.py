@@ -16,7 +16,7 @@ KNOWLEDGE_TOOLS = ("knowledge_search",)
 search is the collection's own `agents` list (`KnowledgeAccessApprovalRule`)."""
 FILE_TOOLS = ("file_list", "file_read", "file_write", "file_delete")
 """ai-os's file tools: never granted as tools. How far an agent reaches into which
-space is the space's own `agents` (`SpaceAccessApprovalRule`)."""
+storage is the storage's own `agents` (`StorageAccessApprovalRule`)."""
 TURN_TOOLS = ("nothing_to_report",)
 """ai-os tools every agent has, never granted: they only act in the run that asks
 for them (a quiet trigger run) and are refused anywhere else."""
@@ -34,7 +34,7 @@ class AgentGrantRule(ApprovalRule):
     reach. So do `TURN_TOOLS`, which do nothing outside the run that wants them, and
     `SWITCHED_TOOLS`, which a setting of the agent allows or refuses,
     `KNOWLEDGE_TOOLS`, whose collections name the agents they are granted to, and
-    `FILE_TOOLS`, whose spaces do.
+    `FILE_TOOLS`, whose storages do.
 
     It never allows anything itself: a granted call goes on to the rules after it,
     so approvals still apply.

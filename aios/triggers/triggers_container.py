@@ -24,7 +24,7 @@ class TriggersContainer(containers.DeclarativeContainer):
     channels = providers.Dependency()
     turns = providers.Dependency()
     workflows = providers.Dependency(default=None)
-    space_sync = providers.Dependency(default=None)
+    storage_sync = providers.Dependency(default=None)
     clock = providers.Dependency()
     triggers_config = providers.Dependency()  # a getter: aios.yaml as it is now
     icons = providers.Dependency()  # a getter: `icons` in aios.yaml as it is now
@@ -53,7 +53,7 @@ class TriggersContainer(containers.DeclarativeContainer):
         runs=run_log,
         quiet=quiet,
         gate=gate,
-        sync=space_sync,
+        sync=storage_sync,
     )
     loop = providers.Singleton(
         TriggerLoop,
