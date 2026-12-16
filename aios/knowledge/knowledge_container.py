@@ -1,8 +1,10 @@
 from dependency_injector import containers, providers
 
 from aios.approvals.file_root_guard import FileRootGuard
+from aios.engine.claude_credentials import ClaudeCredentials
 from aios.knowledge.azure_openai_embedder import AzureOpenAiEmbedder
 from aios.knowledge.chunker import Chunker
+from aios.knowledge.claude_reranker import ClaudeReranker
 from aios.knowledge.docx_extractor import DocxExtractor
 from aios.knowledge.embedding_models import EmbeddingModels
 from aios.knowledge.extractor_registry import ExtractorRegistry
@@ -24,6 +26,7 @@ from aios.knowledge.pdf_extractor import PdfExtractor
 from aios.knowledge.plain_text_extractor import PlainTextExtractor
 from aios.knowledge.selected_embedder import SelectedEmbedder
 from aios.knowledge.upload_source_reader import UploadSourceReader
+from aios.knowledge.voyage_embedder import VoyageEmbedder
 
 
 class KnowledgeContainer(containers.DeclarativeContainer):
@@ -42,6 +45,8 @@ class KnowledgeContainer(containers.DeclarativeContainer):
     clock = providers.Dependency()
     config = providers.Dependency()  # a getter: `knowledge` in aios.yaml now
     timezone = providers.Dependency()  # a getter: `timezone` in aios.yaml now
+    agent_config = providers.Dependency()  # a getter: `agent` in aios.yaml, for the sign-in
+    repo_dir = providers.Dependency()
 
     max_bytes = providers.Callable(lambda c: lambda: c().max_file_mb * 1024**2, config)
     paths = providers.Singleton(
@@ -59,6 +64,17 @@ class KnowledgeContainer(containers.DeclarativeContainer):
         local=local,
         openai=providers.Singleton(OpenAiEmbedder, settings=settings),
         azure=providers.Singleton(AzureOpenAiEmbedder, settings=settings),
+        voyage=providers.Singleton(VoyageEmbedder, settings=settings),
+    )
+    reranker = providers.Singleton(
+        ClaudeReranker,
+        settings=settings,
+        credentials=providers.Singleton(
+            ClaudeCredentials,
+            auth=providers.Callable(lambda c: lambda: c().auth, agent_config),
+            resolver=resolver,
+        ),
+        repo_dir=repo_dir,
     )
     extractors = providers.Singleton(
         ExtractorRegistry,
@@ -81,7 +97,7 @@ class KnowledgeContainer(containers.DeclarativeContainer):
     )
     files = providers.Singleton(KnowledgeFiles, paths=paths, extractors=extractors)
     status = providers.Singleton(KnowledgeStatusFile, paths=paths)
-    search = providers.Singleton(KnowledgeSearch, paths=paths, embedder=embedder)
+    search = providers.Singleton(KnowledgeSearch, paths=paths, embedder=embedder, reranker=reranker)
     remover = providers.Singleton(KnowledgeDataRemover, paths=paths, search=search)
     access = providers.Singleton(
         KnowledgeAccess,

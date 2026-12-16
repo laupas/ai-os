@@ -71,5 +71,7 @@ export default {
   page: "page {page}",
   byKeyword: "mots-clés",
   byMeaning: "sens",
+  reranked: "Reclassé par Claude.",
+  rerankFailed: "Le reclassement a échoué, voici donc l'ordre de la recherche : {error}",
   open: "Ouvrir",
 } satisfies Translation<typeof knowledgePageMessages>;

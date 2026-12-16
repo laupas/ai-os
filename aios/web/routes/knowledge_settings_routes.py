@@ -25,19 +25,26 @@ LABELS = {
     K.AZURE_ENDPOINT: "Azure OpenAI endpoint",
     K.AZURE_KEY: "Azure OpenAI key",
     K.AZURE_DEPLOYMENT: "Azure OpenAI deployment",
+    K.VOYAGE_KEY: "Voyage AI key",
+    K.VOYAGE_MODEL: "Voyage AI model",
+    K.RERANK: "re-ranking",
+    K.RERANK_MODEL: "re-ranking model",
 }
 MISSING = {
     EmbeddingProvider.LOCAL: "the local model is not downloaded",
     EmbeddingProvider.OPENAI: "no OpenAI key is set",
     EmbeddingProvider.AZURE: "endpoint, key and deployment are not all set",
+    EmbeddingProvider.VOYAGE: "no Voyage AI key is set",
 }
+RERANK_CHOICES = {K.RERANK_ON, K.RERANK_OFF}
 
 
 class KnowledgeSettingsRoutes(WebRoutes):
     """Settings → Knowledge: who turns passages into vectors for knowledge search (a
-    model inside the container, OpenAI or Azure OpenAI), as Variables (keys
-    encrypted) with the environment as fallback; and the local models, downloaded
-    into the data dir and deleted from here. Another model makes every collection
+    model inside the container, OpenAI, Azure OpenAI or Voyage AI), whether Claude
+    re-ranks what a search found, as Variables (keys encrypted) with the
+    environment as fallback; and the local models, downloaded into the data dir and
+    deleted from here. Another model makes every collection
     index again by itself. Administrators only."""
 
     def __init__(
@@ -79,6 +86,9 @@ class KnowledgeSettingsRoutes(WebRoutes):
         provider = values.get(K.PROVIDER)
         if provider is not None and provider not in set(EmbeddingProvider):
             raise web.HTTPBadRequest(text=f"there is no embedding service {provider!r}")
+        rerank = values.get(K.RERANK)
+        if rerank is not None and rerank not in RERANK_CHOICES:
+            raise web.HTTPBadRequest(text=f"re-ranking is {' or '.join(sorted(RERANK_CHOICES))}")
         try:
             if K.LOCAL_MODEL in values:
                 self._models.spec(values[K.LOCAL_MODEL])
@@ -143,6 +153,8 @@ class KnowledgeSettingsRoutes(WebRoutes):
             "available": self._embedder.is_available(),
             "model": self._embedder.model_id(),
             "local_model": self._settings.local_model(),
+            "rerank": self._settings.rerank(),
+            "rerank_model": self._settings.rerank_model(),
             "fields": [
                 {
                     "variable": name,

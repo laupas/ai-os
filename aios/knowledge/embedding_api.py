@@ -5,20 +5,28 @@ BATCH = 64
 
 
 class EmbeddingApi:
-    """Texts posted to an OpenAI-style embeddings endpoint (OpenAI's own, or Azure
-    OpenAI's v1 API), answered as unit-length float32 rows."""
+    """Texts posted to an OpenAI-style embeddings endpoint (OpenAI's own, Azure
+    OpenAI's v1 API, or Voyage AI's), answered as unit-length float32 rows. `extra`
+    goes into every request body, e.g. Voyage's `input_type`."""
 
     TIMEOUT = aiohttp.ClientTimeout(total=120)
 
     @classmethod
     async def embed(
-        cls, url: str, headers: dict[str, str], model: str, texts: list[str]
+        cls,
+        url: str,
+        headers: dict[str, str],
+        model: str,
+        texts: list[str],
+        extra: dict[str, str] | None = None,
     ) -> np.ndarray:
         rows: list[list[float]] = []
         async with aiohttp.ClientSession(headers=headers, timeout=cls.TIMEOUT) as session:
             for start in range(0, len(texts), BATCH):
                 batch = texts[start : start + BATCH]
-                async with session.post(url, json={"model": model, "input": batch}) as response:
+                async with session.post(
+                    url, json={"model": model, "input": batch, **(extra or {})}
+                ) as response:
                     body = await response.json(content_type=None)
                     if response.status >= 300:
                         raise RuntimeError(f"embedding failed ({response.status}): {body}")

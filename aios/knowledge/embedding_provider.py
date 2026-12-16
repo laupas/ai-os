@@ -8,3 +8,4 @@ class EmbeddingProvider(StrEnum):
     LOCAL = "local"
     OPENAI = "openai"
     AZURE = "azure"
+    VOYAGE = "voyage"

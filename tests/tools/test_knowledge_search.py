@@ -102,3 +102,20 @@ async def test_nothing_found_says_so(tmp_path) -> None:
     await t.conversation("c1")
     out = await t.tool.run({"collection": "sops", "query": "zebra"}, t.context(t.world.bob))
     assert out.startswith("Nothing in sops matches")
+
+
+async def test_what_re_ranking_cost_is_added_to_the_turn(tmp_path) -> None:
+    from aios.knowledge.knowledge_search import KnowledgeSearch
+    from aios.tools.knowledge_search_tool import KnowledgeSearchTool
+    from aios.usage.service_charges import ServiceCharges
+    from tests.knowledge.fake_reranker import FakeReranker
+
+    t = await indexed(tmp_path)
+    k = t.knowledge
+    k.upload("sops", "two.md", "A deviation report names the batch.")
+    await k.indexer.run(k.collections.get("sops"))
+    charges = ServiceCharges()
+    search = KnowledgeSearch(k.paths, k.embedder, FakeReranker(usd=0.003))
+    tool = KnowledgeSearchTool(k.access, search, charges)
+    await tool.run({"collection": "sops", "query": "deviation"}, t.context(t.world.bob))
+    assert charges.take("c1") == {"reranking": 0.003}

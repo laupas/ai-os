@@ -105,6 +105,7 @@ from aios.knowledge.knowledge_settings import KnowledgeSettings
 from aios.knowledge.local_embedder import LocalEmbedder
 from aios.knowledge.openai_embedder import OpenAiEmbedder
 from aios.knowledge.selected_embedder import SelectedEmbedder
+from aios.knowledge.voyage_embedder import VoyageEmbedder
 from aios.logs.log_reader import LogReader
 from aios.messaging.sender_directory import SenderDirectory
 from aios.messaging.signal.signal_channel_type import SignalChannelType
@@ -816,6 +817,7 @@ class Console:
                         knowledge_local,
                         OpenAiEmbedder(knowledge_settings),
                         AzureOpenAiEmbedder(knowledge_settings),
+                        VoyageEmbedder(knowledge_settings),
                     ),
                     knowledge_models,
                     knowledge_local,

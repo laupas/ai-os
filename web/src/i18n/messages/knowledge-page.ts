@@ -68,5 +68,7 @@ export const knowledgePageMessages = defineMessages("knowledge-page", {
   page: "page {page}",
   byKeyword: "keywords",
   byMeaning: "meaning",
+  reranked: "Re-ranked by Claude.",
+  rerankFailed: "Re-ranking failed, so this is the search's own order: {error}",
   open: "Open",
 });

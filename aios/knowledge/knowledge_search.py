@@ -6,6 +6,7 @@ from aios.knowledge.fts_query import FtsQuery
 from aios.knowledge.knowledge_index import KnowledgeIndex
 from aios.knowledge.knowledge_paths import KnowledgePaths
 from aios.knowledge.numpy_vector_index import NumpyVectorIndex
+from aios.knowledge.reranker import Reranker
 from aios.knowledge.search_hit import SearchHit
 from aios.knowledge.search_result import SearchResult
 
@@ -13,6 +14,7 @@ log = logging.getLogger(__name__)
 
 CANDIDATES = 50
 RRF_K = 60
+RERANK_POOL = 20
 
 
 class KnowledgeSearch:
@@ -23,11 +25,18 @@ class KnowledgeSearch:
 
     The vectors are loaded once per collection and kept until its index file
     changes. Without an embedder, or with an index made by another model, it
-    matches keywords only and says so."""
+    matches keywords only and says so.
 
-    def __init__(self, paths: KnowledgePaths, embedder: Embedder) -> None:
+    With a reranker on, the best 20 of the fusion go to it and the best `limit` of
+    its order are answered: a model reading question and passage together judges
+    better than either ranking. Should it fail, the fusion's order stands."""
+
+    def __init__(
+        self, paths: KnowledgePaths, embedder: Embedder, reranker: Reranker | None = None
+    ) -> None:
         self._paths = paths
         self._embedder = embedder
+        self._reranker = reranker
         self._cache: dict[str, tuple[tuple[int, int], str | None, NumpyVectorIndex]] = {}
         self._lock = asyncio.Lock()
 
@@ -54,8 +63,15 @@ class KnowledgeSearch:
         for ranking in (keyword, meaning):
             for rank, chunk_id in enumerate(ranking):
                 scores[chunk_id] = scores.get(chunk_id, 0.0) + 1.0 / (RRF_K + rank + 1)
-        best = sorted(scores, key=lambda i: -scores[i])[:limit]
+        rerank = self._reranker is not None and self._reranker.is_on()
+        best = sorted(scores, key=lambda i: -scores[i])[
+            : max(limit, RERANK_POOL) if rerank else limit
+        ]
         chunks = await asyncio.to_thread(index.chunks, best)
+        extra: dict = {}
+        if rerank and len(chunks) > 1:
+            chunks, extra = await self._reranked(collection, query, chunks)
+        chunks = chunks[:limit]
         hits = [
             SearchHit(
                 chunk=c,
@@ -65,7 +81,16 @@ class KnowledgeSearch:
             )
             for c in chunks
         ]
-        return SearchResult(hits=hits, keyword_only=reason)
+        return SearchResult(hits=hits, keyword_only=reason, **extra)
+
+    async def _reranked(self, collection: str, query: str, chunks: list) -> tuple[list, dict]:
+        assert self._reranker is not None
+        try:
+            outcome = await self._reranker.rerank(query, [c.text for c in chunks])
+        except Exception as exc:  # noqa: BLE001 - the fusion's order still answers
+            log.warning("knowledge search in %s: re-ranking failed: %s", collection, exc)
+            return chunks, {"rerank_error": str(exc)[:300] or type(exc).__name__}
+        return [chunks[i] for i in outcome.order], {"reranked": True, "rerank_usd": outcome.usd}
 
     def forget(self, collection: str) -> None:
         self._cache.pop(collection, None)

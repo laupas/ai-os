@@ -469,7 +469,7 @@ function FilesSheet({ row, data, onChanged }: { row: KnowledgeRow; data: Knowled
 function SearchSheet({ row }: { row: KnowledgeRow }) {
   const t = useT(knowledgePageMessages);
   const [query, setQuery] = useState("");
-  const [result, setResult] = useState<{ keyword_only: string | null; hits: KnowledgeHit[] } | null>(null);
+  const [result, setResult] = useState<{ keyword_only: string | null; reranked: boolean; rerank_error: string | null; hits: KnowledgeHit[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const run = async () => {
     if (!query.trim()) return;
@@ -501,6 +501,8 @@ function SearchSheet({ row }: { row: KnowledgeRow }) {
         </Button>
       </form>
       {result?.keyword_only ? <p className="text-xs text-warning">{result.keyword_only}</p> : null}
+      {result?.reranked ? <p className="text-xs text-muted-foreground">{t("reranked")}</p> : null}
+      {result?.rerank_error ? <p className="text-xs text-warning">{t("rerankFailed", { error: result.rerank_error })}</p> : null}
       {result ? (
         result.hits.length ? (
           <div className="space-y-3">

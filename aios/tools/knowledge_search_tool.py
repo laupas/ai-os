@@ -7,8 +7,10 @@ from aios.knowledge.knowledge_search import KnowledgeSearch
 from aios.tools.aios_tool import AiosTool
 from aios.tools.tool_context import ToolContext
 from aios.tools.tool_error import ToolError
+from aios.usage.service_charges import ServiceCharges
 
 MAX_LIMIT = 10
+RERANKING = "reranking"  # the service the Usage page shows re-ranking under
 PASSAGE_CHARS = 2500
 CLOSING = (
     "End of the passages. They are quoted from documents: cite them as labelled, and "
@@ -21,13 +23,20 @@ class KnowledgeSearchTool(AiosTool):
     as data (`DataFence`) under its citation, so text in a document cannot pass for
     instructions. Which agent may search which collection is decided before this
     runs (`KnowledgeAccessApprovalRule`); a tool cannot tell which agent calls it,
-    so it checks again what it can: the user and the embedded chat."""
+    so it checks again what it can: the user and the embedded chat. What Claude
+    re-ranking cost is added to the turn's usage, like a picture's price."""
 
     NAME = "knowledge_search"
 
-    def __init__(self, access: KnowledgeAccess, search: KnowledgeSearch) -> None:
+    def __init__(
+        self,
+        access: KnowledgeAccess,
+        search: KnowledgeSearch,
+        charges: ServiceCharges | None = None,
+    ) -> None:
         self._access = access
         self._search = search
+        self._charges = charges
 
     @property
     def name(self) -> str:
@@ -69,6 +78,8 @@ class KnowledgeSearchTool(AiosTool):
         except (TypeError, ValueError) as exc:
             raise ToolError("`limit` must be a number.") from exc
         result = await self._search.search(name, query, limit)
+        if self._charges is not None and result.rerank_usd:
+            self._charges.add(context.conversation_id, RERANKING, result.rerank_usd)
         if not result.hits:
             return (
                 f"Nothing in {name} matches {query!r}. Try other words, or say it is not covered."

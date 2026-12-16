@@ -1027,13 +1027,22 @@ export function VoicePanel() {
 // ─── Knowledge ──────────────────────────────────────────────────────────────
 
 interface KnowledgeSettingsState {
-  provider: "local" | "openai" | "azure";
+  provider: "local" | "openai" | "azure" | "voyage";
   available: boolean;
   model: string;
   local_model: string;
+  rerank: boolean;
+  rerank_model: string;
   fields: VoiceField[];
   models: VoiceModel[];
 }
+
+const KNOWLEDGE_PROVIDERS: Record<KnowledgeSettingsState["provider"], string> = {
+  local: "providerLocal",
+  openai: "OpenAI",
+  azure: "Azure OpenAI",
+  voyage: "Voyage AI",
+};
 
 /** Settings → Knowledge: the embedding service, and when collections are indexed. */
 export function KnowledgeSettingsPanel() {
@@ -1105,6 +1114,7 @@ function KnowledgeEmbeddingCard() {
   };
   const provider = (draft.AIOS_KNOWLEDGE_PROVIDER as KnowledgeSettingsState["provider"] | undefined) ?? data.provider;
   const localModel = current("AIOS_KNOWLEDGE_LOCAL_MODEL") || data.local_model;
+  const rerank = draft.AIOS_KNOWLEDGE_RERANK !== undefined ? draft.AIOS_KNOWLEDGE_RERANK === "claude" : data.rerank;
   const changes = Object.fromEntries(Object.entries(draft).filter(([name, value]) => value.trim() && value.trim() !== saved(name)));
   const dirty = Object.keys(changes).length > 0;
   const replace = (state: KnowledgeSettingsState) => queryClient.setQueryData(["settings-knowledge"], state);
@@ -1169,13 +1179,21 @@ function KnowledgeEmbeddingCard() {
           {t("service")} <code className="text-xs font-normal text-muted-foreground">AIOS_KNOWLEDGE_PROVIDER</code> {source(field("AIOS_KNOWLEDGE_PROVIDER"))}
         </span>
         <NativeSelect className="w-64" value={provider} onChange={(e) => set("AIOS_KNOWLEDGE_PROVIDER", e.target.value)}>
-          {(Object.keys(PROVIDERS) as KnowledgeSettingsState["provider"][]).map((p) => (
+          {(Object.keys(KNOWLEDGE_PROVIDERS) as KnowledgeSettingsState["provider"][]).map((p) => (
             <option key={p} value={p}>
-              {p === "local" ? t("providerLocal") : PROVIDERS[p]}
+              {p === "local" ? t("providerLocal") : KNOWLEDGE_PROVIDERS[p]}
             </option>
           ))}
         </NativeSelect>
-        <Hint>{provider === "local" ? t("knowledgeHintLocal") : provider === "openai" ? t("knowledgeHintOpenai") : t("knowledgeHintAzure")}</Hint>
+        <Hint>
+          {provider === "local"
+            ? t("knowledgeHintLocal")
+            : provider === "openai"
+              ? t("knowledgeHintOpenai")
+              : provider === "voyage"
+                ? t("knowledgeHintVoyage")
+                : t("knowledgeHintAzure")}
+        </Hint>
       </Label>
 
       {provider === "local" ? (
@@ -1229,6 +1247,13 @@ function KnowledgeEmbeddingCard() {
         </>
       ) : null}
 
+      {provider === "voyage" ? (
+        <>
+          {text("VOYAGE_API_KEY", t("key"), "pa-…")}
+          {text("AIOS_KNOWLEDGE_VOYAGE_MODEL", t("model"), "voyage-3.5", t("knowledgeVoyageModelHint"), "w-72 font-mono")}
+        </>
+      ) : null}
+
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" onClick={check} disabled={busy || dirty} title={dirty ? t("saveFirst") : undefined}>
           {busy ? <Loader2 className="animate-spin" /> : <PlugZap />} {t("test")}
@@ -1240,6 +1265,19 @@ function KnowledgeEmbeddingCard() {
         ) : (
           <span className="text-sm text-muted-foreground">{dirty ? t("saveThenTest") : data.available ? t("ready") : t("notReady")}</span>
         )}
+      </div>
+
+      <div className="space-y-2 border-t pt-3">
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input
+            type="checkbox"
+            checked={rerank}
+            onChange={(e) => set("AIOS_KNOWLEDGE_RERANK", e.target.checked ? "claude" : "off")}
+          />
+          {t("knowledgeRerank")} <code className="text-xs font-normal text-muted-foreground">AIOS_KNOWLEDGE_RERANK</code>
+        </label>
+        <Hint>{t("knowledgeRerankHint")}</Hint>
+        {rerank ? text("AIOS_KNOWLEDGE_RERANK_MODEL", t("model"), "haiku", t("knowledgeRerankModelHint"), "w-72 font-mono") : null}
       </div>
     </SectionCard>
   );

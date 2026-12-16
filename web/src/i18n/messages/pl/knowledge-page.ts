@@ -88,5 +88,7 @@ export default {
   page: "strona {page}",
   byKeyword: "słowa kluczowe",
   byMeaning: "znaczenie",
+  reranked: "Ponownie ułożone przez Claude.",
+  rerankFailed: "Ponowne układanie nie powiodło się, więc to kolejność wyszukiwania: {error}",
   open: "Otwórz",
 } satisfies Translation<typeof knowledgePageMessages>;

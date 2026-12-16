@@ -219,3 +219,26 @@ async def test_knowledge_settings_offer_the_models_and_keep_keys_secret(tmp_path
             headers=admin,
         )
         assert bad.status == 400
+        assert state["rerank"] is False and state["rerank_model"] == "haiku"
+        voyage = await (
+            await c.client.put(
+                "/api/settings/knowledge",
+                json={
+                    "values": {
+                        "AIOS_KNOWLEDGE_PROVIDER": "voyage",
+                        "VOYAGE_API_KEY": "pa-test",
+                        "AIOS_KNOWLEDGE_RERANK": "claude",
+                    }
+                },
+                headers=admin,
+            )
+        ).json()
+        assert voyage["provider"] == "voyage" and voyage["available"] is True
+        assert voyage["model"] == "voyage:voyage-3.5" and voyage["rerank"] is True
+        assert next(f for f in voyage["fields"] if f["variable"] == "VOYAGE_API_KEY")["secret"]
+        wrong = await c.client.put(
+            "/api/settings/knowledge",
+            json={"values": {"AIOS_KNOWLEDGE_RERANK": "yes"}},
+            headers=admin,
+        )
+        assert wrong.status == 400

@@ -21,6 +21,7 @@ export const usagePageMessages = defineMessages("usage-page", {
   memories: "Memories",
   byTriggersAmount: "{amount} by triggers",
   servicesAmount: "{amount} for pictures",
+  rerankingAmount: "{amount} for re-ranking search results",
   estimatedShort: "estimated",
   written: "{amount} written",
   failed: "{count} failed",

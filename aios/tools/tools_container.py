@@ -205,7 +205,10 @@ class ToolsContainer(containers.DeclarativeContainer):
         ),
     )
     search_knowledge = providers.Singleton(
-        KnowledgeSearchTool, access=knowledge_access, search=knowledge_search
+        KnowledgeSearchTool,
+        access=knowledge_access,
+        search=knowledge_search,
+        charges=service_charges,
     )
 
     server = providers.Singleton(

@@ -9,13 +9,19 @@ class SelectedEmbedder(Embedder):
     """The embedder Settings → Knowledge chose, asked anew for every call."""
 
     def __init__(
-        self, settings: KnowledgeSettings, local: Embedder, openai: Embedder, azure: Embedder
+        self,
+        settings: KnowledgeSettings,
+        local: Embedder,
+        openai: Embedder,
+        azure: Embedder,
+        voyage: Embedder,
     ) -> None:
         self._settings = settings
         self._by_provider = {
             EmbeddingProvider.LOCAL: local,
             EmbeddingProvider.OPENAI: openai,
             EmbeddingProvider.AZURE: azure,
+            EmbeddingProvider.VOYAGE: voyage,
         }
 
     def current(self) -> Embedder:

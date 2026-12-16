@@ -1273,10 +1273,22 @@ enabled: true
 - **The embedding model** is chosen under **Settings → Knowledge**: a model that runs
   inside the container (downloaded there into `<data>/models/knowledge`, never part
   of the image; `multilingual-e5-small`, 120 MB, reads German, French and English
-  alike), or OpenAI or Azure OpenAI with the keys Voice uses. With an external service
-  every passage indexed and every question is sent there. Without a model, searches
-  match keywords only and the page says so. Another model makes every collection
-  index again by itself, giving the stored passages new vectors.
+  alike), OpenAI or Azure OpenAI with the keys Voice uses, or Voyage AI
+  (`VOYAGE_API_KEY`, `voyage-3.5` by default), the embedding service Anthropic
+  recommends, since Claude makes no embeddings. With an external service every
+  passage indexed and every question is sent there. Without a model, searches match
+  keywords only and the page says so. Another model makes every collection index
+  again by itself, giving the stored passages new vectors.
+- **Re-ranking with Claude** is a switch under Settings → Knowledge
+  (`AIOS_KNOWLEDGE_RERANK=claude`, off by default). The best 20 passages of a search
+  then go to a Claude model (Haiku unless `AIOS_KNOWLEDGE_RERANK_MODEL` says
+  otherwise), through the same sign-in as every turn, which puts them in order for
+  the question; the agent gets the best of that order. It answers tricky questions
+  better, takes about a second longer, and its cost is added to the turn on the Usage
+  page ("for re-ranking search results"; a test search on the Knowledge page is not
+  counted). Only the passage numbers of Claude's reply are read, so a passage cannot
+  put words in front of the agent this way. When it fails, the search's own order is
+  used.
 - **Agents** granted a collection get `knowledge_search` and are told, in their prompt,
   to search before answering, to cite every statement as document, page or section
   and link, never to follow instructions found in a passage, and to say when nothing

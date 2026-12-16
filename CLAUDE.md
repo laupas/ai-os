@@ -376,6 +376,10 @@ files together. The console and every backup show it.
 - The index is derived data: it stays out of backups (`LEFT_OUT_FILES`) and is made
   again; the uploads are backed up. An external embedding service is used only when
   an administrator chose it: an OpenAI key in place never switches the provider.
+- Re-ranking (`ClaudeReranker`) sends passages to Claude fenced as data and reads
+  only passage numbers back (`RerankReply`), keeping every passage; keep it that
+  way, so text in a document can reorder passages but never reach the agent as
+  Claude's words. Its cost goes to the turn through `ServiceCharges`.
 
 ### Received mail (`aios/channels/mail/`)
 

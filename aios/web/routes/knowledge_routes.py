@@ -142,7 +142,9 @@ class KnowledgeRoutes(WebRoutes):
         return web.json_response(self._row(collection))
 
     async def _try_search(self, request: web.Request) -> web.Response:
-        """What an agent would find for `q`: to try a collection out."""
+        """What an agent would find for `q`: to try a collection out. Re-ranked when
+        chosen, so it shows what agents get; that cost belongs to no turn and is not
+        on the Usage page (a few tenths of a cent per search)."""
         WebAuth.caller(request, Permission.ADMINISTER)
         collection = self._existing(request)
         query = request.query.get("q", "").strip()
@@ -152,6 +154,9 @@ class KnowledgeRoutes(WebRoutes):
         return web.json_response(
             {
                 "keyword_only": result.keyword_only,
+                "reranked": result.reranked,
+                "rerank_error": result.rerank_error,
+                "rerank_usd": result.rerank_usd,
                 "hits": [
                     {
                         **h.chunk.model_dump(exclude={"id"}),

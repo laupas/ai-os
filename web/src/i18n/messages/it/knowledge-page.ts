@@ -71,5 +71,7 @@ export default {
   page: "pagina {page}",
   byKeyword: "parole chiave",
   byMeaning: "significato",
+  reranked: "Riordinato da Claude.",
+  rerankFailed: "Il riordino non è riuscito, quindi questo è l'ordine della ricerca: {error}",
   open: "Apri",
 } satisfies Translation<typeof knowledgePageMessages>;

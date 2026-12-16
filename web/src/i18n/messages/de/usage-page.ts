@@ -21,6 +21,7 @@ export default {
   memories: "Erinnerungen",
   byTriggersAmount: "{amount} durch Trigger",
   servicesAmount: "{amount} für Bilder",
+  rerankingAmount: "{amount} für das Neusortieren von Suchergebnissen",
   estimatedShort: "geschätzt",
   written: "{amount} geschrieben",
   failed: "{count} fehlgeschlagen",

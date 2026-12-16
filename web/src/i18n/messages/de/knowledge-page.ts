@@ -71,5 +71,7 @@ export default {
   page: "Seite {page}",
   byKeyword: "Stichworte",
   byMeaning: "Bedeutung",
+  reranked: "Von Claude neu sortiert.",
+  rerankFailed: "Neusortieren fehlgeschlagen, darum die Reihenfolge der Suche: {error}",
   open: "Öffnen",
 } satisfies Translation<typeof knowledgePageMessages>;

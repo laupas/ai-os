@@ -149,6 +149,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         clock=common.clock,
         config=providers.Callable(lambda live: lambda: live.current().knowledge, config.live),
         timezone=config.timezone,
+        agent_config=config.agent,
+        repo_dir=config.settings.provided.repo_dir,
     )
     channels = providers.Container(
         ChannelsContainer,
