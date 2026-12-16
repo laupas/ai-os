@@ -89,6 +89,45 @@ async def test_each_user_decides_their_own_and_an_approver_the_shared(tmp_path) 
         assert again.status == 409
 
 
+async def test_a_change_shows_what_it_touches_before_and_after_it_is_applied(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    async with Console(tmp_path) as c:
+        await _passes(c)
+        await c.memories.put(
+            Memory(id="theirs", text="Alice's own", user_id="alice", created_at=NOW)
+        )
+        run = c.memory_passes.get("p1")
+        assert run is not None
+        peek = ConsolidationChange(
+            id="peek",
+            action=ConsolidationAction.MERGE,
+            scope=ConsolidationScope.OWN,
+            text="Lives in Basel",
+            memory_ids=["old", "theirs", "gone"],
+            status=ConsolidationStatus.REJECTED,
+        )
+        await c.memory_passes.put(run.model_copy(update={"changes": [*run.changes, peek]}))
+
+        def touched(body: list, change_id: str) -> list:  # type: ignore[type-arg]
+            return next(ch for ch in body[0]["changes"] if ch["id"] == change_id)["touched"]
+
+        url = "/api/memory-consolidation"
+        body = await (await c.client.get(url, headers=c.headers(BOB))).json()
+        assert [m["text"] for m in touched(body, "own")] == ["Lives in Zurich"]
+        assert [m["text"] for m in touched(body, "shared")] == ["Office closes at 18:00"]
+        hidden = touched(body, "peek")
+        assert [(m["visible"], m["found"]) for m in hidden] == [
+            (True, True),
+            (False, True),
+            (False, False),
+        ]
+        assert "text" not in hidden[1]
+
+        accept = "/api/memory-consolidation/p1/own/accept"
+        assert (await c.client.post(accept, headers=c.headers(BOB, write=True))).status == 200
+        body = await (await c.client.get(url, headers=c.headers(BOB))).json()
+        assert [m["text"] for m in touched(body, "own")] == ["Lives in Zurich"]
+
+
 async def test_manage_shared_memories_may_decide_shared_changes(tmp_path) -> None:  # type: ignore[no-untyped-def]
     async with Console(tmp_path) as c:
         await _passes(c)

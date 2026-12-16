@@ -677,6 +677,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         consolidation_job=consolidation.job,
         consolidation_applier=consolidation.applier,
         consolidation_approvers=consolidation.approvers,
+        consolidation_preview=consolidation.preview,
         memory_consolidations=storage.memory_consolidations,
         runners=storage.runners,
         runner_registry=runners.registry,

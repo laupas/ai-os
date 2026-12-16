@@ -229,6 +229,7 @@ class WebContainer(containers.DeclarativeContainer):
     consolidation_job = providers.Dependency()
     consolidation_applier = providers.Dependency()
     consolidation_approvers = providers.Dependency()
+    consolidation_preview = providers.Dependency()
     memory_consolidations = providers.Dependency()
     runners = providers.Dependency()
     runner_registry = providers.Dependency()
@@ -555,6 +556,7 @@ class WebContainer(containers.DeclarativeContainer):
             applier=consolidation_applier,
             approvers=consolidation_approvers,
             job=consolidation_job,
+            preview=consolidation_preview,
         ),
         providers.Singleton(MemoryAutoApplyRoutes, users=users),
         providers.Singleton(

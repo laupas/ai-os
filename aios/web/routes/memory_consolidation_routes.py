@@ -3,6 +3,7 @@ from aiohttp import web
 from aios.consolidation.consolidation_applier import ConsolidationApplier
 from aios.consolidation.consolidation_approvers import ConsolidationApprovers
 from aios.consolidation.consolidation_job import ConsolidationJob
+from aios.consolidation.consolidation_preview import ConsolidationPreview
 from aios.consolidation.consolidation_refused import ConsolidationRefused
 from aios.entities.memories.consolidation_change import ConsolidationChange
 from aios.entities.memories.consolidation_pass import ConsolidationPass
@@ -31,12 +32,14 @@ class MemoryConsolidationRoutes(WebRoutes):
         applier: ConsolidationApplier,
         approvers: ConsolidationApprovers,
         job: ConsolidationJob,
+        preview: ConsolidationPreview,
     ) -> None:
         self._passes = passes
         self._users = users
         self._applier = applier
         self._approvers = approvers
         self._job = job
+        self._preview = preview
 
     def register(self, app: web.Application) -> None:
         app.router.add_get("/api/memory-consolidation", self._list)
@@ -124,6 +127,7 @@ class MemoryConsolidationRoutes(WebRoutes):
         allowed = self._approvers.may_decide(viewer, run, change)
         shown = change.model_dump(mode="json", exclude={"seen", "version_ids"})
         shown["may_decide"] = allowed and change.status is ConsolidationStatus.PENDING
+        shown["touched"] = self._preview.touched(viewer, change, allowed)
         shown["may_undo"] = (
             allowed and change.status.applied and bool(change.version_ids or change.created_id)
         )

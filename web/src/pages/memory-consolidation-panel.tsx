@@ -8,10 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { tr, useT } from "@/i18n/i18n";
+import { memoriesPageMessages } from "@/i18n/messages/memories-page";
 import { memoryConsolidationMessages } from "@/i18n/messages/memory-consolidation";
-import { api, type ConsolidationChange, type ConsolidationOutcome, type ConsolidationPass, type ConsolidationReviewItem } from "@/lib/api";
+import { api, type ConsolidationChange, type ConsolidationOutcome, type ConsolidationPass, type ConsolidationReviewItem, type MemoryKind, type TouchedMemory } from "@/lib/api";
 import { useHashParams } from "@/lib/router";
-import { when } from "@/lib/utils";
+import { cn, when } from "@/lib/utils";
 
 type Text = keyof (typeof memoryConsolidationMessages)["en"];
 type Variant = "secondary" | "success" | "destructive" | "outline" | "warning";
@@ -34,7 +35,20 @@ const STATUS: Record<ConsolidationChange["status"], { label: Text; variant: Vari
   dropped: { label: "statusDropped", variant: "outline" },
 };
 
-const ACTION: Record<ConsolidationChange["action"], Text> = { add: "actionAdd", merge: "actionMerge", remove: "actionRemove" };
+const KIND: Record<MemoryKind, "kindPreference" | "kindPerson" | "kindTopic" | "kindNote"> = {
+  preference: "kindPreference",
+  person: "kindPerson",
+  topic: "kindTopic",
+  note: "kindNote",
+};
+
+/** What the change does, in one sentence: a merge of one memory rewrites it. */
+function summary(change: ConsolidationChange) {
+  const t = tr(memoryConsolidationMessages);
+  if (change.action === "add") return t("summaryAdd");
+  if (change.action === "remove") return t("summaryRemove");
+  return change.memory_ids.length > 1 ? t("summaryMerge", { count: change.memory_ids.length }) : t("summaryRewrite");
+}
 
 /** How a pass ended; none yet means it is still going. */
 export function OutcomeBadge({ outcome }: { outcome: ConsolidationOutcome | null }) {
@@ -68,7 +82,7 @@ export function ConsolidationButton() {
         {waiting ? <Badge variant="warning">{waiting}</Badge> : null}
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" className="gap-0 p-0">
+        <SheetContent side="right" className="gap-0 p-0 sm:max-w-3xl">
           <SheetHeader className="border-b">
             <SheetTitle>{t("title")}</SheetTitle>
             <SheetDescription>{t("panelDescription")}</SheetDescription>
@@ -152,8 +166,7 @@ function ChangeRow({ passId, change, from }: { passId: string; change: Consolida
   return (
     <div className="space-y-1 px-3 py-2 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">{t(ACTION[change.action])}</span>
-        {change.subject ? <span>{change.subject}</span> : null}
+        <span className="font-medium">{summary(change)}</span>
         <Badge variant="outline">{scopeText(change)}</Badge>
         <Badge variant={status.variant}>{t(status.label)}</Badge>
         {from ? <span className="text-xs text-muted-foreground">{t("ofUser", { name: from })}</span> : null}
@@ -174,8 +187,63 @@ function ChangeRow({ passId, change, from }: { passId: string; change: Consolida
           </Button>
         ) : null}
       </div>
-      {change.text ? <p className="whitespace-pre-wrap">{change.text}</p> : null}
-      {change.reason ? <p className="text-xs text-muted-foreground">{change.reason}</p> : null}
+      <BeforeAfter change={change} />
+      {change.reason ? <p className="text-xs text-muted-foreground">{t("why", { reason: change.reason })}</p> : null}
+    </div>
+  );
+}
+
+/** The memories as they are (or were, once applied) beside what the change leaves:
+ * for a merge, which one is kept and which are folded into it. */
+function BeforeAfter({ change }: { change: ConsolidationChange }) {
+  const t = useT(memoryConsolidationMessages);
+  const merging = change.action === "merge" && change.touched.length > 1;
+  const result =
+    change.status === "dropped" ? (
+      <p className="text-muted-foreground italic">{t("afterDropped")}</p>
+    ) : change.action === "remove" ? (
+      <p className="text-muted-foreground italic">{t("afterRemove")}</p>
+    ) : (
+      <MemoryBox kind={change.kind} subject={change.subject} text={change.text ?? ""} tone="after" />
+    );
+  return (
+    <div className="grid gap-2 pt-1 sm:grid-cols-2">
+      <div className="min-w-0 space-y-1.5">
+        <div className="text-xs font-medium text-muted-foreground uppercase">{t("before")}</div>
+        {change.action === "add" ? (
+          <p className="text-muted-foreground italic">{t("nothingBefore")}</p>
+        ) : (
+          change.touched.map((m, i) => (
+            <Touched key={m.id} memory={m} tag={merging ? t(i === 0 ? "tagKept" : "tagFolded") : undefined} gone={change.action === "remove" || (merging && i > 0)} />
+          ))
+        )}
+      </div>
+      <div className="min-w-0 space-y-1.5">
+        <div className="text-xs font-medium text-muted-foreground uppercase">{t("after")}</div>
+        {result}
+      </div>
+    </div>
+  );
+}
+
+function Touched({ memory, tag, gone }: { memory: TouchedMemory; tag?: string; gone: boolean }) {
+  const t = useT(memoryConsolidationMessages);
+  if (!memory.visible) {
+    return <p className="rounded-md border border-dashed px-2 py-1.5 text-muted-foreground italic">{t(memory.found ? "hiddenMemory" : "missingMemory")}</p>;
+  }
+  return <MemoryBox kind={memory.kind ?? null} subject={memory.subject ?? null} text={memory.text ?? ""} tone={gone ? "gone" : "before"} tag={tag} />;
+}
+
+function MemoryBox({ kind, subject, text, tone, tag }: { kind: MemoryKind | null; subject: string | null; text: string; tone: "before" | "after" | "gone"; tag?: string }) {
+  const kinds = useT(memoriesPageMessages);
+  return (
+    <div className={cn("space-y-1 rounded-md border px-2 py-1.5", tone === "after" && "border-success/40 bg-success/5", tone === "gone" && "border-destructive/30 bg-destructive/5")}>
+      <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+        {kind ? <Badge variant="secondary">{kinds(KIND[kind])}</Badge> : null}
+        {subject ? <span className="font-medium text-foreground">{subject}</span> : null}
+        {tag ? <span>· {tag}</span> : null}
+      </div>
+      <p className={cn("whitespace-pre-wrap", tone === "gone" && "text-muted-foreground line-through decoration-destructive/40")}>{text}</p>
     </div>
   );
 }

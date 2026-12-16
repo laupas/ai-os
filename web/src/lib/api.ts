@@ -1291,6 +1291,21 @@ export interface ConsolidationChange {
   decided_at: string | null;
   may_decide: boolean;
   may_undo: boolean;
+  /** The memories it touches, in `memory_ids` order: as they are now while it waits,
+   * as they were just before once it was applied. */
+  touched: TouchedMemory[];
+}
+
+/** A memory a change touches; `visible` false means the caller may not read it. */
+export interface TouchedMemory {
+  id: string;
+  found: boolean;
+  visible: boolean;
+  kind?: MemoryKind;
+  subject?: string | null;
+  text?: string;
+  user_id?: string | null;
+  team_id?: string | null;
 }
 
 /** One user's pass. */

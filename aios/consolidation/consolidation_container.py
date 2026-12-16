@@ -7,6 +7,7 @@ from aios.consolidation.consolidation_decider import ConsolidationDecider
 from aios.consolidation.consolidation_input import ConsolidationInput
 from aios.consolidation.consolidation_job import ConsolidationJob
 from aios.consolidation.consolidation_plan_parser import ConsolidationPlanParser
+from aios.consolidation.consolidation_preview import ConsolidationPreview
 from aios.consolidation.consolidation_prompt import ConsolidationPrompt
 from aios.consolidation.consolidation_retention import ConsolidationRetention
 from aios.consolidation.consolidation_state_file import ConsolidationStateFile
@@ -53,6 +54,7 @@ class ConsolidationContainer(containers.DeclarativeContainer):
         clock=clock,
         ids=ids,
     )
+    preview = providers.Singleton(ConsolidationPreview, memories=memories, versions=versions)
     turn = providers.Singleton(
         ConsolidationTurn,
         conversations=conversations,

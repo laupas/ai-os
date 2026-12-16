@@ -53,6 +53,7 @@ from aios.consolidation.consolidation_decider import ConsolidationDecider
 from aios.consolidation.consolidation_input import ConsolidationInput
 from aios.consolidation.consolidation_job import ConsolidationJob
 from aios.consolidation.consolidation_plan_parser import ConsolidationPlanParser
+from aios.consolidation.consolidation_preview import ConsolidationPreview
 from aios.consolidation.consolidation_prompt import ConsolidationPrompt
 from aios.consolidation.consolidation_retention import ConsolidationRetention
 from aios.consolidation.consolidation_state_file import ConsolidationStateFile
@@ -922,6 +923,7 @@ class Console:
                     self.consolidation_applier,
                     ConsolidationApprovers(w.authorizer, self.memories),
                     self.consolidation_job,
+                    ConsolidationPreview(self.memories, self.memory_versions),
                 ),
                 MemoryAutoApplyRoutes(w.users),
                 TriggerRoutes(
