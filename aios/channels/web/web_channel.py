@@ -6,6 +6,7 @@ from aios.channels.message_channel import MessageChannel
 from aios.channels.thread_starter import ThreadStarter
 from aios.common.id_generator import IdGenerator
 from aios.conversations.artifact_presenter import ArtifactPresenter
+from aios.conversations.inbound_file import InboundFile
 from aios.conversations.inbound_handler import InboundHandler
 from aios.conversations.inbound_image import InboundImage
 from aios.conversations.inbound_message import InboundMessage
@@ -55,13 +56,19 @@ class WebChannel(MessageChannel, ThreadStarter, ArtifactPresenter):
         text: str,
         voice: bool = False,
         images: list[InboundImage] | None = None,
+        files: list[InboundFile] | None = None,
     ) -> None:
         """Not awaited by the caller: a turn can wait for an approval, which is
         answered by a later request. `voice` marks a transcript whose reply will be
-        read aloud."""
+        read aloud; `files` are documents (PDFs, Excel workbooks)."""
         assert self._inbound is not None, "web channel not started"
         message = InboundMessage(
-            binding=binding, sender=sender, text=text, voice=voice, images=list(images or [])
+            binding=binding,
+            sender=sender,
+            text=text,
+            voice=voice,
+            images=list(images or []),
+            files=list(files or []),
         )
         self._spawn(self._inbound.handle(message))
 

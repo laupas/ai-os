@@ -67,7 +67,7 @@ class ArtifactRoutes(WebRoutes):
         }
         if not artifact.from_person:
             headers["X-AI-Generated"] = "true"
-        if request.query.get("download") or artifact.format is ArtifactFormat.PDF:
+        if request.query.get("download") or artifact.format.download_only:
             headers["Content-Disposition"] = f'attachment; filename="{artifact.file_name}"'
         if not artifact.format.is_text:
             return web.Response(

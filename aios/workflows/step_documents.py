@@ -3,7 +3,6 @@ import logging
 from aios.conversations.artifact_store import ArtifactStore
 from aios.conversations.conversation_files import REFERENCE
 from aios.entities.artifacts.artifact import Artifact
-from aios.entities.artifacts.artifact_format import ArtifactFormat
 from aios.entities.conversations.conversation import Conversation
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
@@ -14,10 +13,11 @@ MAX_DOCUMENTS = 10
 
 
 class StepDocuments:
-    """The PDFs a workflow's agent step names (`documents`): each
-    `aios:artifact/<id>` in the rendered text that is a PDF in a conversation the
-    run's user may read. Anything else named there is left out, so a step cannot
-    hand an agent a file its user could not open themselves."""
+    """The documents a workflow's agent step names (`documents`): each
+    `aios:artifact/<id>` in the rendered text that is a document (a PDF, an Office
+    file, a text file) in a conversation the run's user may read. Anything else
+    named there is left out, so a step cannot hand an agent a file its user could
+    not open themselves."""
 
     def __init__(self, artifacts: ArtifactStore, conversations: Collection[Conversation]) -> None:
         self._artifacts = artifacts
@@ -32,7 +32,7 @@ class StepDocuments:
             conversation = self._conversations.get(artifact.conversation_id) if artifact else None
             if (
                 artifact is None
-                or artifact.format is not ArtifactFormat.PDF
+                or not artifact.format.is_document
                 or conversation is None
                 or not conversation.readable_by(user)
             ):

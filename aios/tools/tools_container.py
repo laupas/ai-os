@@ -21,6 +21,7 @@ from aios.tools.config_put_tool import ConfigPutTool
 from aios.tools.conversation_search_tool import ConversationSearchTool
 from aios.tools.create_artifact_tool import CreateArtifactTool
 from aios.tools.create_image_tool import CreateImageTool
+from aios.tools.create_spreadsheet_tool import CreateSpreadsheetTool
 from aios.tools.data_access_approval_rule import DataAccessApprovalRule
 from aios.tools.data_delete_tool import DataDeleteTool
 from aios.tools.data_get_tool import DataGetTool
@@ -45,6 +46,7 @@ from aios.tools.send_message_approval_rule import SendMessageApprovalRule
 from aios.tools.send_message_tool import SendMessageTool
 from aios.tools.send_webhook_approval_rule import SendWebhookApprovalRule
 from aios.tools.send_webhook_tool import SendWebhookTool
+from aios.tools.spreadsheet_writer import SpreadsheetWriter
 from aios.tools.wait_tool import WaitTool
 from aios.tools.workflows_slot import WorkflowsSlot
 
@@ -145,6 +147,11 @@ class ToolsContainer(containers.DeclarativeContainer):
     create_artifact = providers.Singleton(
         CreateArtifactTool, publisher=artifact_publisher, mark=providers.Singleton(AiContentMark)
     )
+    create_spreadsheet = providers.Singleton(
+        CreateSpreadsheetTool,
+        publisher=artifact_publisher,
+        writer=providers.Singleton(SpreadsheetWriter),
+    )
     create_image = providers.Singleton(
         CreateImageTool,
         generator=image_generator,
@@ -212,6 +219,7 @@ class ToolsContainer(containers.DeclarativeContainer):
             read_logs,
             conversation_search,
             create_artifact,
+            create_spreadsheet,
             create_image,
             run_remote_agent,
             run_workflow,

@@ -22,7 +22,8 @@ class TurnRequest(BaseModel):
     images: list[StoredImage] = []
     """Images sent with the message; the agent sees them with `text`."""
     documents: list[Artifact] = []
-    """PDFs sent with the message (`DocumentKeeper`); the agent reads them with `text`."""
+    """Documents sent with the message (PDFs, Office and text files) (`DocumentKeeper`); the agent
+    reads them with `text`."""
     trigger_id: str | None = None
     """The trigger that started the turn, if one did."""
     workflow: str | None = None

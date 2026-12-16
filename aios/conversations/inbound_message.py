@@ -17,7 +17,8 @@ class InboundMessage(BaseModel):
     images: list[InboundImage] = []
     """Images to show the agent, downloaded by the channel; `text` may then be empty."""
     files: list[InboundFile] = []
-    """Documents to show the agent (PDFs), kept with the conversation as artifacts."""
+    """Documents to show the agent (PDFs, Office and text files), kept with the
+    conversation as artifacts."""
     voice: bool = False
     """Spoken rather than typed, and the reply will be read aloud. A spoken message
     never answers an approval: speech can be misheard, or come from someone else."""

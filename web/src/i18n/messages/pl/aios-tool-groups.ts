@@ -9,7 +9,7 @@ export default {
   sendLabel: "Wysyłanie wiadomości",
   sendHint: "Pisanie do osób na kanale lub wywołanie webhooka. Może najpierw poprosić o zatwierdzenie.",
   artifactsLabel: "Tworzenie artefaktów",
-  artifactsHint: "Utworzenie pliku lub strony, które użytkownik może otworzyć.",
+  artifactsHint: "Utworzenie pliku, strony lub skoroszytu Excel, które użytkownik może otworzyć.",
   imagesLabel: "Tworzenie obrazów",
   imagesHint: "Rysowanie obrazów usługą z Ustawienia → Obrazy lub zmiana obrazu z czatu. Każdy obraz kosztuje.",
   logsLabel: "Czytanie logów",

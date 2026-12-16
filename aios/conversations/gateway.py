@@ -61,8 +61,9 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
     Images sent with a message are kept in `images` (checked and scaled down
     there), shown with the message and handed to the agent with its text; at most
     `MAX_IMAGES` of them, and a message with images never answers an approval.
-    PDFs sent with a message are kept as artifacts of the conversation
-    (`documents`) and read by the agent with its text.
+    Documents sent with a message (PDFs, Excel, Word, PowerPoint, CSV and text
+    files) are kept as artifacts of the conversation (`documents`) and read by the
+    agent with its text.
     """
 
     def __init__(
@@ -113,6 +114,7 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
             and message.answers_approvals
             and not message.voice
             and not message.images
+            and not message.files
             and await self._approvals.answer_from_text(known.id, message.sender, message.text)
         ):
             return
@@ -257,7 +259,11 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
                 )
                 papers += new
             if refused:
-                text = f"{text}\n\n(Not opened, not a PDF up to 32 MB: {', '.join(refused)}.)"
+                names = ", ".join(refused)
+                text = (
+                    f"{text}\n\n(Not opened, no PDF, Office file (.xlsx, .docx, .pptx) "
+                    f"or text file up to 32 MB: {names}.)"
+                )
         async with self._locks.hold(conversation.id):
             task = asyncio.create_task(
                 self._run_turn(

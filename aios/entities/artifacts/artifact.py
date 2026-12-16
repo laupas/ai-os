@@ -8,6 +8,7 @@ from aios.entities.artifacts.artifact_format import ArtifactFormat
 from aios.entities.artifacts.artifact_ref import ArtifactRef
 
 _UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
+_OWN_SUFFIX = re.compile(r"\.[A-Za-z0-9_]{1,10}$")
 
 
 class Artifact(BaseModel):
@@ -33,6 +34,8 @@ class Artifact(BaseModel):
     @property
     def file_name(self) -> str:
         stem = _UNSAFE.sub("-", self.title).strip("-.")[:80] or "artifact"
+        if self.format is ArtifactFormat.TXT and _OWN_SUFFIX.search(stem):
+            return stem  # a text file someone sent keeps its name: config.yaml, app.py
         return f"{stem}.{self.format.extension}"
 
     @property

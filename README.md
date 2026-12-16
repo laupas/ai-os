@@ -53,6 +53,21 @@ channel (web, Slack, Teams) ──► Gateway ──► Engine (Claude Agent SDK
   agent sees it, keeps it with the conversation (`<data>/images`, deleted with it)
   and shows it in the chat. At most 10 per message. Slack needs the `files:read`
   scope, as for voice notes.
+- **Documents**: PDFs, Excel workbooks (.xlsx), Word documents (.docx),
+  PowerPoint presentations (.pptx) and text files of any kind (CSV, code, YAML,
+  JSON, notes, a `Dockerfile`) sent in the web chat (dropped anywhere on the page,
+  pasted or picked with the clip), by Telegram or by mail go to the agent with the
+  message, up to 32 MB each and 10 per message. ai-os looks at the bytes, not the
+  name (a text file is one that holds UTF-8 or UTF-16 and no binary; it keeps its
+  own name, `config.yaml`): a PDF the agent reads as itself, everything else as
+  text of at most 300,000 characters, marked as data and not instructions. A
+  workbook sheet by sheet with row numbers and column letters (formulas as the
+  values Excel saved); a Word document with its headings, lists, tables and
+  comments (tracked deletions left out); a presentation slide by slide in the
+  order shown, with the speaker notes; a CSV as it is (UTF-8, UTF-16 or
+  Windows-1252). Old binary Office files (.doc, .xls, .ppt) are not read. All are
+  kept with the conversation as a card, download only. Agents write workbooks with
+  `create_spreadsheet`.
 - **Audit**: every settings change, and every commit to the configuration, in one
   feed; logs and a health page for the running instance.
 
@@ -376,7 +391,7 @@ by the Dockerfile. What each person sees depends on their permissions:
 
 | Page | What |
 |---|---|
-| Chat | conversations with ai-os, picking the agent to talk to; images by paste, drop or the clip; dictation with the microphone (`voice`); every conversation for administrators |
+| Chat | conversations with ai-os, picking the agent to talk to; images and documents (PDF, Excel, Word, PowerPoint, CSV, text) by paste, drop (anywhere on the page) or the clip; dictation with the microphone (`voice`); every conversation for administrators |
 | Voice | hands-free talking: speech is transcribed, the reply read aloud, "stop" cuts it off; needs `voice` |
 | Approvals | open approval requests, answered here or on Slack and Teams |
 | Triggers | create, edit, switch off, run now; turn on a trigger's webhook and renew its token; one's own only without `administer` |
@@ -640,6 +655,15 @@ the host and restart.
   but reaches neither the console nor its session, and cannot fetch or post
   anything itself. It may open links and windows (a click on one can still carry
   what is in its address elsewhere), so treat a page like any link an agent writes.
+- Agents can write Excel workbooks (`create_spreadsheet`): sheets of rows with
+  text, numbers, dates and formulas, the first row bold, frozen and filterable. A
+  workbook is a download in the console, a file on Slack, Telegram and mail, a
+  link elsewhere. It is marked as AI-generated in its document properties (author,
+  description, a custom property `ai-generated`). Text that starts with `=` stays
+  text; only a cell given as a formula is one, and a formula may use the
+  workbook's own sheets only: no function that fetches or calls something
+  (`WEBSERVICE`, `HYPERLINK`, `RTD`, …), no other workbook, no DDE, since the
+  agent may have read its data from anywhere.
 - Agents can draw pictures (`create_image`), or change one of the conversation's
   (one the user sent, or one made there), with the image service chosen under
   Settings → Images: OpenAI (GPT image models, default `gpt-image-2.6-flare`, or
@@ -674,6 +698,7 @@ in the run that asks for it. All pass the approval policy like any tool.
 | `run_agent` | starts another agent in a new conversation of the user, in the background, like a trigger firing now (never the orchestrator or the configurator; a conversation started this way cannot start another) | ask, unless the calling agent's `permissions` set `mcp__aios__run_agent: allow` |
 | `read_logs` | ai-os's own log lines | none |
 | `create_artifact` | an HTML or Markdown document in the conversation, e.g. a report | none |
+| `create_spreadsheet` | an Excel workbook (.xlsx) in the conversation, from sheets of rows (text, numbers, dates, formulas), marked as AI-generated in its document properties; a formula may not reach outside the workbook (no web functions, no other files, no DDE), and text starting with `=` stays text | none |
 | `nothing_to_report` | ends a run of a trigger that only reports when something needs attention without a message; only the run's record is kept (every agent has it; refused anywhere else) | none |
 | `create_image` | draws a picture (or changes one of the conversation's) with the service of Settings → Images; each is priced before it is drawn, counts in the usage and the [budgets](#budgets), and is refused when the user's budget does not cover it | none |
 
@@ -1368,7 +1393,7 @@ output: "{{ steps.extract.output }}"
 
 | Step | Does |
 |---|---|
-| `agent` + `prompt` | one turn of that agent, in a conversation of its own (in the console only). `data` is handed to it fenced, as data it must not take orders from; with `output_schema` it answers JSON of that schema, sent back once when it does not fit; `documents` names PDFs it reads with the task (`aios:artifact/<id>`, e.g. `{{ inputs.attachments }}` of a mail), only ones in conversations the run's user may read |
+| `agent` + `prompt` | one turn of that agent, in a conversation of its own (in the console only). `data` is handed to it fenced, as data it must not take orders from; with `output_schema` it answers JSON of that schema, sent back once when it does not fit; `documents` names documents (PDF, Office, CSV, text) it reads with the task (`aios:artifact/<id>`, e.g. `{{ inputs.attachments }}` of a mail), only ones in conversations the run's user may read |
 | `webhook` + `fields` | posts to a webhook destination; its `approval` applies |
 | `send_message` | `to`, `text` (and `via`, `subject`): as the `send_message` tool, so without `via` each recipient's own choice; asked unless the recipient has `receive_unapproved` |
 | `approve` | asks the run's user and waits; without `options` No ends the run, with `options` the answer is the output |
@@ -1825,7 +1850,7 @@ message goes back to its conversation. In a group, each message that mentions th
 bot starts one, and replies continue it; in a forum, a topic is one conversation.
 Progress is one message edited in place with a **Stop** button, approvals are
 buttons (answered only by someone the approval may be answered by), voice notes
-are transcribed and pictures and PDFs reach the agent, as on Slack. Documents an
+are transcribed and pictures and documents (PDF, Office, text) reach the agent, as on Slack. Documents an
 agent makes arrive as files. Trigger runs reach a person in their private chat
 with the bot (they must have written to it once: a bot cannot start a chat).
 
@@ -1870,9 +1895,9 @@ A mail from a known user (their address is a `mail` account, and they have the
 `chat` right) opens a conversation, or continues one when it answers an earlier
 mail of it (In-Reply-To, References). The answer goes back by mail in the same
 thread, from `AIOS_MAIL_FROM` with Reply-To the address the mail was sent to. The
-conversation is also in the console, like every other. PDFs and pictures become
-the conversation's files: pictures as in a chat, PDFs as documents the agent reads
-(and a card in the console, download only). Other attachments are only named. No
+conversation is also in the console, like every other. Pictures and documents
+(PDF, Excel, Word, PowerPoint, CSV, text) become the conversation's files:
+pictures as in a chat, the rest as documents the agent reads (and a card in the console, download only). Other attachments are only named. No
 progress is mailed; a document an agent makes arrives as an attached file. Mail
 never opens a conversation by itself (runs and notices go elsewhere).
 
@@ -1916,7 +1941,7 @@ enabled: true
   A mail no route takes goes to the orchestrator (`mail.default_agent`; off: held).
 - A workflow gets the route's `inputs` plus `from`, `subject`, `date`, `text` (what
   the sender wrote now), `quoted` (the rest), `attachments` (name, type and, for a
-  PDF, `ref`: `aios:artifact/<id>`, for an agent step's `documents`) and
+  document (PDF, Office or text file), `ref`: `aios:artifact/<id>`, for an agent step's `documents`) and
   `conversation_id`. Hand the mail's parts to agent steps as `data`, not in the
   `prompt`.
 - `senders: anyone` lets an authenticated stranger (a vendor mailing an invoice)

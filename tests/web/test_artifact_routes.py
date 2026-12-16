@@ -154,3 +154,26 @@ async def test_a_pdf_someone_sent_is_only_downloaded_and_not_marked_as_ai_made()
         assert "X-AI-Generated" not in response.headers
     finally:
         await client.close()
+
+
+async def test_a_workbook_an_agent_made_is_only_downloaded_and_marked_as_ai_made() -> None:
+    world = await World().setup()
+    client, store = await _client({"alice": _caller(world.alice)})
+    try:
+        await store.put(
+            Artifact(
+                id="a8",
+                conversation_id="c1",
+                user_id="alice",
+                title="Costs",
+                format=ArtifactFormat.XLSX,
+                content=base64.b64encode(b"PK\x03\x04").decode(),
+                created_at=world.clock.now(),
+            )
+        )
+        response = await client.get("/api/artifacts/a8", headers={"As": "alice"})
+        assert response.status == 200 and response.content_type == ArtifactFormat.XLSX.mime_type
+        assert response.headers["Content-Disposition"] == 'attachment; filename="Costs.xlsx"'
+        assert response.headers["X-AI-Generated"] == "true"
+    finally:
+        await client.close()

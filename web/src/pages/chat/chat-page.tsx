@@ -200,12 +200,13 @@ function NewConversation() {
   const chosen = agentList?.agents.find((a) => a.name === agent);
   const direct = agent !== ORCHESTRATOR;
   const voice = useVoiceAvailable();
-  const start = async (text: string, images: string[]) => {
+  const start = async (text: string, images: string[], files: { data: string; name: string }[] = []) => {
     try {
       const { id } = await api<{ id: string }>("POST", "/api/conversations", {
         text,
         agent: direct ? agent : null,
         images: images.map((data) => ({ data })),
+        files,
       });
       void queryClient.invalidateQueries({ queryKey: ["conversations"] });
       go("chat", id);
@@ -234,6 +235,7 @@ function NewConversation() {
           <Composer
             onSend={start}
             images
+            files
             transcribe={voice ? transcribe : undefined}
             autoFocus
             placeholder={direct ? t("messageAgent", { agent }) : undefined}
@@ -309,13 +311,14 @@ function Thread({ id }: { id: string }) {
     setAway(false);
     el?.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   };
-  const send = async (text: string, images: string[]) => {
+  const send = async (text: string, images: string[], files: { data: string; name: string }[] = []) => {
     stuck.current = true;
     setAway(false);
     try {
       await api("POST", `/api/conversations/${encodeURIComponent(id)}/messages`, {
         text,
         images: images.map((data) => ({ data })),
+        files,
       });
       return true;
     } catch (error) {
@@ -400,7 +403,7 @@ function Thread({ id }: { id: string }) {
       </div>
       {c?.writable ? (
         <>
-          <Composer onSend={send} onStop={stop} busy={live.running} images transcribe={voice ? transcribe : undefined} />
+          <Composer onSend={send} onStop={stop} busy={live.running} images files transcribe={voice ? transcribe : undefined} />
           {me?.ai_notice ? <AiNotice text={me.ai_notice === AI_NOTICE ? undefined : me.ai_notice} /> : null}
         </>
       ) : null}

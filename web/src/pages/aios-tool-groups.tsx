@@ -10,7 +10,7 @@ const GROUPS: { id: "search" | "ask" | "send" | "artifacts" | "images" | "logs" 
   { id: "search", tools: ["conversation_search"] },
   { id: "ask", tools: ["ask_human"] },
   { id: "send", tools: ["send_message", "send_webhook"] },
-  { id: "artifacts", tools: ["create_artifact"] },
+  { id: "artifacts", tools: ["create_artifact", "create_spreadsheet"] },
   { id: "images", tools: ["create_image"] },
   { id: "logs", tools: ["read_logs"] },
   { id: "wait", tools: ["wait"] },

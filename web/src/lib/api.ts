@@ -92,7 +92,7 @@ export type Role = "user" | "assistant" | "tool" | "activity" | "artifact";
 export interface ArtifactRef {
   id: string;
   title: string;
-  format: "html" | "markdown" | "png" | "pdf";
+  format: "html" | "markdown" | "png" | "pdf" | "xlsx" | "docx" | "pptx" | "csv" | "txt";
 }
 
 export interface Message {
