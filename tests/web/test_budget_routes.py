@@ -49,6 +49,14 @@ async def test_an_administrator_sees_every_budget_a_member_their_own(tmp_path) -
             "agent research, day",
         } <= labels
         assert everyone["extensions"] == []
+        by_label = {b["label"]: b for b in everyone["budgets"]}
+        alice = c.world.users.get("alice")
+        owners = c.world.groups.get("owner")
+        assert alice and owners
+        assert by_label["user alice, day"]["target_name"] == alice.name
+        per_member = by_label["group owner (per member, alice), month"]
+        assert (per_member["target_name"], per_member["user_name"]) == (owners.name, alice.name)
+        assert by_label["agent research, day"]["target_name"] == "research"
         mine = await (await c.client.get("/api/budgets", headers=c.headers(BOB))).json()
         assert mine["everyone"] is False and "extensions" not in mine
         assert [(b["label"], b["spent_usd"], b["limit_usd"]) for b in mine["budgets"]] == [

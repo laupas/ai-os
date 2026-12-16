@@ -16,11 +16,11 @@ export function BudgetName({ status }: { status: BudgetStatus }) {
   const t = useT(budgetsMessages);
   return (
     <>
-      <span className="text-muted-foreground">{t(`scope_${status.scope}`)}</span> <span className="font-medium">{status.target}</span>
+      <span className="text-muted-foreground">{t(`scope_${status.scope}`)}</span> <span className="font-medium">{status.target_name || status.target}</span>
       {status.user_id ? (
         <span className="text-muted-foreground">
           {" "}
-          · {t("perMember")}, {status.user_id}
+          · {t("perMember")}, {status.user_name || status.user_id}
         </span>
       ) : null}
     </>

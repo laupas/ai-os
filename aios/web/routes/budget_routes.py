@@ -11,6 +11,7 @@ from aios.budgets.budget_policy import BudgetPolicy
 from aios.budgets.budget_status import BudgetStatus
 from aios.config.budgets_config import BudgetsConfig
 from aios.entities.budgets.budget_scope import BudgetScope
+from aios.entities.users.group import Group
 from aios.entities.users.permission import Permission
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
@@ -31,6 +32,7 @@ class BudgetRoutes(WebRoutes):
         ledger: BudgetLedger,
         extensions: BudgetExtensions,
         users: Collection[User],
+        groups: Collection[Group],
         config: Callable[[], BudgetsConfig],
         estimated: Callable[[], bool],
     ) -> None:
@@ -38,6 +40,7 @@ class BudgetRoutes(WebRoutes):
         self._ledger = ledger
         self._extensions = extensions
         self._users = users
+        self._groups = groups
         self._config = config
         self._estimated = estimated
 
@@ -60,7 +63,14 @@ class BudgetRoutes(WebRoutes):
             "budgets": [self._status(s) for s in statuses],
         }
         if everyone:
-            body["extensions"] = [e.model_dump(mode="json") for e in self._extensions.current()]
+            body["extensions"] = [
+                {
+                    **e.model_dump(mode="json"),
+                    **self._names(e.scope, e.target, e.user_id),
+                    "granted_by_name": self._user_name(e.granted_by),
+                }
+                for e in self._extensions.current()
+            ]
         return web.json_response(body)
 
     async def _grant(self, request: web.Request) -> web.Response:
@@ -105,6 +115,28 @@ class BudgetRoutes(WebRoutes):
         per_member = getattr(limit, "per_member", False)
         return (asked.user_id is not None) == per_member
 
-    @staticmethod
-    def _status(status: BudgetStatus) -> dict[str, Any]:
-        return {**status.model_dump(mode="json"), "label": status.label()}
+    def _status(self, status: BudgetStatus) -> dict[str, Any]:
+        return {
+            **status.model_dump(mode="json"),
+            **self._names(status.scope, status.target, status.user_id),
+            "label": status.label(),
+        }
+
+    def _names(self, scope: BudgetScope, target: str, user_id: str | None) -> dict[str, str]:
+        """The names people know a user or group by; an agent's and a trigger's name
+        is already its id. A budget for someone since deleted keeps the id."""
+        return {"target_name": self._name(scope, target), "user_name": self._user_name(user_id)}
+
+    def _name(self, scope: BudgetScope, target: str) -> str:
+        if scope is BudgetScope.USER:
+            return self._user_name(target)
+        if scope is BudgetScope.GROUP:
+            group = self._groups.get(target)
+            return group.name if group else target
+        return target
+
+    def _user_name(self, user_id: str | None) -> str:
+        if user_id is None:
+            return ""
+        user = self._users.get(user_id)
+        return user.name if user else user_id

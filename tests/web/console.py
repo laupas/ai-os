@@ -900,6 +900,7 @@ class Console:
                     self.budget_ledger,
                     self.budget_extension_service,
                     w.users,
+                    w.groups,
                     lambda: self.live_config.current().budgets,
                     lambda: True,
                 ),

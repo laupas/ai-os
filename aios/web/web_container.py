@@ -467,6 +467,7 @@ class WebContainer(containers.DeclarativeContainer):
             ledger=budget_ledger,
             extensions=budget_extensions,
             users=users,
+            groups=groups,
             config=budgets_config,
             estimated=budget_estimated,
         ),

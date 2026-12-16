@@ -1043,6 +1043,10 @@ export interface BudgetStatus {
   target: string;
   /** For a group's budget per member: whose share this is. */
   user_id: string | null;
+  /** The user's or group's name; an agent's or trigger's is its id. */
+  target_name: string;
+  /** The member's name, empty unless the budget is per member. */
+  user_name: string;
   period: BudgetPeriod;
   period_start: string;
   limit_usd: number;
@@ -1061,11 +1065,14 @@ export interface BudgetExtension {
   scope: BudgetScope;
   target: string;
   user_id: string | null;
+  target_name: string;
+  user_name: string;
   period: BudgetPeriod;
   period_start: string;
   amount_usd: number;
   reason: string;
   granted_by: string;
+  granted_by_name: string;
   at: string;
 }
 

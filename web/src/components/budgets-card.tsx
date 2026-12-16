@@ -89,12 +89,18 @@ function Limits({ saved, settings }: { saved: BudgetsSettings; settings: Setting
   const [warnAt, setWarnAt] = useState(String(Math.round((saved.warn_at ?? 0.8) * 100)));
   const [reserve, setReserve] = useState(String(saved.reserve_usd ?? 0.05));
   const set = (index: number, change: Partial<Row>) => setRows((all) => all.map((r, i) => (i === index ? { ...r, ...change } : r)));
-  const names: Record<BudgetScope, string[]> = {
-    user: settings.users.map((u) => u.id),
-    group: settings.groups.map((g) => g.id),
-    agent: (agents.data?.agents ?? []).map((a) => a.name),
-    trigger: (triggers.data?.triggers ?? []).map((tr) => tr.name),
+  // What a limit can be for, as { id saved in aios.yaml, name people know }.
+  const choices: Record<BudgetScope, { id: string; name: string }[]> = {
+    user: settings.users.map((u) => ({ id: u.id, name: u.name || u.id })),
+    group: settings.groups.map((g) => ({ id: g.id, name: g.name || g.id })),
+    agent: (agents.data?.agents ?? []).map((a) => ({ id: a.name, name: a.name })),
+    trigger: (triggers.data?.triggers ?? []).map((tr) => ({ id: tr.name, name: tr.name })),
   };
+  // A limit saved for something that no longer exists keeps its id, so it can be seen and removed.
+  const choicesFor = (row: Row) =>
+    row.target && !choices[row.scope].some((c) => c.id === row.target)
+      ? [...choices[row.scope], { id: row.target, name: row.target }]
+      : choices[row.scope];
 
   const seen = new Set<string>();
   const problems = rows.filter((r) => {
@@ -170,7 +176,7 @@ function Limits({ saved, settings }: { saved: BudgetsSettings; settings: Setting
                 aria-label={t("scope")}
                 className="w-32"
                 value={row.scope}
-                onChange={(e) => set(index, { scope: e.target.value as BudgetScope, perMember: false })}
+                onChange={(e) => set(index, { scope: e.target.value as BudgetScope, target: "", perMember: false })}
               >
                 {SCOPES.map((s) => (
                   <option key={s} value={s}>
@@ -178,14 +184,22 @@ function Limits({ saved, settings }: { saved: BudgetsSettings; settings: Setting
                   </option>
                 ))}
               </NativeSelect>
-              <Input
+              <NativeSelect
                 aria-label={t("target")}
-                placeholder={t("target")}
                 className="w-40 flex-1"
-                list={`budget-names-${row.scope}`}
                 value={row.target}
+                aria-invalid={!row.target}
                 onChange={(e) => set(index, { target: e.target.value })}
-              />
+              >
+                <option value="" disabled>
+                  {t("target")}
+                </option>
+                {choicesFor(row).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </NativeSelect>
               <Input
                 aria-label={t("perDay")}
                 placeholder={t("perDay")}
@@ -221,13 +235,6 @@ function Limits({ saved, settings }: { saved: BudgetsSettings; settings: Setting
             </Button>
           </div>
         </div>
-        {SCOPES.map((scope) => (
-          <datalist key={scope} id={`budget-names-${scope}`}>
-            {names[scope].map((name) => (
-              <option key={name} value={name} />
-            ))}
-          </datalist>
-        ))}
         {problems.length ? <p className="text-xs text-destructive">{t("invalid")}</p> : null}
       </div>
     </Card>
@@ -293,10 +300,10 @@ function Extensions({ budgets }: { budgets: BudgetsData }) {
               <div key={e.id} className="flex flex-wrap items-center gap-2 p-2 text-sm">
                 <div className="min-w-0 flex-1">
                   <div className="truncate">
-                    {status ? <BudgetName status={status} /> : `${e.scope} ${e.target}`} · {t(e.period)}
+                    {status ? <BudgetName status={status} /> : `${t(`scope_${e.scope}`)} ${e.target_name || e.target}`} · {t(e.period)}
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    {t("grantedBy", { amount: `$${e.amount_usd.toFixed(2)}`, who: e.granted_by, when: when(e.at), reason: e.reason })}
+                    {t("grantedBy", { amount: `$${e.amount_usd.toFixed(2)}`, who: e.granted_by_name || e.granted_by, when: when(e.at), reason: e.reason })}
                   </div>
                 </div>
                 <Button variant="ghost" size="sm" onClick={() => void revoke(e)}>
@@ -316,8 +323,8 @@ function Extensions({ budgets }: { budgets: BudgetsData }) {
             <NativeSelect id="extension-budget" value={chosen ? choiceOf(chosen) : ""} onChange={(e) => setChoice(e.target.value)}>
               {budgets.budgets.map((s) => (
                 <option key={choiceOf(s)} value={choiceOf(s)}>
-                  {t(`scope_${s.scope}`)} {s.target}
-                  {s.user_id ? ` (${t("perMember")}, ${s.user_id})` : ""} · {t(s.period)}
+                  {t(`scope_${s.scope}`)} {s.target_name || s.target}
+                  {s.user_id ? ` (${t("perMember")}, ${s.user_name || s.user_id})` : ""} · {t(s.period)}
                 </option>
               ))}
             </NativeSelect>
