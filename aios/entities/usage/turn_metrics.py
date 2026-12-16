@@ -18,3 +18,10 @@ class TurnMetrics(BaseModel):
     """Calls per tool name, e.g. `mcp__outlook__send_mail`."""
     agents: dict[str, TokenCounts] = {}
     """Tokens per agent: the main one and those it handed work to."""
+    services: dict[str, float] = {}
+    """What paid services the turn used cost, estimated by ai-os, e.g. `images`."""
+
+    @property
+    def total_usd(self) -> float:
+        """Claude's cost and the services', what budgets count."""
+        return self.cost_usd + sum(self.services.values())

@@ -28,6 +28,7 @@ from aios.conversations.turn_starter import TurnStarter
 from aios.engine.agent_engine import AgentEngine
 from aios.engine.text_delta import TextDelta
 from aios.engine.turn_failed_error import TurnFailedError
+from aios.engine.turn_refused_error import TurnRefusedError
 from aios.engine.turn_request import TurnRequest
 from aios.entities.artifacts.artifact import Artifact
 from aios.entities.conversations.channel_binding import ChannelBinding
@@ -182,7 +183,7 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
             raise TurnFailedError(
                 f"the agent's turn failed or was stopped{why}; its conversation says why"
             )
-        cost = result.metrics.cost_usd if result.metrics else 0.0
+        cost = result.metrics.total_usd if result.metrics else 0.0
         return TurnAnswer(
             conversation_id=conversation.id, text=result.text, cost_usd=cost, metrics=result.metrics
         )
@@ -354,6 +355,9 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
                 on_progress,
                 on_text if self._observers else None,
             )
+        except TurnRefusedError as exc:
+            log.info("turn refused in conversation %s: %s", conversation_id, exc.reply)
+            failure = exc
         except Exception as exc:
             log.exception("turn failed in conversation %s", conversation_id)
             failure = exc
@@ -365,7 +369,12 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
                     conversation_id, MessageRole.ACTIVITY, "\n".join(steps), binding.channel
                 )
         if failure is not None:
-            await self._reply(conversation_id, f"Something went wrong: {failure}", binding.channel)
+            text = (
+                failure.reply
+                if isinstance(failure, TurnRefusedError)
+                else f"Something went wrong: {failure}"
+            )
+            await self._reply(conversation_id, text, binding.channel)
             return TurnEnd(error=str(failure) or type(failure).__name__)
         await self._remember_session(conversation, result.session_id, result.host)
         await self._reply(conversation_id, result.text, binding.channel)

@@ -74,6 +74,9 @@ class ToolsContainer(containers.DeclarativeContainer):
     conversation_files = providers.Dependency()
     image_generator = providers.Dependency()
     image_settings = providers.Dependency()
+    image_prices = providers.Dependency(default=None)  # `ImagePriceList`
+    service_charges = providers.Dependency(default=None)  # `ServiceCharges`
+    spend_check = providers.Dependency(default=None)  # `ServiceSpendCheck`: budgets
     permissions = providers.Dependency()
     workflows = providers.Dependency()
     ai_notice = providers.Dependency(default=lambda: AiNoticeConfig())
@@ -137,6 +140,9 @@ class ToolsContainer(containers.DeclarativeContainer):
         files=conversation_files,
         publisher=artifact_publisher,
         mark=providers.Singleton(AiImageMark),
+        prices=image_prices,
+        charges=service_charges,
+        spend=spend_check,
     )
     # Connected to the runners at start (`RemoteAgentsBinding`).
     remote_agents = providers.Singleton(RemoteAgentsSlot)

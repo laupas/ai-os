@@ -24,3 +24,12 @@ class TurnUsage(BaseModel):
     """None when the turn ended before Claude reported (a timeout, a Stop)."""
     queued_seconds: float = 0.0
     """How long it waited for a free slot before it started."""
+    group_ids: list[str] = []
+    """The user's groups when the turn ran, for group budgets; empty in records from
+    before 2.41.0, which count under the groups the user has now."""
+    estimated: bool = False
+    """The cost is an estimate at API prices: ai-os signed in with a subscription."""
+
+    @property
+    def total_usd(self) -> float:
+        return self.metrics.total_usd if self.metrics is not None else 0.0

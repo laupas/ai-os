@@ -11,6 +11,8 @@ from aios.approvals.visitor_approval_policy import VisitorApprovalPolicy
 from aios.backup.backup_container import BackupContainer
 from aios.bootstrap.application import Application
 from aios.bootstrap.startup_notice import StartupNotice
+from aios.budgets.budgeting_agent_engine import BudgetingAgentEngine
+from aios.budgets.budgets_container import BudgetsContainer
 from aios.channels.channels_container import ChannelsContainer
 from aios.channels.mail.mail_container import MailContainer
 from aios.channels.owner_notice import OwnerNotice
@@ -170,6 +172,24 @@ class ApplicationContainer(containers.DeclarativeContainer):
         presenters=channels.directory,
         public_url=app_config.provided.web.public_url,
     )
+    owner_notice = providers.Singleton(
+        OwnerNotice, users=storage.users, channels=channels.directory
+    )
+    budgets = providers.Container(
+        BudgetsContainer,
+        config=config.budgets,
+        agent_config=config.agent,
+        append_log=storage.append_log,
+        users=storage.users,
+        extensions_collection=storage.budget_extensions,
+        notices=storage.budget_notices,
+        channels=channels.directory,
+        owners=owner_notice,
+        languages=users.user_language,
+        clock=common.clock,
+        ids=common.ids,
+        timezone=config.timezone,
+    )
     log_reader = providers.Singleton(LogReader, log_file=config.settings.provided.log_file.call())
     # Code connectors belong to the installation: they are in its configuration
     # repository, never in ai-os itself.
@@ -206,6 +226,9 @@ class ApplicationContainer(containers.DeclarativeContainer):
         conversation_files=conversations.files,
         image_generator=imaging.generator,
         image_settings=imaging.settings,
+        image_prices=budgets.image_prices,
+        service_charges=budgets.service_charges,
+        spend_check=budgets.spend_check,
         permissions=approvals.permissions,
         workflows=storage.workflows,
         ai_notice=config.ai_notice,
@@ -307,6 +330,9 @@ class ApplicationContainer(containers.DeclarativeContainer):
         triggers=storage.triggers,
         memories=storage.memories,
         timezone=config.timezone,
+        sink=budgets.sink,
+        charges=budgets.service_charges,
+        estimated=budgets.estimated,
     )
     # Chats, triggers and workflow steps wait for a slot here; the CLI takes memory.
     admission = providers.Container(
@@ -319,11 +345,26 @@ class ApplicationContainer(containers.DeclarativeContainer):
         runner_registry=runners.registry,
         runner_selector=runners.selector,
     )
-    # Hands work to agents on runners as turns of their own, metered like any turn.
+    # Budgets are asked before a turn takes a slot, so a refused one waits for none.
+    budgeted_engine = providers.Singleton(
+        BudgetingAgentEngine,
+        inner=admission.engine_with_admission,
+        gate=budgets.gate,
+        messages=budgets.messages,
+        languages=users.user_language,
+    )
+    # Hands work to agents on runners as turns of their own, metered and budgeted
+    # like any turn.
     runner_delegation = providers.Singleton(
         RunnerDelegation,
         agents=agents.catalog,
-        engine=usage.metered_engine,
+        engine=providers.Singleton(
+            BudgetingAgentEngine,
+            inner=usage.metered_engine,
+            gate=budgets.gate,
+            messages=budgets.messages,
+            languages=users.user_language,
+        ),
         conversations=storage.conversations,
         sessions=storage.remote_sessions,
         audience=users.audience,
@@ -336,7 +377,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         recorder=conversations.recorder,
         locks=conversations.locks,
         canceller=conversations.canceller,
-        engine=admission.engine_with_admission,
+        engine=budgeted_engine,
         channels=channels.directory,
         approvals=approvals.service,
         observers=providers.List(channels.web_hub),
@@ -370,6 +411,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         icons=config.icons,
         artifacts=conversations.artifacts,
         conversations=storage.conversations,
+        gate=budgets.workflow_gate,
     )
     mail = providers.Container(
         MailContainer,
@@ -396,7 +438,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         deleter=conversations.deleter,
         delivery=gateway.delivery,
         verdicts=quiet_verdicts,
-        owners=providers.Singleton(OwnerNotice, users=storage.users, channels=channels.directory),
+        owners=owner_notice,
+        gate=budgets.trigger_gate,
         triggers=storage.triggers,
         runs=storage.trigger_runs,
         ids=common.ids,
@@ -567,6 +610,11 @@ class ApplicationContainer(containers.DeclarativeContainer):
         audit_trail=storage.audit_trail,
         usage_statistics=usage.statistics,
         usage_log=usage.log,
+        budget_policy=budgets.policy,
+        budget_ledger=budgets.ledger,
+        budget_extensions=budgets.extensions,
+        budgets_config=config.budgets,
+        budget_estimated=budgets.estimated,
         claude_credentials=engine.credentials,
         claude_sign_in_check=engine.sign_in_check,
         code_connectors=connectors.code,
@@ -615,7 +663,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
     uncommitted_watch = providers.Singleton(
         UncommittedEditsWatch,
         store=storage.config_store,
-        owners=providers.Singleton(OwnerNotice, users=storage.users, channels=channels.directory),
+        owners=owner_notice,
         marker=config.settings.provided.uncommitted_notice_file.call(),
     )
     # The triggers loop always runs: it reads `triggers.enabled` on every tick.

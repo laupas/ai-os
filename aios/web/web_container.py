@@ -55,6 +55,7 @@ from aios.web.routes.approval_routes import ApprovalRoutes
 from aios.web.routes.artifact_routes import ArtifactRoutes
 from aios.web.routes.audit_routes import AuditRoutes
 from aios.web.routes.backup_routes import BackupRoutes
+from aios.web.routes.budget_routes import BudgetRoutes
 from aios.web.routes.channel_settings_routes import ChannelSettingsRoutes
 from aios.web.routes.claude_settings_routes import ClaudeSettingsRoutes
 from aios.web.routes.cleanup_routes import CleanupRoutes
@@ -179,6 +180,11 @@ class WebContainer(containers.DeclarativeContainer):
     audit_trail = providers.Dependency()
     usage_statistics = providers.Dependency()
     usage_log = providers.Dependency()
+    budget_policy = providers.Dependency()
+    budget_ledger = providers.Dependency()
+    budget_extensions = providers.Dependency()
+    budgets_config = providers.Dependency()  # a getter: `budgets` in aios.yaml
+    budget_estimated = providers.Dependency()  # a getter: costs are estimates
     claude_credentials = providers.Dependency(default=None)
     claude_sign_in_check = providers.Dependency(default=None)
     channel_catalog = providers.Dependency()
@@ -454,6 +460,15 @@ class WebContainer(containers.DeclarativeContainer):
             usage=usage_log,
             trail=audit_trail,
             clock=clock,
+        ),
+        providers.Singleton(
+            BudgetRoutes,
+            policy=budget_policy,
+            ledger=budget_ledger,
+            extensions=budget_extensions,
+            users=users,
+            config=budgets_config,
+            estimated=budget_estimated,
         ),
         providers.Singleton(RepositoryRoutes, files=repository_files),
         providers.Singleton(

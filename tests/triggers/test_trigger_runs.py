@@ -1,8 +1,11 @@
 from datetime import timedelta
 
+from aios.budgets.budget_trigger_gate import BudgetTriggerGate
 from aios.channels.channel_directory import ChannelDirectory
 from aios.channels.thread_starter import ThreadStarter
 from aios.cleanup.trigger_run_cleanup import TriggerRunCleanup
+from aios.config.budget_limit import BudgetLimit
+from aios.config.budgets_config import BudgetsConfig
 from aios.conversations.conversation_delivery import ConversationDelivery
 from aios.conversations.thread_opener import ThreadOpener
 from aios.engine.agent_engine import AgentEngine, ProgressCallback, TextCallback
@@ -15,10 +18,13 @@ from aios.entities.triggers.trigger_run_outcome import TriggerRunOutcome
 from aios.entities.triggers.trigger_run_start import TriggerRunStart
 from aios.entities.usage.token_counts import TokenCounts
 from aios.entities.usage.turn_metrics import TurnMetrics
+from aios.entities.users.user import User
 from aios.storage.collection import Collection
 from aios.storage.collection_definition import CollectionDefinition
 from aios.triggers.trigger_run_log import TriggerRunLog
 from aios.triggers.trigger_runner import TriggerRunner
+from aios.workflows.workflow_skipped_error import WorkflowSkippedError
+from tests.budgets.budget_bench import BudgetBench
 from tests.fakes.fake_channel import FakeChannel
 from tests.fakes.fake_workflow_starter import FakeWorkflowStarter
 from tests.fakes.world import World
@@ -162,3 +168,40 @@ async def test_a_renamed_trigger_keeps_its_runs_and_conversations() -> None:
     [run] = log.of("morning")
     assert world.conversations.get(run.conversation_id or "").trigger_id == "morning"  # type: ignore[union-attr]
     assert runs.uses(RenameKind.AGENT, "morning") == []
+
+
+async def test_a_run_over_budget_is_skipped_and_recorded_as_such() -> None:
+    world, runner, log = await _world()
+    bench = await BudgetBench(BudgetsConfig(triggers={"brief": BudgetLimit(month=0.05)})).setup()
+    runner._gate = BudgetTriggerGate(bench.gate)  # noqa: SLF001
+    await bench.spend(0.06, user=world.alice, trigger_id="brief")
+    before = len(world.conversations.all())
+
+    await runner.run(_trigger())
+
+    [run] = log.of("brief")
+    assert run.outcome is TriggerRunOutcome.SKIPPED
+    assert run.error == "over budget: trigger brief, month is used up"
+    assert run.conversation_id is None
+    assert len(world.conversations.all()) == before  # nothing was opened
+    # Another trigger of the same user is not held to this one's budget.
+    await runner.run(_trigger(id="other"))
+    assert log.of("other")[0].outcome is TriggerRunOutcome.REPORTED
+
+
+async def test_a_workflow_a_budget_holds_back_makes_the_trigger_run_skipped() -> None:
+    _, runner, log = await _world()
+    starter = FakeWorkflowStarter()
+    skipped = FakeWorkflowStarter._run("greet", User(id="alice", name="A"), {}, "run9")  # noqa: SLF001
+
+    async def refuse(*_args, **_kwargs):  # type: ignore[no-untyped-def]
+        raise WorkflowSkippedError("over budget: user alice, day is used up", skipped)
+
+    starter.start = refuse  # type: ignore[method-assign]
+    runner._workflows = starter  # noqa: SLF001
+
+    await runner.run(_trigger(prompt="", workflow="greet"))
+
+    [run] = log.of("brief")
+    assert (run.outcome, run.workflow_run_id) == (TriggerRunOutcome.SKIPPED, "run9")
+    assert "over budget" in (run.error or "")

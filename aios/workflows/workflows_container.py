@@ -46,6 +46,7 @@ class WorkflowsContainer(containers.DeclarativeContainer):
     icons = providers.Dependency()  # a getter: `icons` in aios.yaml as it is now
     artifacts = providers.Dependency(default=None)
     conversations = providers.Dependency(default=None)
+    gate = providers.Dependency(default=None)  # a `WorkflowGate`: budgets
 
     templates = providers.Singleton(WorkflowTemplates)
     checker = providers.Singleton(
@@ -126,5 +127,11 @@ class WorkflowsContainer(containers.DeclarativeContainer):
         config=config,
     )
     runner = providers.Singleton(
-        WorkflowRunner, runs=runs, factory=factory, executor=executor, clock=clock, config=config
+        WorkflowRunner,
+        runs=runs,
+        factory=factory,
+        executor=executor,
+        clock=clock,
+        config=config,
+        gate=gate,
     )

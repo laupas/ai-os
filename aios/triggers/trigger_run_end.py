@@ -18,5 +18,9 @@ class TriggerRunEnd(BaseModel):
     error: str | None = None
 
     @classmethod
+    def skipped(cls, reason: str) -> "TriggerRunEnd":
+        return cls(outcome=TriggerRunOutcome.SKIPPED, error=reason)
+
+    @classmethod
     def failed(cls, error: str, **fields: object) -> "TriggerRunEnd":
         return cls(outcome=TriggerRunOutcome.FAILED, error=error, **fields)  # type: ignore[arg-type]

@@ -86,6 +86,7 @@ class UsageStatistics:
         turn: TurnUsage,
     ) -> None:
         report.totals.add(turn)
+        report.estimated = report.estimated or turn.estimated
         person.totals.add(turn)
         uid = turn.user_id
         self._count(person.channels, turn.channel, 1)
@@ -108,7 +109,7 @@ class UsageStatistics:
         metrics = turn.metrics
         if metrics is None:
             return
-        self._count(day.cost_usd, uid, metrics.cost_usd)
+        self._count(day.cost_usd, uid, metrics.total_usd)
         self._count(day.tokens, uid, metrics.tokens.total)
         for agent, tokens in metrics.agents.items():
             self._count(person.agents, agent, tokens.total)
@@ -116,6 +117,8 @@ class UsageStatistics:
         for model, cost in metrics.models.items():
             self._count(person.models, model, cost)
             self._count(report.models, model, cost)
+        for service, cost in metrics.services.items():
+            self._count(report.services, service, cost)
         for tool, calls in metrics.tools.items():
             if tool in DELEGATE_TOOLS:
                 continue

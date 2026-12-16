@@ -7,15 +7,20 @@ from aios.conversations.conversation_files import ConversationFiles
 from aios.entities.artifacts.artifact_format import ArtifactFormat
 from aios.imaging.image_generation_error import ImageGenerationError
 from aios.imaging.image_generator import ImageGenerator
+from aios.imaging.image_price_list import ImagePriceList
 from aios.imaging.image_quality import ImageQuality
 from aios.imaging.image_request import ImageRequest
 from aios.imaging.image_settings import ImageSettings
 from aios.imaging.image_shape import ImageShape
 from aios.tools.ai_image_mark import AiImageMark
 from aios.tools.aios_tool import AiosTool
+from aios.tools.service_spend_check import ServiceSpendCheck
 from aios.tools.tool_context import ToolContext
 from aios.tools.tool_error import ToolError
+from aios.usage.service_charges import ServiceCharges
 
+IMAGES = "images"
+"""The service a picture is charged under in a turn's usage."""
 MAX_TITLE = 200
 MAX_PROMPT = 8_000
 NOT_SET_UP = (
@@ -27,7 +32,11 @@ NOT_SET_UP = (
 class CreateImageTool(AiosTool):
     """Draws a picture with the image service Settings → Images chose, or changes
     one of the conversation's pictures, and shows it in the conversation like an
-    artifact (`ArtifactPublisher`), marked as AI-generated (`AiImageMark`)."""
+    artifact (`ArtifactPublisher`), marked as AI-generated (`AiImageMark`).
+
+    A picture is priced before it is drawn (`ImagePriceList`): refused when the
+    user's budget does not cover it (`ServiceSpendCheck`), and charged to the turn
+    when drawn (`ServiceCharges`), so it counts in the usage and the budgets."""
 
     NAME = "create_image"
 
@@ -38,7 +47,13 @@ class CreateImageTool(AiosTool):
         files: ConversationFiles,
         publisher: ArtifactPublisher,
         mark: AiImageMark,
+        prices: ImagePriceList | None = None,
+        charges: ServiceCharges | None = None,
+        spend: ServiceSpendCheck | None = None,
     ) -> None:
+        self._prices = prices or ImagePriceList()
+        self._charges = charges
+        self._spend = spend
         self._generator = generator
         self._settings = settings
         self._files = files
@@ -116,10 +131,17 @@ class CreateImageTool(AiosTool):
                 raise ToolError(str(exc)) from exc
         if not self._generator.is_available():
             raise ToolError(NOT_SET_UP)
+        price = self._prices.price(self._settings.provider(), request)
+        if self._spend is not None and price > 0:
+            refusal = await self._spend.refusal(context.user, price)
+            if refusal is not None:
+                raise ToolError(refusal)
         try:
             image = await self._generator.generate(request)
         except ImageGenerationError as exc:
             raise ToolError(f"No picture: {exc}") from exc
+        if self._charges is not None:
+            self._charges.add(context.conversation_id, IMAGES, price)
         artifact = await self._publisher.publish(
             context.conversation_id,
             context.user,
