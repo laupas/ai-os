@@ -117,10 +117,10 @@ class EmbeddingModels:
         )
         if name in self._downloads:
             state.state = "downloading"
-            state.downloaded_mb = self._megabytes(self._staging / name)
+            state.downloaded_mb = self._megabytes(self._staging / spec.name)
         elif self.is_ready(name):
             state.state = "ready"
-            state.downloaded_mb = self._megabytes(self.path_of(name))
+            state.downloaded_mb = self._megabytes(self.path_of(spec.name))
         elif name in self._errors:
             state.state = "failed"
             state.error = self._errors[name]

@@ -34,7 +34,7 @@ class DiskRoutes(WebRoutes):
         except KeyError as exc:
             raise web.HTTPNotFound(text=f"no folder {root}") from exc
         except ValueError as exc:
-            raise web.HTTPBadRequest(text=str(exc)) from exc
+            raise web.HTTPBadRequest(text="not a folder inside it") from exc
         except FileNotFoundError as exc:
-            raise web.HTTPNotFound(text=str(exc)) from exc
+            raise web.HTTPNotFound(text="no such folder") from exc
         return web.json_response(listing.model_dump(mode="json"))
