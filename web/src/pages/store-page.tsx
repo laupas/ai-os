@@ -3,6 +3,7 @@ import { AlertTriangle, Bot, CalendarClock, Code2, Copy, Download, ExternalLink,
 import { useState } from "react";
 import { toast } from "sonner";
 import { ListView } from "@/components/list-view";
+import { StoreUpdateAllButton } from "@/components/store-update-all-button";
 import { StoreUpdatesCard } from "@/components/store-updates-card";
 import { ErrorBox, Loading, Page, PageHeader } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
@@ -108,9 +109,14 @@ export function StorePage() {
         title={t("title")}
         description={t("description")}
         actions={
-          <Button variant="outline" onClick={() => refresh.mutate()} disabled={refresh.isPending}>
-            <RefreshCw className={refresh.isPending ? "animate-spin" : undefined} /> {common("refresh")}
-          </Button>
+          <>
+            {(Object.keys(KINDS) as StoreKind[]).map((kind) => (
+              <StoreUpdateAllButton key={kind} kind={kind} />
+            ))}
+            <Button variant="outline" onClick={() => refresh.mutate()} disabled={refresh.isPending}>
+              <RefreshCw className={refresh.isPending ? "animate-spin" : undefined} /> {common("refresh")}
+            </Button>
+          </>
         }
       />
       {isLoading ? <Loading /> : null}

@@ -327,8 +327,11 @@ cleanup:
 
 **What you installed from the Store**: open the Store page and press **Refresh**.
 An item whose source has a newer version shows **Update**; updating replaces only
-that item, never what it brought along or what you made yourself. ai-os does not
-update anything on its own.
+that item, never what it brought along or what you made yourself. When updates
+wait, **Update all connectors** (or agents, skills) at the top of the page updates
+every one of that kind, one after the other; an agent or skill changed here where
+the new version changes it too is left out, to be updated on its own. ai-os does
+not update anything on its own.
 
 ## Configuration
 
