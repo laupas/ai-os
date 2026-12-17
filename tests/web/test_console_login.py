@@ -6,7 +6,7 @@ from aios.config.web_auth_config import WebAuthConfig
 from aios.entities.users.group import Group
 from aios.entities.users.permission import Permission
 from aios.entities.users.user import User
-from aios.web.login.web_sessions import COOKIE
+from aios.web.login.web_sessions import PLAIN_COOKIE as COOKIE
 from tests.web.console import ALICE, BOB, Console
 
 PICK = WebAuthConfig(mode="pick")

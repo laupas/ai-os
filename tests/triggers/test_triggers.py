@@ -56,8 +56,16 @@ def test_needs_exactly_one_of_cron_and_once_at() -> None:
 
 
 def test_a_webhook_alone_is_enough() -> None:
-    trigger = _trigger(cron=[], webhook_token_sha256="ab" * 32)
+    trigger = _trigger(cron=[], webhook=True)
     assert trigger.webhook
+    assert TriggerTiming().next_after(trigger, datetime(2026, 1, 1, tzinfo=UTC)) is None
+
+
+def test_a_trigger_that_kept_its_token_hash_still_has_a_webhook() -> None:
+    trigger = Trigger.model_validate(
+        {"id": "t", "prompt": "p", "user_id": "u", "webhook_token_sha256": "ab" * 32}
+    )
+    assert trigger.webhook and "webhook_token_sha256" not in trigger.model_dump()
     assert TriggerTiming().next_after(trigger, datetime(2026, 1, 1, tzinfo=UTC)) is None
 
 

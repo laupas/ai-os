@@ -10,6 +10,7 @@ from aios.entities.conversations.conversation import Conversation
 from aios.entities.embeds.embed import Embed
 from aios.entities.users.permission import Permission
 from aios.storage.collection import Collection
+from aios.tokens.api_tokens import CURRENT_TOKEN, PUBLIC_ID
 from aios.web.answer_request import AnswerRequest
 from aios.web.approval_file_reader import ApprovalFileReader
 from aios.web.audio_transcription import AudioTranscription
@@ -18,7 +19,6 @@ from aios.web.embed.embed_access import EmbedAccess
 from aios.web.embed.embed_context_reader import EmbedContextReader
 from aios.web.embed.embed_start_request import EmbedStartRequest
 from aios.web.image_upload import MAX_MESSAGE_BYTES, ImageUpload
-from aios.web.login.web_sessions import CURRENT, PUBLIC_ID
 from aios.web.message_request import MessageRequest
 from aios.web.request_body import RequestBody
 from aios.web.web_auth import WebAuth
@@ -195,8 +195,8 @@ class EmbedChatRoutes(WebRoutes):
 
     @staticmethod
     def _visitor(embed: Embed, request: web.Request) -> str | None:
-        """An anonymous visitor's session, which alone sees its conversations."""
-        return request[CURRENT][:PUBLIC_ID] if embed.anonymous else None
+        """An anonymous visitor's token, which alone sees its conversations."""
+        return request[CURRENT_TOKEN].id[:PUBLIC_ID] if embed.anonymous else None
 
     def _own(
         self,

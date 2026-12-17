@@ -76,7 +76,7 @@ class LoginRoutes(WebRoutes):
         return response
 
     async def _sign_out(self, request: web.Request) -> web.Response:
-        await self._sessions.end(WebSessions.token_of(request))
+        await self._sessions.end(self._sessions.token_of(request))
         response = web.json_response({"ok": True})
         WebSessions.clear_cookie(response)
         return response

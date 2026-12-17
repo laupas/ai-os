@@ -5,11 +5,13 @@ from pydantic import ValidationError
 
 from aios.agents.agent_catalog import AgentCatalog
 from aios.entities.embeds.embed import Embed
+from aios.entities.tokens.token_kind import TokenKind
 from aios.entities.users.group import Group
 from aios.entities.users.permission import Permission
 from aios.entities.users.user import User
 from aios.knowledge.knowledge_access import KnowledgeAccess
 from aios.storage.collection import Collection
+from aios.tokens.api_tokens import ApiTokens
 from aios.web.embed.embed_access import EmbedAccess
 from aios.web.embed.guest_accounts import GuestAccounts
 from aios.web.embed_request import EmbedRequest
@@ -45,8 +47,10 @@ class EmbedSettingsRoutes(WebRoutes):
         access: EmbedAccess,
         guests: GuestAccounts,
         knowledge: KnowledgeAccess | None = None,
+        tokens: ApiTokens | None = None,
     ) -> None:
         self._knowledge = knowledge
+        self._tokens = tokens
         self._users = users
         self._access = access
         self._guests = guests
@@ -103,6 +107,8 @@ class EmbedSettingsRoutes(WebRoutes):
         name = self._existing(request)
         await self._embeds.delete(name)
         await self._guests.remove(name)
+        if self._tokens is not None:  # a new embed of the same name starts signed out
+            await self._tokens.revoke_subject(TokenKind.EMBED, name)
         return web.json_response({"ok": True})
 
     def _embed(self, name: str, body: EmbedRequest) -> Embed:

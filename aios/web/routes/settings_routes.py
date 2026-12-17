@@ -16,6 +16,7 @@ from aios.entities.users.permission import Permission
 from aios.entities.users.team import Team
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
+from aios.tokens.api_tokens import ApiTokens
 from aios.web.aios_yaml_file import AiosYamlFile
 from aios.web.config_insert_request import ConfigInsertRequest
 from aios.web.login.web_sessions import WebSessions
@@ -52,8 +53,10 @@ class SettingsRoutes(WebRoutes):
         restart: RestartRequest,
         sessions: WebSessions | None = None,
         teams: Collection[Team] | None = None,
+        tokens: ApiTokens | None = None,
     ) -> None:
         self._teams = teams
+        self._tokens = tokens
         self._sessions = sessions
         self._config = config
         self._live = live
@@ -154,6 +157,8 @@ class SettingsRoutes(WebRoutes):
         await self._users.delete(user_id)
         if self._sessions is not None:
             await self._sessions.end_all(user_id)
+        if self._tokens is not None:
+            await self._tokens.revoke_where(lambda t: t.user_id == user_id)
         return web.json_response({"ok": True})
 
     async def _create_group(self, request: web.Request) -> web.Response:

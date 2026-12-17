@@ -11,6 +11,9 @@ class WebCaller(BaseModel):
     user: User
     account: ChannelAccount
     permissions: set[Permission]
+    token_id: str | None = None
+    """The API token the request came with (its public id); None: the console's
+    own sign-in."""
 
     def can(self, permission: Permission) -> bool:
         return permission in self.permissions

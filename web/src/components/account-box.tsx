@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Hint, Input, Label } from "@/components/ui/input";
 import { SessionsList } from "@/components/sessions-list";
+import { OwnTokens } from "@/components/own-tokens";
 import { useAiosUpdates } from "@/components/aios-updates-card";
 import { useT } from "@/i18n/i18n";
 import { accountBoxMessages } from "@/i18n/messages/account-box";
@@ -68,10 +69,15 @@ export function AccountBox({ me }: { me: Me }) {
         ) : null}
       </div>
       <Dialog open={browsers} onOpenChange={setBrowsers}>
-        <DialogContent>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogTitle>{t("browsersTitle")}</DialogTitle>
           <DialogDescription>{t("browsersDescription")}</DialogDescription>
-          {browsers ? <SessionsList /> : null}
+          {browsers ? (
+            <div className="space-y-4">
+              <SessionsList />
+              <OwnTokens />
+            </div>
+          ) : null}
         </DialogContent>
       </Dialog>
       <Dialog open={changing} onOpenChange={setChanging}>

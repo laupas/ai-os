@@ -6,6 +6,7 @@ from aios.entities.embeds.embed import Embed
 from aios.entities.users.group import Group
 from aios.entities.users.permission import Permission
 from aios.entities.users.user import User
+from aios.web.login.web_sessions import PLAIN_COOKIE
 from tests.fakes.fake_engine import FakeEngine
 from tests.web.console import ALICE, Console
 
@@ -130,7 +131,7 @@ async def test_a_frames_token_opens_only_that_embed_and_never_the_console(tmp_pa
             )
         )
         token = await _connect(c)
-        assert (await c.client.get("/api/conversations", headers=_bearer(token))).status == 403
+        assert (await c.client.get("/api/conversations", headers=_bearer(token))).status == 401
         assert (
             await c.client.get("/embed/other/conversations", headers=_bearer(token))
         ).status == 401
@@ -138,7 +139,12 @@ async def test_a_frames_token_opens_only_that_embed_and_never_the_console(tmp_pa
         await _sign_in(c, "bob")
         assert (await c.client.get("/embed/qms/conversations")).status == 401
         sessions = await (await c.client.get("/api/sessions")).json()
-        assert sorted(str(s["embed"]) for s in sessions["sessions"]) == ["None", "None", "qms"]
+        assert len(sessions["sessions"]) == 2  # browsers only: the frame has a token
+        assert [t.subject for t in c.api_tokens.of_user("bob")] == ["qms"]
+        # Nor is the frame's token a way into the console as a cookie.
+        c.client.session.cookie_jar.clear()
+        c.client.session.cookie_jar.update_cookies({PLAIN_COOKIE: token})
+        assert (await c.client.get("/api/me")).status == 403
 
 
 async def test_a_handoff_is_collected_once_and_only_with_its_secret(tmp_path) -> None:
@@ -351,7 +357,7 @@ async def test_an_anonymous_visitor_chats_as_the_guest_without_signing_in(tmp_pa
         assert request.conversation.context is not None
         assert request.conversation.context.visitor is not None
         # The guest's token is no way into the console.
-        assert (await c.client.get("/api/conversations", headers=_bearer(token))).status == 403
+        assert (await c.client.get("/api/conversations", headers=_bearer(token))).status == 401
 
 
 async def test_anonymous_visitors_see_only_their_own_conversations(tmp_path) -> None:
@@ -431,7 +437,7 @@ async def test_an_anonymous_embed_keeps_only_so_many_visitors(tmp_path, monkeypa
             tokens.append(await _visit(c))
             c.world.clock.advance(timedelta(minutes=1))
         first, second, third = tokens
-        assert len([s for s in c.web_sessions.all() if s.embed == "qms"]) == 2
+        assert len([t for t in c.api_token_store.all() if t.subject == "qms"]) == 2
         listed = [
             (await c.client.get("/embed/qms/conversations", headers=_bearer(t))).status
             for t in (first, second, third)

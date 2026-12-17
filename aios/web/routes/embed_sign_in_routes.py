@@ -1,14 +1,17 @@
+from datetime import timedelta
+
 from aiohttp import web
 
 from aios.audit.audit_trail import AuditTrail
 from aios.entities.audit.audit_action import AuditAction
 from aios.entities.embeds.embed import Embed
+from aios.entities.tokens.token_kind import TokenKind
+from aios.tokens.api_tokens import ApiTokens
 from aios.web.embed.embed_access import EmbedAccess
 from aios.web.embed.embed_auth import GUEST_MODE
 from aios.web.embed.embed_handoff import EmbedHandoff
 from aios.web.embed.embed_handoffs import EmbedHandoffs
 from aios.web.handoff_confirm_request import HandoffConfirmRequest
-from aios.web.login.web_sessions import WebSessions
 from aios.web.request_body import RequestBody
 from aios.web.web_auth import WebAuth
 from aios.web.web_routes import WebRoutes
@@ -16,7 +19,7 @@ from aios.web.web_routes import WebRoutes
 SECRET_HEADER = "X-Handoff-Secret"
 
 MAX_GUESTS = 2000
-"""Live visitor sessions an anonymous embed keeps at most."""
+"""Live visitor tokens an anonymous embed keeps at most."""
 
 
 class EmbedSignInRoutes(WebRoutes):
@@ -24,10 +27,10 @@ class EmbedSignInRoutes(WebRoutes):
 
     The frame's side, open to anyone: `/embed/<id>/info` (what to show before
     signing in), starting a handoff, and collecting its token with the secret; for
-    an anonymous embed, a guest session instead (`/guest`).
+    an anonymous embed, a guest token instead (`/guest`).
     The console's side, for a signed-in user: what a handoff is for, and its
     confirmation, which is recorded in the audit trail. Signing out ends the
-    frame's session. Without the console's own login there are no `handoffs`, and
+    frame's token. Without the console's own login there are no `handoffs`, and
     no embedded chats.
     """
 
@@ -35,12 +38,12 @@ class EmbedSignInRoutes(WebRoutes):
         self,
         access: EmbedAccess,
         handoffs: EmbedHandoffs | None,
-        sessions: WebSessions,
+        tokens: ApiTokens,
         trail: AuditTrail,
     ) -> None:
         self._access = access
         self._handoffs = handoffs
-        self._sessions = sessions
+        self._tokens = tokens
         self._trail = trail
 
     def register(self, app: web.Application) -> None:
@@ -76,7 +79,7 @@ class EmbedSignInRoutes(WebRoutes):
         )
 
     async def _guest(self, request: web.Request) -> web.Response:
-        """A session for an anonymous visitor, without any login: the embed's guest
+        """A token for an anonymous visitor, without any login: the embed's guest
         user, for this embed only. Counted per address like a login."""
         self._signing_in()
         embed = self._embed(request)
@@ -85,9 +88,15 @@ class EmbedSignInRoutes(WebRoutes):
             raise web.HTTPForbidden(text="this embedded chat needs a sign-in")
         # Anyone may ask for one: past a limit per embed, the visitors seen longest
         # ago make room, rather than the store growing with every request.
-        await self._sessions.keep_newest(embed.id, GUEST_MODE, MAX_GUESTS - 1)
-        token = await self._sessions.issue(
-            guest.id, GUEST_MODE, "", embed.session_hours / 24, request, embed=embed.id
+        await self._tokens.keep_newest(TokenKind.EMBED, embed.id, GUEST_MODE, MAX_GUESTS - 1)
+        _, token = await self._tokens.issue(
+            TokenKind.EMBED,
+            user_id=guest.id,
+            subject=embed.id,
+            name=f"visitor of {embed.id}",
+            mode=GUEST_MODE,
+            lifetime=timedelta(hours=embed.session_hours),
+            request=request,
         )
         return web.json_response({"token": token}, status=201)
 
@@ -117,7 +126,7 @@ class EmbedSignInRoutes(WebRoutes):
 
     async def _logout(self, request: web.Request) -> web.Response:
         WebAuth.caller(request)
-        await self._sessions.end(WebSessions.bearer_of(request))
+        await self._tokens.end(ApiTokens.bearer_of(request))
         return web.json_response({"ok": True})
 
     async def _describe(self, request: web.Request) -> web.Response:

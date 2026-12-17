@@ -548,19 +548,49 @@ port directly. Pick one in `web.auth` (or under Settings → Login):
 `pick`, `password`, `code` and `sso` keep a browser signed in with a **session**
 on the server, for `session_days` (30), and with `idle_minutes` set, only until it
 has been unused that long. The cookie holds a random token; `<data>/web-sessions`
-keeps only its hash, so the data dir cannot be turned into a sign-in. Every
+keeps only its hash, so the data dir cannot be turned into a sign-in. Over https the
+cookie is `__Host-aios_session`, which a browser accepts only from this very host,
+so another service under the same domain can neither set nor replace it. Every
 session can be ended:
 
 - **Sign out** ends this browser's session on the server, so a copied cookie is
   worth nothing afterwards;
 - **Browsers** (under your name in the menu) lists where you are signed in, with
-  the browser, address and last use, and signs out one or all others;
+  the browser, address and last use, and signs out one or all others; below them
+  are your [tokens](#tokens), each of which can be revoked;
 - an administrator sees a person's browsers on their page under Settings → Users
   and signs them out everywhere;
 - a new password ends that user's other sessions, and deleting a user ends all of
   theirs; someone who leaves every group that may chat is refused at once.
 
 Behind a login proxy the proxy's sessions are the ones to end; ai-os keeps none.
+
+### Tokens
+
+The cookie is for the console's browsers only. Everything else that signs in sends a
+token as `Authorization: Bearer`: a program calling the API, a trigger's webhook, a
+runner, an embedded chat's frame. All of them are kept in one place, `<data>/api-tokens`, as hashes only, and
+look alike: `aios_<kind>_<random><check>`, where the kind (`api`, `trg`, `run`,
+`join`, `emb`) says what the token opens and the last six characters are a checksum, so a
+leaked token is recognisable to a secret scanner and a mistyped one is refused
+without a lookup. A token of one kind never opens another's routes, and each is
+bound to the one trigger, runner or embedded chat it was made for.
+
+- **Settings → Tokens** makes an **API token**: a name, 30, 90 or 365 days, and
+  optionally read only. It is shown once. A program sends it to `/api/…`
+  (`curl -H "Authorization: Bearer aios_api_..." https://ai-os.example.com/api/me`)
+  and comes in as its user, with their rights but never `administer` or another right
+  that controls ai-os (managing users or connectors), and with *read only* only for
+  GET requests. A token never makes or revokes tokens; that needs the console's
+  sign-in. A wrong token is refused even beside a valid cookie, and an address that
+  keeps sending wrong ones is blocked like one guessing webhook tokens.
+- The same page lists your own tokens (API tokens, your frames, your triggers'
+  webhooks) and, for an administrator, everyone's and the runners'; each can be
+  revoked. Your own are also under **Browsers**, and a person's on their page under
+  Settings → Users. Deleting a user revokes all of theirs.
+- A trigger's, runner's or embedded chat's tokens end when it is deleted, so one made
+  again under the same name starts without them.
+- Tokens are in backups, so a restored installation keeps its webhooks and runners.
 
 Passwords are hashed (scrypt) in `<data>/web-passwords`, never
 in git; a new password signs that user out everywhere, and five wrong attempts for
@@ -1347,9 +1377,10 @@ sites across origins (never with credentials); its `data-label`, `data-color` an
 **Signing in** needs the console's own login (any of its ways). The frame never
 shows a login and keeps no cookie: *Sign in* opens the console in a window of its
 own, the user signs in there as always and types the code the frame shows, and
-the frame collects a session token made for that one embedded chat. The token is
+the frame collects a [token](#tokens) made for that one embedded chat. The token is
 sent as a bearer header, opens only `/embed/<name>/…` and never the console; it is
-listed under the user's sessions and ends like them. Documents an agent makes open
+listed under the user's tokens and can be revoked there, and it ends with the
+user's password or the embedded chat. Documents an agent makes open
 in the console, in a tab of their own.
 
 ## Storages
@@ -1667,8 +1698,11 @@ curl -X POST https://ai-os.example.com/hooks/triggers/<name> \
 - A wrong token, an unknown trigger and one without a webhook all answer `404`. A
   switched-off trigger answers `409`, switched-off `triggers` `503`, and a second
   call within 10 seconds `429`.
-- Only the token's SHA-256 is stored in the trigger's file. **New token** makes a
-  new one and retires the old; turning the webhook off drops it.
+- The token is a [token](#tokens) of kind `trg`, kept in the data dir as a hash,
+  never in the trigger's file: a trigger restored from the configuration repository
+  alone needs a new one. **New token** makes a new one and retires the old; turning
+  the webhook off, giving the trigger to another user (whose rights a run would then
+  carry) or deleting it drops it, and giving it to another user answers a new one.
 - `/hooks/` is the only path the console's sign-in lets through, since the token is
   the proof. Behind Cloudflare Access (or another login proxy) give `/hooks/*` a
   bypass or service-token rule, or call ai-os from inside its network
@@ -2072,11 +2106,12 @@ dir), sign in as the owner, and restore there.
   any approval is asked.
 - Secrets are environment variables or encrypted variables, under a key that never
   lives in the data dir (see [Secrets key](#secrets-key)); nothing secret is written
-  to the configuration repository. A trigger's webhook keeps only its token's hash.
+  to the configuration repository. Tokens (a trigger's webhook, a runner, an
+  embedded chat's frame) are kept in the data dir as hashes only.
 - `/hooks/` is the only way in without the console's sign-in; each call there needs
   the trigger's own token (or, for received mail, Resend's signature), and what it
-  sends reaches the agent as marked data. A runner needs its own secret (only the
-  hash is kept), got once with a join token.
+  sends reaches the agent as marked data. A runner needs its own token (only the
+  hash is kept), got once with a single-use join token.
 - Received mail counts only from a known user whose domain passed the receiving
   server's check (DMARC by default); anything else is held or dropped and never
   answered. What the sender wrote now is their request, the rest of the mail is

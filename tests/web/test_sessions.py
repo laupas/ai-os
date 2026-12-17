@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from aios.config.web_auth_config import WebAuthConfig
-from aios.web.login.web_sessions import COOKIE
+from aios.web.login.web_sessions import PLAIN_COOKIE as COOKIE
 from tests.web.console import Console
 
 PICK = WebAuthConfig(mode="pick")

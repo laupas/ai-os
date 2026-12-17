@@ -241,9 +241,10 @@ files together. The console and every backup show it.
 - Who may use a runner is its owner or, if shared, `available_to` (none:
   administrators). `runs_on` and `host_access` are for administrators only
   (`AgentEditScope`).
-- A runner's settings are configuration (`runners/<name>.yaml`); its token hash, key
-  and join token are runtime fields kept in the data dir (`GitDocumentStore`
-  `runtime_fields`), and the same names in a file are ignored.
+- A runner's settings are configuration (`runners/<name>.yaml`); its key is a
+  runtime field kept in the data dir (`GitDocumentStore` `runtime_fields`), and the
+  same name in a file is ignored. Its join token and its own token are `ApiTokens`
+  (`RunnerJoin`), bound to the runner and ended when it is removed.
 - A runner with `overflow` takes turns of agents without `runs_on` when ai-os has no
   slot after `agent.overflow_after_seconds` (`AdmittingAgentEngine`), for the users
   it is open to, always as `sandbox` with no shared folders and no Bash. A
@@ -324,7 +325,22 @@ files together. The console and every backup show it.
   an address is not checked by anyone ai-os trusts.
 - Console sessions (`WebSessions`) live on the server; the cookie holds a random
   token and only its SHA-256 is stored. Never store the token, and keep the places
-  that end sessions: sign-out, a new password, a deleted user.
+  that end sessions: sign-out, a new password, a deleted user. Over https only the
+  `__Host-` cookie counts (`WebSessions.token_of`), never the plain name a sibling
+  host could set. The cookie is for the console's browsers only.
+- Everything else that signs in (a program on `/api/`, a trigger's webhook, a runner,
+  an embedded chat's frame) sends a bearer token from `ApiTokens`: one store, hashes only, one format
+  (`TokenFormat`: `aios_<kind>_…` with a checksum). Read a token only for its own
+  kind (`ApiTokens.read`), and check what it is bound to (`subject`, the user, a
+  login's stamp) where it is taken (`TriggerWebhookTokens`, `RunnerJoin`,
+  `EmbedAuth`). Whatever deletes a trigger, runner, embedded chat or user ends its
+  tokens, so a new one of that name never inherits them. Never send a token or its
+  hash to the console: only `ApiTokens.public_id`.
+- An API token (`TokenKind.API`, decided in `WebAuth`) carries `Authorizer.token_rights`:
+  never a `Permission.powerful` right, nor what only those imply. Keep it so, and keep
+  a bearer header deciding alone (no fallback to the cookie), read-only tokens to GET,
+  and token making and revoking (`TokenRoutes`) to the console's own sign-in
+  (`WebCaller.token_id` is None).
 - Every response gets `SecurityHeaders` (CSP with `script-src 'self'`, no framing,
   HSTS over https). Keep the console free of inline scripts; a page that needs more
   (the API docs) sets its own CSP, never a looser global one.
@@ -335,9 +351,9 @@ files together. The console and every backup show it.
 ### Embedded chats (`aios/web/embed/`)
 
 - `/embed/<id>/…` is decided by `EmbedAuth` from a bearer token only, never a cookie,
-  and only for a session made for that very embed (`WebSession.embed`).
-  `SessionIdentity` refuses such sessions, so a frame's token never opens the
-  console. Every request checks `EmbedAccess` again (the embed's and the agent's
+  and only for a token of `TokenKind.EMBED` made for that very embed
+  (`ApiToken.subject`). Such a token is no console session at all, so it never opens
+  the console. Every request checks `EmbedAccess` again (the embed's and the agent's
   `available_to`).
 - A token comes only from `EmbedHandoffs`, confirmed by a signed-in console user who
   types the frame's code (never shown by the console); keep its secret, its code and
@@ -350,10 +366,10 @@ files together. The console and every backup show it.
   size) and reaches the agent as data (`ContextPromptSection`).
 - The orchestrator and the configurator are never an embed's agent (refused on save,
   whatever the console offers), and `embeds` stays `AgentAccess.NONE`.
-- An anonymous embed's visitors are its `guest_user` (`GUEST_MODE` sessions, account
+- An anonymous embed's visitors are its `guest_user` (`GUEST_MODE` tokens, account
   `embed:<id>` from `GuestAccounts`), who may hold no right but chat and voice
   (`EmbedAccess.guest_problem`, checked on save and every request). A visitor sees
-  only conversations whose `context.visitor` is their session, such turns get no
+  only conversations whose `context.visitor` is their token, such turns get no
   memories, and `VisitorApprovalPolicy` refuses whatever would be asked (and
   `ask_human`). Keep all four.
 

@@ -27,6 +27,7 @@ export default {
   groups: "Groupes",
   teams: "Équipes",
   security: "Sécurité",
+  tokens: "Jetons",
   general: "Général",
   channels: "Canaux",
   voice: "Voix",

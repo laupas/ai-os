@@ -1,6 +1,10 @@
 import asyncio
+import json
+from datetime import timedelta
 
 from aios.config.triggers_config import TriggersConfig
+from aios.entities.tokens.token_kind import TokenKind
+from aios.tokens.token_format import TokenFormat
 from tests.fakes.fake_engine import FakeEngine
 from tests.web.console import ALICE, Console
 
@@ -35,13 +39,14 @@ async def test_a_webhook_only_trigger_is_made_with_a_token_shown_once(tmp_path) 
     async with Console(tmp_path) as c:
         trigger_id, token = await _create(c)
 
-        assert token is not None and token.startswith("aios_")
+        assert token is not None and TokenFormat.kind_of(token) is TokenKind.TRIGGER
         stored = c.triggers.get(trigger_id)
         assert stored is not None and stored.cron == [] and stored.once_at is None
-        assert token not in (stored.webhook_token_sha256 or "")
+        assert stored.webhook and token not in stored.model_dump_json()
+        assert all(token not in t.model_dump_json() for t in c.api_token_store.all())
         listed = await (await c.client.get("/api/triggers", headers=c.headers(ALICE))).json()
         row = listed["triggers"][0]
-        assert row["webhook"] is True and "webhook_token_sha256" not in row
+        assert row["webhook"] is True and token not in json.dumps(row)
 
 
 async def test_the_webhook_starts_a_run_with_the_payload_as_data(tmp_path) -> None:
@@ -179,3 +184,54 @@ async def test_a_trigger_is_still_found_by_an_id_it_had(tmp_path) -> None:
         assert (await _hook(c, trigger_id, token)).status == 202
         assert (await _hook(c, "renamed", "aios_wrong")).status == 404
         assert len(await _turns(engine)) == 1
+
+
+async def test_a_token_of_another_kind_does_not_start_a_trigger(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        trigger_id, _ = await _create(c)
+        trigger = c.triggers.get(trigger_id)
+        assert trigger is not None
+        _, other = await c.api_tokens.issue(
+            TokenKind.EMBED, user_id=trigger.user_id, subject=trigger_id
+        )
+        assert (await _hook(c, trigger_id, other)).status == 404
+
+
+async def test_giving_the_trigger_to_another_user_needs_a_new_token(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        trigger_id, old = await _create(c)
+        saved = await c.client.put(
+            f"/api/triggers/{trigger_id}",
+            json={**SCHEDULE, "user_id": "bob", "webhook": True},
+            headers=c.headers(ALICE, write=True),
+        )
+        assert saved.status == 200, await saved.text()
+        new = (await saved.json())["token"]
+        assert new is not None and new != old
+        assert (await _hook(c, trigger_id, old)).status == 404
+        assert (await _hook(c, trigger_id, new)).status == 202
+
+
+async def test_a_deleted_trigger_s_token_does_not_start_a_new_one_of_that_name(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        trigger_id, old = await _create(c)
+        deleted = await c.client.delete(
+            f"/api/triggers/{trigger_id}", headers=c.headers(ALICE, write=True)
+        )
+        assert deleted.status == 200
+        assert c.api_tokens.of_subject(TokenKind.TRIGGER, trigger_id) == []
+        again, new = await _create(c)
+        assert again == trigger_id
+        assert (await _hook(c, trigger_id, old)).status == 404
+        assert (await _hook(c, trigger_id, new)).status == 202
+
+
+async def test_a_trigger_made_again_by_hand_does_not_inherit_a_token(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        trigger_id, old = await _create(c)
+        trigger = c.triggers.get(trigger_id)
+        assert trigger is not None
+        # Deleted and written again in the repository, without the console.
+        c.world.clock.advance(timedelta(minutes=1))
+        await c.triggers.put(trigger.model_copy(update={"created_at": c.world.clock.now()}))
+        assert (await _hook(c, trigger_id, old)).status == 404

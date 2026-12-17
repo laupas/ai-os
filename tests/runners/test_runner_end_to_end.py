@@ -10,6 +10,7 @@ from aios_runner.runner_client import RunnerClient
 from aios_runner.runner_joiner import RunnerJoiner
 
 from aios.entities.runners.runner import Runner
+from aios.entities.tokens.api_token import ApiToken
 from aios.runners.credential_sealer import CredentialSealer
 from aios.runners.remote_cli_transport import RemoteCliTransport
 from aios.runners.runner_join import RunnerJoin
@@ -17,6 +18,7 @@ from aios.runners.runner_registry import RunnerRegistry
 from aios.storage.collection import Collection
 from aios.storage.collection_definition import CollectionDefinition
 from aios.storage.in_memory_document_store import InMemoryDocumentStore
+from aios.tokens.api_tokens import ApiTokens
 from aios.web.routes.runner_hook_routes import RunnerHookRoutes
 from tests.fakes.fake_clock import FakeClock
 
@@ -40,7 +42,14 @@ async def test_a_computer_joins_connects_and_runs_a_cli(tmp_path, monkeypatch) -
     )
     await runners.put(Runner(id="mac", labels=["mac"]))
     registry = RunnerRegistry()
-    join = RunnerJoin(runners, registry, FakeClock())
+    clock = FakeClock()
+    tokens = ApiTokens(
+        Collection(
+            CollectionDefinition(name="api-tokens", entity=ApiToken), InMemoryDocumentStore()
+        ),
+        clock,
+    )
+    join = RunnerJoin(runners, tokens, registry, clock)
     (tmp_path / "dist").mkdir()
     (tmp_path / "dist" / "aios_runner-2.0.0-py3-none-any.whl").write_bytes(b"wheel")
     app = web.Application()

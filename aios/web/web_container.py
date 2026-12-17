@@ -18,6 +18,7 @@ from aios.tools.ai_content_mark import AiContentMark
 from aios.tools.ai_image_mark import AiImageMark
 from aios.tools.message_routes import MessageRoutes
 from aios.tools.storage_write_content import StorageWriteContent
+from aios.triggers.trigger_webhook_tokens import TriggerWebhookTokens
 from aios.users.group_limits import GroupLimits
 from aios.web.agent_edit_scope import AgentEditScope
 from aios.web.aios_yaml_file import AiosYamlFile
@@ -51,6 +52,7 @@ from aios.web.login.sso.sso_login import SsoLogin
 from aios.web.login.sso.team_sync import TeamSync
 from aios.web.login.web_passwords import WebPasswords
 from aios.web.login.web_sessions import WebSessions
+from aios.web.public_address import PublicAddress
 from aios.web.rate.rate_limiter import RateLimiter
 from aios.web.restart_request import RestartRequest
 from aios.web.routes.agent_routes import AgentRoutes
@@ -105,6 +107,7 @@ from aios.web.routes.skill_routes import SkillRoutes
 from aios.web.routes.storage_routes import StorageRoutes
 from aios.web.routes.store_routes import StoreRoutes
 from aios.web.routes.team_routes import TeamRoutes
+from aios.web.routes.token_routes import TokenRoutes
 from aios.web.routes.trigger_hook_routes import TriggerHookRoutes
 from aios.web.routes.trigger_routes import TriggerRoutes
 from aios.web.routes.usage_routes import UsageRoutes
@@ -220,6 +223,7 @@ class WebContainer(containers.DeclarativeContainer):
     local_image_generator = providers.Dependency()
     web_passwords = providers.Dependency()
     web_sessions = providers.Dependency()
+    api_tokens = providers.Dependency()
     appearances = providers.Dependency()
     secrets_rotation = providers.Dependency()
     secrets_key_source = providers.Dependency()
@@ -271,8 +275,13 @@ class WebContainer(containers.DeclarativeContainer):
         ClientAddress, trusted_proxies=app_config.provided.web.trusted_proxies
     )
     sessions = providers.Singleton(
-        WebSessions, sessions=web_sessions, clock=clock, address=client_address
+        WebSessions,
+        sessions=web_sessions,
+        clock=clock,
+        address=client_address,
+        public=providers.Singleton(PublicAddress, app_config.provided.web.public_url),
     )
+    trigger_webhook_tokens = providers.Singleton(TriggerWebhookTokens, tokens=api_tokens)
     new_user_maker = providers.Singleton(NewUserMaker, users=users, groups=groups, ids=ids)
     group_sync = providers.Singleton(GroupSync, users=users, groups=groups)
     group_values_seen = providers.Singleton(GroupValuesSeen)
@@ -325,21 +334,21 @@ class WebContainer(containers.DeclarativeContainer):
         knowledge=knowledge.access,
     )
     embed_auth = providers.Singleton(
-        lambda login, sessions, users, access, authorizer: (
-            EmbedAuth(sessions, login, users, access, authorizer) if login is not None else None
+        lambda login, tokens, users, access, authorizer: (
+            EmbedAuth(tokens, login, users, access, authorizer) if login is not None else None
         ),
         login,
-        sessions,
+        api_tokens,
         console_users,
         embed_access,
         authorizer,
     )
     embed_handoffs = providers.Singleton(
-        lambda login, sessions, clock: (
-            EmbedHandoffs(sessions, login, clock) if login is not None else None
+        lambda login, tokens, clock: (
+            EmbedHandoffs(tokens, login, clock) if login is not None else None
         ),
         login,
-        sessions,
+        api_tokens,
         clock,
     )
     audio_transcription = providers.Singleton(AudioTranscription, transcriber=transcriber)
@@ -364,6 +373,7 @@ class WebContainer(containers.DeclarativeContainer):
             new_user_maker,
         ),
         embeds=embed_auth,
+        tokens=api_tokens,
     )
     restart = providers.Singleton(RestartRequest)
     aios_yaml = providers.Singleton(
@@ -446,6 +456,7 @@ class WebContainer(containers.DeclarativeContainer):
             users=users,
             own_login=providers.Callable(lambda login: login is not None, login),
         ),
+        providers.Singleton(TokenRoutes, tokens=api_tokens, users=users, trail=audit_trail),
         providers.Singleton(
             ApiDocsRoutes,
             live=live_config.provided.current,
@@ -530,7 +541,7 @@ class WebContainer(containers.DeclarativeContainer):
             EmbedSignInRoutes,
             access=embed_access,
             handoffs=embed_handoffs,
-            sessions=sessions,
+            tokens=api_tokens,
             trail=audit_trail,
         ),
         providers.Singleton(
@@ -557,6 +568,7 @@ class WebContainer(containers.DeclarativeContainer):
             access=embed_access,
             guests=providers.Singleton(GuestAccounts, users=users),
             knowledge=knowledge.access,
+            tokens=api_tokens,
         ),
         providers.Singleton(
             ArtifactRoutes,
@@ -602,6 +614,7 @@ class WebContainer(containers.DeclarativeContainer):
             users=users,
             agents=agents,
             audience=audience,
+            webhook_tokens=trigger_webhook_tokens,
             workflows=workflows,
             threads=providers.Singleton(ThreadOpener, channels=channels),
             storages=storage_collection,
@@ -635,6 +648,7 @@ class WebContainer(containers.DeclarativeContainer):
         providers.Singleton(
             TriggerHookRoutes,
             triggers=triggers,
+            tokens=trigger_webhook_tokens,
             runner=trigger_runner,
             clock=clock,
             config=triggers_config,
@@ -723,6 +737,7 @@ class WebContainer(containers.DeclarativeContainer):
             restart=restart,
             sessions=sessions,
             teams=teams,
+            tokens=api_tokens,
         ),
         providers.Singleton(
             SettingsSectionRoutes, config=aios_yaml, collections=collection_overrides
