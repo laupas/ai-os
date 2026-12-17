@@ -34,6 +34,7 @@ export default {
   knowledge: "Wiedza",
   files: "Pliki",
   backup: "Kopia zapasowa",
+  folders: "Foldery",
   cleanup: "Czyszczenie danych",
   budgets: "Budżety",
   memory: "Porządkowanie wspomnień",

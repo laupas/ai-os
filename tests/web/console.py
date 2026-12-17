@@ -73,6 +73,7 @@ from aios.conversations.image_store import ImageStore
 from aios.conversations.message_recorder import MessageRecorder
 from aios.conversations.thread_opener import ThreadOpener
 from aios.conversations.turn_canceller import TurnCanceller
+from aios.disk.folder_explorer import FolderExplorer
 from aios.engine.agent_engine import AgentEngine
 from aios.engine.memory_prompt_section import MemoryPromptSection
 from aios.entities.budgets.budget_extension import BudgetExtension
@@ -206,6 +207,7 @@ from aios.web.routes.cleanup_routes import CleanupRoutes
 from aios.web.routes.connector_auth_routes import ConnectorAuthRoutes
 from aios.web.routes.connector_routes import ConnectorRoutes
 from aios.web.routes.conversation_routes import ConversationRoutes
+from aios.web.routes.disk_routes import DiskRoutes
 from aios.web.routes.embed_chat_routes import EmbedChatRoutes
 from aios.web.routes.embed_page_routes import EmbedPageRoutes
 from aios.web.routes.embed_settings_routes import EmbedSettingsRoutes
@@ -783,6 +785,7 @@ class Console:
                     PendingRestore(self.tmp_path / "data"),
                     BackupRoots.single(self.tmp_path / "data"),
                 ),
+                DiskRoutes(FolderExplorer(BackupRoots.single(self.tmp_path / "data"))),
                 LogRoutes(LogReader(log_file), w.clock),
                 ConversationRoutes(
                     w.conversations,

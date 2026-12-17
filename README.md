@@ -147,7 +147,10 @@ Set `AIOS_CONFIG_DIR` or `AIOS_STORAGES_DIR` to give one a folder (a disk, a sha
 of its own. Storages are what grows, so they are the usual one to put on a bigger
 disk. Each must be an absolute path apart from the others and from ai-os's code.
 Agents' file tools reach none of the three. A backup holds all three (or the ones
-you tick) and restores into whichever layout the machine has. Moving an existing install: stop ai-os,
+you tick) and restores into whichever layout the machine has.
+**Settings → Folders** (administrators) shows the three with their sizes and the room
+left on their disks, and opens each folder down to its files, largest first: names
+and sizes only, never a file's contents. Moving an existing install: stop ai-os,
 move `<data>/config` and `<data>/storages` to their new places, set the two
 settings and start it again.
 

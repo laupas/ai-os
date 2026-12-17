@@ -53,6 +53,7 @@ import schemaForm from "./schema-form";
 import securityBanner from "./security-banner";
 import sessionsList from "./sessions-list";
 import settingsBackup from "./settings-backup";
+import settingsFolders from "./settings-folders";
 import settingsChannels from "./settings-channels";
 import settingsClaude from "./settings-claude";
 import settingsEmbeds from "./settings-embeds";
@@ -149,6 +150,7 @@ export default {
   "security-banner": securityBanner,
   "sessions-list": sessionsList,
   "settings-backup": settingsBackup,
+  "settings-folders": settingsFolders,
   "settings-channels": settingsChannels,
   "settings-claude": settingsClaude,
   "settings-embeds": settingsEmbeds,

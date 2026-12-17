@@ -9,6 +9,7 @@ from aios.audit.config_history import ConfigHistory
 from aios.common.build_version import BuildVersion
 from aios.conversations.document_preview import DocumentPreview
 from aios.conversations.thread_opener import ThreadOpener
+from aios.disk.folder_explorer import FolderExplorer
 from aios.engine.memory_prompt_section import MemoryPromptSection
 from aios.renames.renames_container import RenamesContainer
 from aios.shell.shell_launcher import ShellLauncher
@@ -67,6 +68,7 @@ from aios.web.routes.cleanup_routes import CleanupRoutes
 from aios.web.routes.connector_auth_routes import ConnectorAuthRoutes
 from aios.web.routes.connector_routes import ConnectorRoutes
 from aios.web.routes.conversation_routes import ConversationRoutes
+from aios.web.routes.disk_routes import DiskRoutes
 from aios.web.routes.embed_chat_routes import EmbedChatRoutes
 from aios.web.routes.embed_page_routes import EmbedPageRoutes
 from aios.web.routes.embed_settings_routes import EmbedSettingsRoutes
@@ -479,6 +481,10 @@ class WebContainer(containers.DeclarativeContainer):
             extractor=backup_extractor,
             pending=pending_restore,
             roots=backup_roots,
+        ),
+        providers.Singleton(
+            DiskRoutes,
+            explorer=providers.Singleton(FolderExplorer, roots=backup_roots),
         ),
         providers.Singleton(LogRoutes, log_reader=log_reader, clock=clock),
         providers.Singleton(AuditRoutes, feed=audit_feed),

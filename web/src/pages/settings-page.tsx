@@ -19,6 +19,7 @@ import { GitPanel } from "./git-page";
 import { RepositoryPanel } from "./repository-panel";
 import { ChannelsPanel } from "./settings-channels";
 import { BackupPanel } from "./settings-backup";
+import { FoldersPanel } from "./settings-folders";
 import { ClaudePanel } from "./settings-claude";
 import { SecurityPanel } from "./settings-security";
 import { LoginPanel } from "./settings-login";
@@ -52,7 +53,7 @@ const group = (key: SettingsPageKey, items: { id: string; label: string }[]) => 
 export const SECTIONS = [
   group("groupAi", [item("claude"), item("agents"), item("permissions"), item("runners"), item("memory")]),
   group("groupAccess", [item("login"), item("users"), item("groups"), item("teams"), item("security")]),
-  group("groupSystem", [item("general"), item("channels"), item("voice"), item("images"), item("budgets"), item("knowledge"), item("files"), item("backup"), item("cleanup"), item("updates"), item("shell")]),
+  group("groupSystem", [item("general"), item("channels"), item("voice"), item("images"), item("budgets"), item("knowledge"), item("files"), item("backup"), item("folders"), item("cleanup"), item("updates"), item("shell")]),
   group("groupConfiguration", [item("repository"), item("git"), { id: "config", label: "aios.yaml" }]),
 ];
 const ALL = SECTIONS.flatMap((g) => g.items);
@@ -100,6 +101,7 @@ export function SettingsPage({ tab }: { tab?: string }) {
     teams: <TeamsPanel data={data} />,
     security: <SecurityPanel />,
     backup: <BackupPanel />,
+    folders: <FoldersPanel />,
     cleanup: <CleanupCard />,
     budgets: <BudgetsCard data={data} />,
     memory: <MemoryConsolidationCard />,

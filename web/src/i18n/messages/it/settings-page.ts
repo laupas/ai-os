@@ -34,6 +34,7 @@ export default {
   knowledge: "Conoscenza",
   files: "File",
   backup: "Backup",
+  folders: "Cartelle",
   cleanup: "Pulizia dei dati",
   budgets: "Budget",
   memory: "Consolidamento delle memorie",
