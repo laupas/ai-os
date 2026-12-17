@@ -23,6 +23,10 @@ class Trigger(BaseModel):
 
     With `workflow` instead of `prompt`, each firing starts a run of that workflow
     as the user, with `inputs`; what a webhook sent is added to them.
+
+    With `sync`, each firing mirrors that storage's folder (SharePoint, Google Drive)
+    with the user's own sign-in to the storage's connector (`StorageSync`); no agent
+    runs and nothing is sent.
     """
 
     NAME: ClassVar[re.Pattern[str]] = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
@@ -37,6 +41,8 @@ class Trigger(BaseModel):
     """The workflow each firing starts instead of a prompt."""
     inputs: dict[str, Any] = {}
     """The workflow's inputs."""
+    sync: str | None = None
+    """The storage whose folder each firing mirrors, instead of a prompt."""
     cron: list[str] = []
     """Five-field cron expressions in `timezone`; the earliest next one fires."""
     once_at: datetime | None = None
@@ -82,8 +88,11 @@ class Trigger(BaseModel):
 
     @model_validator(mode="after")
     def _check_timing(self) -> "Trigger":
-        if bool(self.prompt.strip()) == (self.workflow is not None):
-            raise ValueError("set either a `prompt` or a `workflow`")
+        kinds = [bool(self.prompt.strip()), self.workflow is not None, self.sync is not None]
+        if sum(kinds) != 1:
+            raise ValueError("set one of a `prompt`, a `workflow` or a `sync`")
+        if self.sync is not None and (self.agent or self.channels is not None or self.quiet):
+            raise ValueError("a trigger that syncs a storage names no agent or channels")
         if self.workflow is not None and self.agent is not None:
             raise ValueError("a trigger that starts a workflow names no agent")
         if self.workflow is not None and self.channels is not None:

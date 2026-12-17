@@ -7,6 +7,7 @@ import { HistoryButton } from "@/components/history-button";
 import { ErrorBox, Loading } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CheckRow } from "@/components/ui/checkbox";
 import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
@@ -21,6 +22,8 @@ import { cn } from "@/lib/utils";
 type Listing = {
   own_login: boolean;
   agents: string[];
+  /** Knowledge collections, with the agents granted each. */
+  knowledge: { name: string; title: string; agents: string[]; enabled: boolean }[];
   groups: AudienceGroup[];
   users: { id: string; name: string }[];
   embeds: EmbeddedChat[];
@@ -181,6 +184,7 @@ function EmbedForm({ embed: e, listing, onDone }: { embed: EmbeddedChat | null; 
   const [fields, setFields] = useState(JSON.stringify(e?.metadata.fields ?? DEFAULT_FIELDS, null, 2));
   const [enabled, setEnabled] = useState(e?.enabled ?? true);
   const [allowImages, setAllowImages] = useState(e?.allow_images ?? false);
+  const [knowledge, setKnowledge] = useState<string[]>(e?.knowledge ?? []);
   const [allowVoice, setAllowVoice] = useState(e?.allow_voice ?? false);
   const [access, setAccess] = useState<EmbeddedChat["access"]>(e?.access ?? "signed_in");
   const [guest, setGuest] = useState(e?.guest_user ?? "");
@@ -188,6 +192,7 @@ function EmbedForm({ embed: e, listing, onDone }: { embed: EmbeddedChat | null; 
   const setLookValue = <K extends keyof EmbedAppearanceSettings>(key: K, value: EmbedAppearanceSettings[K]) =>
     setLook((current) => ({ ...current, [key]: value }));
   const [busy, setBusy] = useState(false);
+  const granted = listing.knowledge.filter((k) => k.agents.includes(agent));
 
   const save = async () => {
     let parsedFields: unknown;
@@ -215,6 +220,7 @@ function EmbedForm({ embed: e, listing, onDone }: { embed: EmbeddedChat | null; 
       guest_user: access === "anonymous" ? guest || null : null,
       appearance: look,
       allow_images: allowImages,
+      knowledge: knowledge.filter((k) => granted.some((g) => g.name === k)),
       allow_voice: allowVoice,
       enabled,
     };
@@ -287,6 +293,26 @@ function EmbedForm({ embed: e, listing, onDone }: { embed: EmbeddedChat | null; 
           </NativeSelect>
           <Hint>{t("agentHint")}</Hint>
         </Label>
+        <div className="space-y-1">
+          <div className="text-sm font-medium">{t("knowledge")}</div>
+          {granted.length ? (
+            granted.map((k) => (
+              <CheckRow
+                key={k.name}
+                label={
+                  <span>
+                    {k.title} <code className="text-xs text-muted-foreground">{k.name}</code>
+                  </span>
+                }
+                checked={knowledge.includes(k.name)}
+                onChange={(on) => setKnowledge((all) => (on ? [...all, k.name] : all.filter((n) => n !== k.name)))}
+              />
+            ))
+          ) : (
+            <p className="text-sm text-muted-foreground">{t("noKnowledge")}</p>
+          )}
+          <Hint className="block">{t("knowledgeHint")}</Hint>
+        </div>
         <Label>
           {t("access")}
           <NativeSelect value={access} onChange={(ev) => setAccess(ev.target.value as EmbeddedChat["access"])}>

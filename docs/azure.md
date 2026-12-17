@@ -1,18 +1,23 @@
 # Running ai-os on Azure
 
 ai-os runs as one container in an **Azure Web App** (App Service for Containers),
-with its data on an **Azure Files** share mounted at `/data`. App Service gives you
+with its three folders on **Azure Files** shares (see
+[Where the data is](../README.md#where-the-data-is)): the runtime state at `/data`,
+the configuration repository at `/config` (`AIOS_CONFIG_DIR`) and the storages' files
+at `/storages` (`AIOS_STORAGES_DIR`). App Service gives you
 HTTPS and a certificate; Slack and Teams need no inbound address (both use Socket
 Mode), so the web console is the only thing App Service has to serve.
 
 ```
 browser ──https──► Web App (ghcr.io/laupas/ai-os, 1 instance, Always On)
-                     │  /data ──► Azure Files share "data"
+                     │  /data     ──► Azure Files share "data"
+                     │  /config   ──► Azure Files share "config"
+                     │  /storages ──► Azure Files share "storages"
                      └─► Slack, Teams, Anthropic (outbound only)
 ```
 
-What it costs, roughly: a B2 plan (about USD 26/month) and a few GB of Azure Files
-(cents).
+What it costs, roughly: a B2 plan (about USD 26/month) and Azure Files by what is
+stored (cents per GB; the storages share's quota is a ceiling, not a charge).
 
 ## One click
 
@@ -20,10 +25,34 @@ What it costs, roughly: a B2 plan (about USD 26/month) and a few GB of Azure Fil
 
 The portal asks for a resource group, a name for the web app, your name, address and
 a console password, the secrets key (a step of its own: generate it before you start,
-see below), and optionally the Anthropic API key. It creates the plan, the storage account with its share, and the web app as described below
+see below), and optionally the Anthropic API key. It creates the plan, the storage account with its three shares, and the web app with the shares mounted and `AIOS_CONFIG_DIR` and `AIOS_STORAGES_DIR` set, as described below
 ([`deploy/azure/main.bicep`](../deploy/azure/main.bicep)). A few minutes later,
 open `https://<name>.azurewebsites.net` and sign in with your address and that
 password.
+
+The same template from the command line, in a clone of the repository:
+
+```sh
+KEY=$(openssl rand -base64 48); echo "$KEY"   # save it in your password manager
+az group create --name ai-os --location westeurope
+az deployment group create --resource-group ai-os \
+  --template-file deploy/azure/main.bicep \
+  --parameters appName=ai-os-yourname ownerName="Your Name" ownerEmail=you@example.com \
+    ownerPassword="a first password" secretsKey="$KEY" timezone=Europe/Zurich
+```
+
+Optional parameters: `anthropicApiKey`, `sku` (default `B2`), `image` (default
+`ghcr.io/laupas/ai-os:latest`, or a version tag of 2.45 or later), `location`,
+`storagesQuota` (the storages share in GB, default 100) and `separateFolders`
+(default `true`).
+
+**An installation made before the three shares** keeps its configuration and
+storages in `config/` and `storages/` on the data share. Redeploying with the default
+mounts empty shares there instead, and ai-os would start without its configuration.
+Either pass `separateFolders=false` to keep one share, or move the two folders first:
+stop the web app, copy `config/` and `storages/` from the data share onto the new
+`config` and `storages` shares (Storage browser, or `azcopy`), redeploy, start, and
+delete the old folders from the data share once everything is there.
 
 The console uses its own password login from the first start, so nobody can sign
 in before you do. Afterwards:
@@ -90,9 +119,14 @@ az storage account create --resource-group $RG --name $STORAGE \
   --sku Standard_LRS --kind StorageV2 --min-tls-version TLS1_2
 KEY=$(az storage account keys list --resource-group $RG --account-name $STORAGE \
   --query '[0].value' -o tsv)
-az storage share-rm create --resource-group $RG --storage-account $STORAGE \
-  --name data --quota 10
+for SHARE in data:10 config:5 storages:100; do   # name:quota in GB
+  az storage share-rm create --resource-group $RG --storage-account $STORAGE \
+    --name ${SHARE%%:*} --quota ${SHARE##*:}
+done
 ```
+
+Storages are what grows: give their share the room you expect, it can be enlarged
+later (`az storage share-rm update --quota`).
 
 ### 3. The login, before anything is reachable
 
@@ -154,9 +188,11 @@ az webapp create --resource-group $RG --plan $APP-plan --name $APP \
 # It starts at once, with no data and no settings: stop it until it is set up.
 az webapp stop --resource-group $RG --name $APP
 
-az webapp config storage-account add --resource-group $RG --name $APP \
-  --custom-id data --storage-type AzureFiles --account-name $STORAGE \
-  --share-name data --access-key "$KEY" --mount-path /data
+for SHARE in data config storages; do
+  az webapp config storage-account add --resource-group $RG --name $APP \
+    --custom-id $SHARE --storage-type AzureFiles --account-name $STORAGE \
+    --share-name $SHARE --access-key "$KEY" --mount-path /$SHARE
+done
 
 # Always On: otherwise App Service unloads the app when the console is idle, and
 # with it the Slack and Teams connections and the triggers.
@@ -176,6 +212,7 @@ variables, which it reads wherever a Variable is not set in the console.
 az webapp config appsettings set --resource-group $RG --name $APP --settings \
   WEBSITES_PORT=8080 \
   WEBSITES_ENABLE_APP_SERVICE_STORAGE=false \
+  AIOS_DATA_DIR=/data AIOS_CONFIG_DIR=/config AIOS_STORAGES_DIR=/storages \
   AIOS_SECRETS_KEY="$(openssl rand -base64 48)" \
   ANTHROPIC_API_KEY="sk-ant-..." \
   AIOS_SSO_MICROSOFT_SECRET="$SSO_SECRET" \
@@ -187,7 +224,9 @@ az webapp config appsettings set --resource-group $RG --name $APP --settings \
   without it, a restored share cannot be read. Replace it only as in
   [Secrets key](../README.md#secrets-key).
 - `AIOS_VARIABLE_FILES_DIR` keeps decrypted secret files on the container's own
-  disk, not on the share.
+  disk, not on a share.
+- `AIOS_CONFIG_DIR` and `AIOS_STORAGES_DIR` point ai-os at the two shares mounted in
+  step 4. Without them it keeps both inside `/data`.
 
 Optional, all as further `--settings`:
 
@@ -250,13 +289,18 @@ az webapp config container set --resource-group $RG --name $APP \
 
 ## Backups
 
-Everything is on the share: users, memories, conversations, connector sign-ins and
-the configuration repository. Protect it with Azure Backup for file shares
-(Storage account → Data protection), or take snapshots by hand:
+Everything is on the three shares: users, memories, conversations and connector
+sign-ins on `data`, the configuration repository on `config`, the storages' files on
+`storages`. Protect them with Azure Backup for file shares (Storage account → Data
+protection), or take snapshots by hand:
 
 ```sh
-az storage share snapshot --account-name $STORAGE --account-key "$KEY" --name data
+for SHARE in data config storages; do
+  az storage share snapshot --account-name $STORAGE --account-key "$KEY" --name $SHARE
+done
 ```
+
+Settings → Backup in the console makes an encrypted file of any of the three as well.
 
 With a configuration remote, agents, skills, connectors and triggers are also in
 your git repository after every change.

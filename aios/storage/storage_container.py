@@ -16,6 +16,7 @@ from aios.entities.connectors.connector_token import ConnectorToken
 from aios.entities.conversations.conversation import Conversation
 from aios.entities.embeds.embed import Embed
 from aios.entities.git.git_remote import GitRemote
+from aios.entities.knowledge.knowledge_collection import KnowledgeCollection
 from aios.entities.mail.held_mail import HeldMail
 from aios.entities.mail.mail_approval_token import MailApprovalToken
 from aios.entities.mail.mail_record import MailRecord
@@ -27,6 +28,7 @@ from aios.entities.runners.remote_session import RemoteSession
 from aios.entities.runners.runner import Runner
 from aios.entities.skill_proposals.skill_proposal import SkillProposal
 from aios.entities.skills.skill import Skill
+from aios.entities.storages.storage import Storage
 from aios.entities.triggers.trigger import Trigger
 from aios.entities.triggers.trigger_run import TriggerRun
 from aios.entities.users.appearance import Appearance
@@ -56,7 +58,7 @@ class StorageContainer(containers.DeclarativeContainer):
     collection provider here, plus an entry in `registry`.
 
     Configuration (agents, skills, connectors, triggers, roles, webhooks, embeds,
-    runners) is kept as
+    runners, knowledge collections, storages) is kept as
     files in the git repository `config_dir`; everything else as JSON documents in `data_dir`.
     """
 
@@ -124,6 +126,8 @@ class StorageContainer(containers.DeclarativeContainer):
             embeds=providers.Singleton(YamlLayout, "embeds"),
             workflows=providers.Singleton(YamlLayout, "workflows"),
             runners=providers.Singleton(YamlLayout, "runners"),
+            knowledge=providers.Singleton(YamlLayout, "knowledge"),
+            storages=providers.Singleton(YamlLayout, "storages"),
             **{"mail-routes": providers.Singleton(YamlLayout, "mail-routes")},
         ),
         state=document_store,
@@ -381,6 +385,22 @@ class StorageContainer(containers.DeclarativeContainer):
     embeds_definition = providers.Singleton(
         CollectionDefinition, name="embeds", entity=Embed, agent_access=AgentAccess.NONE
     )
+    # A knowledge collection names the agents that may search it and who for: an
+    # agent that could write one could grant itself documents. Its index is
+    # runtime data in `<data>/knowledge`, not a document of a collection.
+    knowledge_definition = providers.Singleton(
+        CollectionDefinition,
+        name="knowledge",
+        entity=KnowledgeCollection,
+        agent_access=AgentAccess.NONE,
+    )
+
+    # A storage names who may read and change it and how far each agent reaches: an
+    # agent that could write one could grant itself the files. The files are
+    # runtime data in `<data>/storages`, not documents of a collection.
+    storages_definition = providers.Singleton(
+        CollectionDefinition, name="storages", entity=Storage, agent_access=AgentAccess.NONE
+    )
 
     users = providers.Singleton(Collection, definition=users_definition, store=settings_store)
     memories = providers.Singleton(Collection, definition=memories_definition, store=document_store)
@@ -401,6 +421,8 @@ class StorageContainer(containers.DeclarativeContainer):
     teams = providers.Singleton(Collection, definition=teams_definition, store=config_store)
     webhooks = providers.Singleton(Collection, definition=webhooks_definition, store=config_store)
     embeds = providers.Singleton(Collection, definition=embeds_definition, store=config_store)
+    knowledge = providers.Singleton(Collection, definition=knowledge_definition, store=config_store)
+    storages = providers.Singleton(Collection, definition=storages_definition, store=config_store)
     mail_routes = providers.Singleton(
         Collection, definition=mail_routes_definition, store=config_store
     )
@@ -479,6 +501,8 @@ class StorageContainer(containers.DeclarativeContainer):
             connectors,
             webhooks,
             embeds,
+            knowledge,
+            storages,
             workflows,
             workflow_runs,
             trigger_runs,

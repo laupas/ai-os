@@ -1,7 +1,7 @@
 import tempfile
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _REPO_DIR = Path(__file__).resolve().parents[2]
@@ -14,6 +14,12 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(extra="ignore")
 
     data_dir: Path = Field(Path("/data"), alias="AIOS_DATA_DIR")
+    config_dir_override: Path | None = Field(None, alias="AIOS_CONFIG_DIR")
+    """The configuration repository, when it is not `<data>/config`: on a disk or
+    share of its own."""
+    storages_dir_override: Path | None = Field(None, alias="AIOS_STORAGES_DIR")
+    """The storages' files, when they are not under `<data>/storages`: they are what
+    grows, so they may live on a bigger disk or a share of their own."""
     config_file: Path | None = Field(None, alias="AIOS_CONFIG_FILE")
     repo_dir: Path = Field(_REPO_DIR, alias="AIOS_REPO_DIR")
     log_level: str = Field("INFO", alias="AIOS_LOG_LEVEL")
@@ -55,6 +61,31 @@ class Settings(BaseSettings):
     """Where the Claude CLI keeps its sign-in and the agents' session transcripts; the
     data cleanup deletes old transcripts only here, never in a home folder."""
 
+    @model_validator(mode="after")
+    def _roots_apart(self) -> "Settings":
+        """A configuration or storage root set on its own is absolute and apart from
+        the data dir, the other root and ai-os's code: each may be on a disk of its
+        own, and a backup, a restore and the agents' file guard treat each as a whole.
+        Without either, nothing changes from a single data dir."""
+        own = {
+            name: root
+            for name, root in (
+                ("AIOS_CONFIG_DIR", self.config_dir_override),
+                ("AIOS_STORAGES_DIR", self.storages_dir_override),
+            )
+            if root is not None
+        }
+        for name, root in own.items():
+            if not root.is_absolute():
+                raise ValueError(f"{name} must be an absolute path, not {root}")
+        others = {"AIOS_DATA_DIR": self.data_dir.absolute(), "ai-os's code": self.repo_dir}
+        named = list(own.items())
+        for i, (name, root) in enumerate(named):
+            for other, other_root in [*others.items(), *named[i + 1 :]]:
+                if _overlap(root, other_root):
+                    raise ValueError(f"{name} ({root}) and {other} ({other_root}) overlap")
+        return self
+
     def resolved_config_file(self) -> Path:
         """`aios.yaml` in the configuration repository; before that exists, the
         data dir's `config.yaml`, which the first start moves into the repository."""
@@ -68,7 +99,24 @@ class Settings(BaseSettings):
 
     def config_dir(self) -> Path:
         """The configuration repository: agents, skills, connectors, triggers."""
-        return self.data_dir / "config"
+        return self.config_dir_override or self.data_dir / "config"
+
+    def storages_dir(self) -> Path:
+        """Where the storages keep their files, one folder per storage."""
+        return self.storages_dir_override or self.data_dir / "storages"
+
+    def protected_dirs(self) -> list[Path]:
+        """What agents' file tools and knowledge's folder sources may never reach:
+        the data dir, the configuration, the storages (reached only through the
+        storage tools), ai-os's code, the decrypted variable files and the CLI's home."""
+        return [
+            self.data_dir,
+            self.config_dir(),
+            self.storages_dir(),
+            self.repo_dir,
+            self.variable_files_dir(),
+            Path.home() / ".claude",
+        ]
 
     def secrets_key_file(self) -> Path:
         """The key an older ai-os generated when `AIOS_SECRETS_KEY` was not set."""
@@ -111,3 +159,7 @@ class Settings(BaseSettings):
     def aios_updates_file(self) -> Path:
         """The ai-os update check's state: when it last ran, which version it told."""
         return self.data_dir / "aios-updates.json"
+
+
+def _overlap(a: Path, b: Path) -> bool:
+    return a == b or a in b.parents or b in a.parents

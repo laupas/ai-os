@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, BellOff, Bot, CalendarClock, Copy, CopyPlus, KeyRound, Pencil, Play, Plus, Trash2, UsersRound, Workflow, X, Zap } from "lucide-react";
+import { Activity, BellOff, Bot, CalendarClock, Copy, CopyPlus, FolderSync, KeyRound, Pencil, Play, Plus, Trash2, UsersRound, Workflow, X, Zap } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { InstalledVersion } from "@/components/installed-version";
@@ -36,6 +36,8 @@ interface TriggersData {
   agents: string[];
   /** Workflows a trigger can start, with their inputs' schema. */
   workflows?: { id: string; inputs: Record<string, any> }[];
+  /** Storages a trigger can sync (administrators only). */
+  storages?: { id: string; title: string }[];
 }
 
 // A datetime-local input holds local time without a zone; the API wants one.
@@ -197,6 +199,11 @@ export function TriggersPage() {
                       <Workflow className="size-3" /> {s.workflow}
                     </Badge>
                   ) : null}
+                  {s.sync ? (
+                    <Badge variant="outline" className="gap-1">
+                      <FolderSync className="size-3" /> {s.sync}
+                    </Badge>
+                  ) : null}
                   {s.last_run ? (
                     <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title={when(s.last_run.started_at)}>
                       <RunOutcomeBadge run={s.last_run} />
@@ -205,7 +212,7 @@ export function TriggersPage() {
                   ) : null}
                 </div>
                 <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
-                  {s.workflow ? t("startsWorkflow", { workflow: s.workflow }) : s.prompt}
+                  {s.sync ? t("syncsStorage", { storage: s.sync }) : s.workflow ? t("startsWorkflow", { workflow: s.workflow }) : s.prompt}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {s.cron.length ? (
@@ -279,6 +286,7 @@ export function TriggersPage() {
               users={data.users}
               agents={data.agents}
               workflows={data.workflows ?? []}
+              storages={data.storages ?? []}
               onDone={(made) => {
                 setEditing(null);
                 if (made) setRevealed(made);
@@ -298,12 +306,14 @@ function TriggerForm({
   users,
   agents,
   workflows,
+  storages,
   onDone,
 }: {
   trigger: Trigger | null;
   users: UserRef[];
   agents: string[];
   workflows: { id: string; inputs: Record<string, any> }[];
+  storages: { id: string; title: string }[];
   onDone: (made?: Revealed) => void;
 }) {
   const t = useT(triggersPageMessages);
@@ -314,8 +324,9 @@ function TriggerForm({
   const [form, setForm] = useState({
     name: "",
     prompt: s?.prompt ?? "",
-    does: s?.workflow ? "workflow" : "prompt",
+    does: s?.sync ? "sync" : s?.workflow ? "workflow" : "prompt",
     workflow: s?.workflow ?? workflows[0]?.id ?? "",
+    sync: s?.sync ?? storages[0]?.id ?? "",
     inputs: (s?.inputs ?? {}) as Record<string, unknown>,
     timing: s?.once_at ? "once" : s && !s.cron.length ? "webhook" : "cron",
     webhook: s?.webhook ?? false,
@@ -342,6 +353,7 @@ function TriggerForm({
         prompt: form.does === "prompt" ? form.prompt.trim() : "",
         workflow: form.does === "workflow" ? form.workflow : null,
         inputs: form.does === "workflow" ? prune(form.inputs) : {},
+        sync: form.does === "sync" ? form.sync : null,
         cron: once || hookOnly ? [] : form.cron,
         once_at: once ? new Date(form.once_at).toISOString() : null,
         timezone: form.timezone.trim(),
@@ -388,15 +400,28 @@ function TriggerForm({
             <Hint>{t("nameHint")}</Hint>
           </Label>
         )}
-        {workflows.length || form.does === "workflow" ? (
+        {workflows.length || storages.length || form.does !== "prompt" ? (
           <Tabs value={form.does} onValueChange={(does) => set({ does })}>
             <TabsList>
               <TabsTrigger value="prompt">{t("tabPrompt")}</TabsTrigger>
-              <TabsTrigger value="workflow">{t("tabWorkflow")}</TabsTrigger>
+              {workflows.length || form.does === "workflow" ? <TabsTrigger value="workflow">{t("tabWorkflow")}</TabsTrigger> : null}
+              {storages.length || form.does === "sync" ? <TabsTrigger value="sync">{t("tabSync")}</TabsTrigger> : null}
             </TabsList>
           </Tabs>
         ) : null}
-        {form.does === "workflow" ? (
+        {form.does === "sync" ? (
+          <Label>
+            {t("syncStorage")}
+            <NativeSelect value={form.sync} onChange={(e) => set({ sync: e.target.value })}>
+              {[...new Set([...storages.map((x) => x.id), form.sync])].filter(Boolean).map((id) => (
+                <option key={id} value={id}>
+                  {storages.find((x) => x.id === id)?.title ?? id} ({id})
+                </option>
+              ))}
+            </NativeSelect>
+            <Hint>{t("syncHint")}</Hint>
+          </Label>
+        ) : form.does === "workflow" ? (
           <>
             <Label>
               {t("tabWorkflow")}

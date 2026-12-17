@@ -9,10 +9,15 @@ from aios.audit.config_history import ConfigHistory
 from aios.common.build_version import BuildVersion
 from aios.conversations.document_preview import DocumentPreview
 from aios.conversations.thread_opener import ThreadOpener
+from aios.disk.folder_explorer import FolderExplorer
 from aios.engine.memory_prompt_section import MemoryPromptSection
 from aios.renames.renames_container import RenamesContainer
 from aios.shell.shell_launcher import ShellLauncher
+from aios.storages.readable_artifacts import ReadableArtifacts
+from aios.tools.ai_content_mark import AiContentMark
+from aios.tools.ai_image_mark import AiImageMark
 from aios.tools.message_routes import MessageRoutes
+from aios.tools.storage_write_content import StorageWriteContent
 from aios.users.group_limits import GroupLimits
 from aios.web.agent_edit_scope import AgentEditScope
 from aios.web.aios_yaml_file import AiosYamlFile
@@ -63,6 +68,7 @@ from aios.web.routes.cleanup_routes import CleanupRoutes
 from aios.web.routes.connector_auth_routes import ConnectorAuthRoutes
 from aios.web.routes.connector_routes import ConnectorRoutes
 from aios.web.routes.conversation_routes import ConversationRoutes
+from aios.web.routes.disk_routes import DiskRoutes
 from aios.web.routes.embed_chat_routes import EmbedChatRoutes
 from aios.web.routes.embed_page_routes import EmbedPageRoutes
 from aios.web.routes.embed_settings_routes import EmbedSettingsRoutes
@@ -74,6 +80,8 @@ from aios.web.routes.health_routes import HealthRoutes
 from aios.web.routes.held_mail_routes import HeldMailRoutes
 from aios.web.routes.history_routes import HistoryRoutes
 from aios.web.routes.image_settings_routes import ImageSettingsRoutes
+from aios.web.routes.knowledge_routes import KnowledgeRoutes
+from aios.web.routes.knowledge_settings_routes import KnowledgeSettingsRoutes
 from aios.web.routes.language_routes import LanguageRoutes
 from aios.web.routes.load_routes import LoadRoutes
 from aios.web.routes.log_routes import LogRoutes
@@ -94,6 +102,7 @@ from aios.web.routes.settings_routes import SettingsRoutes
 from aios.web.routes.settings_section_routes import SettingsSectionRoutes
 from aios.web.routes.shell_routes import ShellRoutes
 from aios.web.routes.skill_routes import SkillRoutes
+from aios.web.routes.storage_routes import StorageRoutes
 from aios.web.routes.store_routes import StoreRoutes
 from aios.web.routes.team_routes import TeamRoutes
 from aios.web.routes.trigger_hook_routes import TriggerHookRoutes
@@ -215,6 +224,7 @@ class WebContainer(containers.DeclarativeContainer):
     secrets_rotation = providers.Dependency()
     secrets_key_source = providers.Dependency()
     backup_maker = providers.Dependency()
+    backup_roots = providers.Dependency()
     backup_cipher = providers.Dependency()
     backup_extractor = providers.Dependency()
     pending_restore = providers.Dependency()
@@ -238,6 +248,12 @@ class WebContainer(containers.DeclarativeContainer):
     load_board = providers.Dependency(default=None)
     runner_join = providers.Dependency()
     runner_dist = providers.Dependency()
+    knowledge = providers.DependenciesContainer()  # KnowledgeContainer
+    knowledge_collections = providers.Dependency()
+    storages = providers.DependenciesContainer()  # StoragesContainer
+    storage_collection = providers.Dependency()
+    artifact_store = providers.Dependency()
+    storage_sync = providers.DependenciesContainer()  # StorageSyncContainer
 
     # The console's own login (`web.auth.mode` pick, password, code or sso). A new way of
     # signing in is a `WebLogin` plus an entry in `logins`.
@@ -306,6 +322,7 @@ class WebContainer(containers.DeclarativeContainer):
         audience=audience,
         authorizer=authorizer,
         users=users,
+        knowledge=knowledge.access,
     )
     embed_auth = providers.Singleton(
         lambda login, sessions, users, access, authorizer: (
@@ -370,6 +387,11 @@ class WebContainer(containers.DeclarativeContainer):
         installs=store_installs,
         aios_yaml=aios_yaml,
         state_root=providers.Callable(lambda d: Path(d) / "connector-state", data_dir),
+        knowledge=knowledge_collections,
+        knowledge_data=knowledge.remover,
+        storages=storage_collection,
+        storage_data=storages.remover,
+        storage_triggers=triggers,
     )
     audit = providers.Singleton(AuditMiddleware, trail=audit_trail)
     audit_feed = providers.Singleton(
@@ -458,7 +480,11 @@ class WebContainer(containers.DeclarativeContainer):
             cipher=backup_cipher,
             extractor=backup_extractor,
             pending=pending_restore,
-            data_dir=data_dir,
+            roots=backup_roots,
+        ),
+        providers.Singleton(
+            DiskRoutes,
+            explorer=providers.Singleton(FolderExplorer, roots=backup_roots),
         ),
         providers.Singleton(LogRoutes, log_reader=log_reader, clock=clock),
         providers.Singleton(AuditRoutes, feed=audit_feed),
@@ -530,6 +556,7 @@ class WebContainer(containers.DeclarativeContainer):
             users=users,
             access=embed_access,
             guests=providers.Singleton(GuestAccounts, users=users),
+            knowledge=knowledge.access,
         ),
         providers.Singleton(
             ArtifactRoutes,
@@ -577,6 +604,8 @@ class WebContainer(containers.DeclarativeContainer):
             audience=audience,
             workflows=workflows,
             threads=providers.Singleton(ThreadOpener, channels=channels),
+            storages=storage_collection,
+            authorizer=authorizer,
         ),
         providers.Singleton(RenameRoutes, service=renames.service, triggers=triggers),
         providers.Singleton(
@@ -749,6 +778,53 @@ class WebContainer(containers.DeclarativeContainer):
             resolver=variable_resolver,
             running_auth=providers.Callable(lambda agent: lambda: agent().auth, agent_config),
             sign_in_check=claude_sign_in_check,
+        ),
+        providers.Singleton(
+            KnowledgeRoutes,
+            collections=knowledge_collections,
+            agents=agents,
+            groups=groups,
+            embeds=embeds,
+            storages=storage_collection,
+            status=knowledge.status,
+            job=knowledge.job,
+            search=knowledge.search,
+            paths=knowledge.path_reader,
+            extractors=knowledge.extractors,
+            embedder=knowledge.embedder,
+        ),
+        providers.Singleton(
+            StorageRoutes,
+            storages=storage_collection,
+            access=storages.access,
+            files=storages.files,
+            agents=agents,
+            groups=groups,
+            knowledge=knowledge_collections,
+            artifacts=providers.Singleton(
+                ReadableArtifacts, artifacts=artifact_store, conversations=conversations
+            ),
+            content=providers.Singleton(
+                StorageWriteContent,
+                text_mark=providers.Singleton(AiContentMark),
+                image_mark=providers.Singleton(AiImageMark),
+            ),
+            remover=storages.remover,
+            triggers=triggers,
+            runner=trigger_runner,
+            sync_state=storage_sync.state,
+            sync_providers=storage_sync.providers_,
+            sync_tokens=storage_sync.tokens,
+            running=storage_sync.sync,
+        ),
+        providers.Singleton(
+            KnowledgeSettingsRoutes,
+            variables=variable_catalog,
+            resolver=variable_resolver,
+            settings=knowledge.settings,
+            embedder=knowledge.embedder,
+            models=knowledge.models,
+            local=knowledge.local,
         ),
         providers.Singleton(
             RunnerRoutes,

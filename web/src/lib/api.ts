@@ -171,6 +171,8 @@ export interface Trigger {
   workflow?: string | null;
   /** The workflow's inputs. */
   inputs?: Record<string, unknown>;
+  /** The storage whose folder each firing mirrors, instead of a prompt. */
+  sync?: string | null;
   cron: string[];
   once_at: string | null;
   timezone: string;
@@ -419,6 +421,8 @@ export interface EmbeddedChat {
   guest_user: string | null;
   appearance: EmbedAppearanceSettings;
   allow_images: boolean;
+  /** Knowledge collections it answers from; empty: whatever its agent is granted. */
+  knowledge: string[];
   allow_voice: boolean;
   enabled: boolean;
 }
@@ -534,6 +538,132 @@ export interface RunnersData {
   users: { id: string; name: string; email: string | null }[];
   groups: AudienceGroup[];
   access_levels: HostAccess[];
+}
+
+/** Where a knowledge collection's documents come from. */
+export type KnowledgeSource =
+  | { type: "storage"; storage: string; folder: string; include: string[]; link_base: string | null }
+  | { type: "path"; path: string; include: string[]; link_base: string | null };
+
+export interface KnowledgeStatus {
+  state: "never" | "indexing" | "ready" | "failed";
+  documents: number;
+  chunks: number;
+  processed: number;
+  total: number;
+  last_run_at: string | null;
+  duration_seconds: number | null;
+  changed: number;
+  /** The embedding model it was indexed with; null: keyword search only. */
+  model: string | null;
+  error: string | null;
+  errors: { document: string; error: string }[];
+}
+
+/** A knowledge collection (`knowledge/<name>.yaml`) with its index's state. */
+export interface KnowledgeRow {
+  name: string;
+  title: string;
+  description: string;
+  enabled: boolean;
+  available_to: string[] | null;
+  agents: string[];
+  sources: KnowledgeSource[];
+  status: KnowledgeStatus;
+  indexing: boolean;
+  /** Embedded chats that answer from it. */
+  embeds: string[];
+}
+
+export interface KnowledgeData {
+  collections: KnowledgeRow[];
+  agents: string[];
+  groups: AudienceGroup[];
+  /** The storages a collection can read, with who may read each. */
+  storages: { id: string; title: string; available_to: string[] | null }[];
+  extensions: string[];
+  embedding: { model: string; available: boolean };
+}
+
+/** How far an agent reaches into a storage. */
+export type StorageAccessLevel = "read" | "ask" | "write";
+
+/** A storage (`storages/<name>.yaml`): a folder of files people and agents keep. The
+ * settings come only to administrators. */
+export interface StorageRow {
+  name: string;
+  title: string;
+  description: string;
+  can_write: boolean;
+  /** Bytes its files take, versions not counted. */
+  usage: number;
+  max_mb: number | null;
+  /** Knowledge collections that read it. */
+  knowledge: string[];
+  available_to?: string[] | null;
+  writers?: string[] | null;
+  agents?: Record<string, StorageAccessLevel | "none">;
+  /** The folder it mirrors (SharePoint, Google Drive), with how its last sync went. */
+  sync: StorageSync | null;
+}
+
+export interface StorageSync {
+  connector: string;
+  url: string;
+  include: string[];
+  /** SharePoint or Google Drive. */
+  service: string | null;
+  running: boolean;
+  last_run_at: string | null;
+  last_user: string | null;
+  summary: string | null;
+  files: number;
+  /** Files left out or that failed, each with why. */
+  problems: string[];
+  error: string | null;
+  /** The triggers that run it. */
+  triggers: string[];
+}
+
+export interface StoragesData {
+  storages: StorageRow[];
+  max_file_mb: number;
+  administrator: boolean;
+  agents?: string[];
+  groups?: AudienceGroup[];
+  /** Connectors whose sign-in can read a SharePoint or Google Drive folder. */
+  sync_connectors?: string[];
+}
+
+export interface StorageEntry {
+  path: string;
+  name: string;
+  folder: boolean;
+  size: number;
+  updated_at: string;
+  updated_by: string | null;
+  agent: string | null;
+  ai_generated: boolean;
+  synced_from: string | null;
+  /** Where its master is (SharePoint, Google Drive), for a synced file. */
+  source_url: string | null;
+}
+
+export interface StorageVersion {
+  id: string;
+  size: number;
+  saved_at: string;
+}
+
+export interface KnowledgeHit {
+  document: string;
+  name: string;
+  link: string | null;
+  page: number | null;
+  section: string | null;
+  text: string;
+  by_keyword: boolean;
+  by_meaning: boolean;
 }
 
 export interface RunnerInvitation {

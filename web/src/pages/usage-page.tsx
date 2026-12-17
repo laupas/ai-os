@@ -192,10 +192,12 @@ function Kpis({
   const t = useT(usagePageMessages);
   const sum = (f: (u: UserUsage) => number) => users.reduce((n, u) => n + f(u), 0);
   const triggerCost = triggered ? triggered.cost_usd : sum((u) => u.triggered.cost_usd);
-  const serviceCost = Object.values(services ?? {}).reduce((n, v) => n + v, 0);
+  const rerankCost = services?.reranking ?? 0;
+  const serviceCost = Object.values(services ?? {}).reduce((n, v) => n + v, 0) - rerankCost;
   const costNote = [
     totals.cost_usd ? t("byTriggersAmount", { amount: dollars(triggerCost) }) : null,
     serviceCost ? t("servicesAmount", { amount: dollars(serviceCost) }) : null,
+    rerankCost ? t("rerankingAmount", { amount: dollars(rerankCost) }) : null,
     estimated ? t("estimatedShort") : null,
   ]
     .filter(Boolean)

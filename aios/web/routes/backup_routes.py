@@ -1,11 +1,11 @@
-from pathlib import Path
-
 from aiohttp import web
 
 from aios.backup.backup_cipher import BackupCipher
 from aios.backup.backup_contents import BackupContents
 from aios.backup.backup_extractor import BackupExtractor
 from aios.backup.backup_maker import BackupMaker
+from aios.backup.backup_part import BackupPart
+from aios.backup.backup_roots import BackupRoots
 from aios.backup.backup_unreadable import BackupUnreadable
 from aios.backup.pending_restore import PendingRestore
 from aios.entities.users.permission import Permission
@@ -20,7 +20,9 @@ class BackupRoutes(WebRoutes):
     encrypted file; and restoring one: uploaded and checked (`PendingRestore`),
     confirmed, then applied at the next start (`RestoreOnStart`). A backup holds
     everyone's conversations and memories, so every step is a POST or DELETE (the
-    CSRF header) and recorded in the audit trail (`AuditMiddleware`)."""
+    CSRF header) and recorded in the audit trail (`AuditMiddleware`). A download holds
+    the parts asked for (`{"parts": ["config", "data", "storages"]}`, all of them
+    without a body); a restore replaces only the parts its backup holds."""
 
     def __init__(
         self,
@@ -28,14 +30,14 @@ class BackupRoutes(WebRoutes):
         cipher: BackupCipher,
         extractor: BackupExtractor,
         pending: PendingRestore,
-        data_dir: Path,
+        roots: BackupRoots,
         max_bytes: int = MAX_BACKUP_BYTES,
     ) -> None:
         self._maker = maker
         self._cipher = cipher
         self._extractor = extractor
         self._pending = pending
-        self._data_dir = Path(data_dir)
+        self._roots = roots
         self._max_bytes = max_bytes
 
     def register(self, app: web.Application) -> None:
@@ -47,7 +49,7 @@ class BackupRoutes(WebRoutes):
 
     async def _download(self, request: web.Request) -> web.Response:
         WebAuth.caller(request, Permission.ADMINISTER)
-        name, blob = await self._maker.make()
+        name, blob = await self._maker.make(await self._parts(request))
         return web.Response(
             body=blob,
             headers={
@@ -78,7 +80,7 @@ class BackupRoutes(WebRoutes):
         try:
             header = BackupCipher.header(blob)
             archive = self._cipher.open(blob)
-            files, size, folders = self._extractor.check(archive, self._data_dir)
+            files, size, folders = self._extractor.check(archive, self._roots, header.parts)
         except BackupUnreadable as exc:
             raise web.HTTPBadRequest(text=f"this backup cannot be restored: {exc}") from exc
         contents = BackupContents(
@@ -88,6 +90,7 @@ class BackupRoutes(WebRoutes):
             files=files,
             size=size,
             folders=folders,
+            parts=header.parts,
         )
         self._pending.stage(blob, contents)
         return web.json_response(contents.model_dump(mode="json"))
@@ -105,6 +108,19 @@ class BackupRoutes(WebRoutes):
         WebAuth.caller(request, Permission.ADMINISTER)
         self._pending.discard()
         return web.json_response({"ok": True})
+
+    @staticmethod
+    async def _parts(request: web.Request) -> list[BackupPart]:
+        if not request.can_read_body:
+            return BackupPart.all()
+        try:
+            body = await request.json()
+            parts = [BackupPart(name) for name in body.get("parts", BackupPart.all())]
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise web.HTTPBadRequest(text="parts: a list of config, data and storages") from exc
+        if not parts:
+            raise web.HTTPBadRequest(text="choose at least one of config, data and storages")
+        return parts
 
     async def _body(self, request: web.Request) -> bytes:
         """The body, read past the server-wide limit up to this route's own."""

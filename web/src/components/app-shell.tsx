@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
+  BookOpen,
+  FolderOpen,
   Activity,
   BarChart3,
   Bot,
@@ -66,12 +68,15 @@ export const NAV: NavEntry[] = [
   { id: "approvals", label: "navApprovals", icon: ShieldCheck, group: "Work", shows: (me) => !!me?.approves },
   // Everyone keeps their own memories; shared and other people's need more.
   { id: "memories", label: "navMemories", icon: Brain, group: "Work", needs: "chat" },
+  // Everyone sees the storages available to them; administrators make them.
+  { id: "storage", label: "navStorage", icon: FolderOpen, group: "Work", needs: "chat" },
   // Everyone runs the workflows available to them; manage_workflows writes them.
   { id: "workflows", label: "navWorkflows", icon: Workflow, group: "Build", needs: "chat" },
   { id: "agents", label: "navAgents", icon: Bot, group: "Build", needs: "manage_agents" },
   { id: "skills", label: "navSkills", icon: Sparkles, group: "Build", needs: "manage_skills" },
   // Everyone who may chat signs in to per-user connectors here; the rest is for manage_connectors.
   { id: "connectors", label: "navConnectors", icon: Plug, group: "Build", needs: "chat" },
+  { id: "knowledge", label: "navKnowledge", icon: BookOpen, group: "Build", needs: "administer" },
   { id: "triggers", label: "navTriggers", icon: CalendarClock, group: "Build", needs: "manage_triggers" },
   { id: "store", label: "navStore", icon: Store, group: "Build", needs: "administer" },
   { id: "variables", label: "navVariables", icon: KeyRound, group: "Operate", needs: "manage_variables" },

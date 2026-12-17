@@ -14,12 +14,14 @@ from aios.config.cleanup_config import CleanupConfig
 from aios.config.connector_override import ConnectorOverride
 from aios.config.files_config import FilesConfig
 from aios.config.icons_config import IconsConfig
+from aios.config.knowledge_config import KnowledgeConfig
 from aios.config.mail_config import MailConfig
 from aios.config.memory_consolidation_config import MemoryConsolidationConfig
 from aios.config.owner_config import OwnerConfig
 from aios.config.rate_limit_config import RateLimitConfig
 from aios.config.shell_config import ShellConfig
 from aios.config.skill_proposals_config import SkillProposalsConfig
+from aios.config.storages_config import StoragesConfig
 from aios.config.store_config import StoreConfig
 from aios.config.store_updates_config import StoreUpdatesConfig
 from aios.config.triggers_config import TriggersConfig
@@ -61,6 +63,11 @@ class AppConfig(BaseModel):
     aios_updates: AiosUpdatesConfig = AiosUpdatesConfig()
     cleanup: CleanupConfig = CleanupConfig()
     memory_consolidation: MemoryConsolidationConfig = MemoryConsolidationConfig()
+    knowledge: KnowledgeConfig = KnowledgeConfig()
+    """Knowledge collections: when changed files are indexed, and the largest file."""
+    storages: StoragesConfig = StoragesConfig()
+    """Storages, the folders people and agents keep files in: the largest file, and
+    how many earlier versions are kept."""
     api_docs: ApiDocsConfig = ApiDocsConfig()
     shell: ShellConfig = ShellConfig()
     rate_limits: RateLimitConfig = RateLimitConfig()

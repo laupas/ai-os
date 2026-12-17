@@ -6,6 +6,7 @@ from aios.config.ai_notice_config import AiNoticeConfig
 from aios.skill_proposals.open_skill_proposals import OpenSkillProposals
 from aios.skill_proposals.skill_proposal_rule import SkillProposalRule
 from aios.skill_proposals.skill_proposer import SkillProposer
+from aios.storages.readable_artifacts import ReadableArtifacts
 from aios.tools.agent_starter_slot import AgentStarterSlot
 from aios.tools.ai_content_mark import AiContentMark
 from aios.tools.ai_image_mark import AiImageMark
@@ -28,6 +29,12 @@ from aios.tools.data_get_tool import DataGetTool
 from aios.tools.data_list_collections_tool import DataListCollectionsTool
 from aios.tools.data_put_tool import DataPutTool
 from aios.tools.data_query_tool import DataQueryTool
+from aios.tools.file_delete_tool import FileDeleteTool
+from aios.tools.file_list_tool import FileListTool
+from aios.tools.file_read_tool import FileReadTool
+from aios.tools.file_write_tool import FileWriteTool
+from aios.tools.knowledge_access_approval_rule import KnowledgeAccessApprovalRule
+from aios.tools.knowledge_search_tool import KnowledgeSearchTool
 from aios.tools.memory_stamp import MemoryStamp
 from aios.tools.message_footer import MessageFooter
 from aios.tools.message_recipients import MessageRecipients
@@ -47,6 +54,8 @@ from aios.tools.send_message_tool import SendMessageTool
 from aios.tools.send_webhook_approval_rule import SendWebhookApprovalRule
 from aios.tools.send_webhook_tool import SendWebhookTool
 from aios.tools.spreadsheet_writer import SpreadsheetWriter
+from aios.tools.storage_access_approval_rule import StorageAccessApprovalRule
+from aios.tools.storage_write_content import StorageWriteContent
 from aios.tools.wait_tool import WaitTool
 from aios.tools.workflows_slot import WorkflowsSlot
 
@@ -95,6 +104,13 @@ class ToolsContainer(containers.DeclarativeContainer):
     skill_proposal_screen = providers.Dependency()
     skill_proposal_preview = providers.Dependency()
     skill_proposal_notifier = providers.Dependency()
+    knowledge_access = providers.Dependency()
+    knowledge_search = providers.Dependency()
+    storage_access = providers.Dependency()
+    storage_files = providers.Dependency()
+    storage_reader = providers.Dependency()
+    storage_links = providers.Dependency()
+    artifact_store = providers.Dependency()
 
     agent_catalog = providers.Singleton(AgentCatalog, agents=agents, audience=audience)
     guard = providers.Singleton(CollectionAccessGuard, registry=registry, permissions=permissions)
@@ -200,6 +216,29 @@ class ToolsContainer(containers.DeclarativeContainer):
             ids=ids,
         ),
     )
+    search_knowledge = providers.Singleton(
+        KnowledgeSearchTool,
+        access=knowledge_access,
+        search=knowledge_search,
+        charges=service_charges,
+    )
+    file_list = providers.Singleton(FileListTool, access=storage_access, files=storage_files)
+    file_read = providers.Singleton(FileReadTool, access=storage_access, reader=storage_reader)
+    file_write = providers.Singleton(
+        FileWriteTool,
+        access=storage_access,
+        files=storage_files,
+        artifacts=providers.Singleton(
+            ReadableArtifacts, artifacts=artifact_store, conversations=conversations
+        ),
+        content=providers.Singleton(
+            StorageWriteContent,
+            text_mark=providers.Singleton(AiContentMark),
+            image_mark=providers.Singleton(AiImageMark),
+        ),
+        links=storage_links,
+    )
+    file_delete = providers.Singleton(FileDeleteTool, access=storage_access, files=storage_files)
 
     server = providers.Singleton(
         AiosToolServer,
@@ -227,6 +266,11 @@ class ToolsContainer(containers.DeclarativeContainer):
             wait,
             nothing_to_report,
             propose_skill,
+            search_knowledge,
+            file_list,
+            file_read,
+            file_write,
+            file_delete,
         ),
     )
 
@@ -243,6 +287,8 @@ class ToolsContainer(containers.DeclarativeContainer):
         providers.Singleton(RunWorkflowApprovalRule, workflows=workflows, audience=audience),
         providers.Singleton(QuietRunApprovalRule, conversations=conversations),
         providers.Singleton(SkillProposalRule, agents=agent_catalog, switch=skill_proposal_switch),
+        providers.Singleton(KnowledgeAccessApprovalRule, access=knowledge_access),
+        providers.Singleton(StorageAccessApprovalRule, access=storage_access),
         providers.Singleton(
             RunAgentApprovalRule,
             agents=agent_catalog,

@@ -7,6 +7,7 @@ from aios.agents.agent_catalog import AgentCatalog
 from aios.agents.agent_unavailable_error import AgentUnavailableError
 from aios.common.clock import Clock
 from aios.conversations.thread_opener import ThreadOpener
+from aios.entities.storages.storage import Storage
 from aios.entities.triggers.trigger import Trigger
 from aios.entities.triggers.trigger_run_start import TriggerRunStart
 from aios.entities.users.permission import Permission
@@ -20,6 +21,7 @@ from aios.triggers.trigger_runner import TriggerRunner
 from aios.triggers.trigger_timing import TriggerTiming
 from aios.triggers.webhook_token import WebhookToken
 from aios.users.audience import Audience
+from aios.users.authorizer import Authorizer
 from aios.web.request_body import RequestBody
 from aios.web.trigger_preview_request import TriggerPreviewRequest
 from aios.web.trigger_request import TriggerRequest
@@ -49,6 +51,10 @@ class TriggerRoutes(WebRoutes):
     A trigger is named when it is made (`name`, turned into a valid one by
     `TriggerName` if need be), and the name is its file; after that only Rename
     changes it. The console sees it as `name`; inside ai-os it is the trigger's id.
+
+    A trigger that syncs a storage reads with its user's sign-in into a storage others
+    read, so only an administrator makes or changes one, and only for an
+    administrator.
     """
 
     def __init__(
@@ -63,7 +69,11 @@ class TriggerRoutes(WebRoutes):
         workflows: Collection[Workflow] | None = None,
         threads: ThreadOpener | None = None,
         runs: TriggerRunLog | None = None,
+        storages: Collection[Storage] | None = None,
+        authorizer: Authorizer | None = None,
     ) -> None:
+        self._storages = storages
+        self._authorizer = authorizer
         self._runs = runs
         self._workflows = workflows
         self._threads = threads
@@ -122,6 +132,13 @@ class TriggerRoutes(WebRoutes):
                     for a in self._agents.delegates()
                     if admin or self._audience.includes(caller.user, a.available_to)
                 ],
+                "storages": [
+                    {"id": sp.id, "title": sp.title}
+                    for sp in sorted(
+                        self._storages.all() if self._storages else [], key=lambda x: x.id
+                    )
+                    if admin and sp.sync is not None
+                ],
                 "workflows": [
                     {"id": w.id, "inputs": w.inputs}
                     for w in sorted(
@@ -146,6 +163,7 @@ class TriggerRoutes(WebRoutes):
         caller = WebAuth.caller(request, Permission.MANAGE_TRIGGERS)
         body = await RequestBody.parse(request, TriggerRequest)
         self._check_user(caller, body.user_id)
+        self._check_sync(caller, body, None)
         name = self._new_name(body)
         token = WebhookToken.new() if body.webhook else None
         trigger = self._build(
@@ -165,6 +183,7 @@ class TriggerRoutes(WebRoutes):
         current = self._get(request, caller)
         body = await RequestBody.parse(request, TriggerRequest)
         self._check_user(caller, body.user_id)
+        self._check_sync(caller, body, current)
         token = WebhookToken.new() if body.webhook and not current.webhook else None
         fields = self._fields(body, token, current.webhook_token_sha256)
         if body.once_at is not None:
@@ -226,6 +245,28 @@ class TriggerRoutes(WebRoutes):
                 "that is on and can start a conversation"
             )
 
+    def _check_sync(self, caller: WebCaller, body: TriggerRequest, current: Trigger | None) -> None:
+        if not body.sync and (current is None or current.sync is None):
+            return
+        if not caller.can(Permission.ADMINISTER):
+            raise web.HTTPForbidden(
+                text="only administrators make or change a trigger that syncs a storage"
+            )
+        if not body.sync:
+            return
+        storage = self._storages.get(body.sync) if self._storages else None
+        if storage is None or storage.sync is None:
+            raise web.HTTPBadRequest(text=f"the storage {body.sync} mirrors no folder")
+        user = self._users.get(body.user_id)
+        if (
+            user is None
+            or self._authorizer is None
+            or not self._authorizer.has(user, Permission.ADMINISTER)
+        ):
+            raise web.HTTPBadRequest(
+                text="a sync runs only as an administrator, whose sign-in it uses"
+            )
+
     def _build(self, data: dict[str, object]) -> Trigger:
         user = self._users.get(str(data["user_id"]))
         if user is None:
@@ -235,6 +276,21 @@ class TriggerRoutes(WebRoutes):
                 text=f"{user.name} is not in the team {data['team_id']}: a run is shared only "
                 "with a team of the user it runs for"
             )
+        if data.get("sync"):
+            data = {
+                **data,
+                "agent": None,
+                "prompt": "",
+                "channels": None,
+                "workflow": None,
+                "inputs": {},
+                "quiet": False,
+            }
+            try:
+                return Trigger.model_validate(data)
+            except (ValueError, KeyError, ValidationError) as exc:
+                raise web.HTTPBadRequest(text=str(exc)) from exc
+        data = {**data, "sync": None}
         if data.get("workflow"):
             self._check_workflow(str(data["workflow"]), user, data.get("inputs") or {})  # type: ignore[arg-type]
             data = {**data, "agent": None, "prompt": "", "channels": None}

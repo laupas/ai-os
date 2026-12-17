@@ -84,4 +84,8 @@ export default {
   quiet: "Segnala solo se qualcosa richiede attenzione",
   quietHint: "Il prompt diventa una checklist. Se nulla richiede attenzione l'agente lo dice con nothing_to_report: nessun messaggio, nessuna conversazione, solo l'esecuzione in Ultime esecuzioni. Altrimenti l'esecuzione raggiunge l'utente come ogni altra. Un errore sempre.",
   checklist: "Checklist",
+  tabSync: "Sincronizza uno spazio di archiviazione",
+  syncStorage: "Spazio di archiviazione",
+  syncHint: "Ogni esecuzione rispecchia la cartella SharePoint o Google Drive dello spazio di archiviazione con l'accesso di questo utente al connettore dello spazio di archiviazione; nessun agente lavora e nulla viene inviato. Solo gli amministratori creano un trigger simile, e solo per un amministratore.",
+  syncsStorage: "Rispecchia la cartella dello spazio di archiviazione {storage}",
 } satisfies Translation<typeof triggersPageMessages>;

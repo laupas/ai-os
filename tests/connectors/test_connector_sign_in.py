@@ -9,6 +9,7 @@ from aios.connectors.oauth_client import OAuthClient
 from aios.connectors.oauth_error import OAuthError
 from aios.entities.connectors.connector import Connector
 from aios.entities.connectors.connector_token import ConnectorToken
+from aios.entities.connectors.sign_in_mode import SignInMode
 from aios.storage.collection import Collection
 from aios.storage.collection_definition import CollectionDefinition
 from aios.storage.in_memory_document_store import InMemoryDocumentStore
@@ -218,5 +219,29 @@ async def test_a_renewal_takes_the_current_client_secret_and_a_refused_one_waits
         renewed = tokens.shared("outlook")
         assert oauth.refreshes == 1 and renewed is not None
         assert renewed.access_token == "access-r1" and renewed.client_secret == "secret"
+    finally:
+        await oauth.server.close()
+
+
+async def test_fresh_renews_a_users_sign_in_only_when_it_runs_out_soon(tmp_path) -> None:
+    """A storage's sync reads with it outside a turn, also from a switched-off connector."""
+    oauth, w, tokens, clock, authorizer = await _world(tmp_path)
+    try:
+        homey = w.connector_store.get("homey")
+        assert homey is not None
+        await w.connector_store.put(homey.model_copy(update={"sign_in": SignInMode.PER_USER}))
+        url = await authorizer.start("homey", "alice", REDIRECT, own_account=True)
+        state, code = _code_for(oauth, url)
+        await authorizer.finish(state, code, "alice", "Alice")
+        await w.connector_store.put(
+            homey.model_copy(update={"sign_in": SignInMode.PER_USER, "enabled": False})
+        )
+        first = await authorizer.fresh("homey", "alice")  # a minute left: renewed
+        assert first is not None and oauth.refreshes == 1
+        assert (await authorizer.fresh("homey", "alice")) is not None
+        assert oauth.refreshes == 1  # an hour left now: left alone
+        assert (await authorizer.fresh("homey", "alice", force=True)) is not None
+        assert oauth.refreshes == 2
+        assert await authorizer.fresh("homey", "bob") is None
     finally:
         await oauth.server.close()

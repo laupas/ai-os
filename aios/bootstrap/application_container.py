@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from dependency_injector import containers, providers
 
 from aios.admission.admission_container import AdmissionContainer
@@ -38,12 +36,23 @@ from aios.conversations.gateway_container import GatewayContainer
 from aios.conversations.thread_opener import ThreadOpener
 from aios.engine.engine_container import EngineContainer
 from aios.imaging.imaging_container import ImagingContainer
+from aios.knowledge.docx_extractor import DocxExtractor
+from aios.knowledge.extractor_registry import ExtractorRegistry
+from aios.knowledge.knowledge_container import KnowledgeContainer
+from aios.knowledge.knowledge_storage_listener import KnowledgeStorageListener
+from aios.knowledge.markdown_extractor import MarkdownExtractor
+from aios.knowledge.pdf_extractor import PdfExtractor
+from aios.knowledge.plain_text_extractor import PlainTextExtractor
 from aios.logs.log_reader import LogReader
 from aios.runners.remote_agents_binding import RemoteAgentsBinding
 from aios.runners.runner_delegation import RunnerDelegation
 from aios.runners.runners_container import RunnersContainer
 from aios.skill_proposals.skill_proposals_container import SkillProposalsContainer
 from aios.storage.storage_container import StorageContainer
+from aios.storages.storage_links import StorageLinks
+from aios.storages.storage_paths import StoragePaths
+from aios.storages.storages_container import StoragesContainer
+from aios.storages.sync.storage_sync_container import StorageSyncContainer
 from aios.store.store_container import StoreContainer
 from aios.tools.tools_container import ToolsContainer
 from aios.transcription.transcription_container import TranscriptionContainer
@@ -130,6 +139,60 @@ class ApplicationContainer(containers.DeclarativeContainer):
         ImagingContainer,
         resolver=variables.resolver,
         data_dir=config.settings.provided.data_dir,
+    )
+    # Shared by storages and knowledge: where the storages' files are, how a person opens
+    # one, and the readers of documents (a new kind is a `TextExtractor` here).
+    storage_paths = providers.Singleton(
+        StoragePaths, root=providers.Callable(lambda s: s.storages_dir(), config.settings)
+    )
+    storage_links = providers.Singleton(StorageLinks, public_url=app_config.provided.web.public_url)
+    extractors = providers.Singleton(
+        ExtractorRegistry,
+        extractors=providers.List(
+            providers.Singleton(PdfExtractor),
+            providers.Singleton(DocxExtractor),
+            providers.Singleton(MarkdownExtractor),
+            providers.Singleton(PlainTextExtractor),
+        ),
+    )
+    knowledge = providers.Container(
+        KnowledgeContainer,
+        collections=storage.knowledge,
+        embeds=storage.embeds,
+        conversations=storage.conversations,
+        audience=users.audience,
+        resolver=variables.resolver,
+        data_dir=config.settings.provided.data_dir,
+        # Never a source: ai-os's own data and code, the decrypted variables and
+        # the Claude CLI's sign-ins, as for the file tools.
+        protected_dirs=providers.Callable(
+            lambda s: s.protected_dirs(),
+            config.settings,
+        ),
+        clock=common.clock,
+        config=providers.Callable(lambda live: lambda: live.current().knowledge, config.live),
+        timezone=config.timezone,
+        agent_config=config.agent,
+        repo_dir=config.settings.provided.repo_dir,
+        storages=storage.storages,
+        storage_paths=storage_paths,
+        storage_links=storage_links,
+        extractors=extractors,
+    )
+    storages = providers.Container(
+        StoragesContainer,
+        storages=storage.storages,
+        conversations=storage.conversations,
+        audience=users.audience,
+        clock=common.clock,
+        config=providers.Callable(lambda live: lambda: live.current().storages, config.live),
+        paths=storage_paths,
+        extractors=extractors,
+        listeners=providers.List(
+            providers.Singleton(
+                KnowledgeStorageListener, collections=storage.knowledge, job=knowledge.job
+            )
+        ),
     )
     channels = providers.Container(
         ChannelsContainer,
@@ -257,6 +320,13 @@ class ApplicationContainer(containers.DeclarativeContainer):
         skill_proposal_screen=skill_proposals.screen,
         skill_proposal_preview=skill_proposals.preview,
         skill_proposal_notifier=skill_proposals.notifier,
+        knowledge_access=knowledge.access,
+        knowledge_search=knowledge.search,
+        storage_access=storages.access,
+        storage_files=storages.files,
+        storage_reader=storages.reader,
+        storage_links=storage_links,
+        artifact_store=conversations.artifacts,
     )
     connectors = providers.Container(
         ConnectorsContainer,
@@ -280,6 +350,16 @@ class ApplicationContainer(containers.DeclarativeContainer):
             ),
         ),
     )
+    storage_sync = providers.Container(
+        StorageSyncContainer,
+        storages=storage.storages,
+        files=storages.files,
+        paths=storage_paths,
+        connectors=connectors.catalog,
+        connector_authorizer=connectors.authorizer,
+        authorizer=users.authorizer,
+        clock=common.clock,
+    )
     agents = providers.Container(
         AgentsContainer,
         agents=storage.agents,
@@ -294,7 +374,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         # ai-os's own data and code, the decrypted variables, and the Claude CLI's
         # sign-ins: never reachable by the file tools, whatever aios.yaml says.
         protected_dirs=providers.Callable(
-            lambda s: [s.data_dir, s.repo_dir, s.variable_files_dir(), Path.home() / ".claude"],
+            lambda s: s.protected_dirs(),
             config.settings,
         ),
         builtin_tools=providers.Callable(lambda agent: lambda: agent().builtin_tools, config.agent),
@@ -344,6 +424,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         relay=connectors.relay,
         permissions=approvals.permissions,
         registry=storage.registry,
+        knowledge=knowledge.access,
+        storages=storages.access,
         sign_in_links=providers.Singleton(
             SignInLinks, public_url=app_config.provided.web.public_url
         ),
@@ -475,6 +557,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         channels=channels.directory,
         turns=gateway.gateway,
         workflows=workflows.runner,
+        storage_sync=storage_sync.sync,
         clock=common.clock,
         triggers_config=config.triggers,
     )
@@ -492,6 +575,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         storage.embeds,
         storage.workflows,
         storage.runners,
+        storage.knowledge,
+        storage.storages,
     )
     config_repo = providers.Container(
         ConfigRepoContainer,
@@ -560,6 +645,12 @@ class ApplicationContainer(containers.DeclarativeContainer):
         state_file=config.settings.provided.cleanup_file.call(),
         config=providers.Callable(lambda live: lambda: live.current().cleanup, config.live),
         timezone=config.timezone,
+        knowledge=storage.knowledge,
+        knowledge_paths=knowledge.paths,
+        knowledge_remover=knowledge.remover,
+        storages=storage.storages,
+        storage_paths=storage_paths,
+        storage_remover=storages.remover,
     )
     consolidation = providers.Container(
         ConsolidationContainer,
@@ -685,6 +776,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         secrets_rotation=variables.rotation,
         secrets_key_source=variables.key_source,
         backup_maker=backup.maker,
+        backup_roots=backup.roots,
         backup_cipher=backup.cipher,
         backup_extractor=backup.extractor,
         pending_restore=backup.pending,
@@ -708,6 +800,12 @@ class ApplicationContainer(containers.DeclarativeContainer):
         admission=admission.admission,
         load_board=admission.load_board,
         runner_dist=providers.Callable(lambda s: s.repo_dir / "runner-dist", config.settings),
+        knowledge=knowledge,
+        knowledge_collections=storage.knowledge,
+        storages=storages,
+        storage_collection=storage.storages,
+        artifact_store=conversations.artifacts,
+        storage_sync=storage_sync,
     )
 
     # aios.yaml applied while ai-os runs. In the configuration repository only a
@@ -740,6 +838,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         updates.watch,
         cleanup.job,
         consolidation.job,
+        knowledge.job,
     )
     notice = providers.Singleton(
         StartupNotice,

@@ -12,6 +12,8 @@ export default {
   navWorkflows: "Workflows",
   navAgents: "Agenten",
   navSkills: "Skills",
+  navKnowledge: "Wissen",
+  navStorage: "Ablage",
   navConnectors: "Connectors",
   navTriggers: "Trigger",
   navStore: "Store",

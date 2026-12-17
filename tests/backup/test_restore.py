@@ -11,6 +11,7 @@ from aios.backup.backup_contents import BackupContents
 from aios.backup.backup_extractor import BackupExtractor
 from aios.backup.backup_header import BackupHeader
 from aios.backup.backup_maker import BackupMaker
+from aios.backup.backup_roots import BackupRoots
 from aios.backup.backup_unreadable import BackupUnreadable
 from aios.backup.pending_restore import PendingRestore
 from aios.backup.restore_audit import RestoreAudit
@@ -43,7 +44,7 @@ async def _staged(tmp_path, box: SecretBox):  # type: ignore[no-untyped-def]
         then, {"users/alice.json": "Alice then", "config/aios.yaml": "then", "memories/m.json": "m"}
     )
     cipher = BackupCipher(box)
-    _, blob = await BackupMaker(BackupArchive(then), cipher, FakeClock()).make()
+    _, blob = await BackupMaker(BackupArchive(BackupRoots.single(then)), cipher, FakeClock()).make()
     data = tmp_path / "data"
     _write(
         data,
@@ -58,7 +59,7 @@ async def _staged(tmp_path, box: SecretBox):  # type: ignore[no-untyped-def]
         },
     )
     extractor = BackupExtractor()
-    files, size, folders = extractor.check(cipher.open(blob), data)
+    files, size, folders = extractor.check(cipher.open(blob), BackupRoots.single(data))
     header = BackupCipher.header(blob)
     pending = PendingRestore(data)
     pending.stage(
@@ -72,7 +73,11 @@ async def _staged(tmp_path, box: SecretBox):  # type: ignore[no-untyped-def]
             folders=folders,
         ),
     )
-    return data, pending, RestoreOnStart(data, pending, cipher, extractor, FakeClock())
+    return (
+        data,
+        pending,
+        RestoreOnStart(BackupRoots.single(data), pending, cipher, extractor, FakeClock()),
+    )
 
 
 async def test_nothing_happens_until_an_administrator_confirms(tmp_path) -> None:
@@ -115,7 +120,7 @@ async def test_a_backup_under_a_previous_key_restores_too(tmp_path) -> None:
     data, pending, _ = await _staged(tmp_path, SecretBox(old))
     pending.confirm()
     cipher = BackupCipher(SecretBox(SecretBox.new_key(), [old]))
-    RestoreOnStart(data, pending, cipher, BackupExtractor(), FakeClock()).run()
+    RestoreOnStart(BackupRoots.single(data), pending, cipher, BackupExtractor(), FakeClock()).run()
     assert (data / "users" / "alice.json").read_text() == "Alice then"
 
 
@@ -124,7 +129,7 @@ async def test_without_its_key_nothing_changes_and_the_reason_is_kept(tmp_path) 
     pending.confirm()
     before = _read(data)
     other = BackupCipher(SecretBox("another key, long enough as well"))
-    RestoreOnStart(data, pending, other, BackupExtractor(), FakeClock()).run()
+    RestoreOnStart(BackupRoots.single(data), pending, other, BackupExtractor(), FakeClock()).run()
     assert _read(data) == before
     assert not pending.confirmed() and "AIOS_SECRETS_KEY_PREVIOUS" in (pending.failure() or "")
 
@@ -134,9 +139,9 @@ async def test_a_failed_unpack_puts_the_data_back(tmp_path, monkeypatch) -> None
     pending.confirm()
     before = _read(data)
 
-    def broken(self, archive, data_dir):  # type: ignore[no-untyped-def]
-        (data_dir / "users").mkdir(exist_ok=True)
-        (data_dir / "users" / "half.json").write_text("half")
+    def broken(self, archive, roots, parts=()):  # type: ignore[no-untyped-def]
+        (roots.data / "users").mkdir(exist_ok=True)
+        (roots.data / "users" / "half.json").write_text("half")
         raise OSError("disk full")
 
     monkeypatch.setattr(BackupExtractor, "extract", broken)
@@ -172,9 +177,9 @@ def _file(name: str) -> tuple[tarfile.TarInfo, bytes]:
 def test_a_crafted_archive_is_refused_before_anything_is_written(tmp_path, bad) -> None:
     archive = _archive(_file("data/users/alice.json"), bad)
     with pytest.raises(BackupUnreadable):
-        BackupExtractor().check(archive, tmp_path)
+        BackupExtractor().check(archive, BackupRoots.single(tmp_path))
     with pytest.raises(BackupUnreadable):
-        BackupExtractor().extract(archive, tmp_path)
+        BackupExtractor().extract(archive, BackupRoots.single(tmp_path))
     assert list(tmp_path.iterdir()) == []
 
 
@@ -183,14 +188,16 @@ def test_a_link_out_of_the_data_dir_is_refused(tmp_path) -> None:
     link.type = tarfile.SYMTYPE
     link.linkname = "../../outside"
     with pytest.raises(BackupUnreadable):
-        BackupExtractor().check(_archive(_file("data/users/a.json"), (link, b"")), tmp_path)
+        BackupExtractor().check(
+            _archive(_file("data/users/a.json"), (link, b"")), BackupRoots.single(tmp_path)
+        )
 
 
 def test_an_archive_of_something_else_is_refused(tmp_path) -> None:
     with pytest.raises(BackupUnreadable):
-        BackupExtractor().check(_archive(_file("data/photos/a.jpg")), tmp_path)
+        BackupExtractor().check(_archive(_file("data/photos/a.jpg")), BackupRoots.single(tmp_path))
     with pytest.raises(BackupUnreadable):
-        BackupExtractor().check(b"not gzip at all", tmp_path)
+        BackupExtractor().check(b"not gzip at all", BackupRoots.single(tmp_path))
 
 
 def test_the_header_is_kept_readable() -> None:

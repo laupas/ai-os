@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CheckRow } from "@/components/ui/checkbox";
-import { Hint, Input, Label, NativeSelect } from "@/components/ui/input";
+import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
 import { locale, tr, useT } from "@/i18n/i18n";
 import { isLanguage, LANGUAGES, nativeName, SOURCE } from "@/i18n/languages";
 import { commonMessages } from "@/i18n/messages/common";
@@ -1019,6 +1019,265 @@ export function VoicePanel() {
         ) : (
           <span className="text-sm text-muted-foreground">{dirty ? t("saveThenTest") : data.available ? t("ready") : t("notReady")}</span>
         )}
+      </div>
+    </SectionCard>
+  );
+}
+
+// ─── Knowledge ──────────────────────────────────────────────────────────────
+
+interface KnowledgeSettingsState {
+  provider: "local" | "openai" | "azure" | "voyage";
+  available: boolean;
+  model: string;
+  local_model: string;
+  rerank: boolean;
+  rerank_model: string;
+  fields: VoiceField[];
+  models: VoiceModel[];
+}
+
+const KNOWLEDGE_PROVIDERS: Record<KnowledgeSettingsState["provider"], string> = {
+  local: "providerLocal",
+  openai: "OpenAI",
+  azure: "Azure OpenAI",
+  voyage: "Voyage AI",
+};
+
+/** Settings → Knowledge: the embedding service, and when collections are indexed. */
+export function KnowledgeSettingsPanel() {
+  return (
+    <div className="space-y-3">
+      <KnowledgeEmbeddingCard />
+      <Loaded>{(s) => <KnowledgeScheduleCard key={JSON.stringify(s.knowledge.value)} section={s.knowledge} />}</Loaded>
+    </div>
+  );
+}
+
+/** `knowledge` in aios.yaml: when changed files are indexed, and the largest file. */
+function KnowledgeScheduleCard({ section }: { section: Section }) {
+  const t = useT(settingsSectionsMessages);
+  const save = useSave();
+  const initial: Values = isPlain(section.value) ? section.value : {};
+  const target = section.schema.$ref ? section.schema.$defs[String(section.schema.$ref).split("/").pop()!] : section.schema;
+  const defaultCron = ((target.properties?.cron?.default as string[] | undefined) ?? []).join("\n");
+  const defaultMb = String(target.properties?.max_file_mb?.default ?? "");
+  const [cron, setCron] = useState(Array.isArray(initial.cron) ? (initial.cron as string[]).join("\n") : "");
+  const [mb, setMb] = useState(initial.max_file_mb === undefined ? "" : String(initial.max_file_mb));
+  const next: Values = {
+    ...(cron.trim() ? { cron: cron.split("\n").map((c) => c.trim()).filter(Boolean) } : {}),
+    ...(mb.trim() ? { max_file_mb: Number(mb) } : {}),
+  };
+  const dirty = JSON.stringify(next) !== JSON.stringify(initial);
+  return (
+    <SectionCard
+      title={t("knowledgeScheduleTitle")}
+      description={t("knowledgeScheduleDescription")}
+      dirty={dirty}
+      onSave={() => void save({ knowledge: Object.keys(next).length ? next : null })}
+    >
+      <Label>
+        {t("knowledgeCron")}
+        <Textarea rows={2} className="w-72 font-mono text-xs md:text-xs" placeholder={defaultCron} value={cron} onChange={(e) => setCron(e.target.value)} />
+        <Hint>{t("knowledgeCronHint")}</Hint>
+      </Label>
+      <Label>
+        {t("knowledgeMaxFile")}
+        <Input type="number" min={1} max={500} className="w-32" placeholder={defaultMb} value={mb} onChange={(e) => setMb(e.target.value)} />
+        <Hint>{t("knowledgeMaxFileHint")}</Hint>
+      </Label>
+    </SectionCard>
+  );
+}
+
+/** Who turns passages into vectors for knowledge search. The keys are Voice's;
+ * another model makes every collection index again by itself. */
+function KnowledgeEmbeddingCard() {
+  const queryClient = useQueryClient();
+  const { data } = useQuery({
+    queryKey: ["settings-knowledge"],
+    queryFn: () => api<KnowledgeSettingsState>("GET", "/api/settings/knowledge"),
+    refetchInterval: (q) => (q.state.data?.models.some((m) => m.state === "downloading") ? 2000 : false),
+  });
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [checked, setChecked] = useState<{ ok: boolean; detail: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const t = useT(settingsSectionsMessages);
+  const tc = useT(commonMessages);
+  if (!data) return null;
+  const field = (name: string) => data.fields.find((f) => f.variable === name)!;
+  const saved = (name: string) => (field(name).secret ? "" : (field(name).value ?? ""));
+  const current = (name: string) => draft[name] ?? saved(name);
+  const set = (name: string, value: string) => {
+    setDraft((d) => ({ ...d, [name]: value }));
+    setChecked(null);
+  };
+  const provider = (draft.AIOS_KNOWLEDGE_PROVIDER as KnowledgeSettingsState["provider"] | undefined) ?? data.provider;
+  const localModel = current("AIOS_KNOWLEDGE_LOCAL_MODEL") || data.local_model;
+  const rerank = draft.AIOS_KNOWLEDGE_RERANK !== undefined ? draft.AIOS_KNOWLEDGE_RERANK === "claude" : data.rerank;
+  const changes = Object.fromEntries(Object.entries(draft).filter(([name, value]) => value.trim() && value.trim() !== saved(name)));
+  const dirty = Object.keys(changes).length > 0;
+  const replace = (state: KnowledgeSettingsState) => queryClient.setQueryData(["settings-knowledge"], state);
+  const call = async (method: "PUT" | "POST" | "DELETE", url: string, body?: unknown) => {
+    try {
+      replace(await api<KnowledgeSettingsState>(method, url, body));
+      return true;
+    } catch (e) {
+      toast.error((e as Error).message);
+      return false;
+    }
+  };
+  const save = async () => {
+    if (await call("PUT", "/api/settings/knowledge", { values: changes })) {
+      setDraft({});
+      void queryClient.invalidateQueries({ queryKey: ["knowledge"] });
+      toast.success(t("knowledgeSaved"));
+    }
+  };
+  const check = async () => {
+    setBusy(true);
+    try {
+      setChecked(await api<{ ok: boolean; detail: string }>("POST", "/api/settings/knowledge/check"));
+    } catch (e) {
+      setChecked({ ok: false, detail: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const source = (f: VoiceField) =>
+    f.source === "variable" ? (
+      <Badge variant="success">{t("sourceSet")}</Badge>
+    ) : f.source === "environment" ? (
+      <Badge variant="warning">{t("sourceEnvironment")}</Badge>
+    ) : (
+      <Badge variant="secondary">{t("sourceNotSet")}</Badge>
+    );
+  const text = (name: string, label: string, placeholder: string, hint?: ReactNode, className = "font-mono") => {
+    const f = field(name);
+    return (
+      <Label>
+        <span className="flex items-center gap-2">
+          {label} <code className="text-xs font-normal text-muted-foreground">{name}</code> {source(f)}
+        </span>
+        <Input
+          type={f.secret ? "password" : "text"}
+          autoComplete="off"
+          className={className}
+          placeholder={f.secret ? (f.source === "variable" ? t("placeholderSet") : f.source === "environment" ? t("placeholderEnvironment") : placeholder) : placeholder}
+          value={current(name)}
+          onChange={(e) => set(name, e.target.value)}
+        />
+        {hint ? <Hint>{hint}</Hint> : null}
+      </Label>
+    );
+  };
+
+  return (
+    <SectionCard title={t("knowledgeTitle")} description={t("knowledgeDescription")} dirty={dirty} onSave={() => void save()}>
+      <Label>
+        <span className="flex items-center gap-2">
+          {t("service")} <code className="text-xs font-normal text-muted-foreground">AIOS_KNOWLEDGE_PROVIDER</code> {source(field("AIOS_KNOWLEDGE_PROVIDER"))}
+        </span>
+        <NativeSelect className="w-64" value={provider} onChange={(e) => set("AIOS_KNOWLEDGE_PROVIDER", e.target.value)}>
+          {(Object.keys(KNOWLEDGE_PROVIDERS) as KnowledgeSettingsState["provider"][]).map((p) => (
+            <option key={p} value={p}>
+              {p === "local" ? t("providerLocal") : KNOWLEDGE_PROVIDERS[p]}
+            </option>
+          ))}
+        </NativeSelect>
+        <Hint>
+          {provider === "local"
+            ? t("knowledgeHintLocal")
+            : provider === "openai"
+              ? t("knowledgeHintOpenai")
+              : provider === "voyage"
+                ? t("knowledgeHintVoyage")
+                : t("knowledgeHintAzure")}
+        </Hint>
+      </Label>
+
+      {provider === "local" ? (
+        <div className="space-y-2">
+          <div className="text-sm font-medium">{t("model")}</div>
+          <div className="divide-y rounded-lg border">
+            {data.models.map((m) => (
+              <div key={m.name} className="flex flex-wrap items-center gap-3 px-3 py-2">
+                <input type="radio" name="knowledge-model" aria-label={t("useModel", { name: m.name })} checked={localModel === m.name} onChange={() => set("AIOS_KNOWLEDGE_LOCAL_MODEL", m.name)} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 text-sm font-medium">
+                    <span className="font-mono">{m.name}</span>
+                    {m.state === "ready" ? <Badge variant="success">{t("downloaded")}</Badge> : m.state === "failed" ? <Badge variant="destructive">{t("failed")}</Badge> : null}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {t("modelSize", { note: m.note, size: m.size_mb >= 1000 ? `${(m.size_mb / 1000).toFixed(1)} GB` : `${m.size_mb} MB` })}
+                    {m.state === "downloading" ? t("downloadingSoFar", { mb: m.downloaded_mb }) : ""}
+                    {m.error ? ` · ${m.error}` : ""}
+                  </div>
+                </div>
+                {m.state === "downloading" ? (
+                  <Loader2 className="size-4 animate-spin text-muted-foreground" />
+                ) : m.state === "ready" ? (
+                  <Button size="sm" variant="outline" onClick={() => confirm(t("deleteModel", { name: m.name })) && void call("DELETE", `/api/settings/knowledge/models/${m.name}`)}>
+                    <Trash2 /> {tc("delete")}
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="outline" onClick={() => void call("POST", `/api/settings/knowledge/models/${m.name}`)}>
+                    <Download /> {t("download")}
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+          <Hint>{t("knowledgeModelsHint")}</Hint>
+        </div>
+      ) : null}
+
+      {provider === "openai" ? (
+        <>
+          {text("OPENAI_API_KEY", t("openaiKey"), "sk-…", t("openaiKeyHint"))}
+          {text("AIOS_KNOWLEDGE_OPENAI_MODEL", t("model"), "text-embedding-3-small", t("knowledgeOpenaiModelHint"), "w-72 font-mono")}
+        </>
+      ) : null}
+
+      {provider === "azure" ? (
+        <>
+          {text("AZURE_OPENAI_ENDPOINT", t("endpoint"), "https://<resource>.openai.azure.com", t("endpointHint"))}
+          {text("AZURE_OPENAI_API_KEY", t("key"), t("keyPlaceholder"))}
+          {text("AIOS_KNOWLEDGE_AZURE_DEPLOYMENT", t("deployment"), t("deploymentPlaceholder"), t("knowledgeDeploymentHint"), "w-72 font-mono")}
+        </>
+      ) : null}
+
+      {provider === "voyage" ? (
+        <>
+          {text("VOYAGE_API_KEY", t("key"), "pa-…")}
+          {text("AIOS_KNOWLEDGE_VOYAGE_MODEL", t("model"), "voyage-3.5", t("knowledgeVoyageModelHint"), "w-72 font-mono")}
+        </>
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" onClick={check} disabled={busy || dirty} title={dirty ? t("saveFirst") : undefined}>
+          {busy ? <Loader2 className="animate-spin" /> : <PlugZap />} {t("test")}
+        </Button>
+        {checked ? (
+          <span className={cn("flex items-center gap-1.5 text-sm", checked.ok ? "text-success" : "text-destructive")}>
+            {checked.ok ? <CheckCircle2 className="size-4" /> : <XCircle className="size-4" />} {checked.detail}
+          </span>
+        ) : (
+          <span className="text-sm text-muted-foreground">{dirty ? t("saveThenTest") : data.available ? t("ready") : t("notReady")}</span>
+        )}
+      </div>
+
+      <div className="space-y-2 border-t pt-3">
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input
+            type="checkbox"
+            checked={rerank}
+            onChange={(e) => set("AIOS_KNOWLEDGE_RERANK", e.target.checked ? "claude" : "off")}
+          />
+          {t("knowledgeRerank")} <code className="text-xs font-normal text-muted-foreground">AIOS_KNOWLEDGE_RERANK</code>
+        </label>
+        <Hint>{t("knowledgeRerankHint")}</Hint>
+        {rerank ? text("AIOS_KNOWLEDGE_RERANK_MODEL", t("model"), "haiku", t("knowledgeRerankModelHint"), "w-72 font-mono") : null}
       </div>
     </SectionCard>
   );

@@ -12,6 +12,8 @@ export const appShellMessages = defineMessages("app-shell", {
   navWorkflows: "Workflows",
   navAgents: "Agents",
   navSkills: "Skills",
+  navKnowledge: "Knowledge",
+  navStorage: "Storage",
   navConnectors: "Connectors",
   navTriggers: "Triggers",
   navStore: "Store",

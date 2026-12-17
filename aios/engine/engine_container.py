@@ -7,8 +7,10 @@ from aios.engine.claude_connector_probe import ClaudeConnectorProbe
 from aios.engine.claude_credentials import ClaudeCredentials
 from aios.engine.claude_options_factory import ClaudeOptionsFactory
 from aios.engine.conversation_history import ConversationHistory
+from aios.engine.knowledge_prompt_section import KnowledgePromptSection
 from aios.engine.memory_prompt_section import MemoryPromptSection
 from aios.engine.progress_stream_mapper import ProgressStreamMapper
+from aios.engine.storage_prompt_section import StoragePromptSection
 from aios.engine.system_prompt_builder import SystemPromptBuilder
 from aios.engine.text_stream_mapper import TextStreamMapper
 from aios.engine.tool_permission_gate import ToolPermissionGate
@@ -38,6 +40,8 @@ class EngineContainer(containers.DeclarativeContainer):
     recorder = providers.Dependency(default=None)  # for a session that is gone
     languages = providers.Dependency(default=None)
     files = providers.Dependency(default=None)  # a conversation's files for connectors
+    knowledge = providers.Dependency(default=None)  # who may search which collection
+    storages = providers.Dependency(default=None)  # which agent reaches which storage
 
     credentials = providers.Singleton(
         ClaudeCredentials,
@@ -57,6 +61,8 @@ class EngineContainer(containers.DeclarativeContainer):
         connectors=connectors,
         links=sign_in_links,
         languages=languages,
+        knowledge=providers.Singleton(KnowledgePromptSection, access=knowledge),
+        storages=providers.Singleton(StoragePromptSection, access=storages),
     )
     definitions = providers.Singleton(
         AgentDefinitionsBuilder,
@@ -66,6 +72,8 @@ class EngineContainer(containers.DeclarativeContainer):
         audience=audience,
         permissions=permissions,
         registry=registry,
+        knowledge=knowledge,
+        storages=storages,
     )
     options_factory = providers.Singleton(
         ClaudeOptionsFactory,

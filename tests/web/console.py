@@ -15,6 +15,7 @@ from aios.backup.backup_archive import BackupArchive
 from aios.backup.backup_cipher import BackupCipher
 from aios.backup.backup_extractor import BackupExtractor
 from aios.backup.backup_maker import BackupMaker
+from aios.backup.backup_roots import BackupRoots
 from aios.backup.pending_restore import PendingRestore
 from aios.budgets.budget_calendar import BudgetCalendar
 from aios.budgets.budget_extensions import BudgetExtensions
@@ -72,6 +73,7 @@ from aios.conversations.image_store import ImageStore
 from aios.conversations.message_recorder import MessageRecorder
 from aios.conversations.thread_opener import ThreadOpener
 from aios.conversations.turn_canceller import TurnCanceller
+from aios.disk.folder_explorer import FolderExplorer
 from aios.engine.agent_engine import AgentEngine
 from aios.engine.memory_prompt_section import MemoryPromptSection
 from aios.entities.budgets.budget_extension import BudgetExtension
@@ -99,6 +101,13 @@ from aios.imaging.image_settings import ImageSettings
 from aios.imaging.local_image_generator import LocalImageGenerator
 from aios.imaging.local_image_models import LocalImageModels
 from aios.imaging.selected_image_generator import SelectedImageGenerator
+from aios.knowledge.azure_openai_embedder import AzureOpenAiEmbedder
+from aios.knowledge.embedding_models import EmbeddingModels
+from aios.knowledge.knowledge_settings import KnowledgeSettings
+from aios.knowledge.local_embedder import LocalEmbedder
+from aios.knowledge.openai_embedder import OpenAiEmbedder
+from aios.knowledge.selected_embedder import SelectedEmbedder
+from aios.knowledge.voyage_embedder import VoyageEmbedder
 from aios.logs.log_reader import LogReader
 from aios.messaging.sender_directory import SenderDirectory
 from aios.messaging.signal.signal_channel_type import SignalChannelType
@@ -111,6 +120,12 @@ from aios.storage.collection_definition import CollectionDefinition
 from aios.storage.collection_registry import CollectionRegistry
 from aios.storage.configurable_collections import ConfigurableCollections
 from aios.storage.in_memory_append_log import InMemoryAppendLog
+from aios.storages.readable_artifacts import ReadableArtifacts
+from aios.storages.sync.drive_sync_provider import DriveSyncProvider
+from aios.storages.sync.graph_sync_provider import GraphSyncProvider
+from aios.storages.sync.storage_sync import StorageSync
+from aios.storages.sync.sync_providers import SyncProviders
+from aios.storages.sync.sync_state_file import SyncStateFile
 from aios.store.store_installer import StoreInstaller
 from aios.store.store_installs import StoreInstalls
 from aios.store.store_source_reader import StoreSourceReader
@@ -119,7 +134,10 @@ from aios.store.store_update_check import StoreUpdateCheck
 from aios.store.store_update_state_file import StoreUpdateStateFile
 from aios.store.store_update_watch import StoreUpdateWatch
 from aios.store.store_updater import StoreUpdater
+from aios.tools.ai_content_mark import AiContentMark
+from aios.tools.ai_image_mark import AiImageMark
 from aios.tools.message_routes import MessageRoutes
+from aios.tools.storage_write_content import StorageWriteContent
 from aios.transcription.azure_openai_transcriber import AzureOpenAiTranscriber
 from aios.transcription.local_models import LocalModels
 from aios.transcription.local_transcriber import LocalTranscriber
@@ -189,6 +207,7 @@ from aios.web.routes.cleanup_routes import CleanupRoutes
 from aios.web.routes.connector_auth_routes import ConnectorAuthRoutes
 from aios.web.routes.connector_routes import ConnectorRoutes
 from aios.web.routes.conversation_routes import ConversationRoutes
+from aios.web.routes.disk_routes import DiskRoutes
 from aios.web.routes.embed_chat_routes import EmbedChatRoutes
 from aios.web.routes.embed_page_routes import EmbedPageRoutes
 from aios.web.routes.embed_settings_routes import EmbedSettingsRoutes
@@ -197,6 +216,8 @@ from aios.web.routes.emoji_preview_routes import EmojiPreviewRoutes
 from aios.web.routes.files_settings_routes import FilesSettingsRoutes
 from aios.web.routes.history_routes import HistoryRoutes
 from aios.web.routes.image_settings_routes import ImageSettingsRoutes
+from aios.web.routes.knowledge_routes import KnowledgeRoutes
+from aios.web.routes.knowledge_settings_routes import KnowledgeSettingsRoutes
 from aios.web.routes.language_routes import LanguageRoutes
 from aios.web.routes.log_routes import LogRoutes
 from aios.web.routes.login_routes import LoginRoutes
@@ -211,6 +232,7 @@ from aios.web.routes.settings_routes import SettingsRoutes
 from aios.web.routes.settings_section_routes import SettingsSectionRoutes
 from aios.web.routes.shell_routes import ShellRoutes
 from aios.web.routes.skill_routes import SkillRoutes
+from aios.web.routes.storage_routes import StorageRoutes
 from aios.web.routes.store_routes import StoreRoutes
 from aios.web.routes.team_routes import TeamRoutes
 from aios.web.routes.trigger_hook_routes import TriggerHookRoutes
@@ -251,6 +273,8 @@ from tests.fakes.fake_whisper_engine import FakeWhisperEngine, fake_fetch
 from tests.fakes.mail_world import mail_channel_type
 from tests.fakes.recording_store_update_notifier import RecordingStoreUpdateNotifier
 from tests.fakes.world import World
+from tests.knowledge.knowledge_world import KnowledgeWorld
+from tests.storages.sync.fake_token_source import FakeTokenSource
 from tests.web.fake_claude_sign_in_check import FakeClaudeSignInCheck
 
 EXAMPLES = Path(__file__).parents[2] / "examples" / "code-connectors"
@@ -690,10 +714,32 @@ class Console:
         self.embeds: Collection[Embed] = Collection(
             CollectionDefinition(name="embeds", entity=Embed), w.store
         )
-        self.embed_access = EmbedAccess(
-            self.embeds, aw.agents, self.audience, w.authorizer, w.users
+        self.knowledge = KnowledgeWorld(
+            self.tmp_path, w.store, w.conversations, self.audience, w.clock, embeds=self.embeds
         )
+        self.embed_access = EmbedAccess(
+            self.embeds, aw.agents, self.audience, w.authorizer, w.users, self.knowledge.access
+        )
+        knowledge_settings = KnowledgeSettings(self.variable_resolver)
+        knowledge_models = EmbeddingModels(self.tmp_path / "data" / "models" / "knowledge")
+        knowledge_local = LocalEmbedder(knowledge_settings, knowledge_models)
         identity = self.identities.create(WebConfig(auth=self.auth)) if login else HeaderIdentity()
+        self.sync_tokens = FakeTokenSource()
+        self.sync_tokens.signed_in = set()  # a sync started here fails at once, offline
+        self.sync_state = SyncStateFile(self.knowledge.storages.paths)
+        self.sync_providers = SyncProviders([GraphSyncProvider(), DriveSyncProvider()])
+        self.storage_sync = StorageSync(
+            self.knowledge.storages.storages,
+            self.knowledge.storages.files,
+            self.sync_providers,
+            self.sync_tokens,  # type: ignore[arg-type]
+            self.sync_state,
+            w.authorizer,
+            w.clock,
+        )
+        self.trigger_runner = TriggerRunner(
+            w.users, ThreadOpener(channels), gateway, runs=self.trigger_runs, sync=self.storage_sync
+        )
         server = WebServer(
             WebAuth(
                 identity,
@@ -729,12 +775,17 @@ class Console:
                 ),
                 SecurityRoutes(self.secrets_rotation, self.key_source),
                 BackupRoutes(
-                    BackupMaker(BackupArchive(self.tmp_path / "data"), self.backup_cipher, w.clock),
+                    BackupMaker(
+                        BackupArchive(BackupRoots.single(self.tmp_path / "data")),
+                        self.backup_cipher,
+                        w.clock,
+                    ),
                     self.backup_cipher,
                     BackupExtractor(),
                     PendingRestore(self.tmp_path / "data"),
-                    self.tmp_path / "data",
+                    BackupRoots.single(self.tmp_path / "data"),
                 ),
+                DiskRoutes(FolderExplorer(BackupRoots.single(self.tmp_path / "data"))),
                 LogRoutes(LogReader(log_file), w.clock),
                 ConversationRoutes(
                     w.conversations,
@@ -776,6 +827,51 @@ class Console:
                     w.users,
                     self.embed_access,
                     GuestAccounts(w.users),
+                    self.knowledge.access,
+                ),
+                KnowledgeRoutes(
+                    self.knowledge.collections,
+                    aw.agents,
+                    w.groups,
+                    self.embeds,
+                    self.knowledge.storages.storages,
+                    self.knowledge.status,
+                    self.knowledge.job,
+                    self.knowledge.search,
+                    self.knowledge.path_reader,
+                    self.knowledge.extractors,
+                    self.knowledge.embedder,
+                ),
+                StorageRoutes(
+                    self.knowledge.storages.storages,
+                    self.knowledge.storages.access,
+                    self.knowledge.storages.files,
+                    aw.agents,
+                    w.groups,
+                    self.knowledge.collections,
+                    ReadableArtifacts(self.artifacts, w.conversations),
+                    StorageWriteContent(AiContentMark(), AiImageMark()),
+                    self.knowledge.storages.remover,
+                    self.triggers,
+                    self.trigger_runner,
+                    self.sync_state,
+                    self.sync_providers,
+                    self.sync_tokens,  # type: ignore[arg-type]
+                    self.storage_sync,
+                ),
+                KnowledgeSettingsRoutes(
+                    self.variables,
+                    self.variable_resolver,
+                    knowledge_settings,
+                    SelectedEmbedder(
+                        knowledge_settings,
+                        knowledge_local,
+                        OpenAiEmbedder(knowledge_settings),
+                        AzureOpenAiEmbedder(knowledge_settings),
+                        VoyageEmbedder(knowledge_settings),
+                    ),
+                    knowledge_models,
+                    knowledge_local,
                 ),
                 AgentRoutes(
                     aw.agents,
@@ -931,7 +1027,7 @@ class Console:
                 TriggerRoutes(
                     self.triggers,
                     TriggerTiming(),
-                    TriggerRunner(w.users, ThreadOpener(channels), gateway, runs=self.trigger_runs),
+                    self.trigger_runner,
                     w.clock,
                     w.users,
                     aw.agents,
@@ -939,6 +1035,8 @@ class Console:
                     self.workflows,
                     ThreadOpener(channels),
                     self.trigger_runs,
+                    self.knowledge.storages.storages,
+                    w.authorizer,
                 ),
                 WorkflowRoutes(
                     self.workflows,

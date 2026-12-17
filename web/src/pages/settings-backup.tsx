@@ -5,12 +5,20 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CheckRow } from "@/components/ui/checkbox";
 import { locale, tr, useT } from "@/i18n/i18n";
 import { settingsBackupMessages } from "@/i18n/messages/settings-backup";
 import { api } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { href } from "@/lib/router";
 import { useSecurity, type SecurityStatus } from "@/lib/use-security";
+
+/** The three folders a backup can hold (README, "Where the data is"). */
+const PARTS = ["config", "data", "storages"] as const;
+type Part = (typeof PARTS)[number];
+
+const PART_LABEL = { config: "partConfig", data: "partData", storages: "partStorages" } as const;
+const PART_HINT = { config: "partConfigHint", data: "partDataHint", storages: "partStoragesHint" } as const;
 
 interface BackupContents {
   created_at: string;
@@ -19,6 +27,8 @@ interface BackupContents {
   files: number;
   size: number;
   folders: Record<string, number>;
+  /** Missing from a backup made before the choice existed: all three. */
+  parts?: Part[];
 }
 
 interface RestoreStatus {
@@ -47,13 +57,25 @@ function DownloadCard() {
   const confirm = useConfirm();
   const t = useT(settingsBackupMessages);
   const [busy, setBusy] = useState(false);
+  const [parts, setParts] = useState<Set<Part>>(() => new Set(PARTS));
+  const toggle = (part: Part, on: boolean) =>
+    setParts((now) => {
+      const next = new Set(now);
+      if (on) next.add(part);
+      else next.delete(part);
+      return next;
+    });
   const download = async () => {
     if (!(await confirm({ title: t("confirmDownloadTitle"), body: t("confirmDownloadBody"), action: t("confirmDownloadAction") })))
       return;
     setBusy(true);
     try {
       // Not through api(): the answer is a file, not JSON.
-      const response = await fetch("/api/backup", { method: "POST", headers: { "X-Aios": "1" } });
+      const response = await fetch("/api/backup", {
+        method: "POST",
+        headers: { "X-Aios": "1", "Content-Type": "application/json" },
+        body: JSON.stringify({ parts: PARTS.filter((part) => parts.has(part)) }),
+      });
       if (!response.ok) throw new Error((await response.text()) || response.statusText);
       const name = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? "aios-backup.aiosbackup";
       const blob = await response.blob();
@@ -76,6 +98,19 @@ function DownloadCard() {
         <CardDescription>{t("downloadDescription")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
+        <div className="space-y-0.5">
+          <div className="font-medium">{t("partsTitle")}</div>
+          {PARTS.map((part) => (
+            <CheckRow
+              key={part}
+              label={t(PART_LABEL[part])}
+              hint={t(PART_HINT[part])}
+              checked={parts.has(part)}
+              onChange={(on) => toggle(part, on)}
+            />
+          ))}
+          {parts.size === 0 ? <p className="text-muted-foreground">{t("partsNone")}</p> : null}
+        </div>
         <div className="space-y-1.5">
           <div className="font-medium">{t("leftOut")}</div>
           <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
@@ -99,7 +134,7 @@ function DownloadCard() {
             })}
           </p>
         </div>
-        <Button onClick={download} disabled={busy}>
+        <Button onClick={download} disabled={busy || parts.size === 0}>
           {busy ? <Loader2 className="animate-spin" /> : <Download />} {t("downloadButton")}
         </Button>
       </CardContent>
@@ -255,6 +290,7 @@ function Pending({ contents, security }: { contents: BackupContents; security?: 
       ? t("keyInUse")
       : t("previousKey")
     : null;
+  const held = PARTS.filter((part) => (contents.parts ?? PARTS).includes(part));
   return (
     <div className="space-y-3 rounded-lg border p-3">
       <div className="flex items-center gap-2 font-medium">
@@ -270,6 +306,11 @@ function Pending({ contents, security }: { contents: BackupContents; security?: 
         </dd>
         <dt className="text-muted-foreground">{t("holds")}</dt>
         <dd>{t("holdsValue", { count: contents.files, size: sizeOf(contents.size) })}</dd>
+        <dt className="text-muted-foreground">{t("replaces")}</dt>
+        <dd>
+          {held.map((part) => t(PART_LABEL[part])).join(", ")}
+          {held.length < PARTS.length ? <span className="block text-muted-foreground">{t("othersStay")}</span> : null}
+        </dd>
       </dl>
       <div className="flex flex-wrap gap-1.5">
         {Object.entries(contents.folders).map(([name, count]) => (

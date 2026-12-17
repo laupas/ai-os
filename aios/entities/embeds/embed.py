@@ -42,6 +42,11 @@ class Embed(BaseModel):
     chat right, nothing more (`EmbedAccess.guest_problem`)."""
     allow_images: bool = False
     """Whether visitors may send images (pasted, dropped or picked) to the agent."""
+    knowledge: list[str] = []
+    """Knowledge collections the chat answers from: its agent may search these and
+    no others here, and is told to answer from them only. Each must be granted to
+    the agent and available to whoever uses the chat (an anonymous embed's guest
+    user). Empty: whatever the agent is granted, with no such instruction."""
     allow_voice: bool = False
     """Whether the chat shows a microphone, for those with the `voice` right. The
     page around it must let the frame use it (`allow="microphone"`)."""

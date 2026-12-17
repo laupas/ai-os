@@ -1,6 +1,6 @@
 [project]
 name = "aios"
-version = "2.44.0"
+version = "2.45.0"
 description = "Personal assistant core: pluggable chat channels and senders, human-in-the-loop approvals, Claude agents."
 requires-python = ">=3.12"
 dependencies = [
@@ -29,6 +29,12 @@ dependencies = [
     # Speech to text inside the container (Settings → Voice, Local). The models are
     # not in the image: an administrator downloads one into the data dir.
     "faster-whisper>=1.2",
+    # Knowledge collections: a local embedding model (ONNX, downloaded into the data
+    # dir) and its vectors. All four came with faster-whisper already.
+    "onnxruntime>=1.20",
+    "tokenizers>=0.20",
+    "huggingface-hub>=0.25",
+    "numpy>=2.0",
     "jinja2>=3.1.6",
     # Slack shortcodes (`:sparkles:`) as characters, for Teams (`TeamsEmoji`).
     "emoji>=2.14",

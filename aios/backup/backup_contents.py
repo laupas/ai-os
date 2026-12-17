@@ -1,6 +1,8 @@
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from aios.backup.backup_part import BackupPart
 
 
 class BackupContents(BaseModel):
@@ -14,3 +16,5 @@ class BackupContents(BaseModel):
     """Unpacked, in bytes."""
     folders: dict[str, int]
     """Files per top-level entry of the data dir."""
+    parts: list[BackupPart] = Field(default_factory=BackupPart.all)
+    """The folders it holds (`BackupHeader.parts`); a restore replaces only these."""

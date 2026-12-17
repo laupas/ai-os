@@ -35,6 +35,8 @@ import gitPage from "./git-page";
 import healthPage from "./health-page";
 import historyButton from "./history-button";
 import installedVersion from "./installed-version";
+import storagePage from "./storage-page";
+import knowledgePage from "./knowledge-page";
 import listView from "./list-view";
 import loginPage from "./login-page";
 import logsPage from "./logs-page";
@@ -51,6 +53,7 @@ import schemaForm from "./schema-form";
 import securityBanner from "./security-banner";
 import sessionsList from "./sessions-list";
 import settingsBackup from "./settings-backup";
+import settingsFolders from "./settings-folders";
 import settingsChannels from "./settings-channels";
 import settingsClaude from "./settings-claude";
 import settingsEmbeds from "./settings-embeds";
@@ -129,6 +132,8 @@ export default {
   "health-page": healthPage,
   "history-button": historyButton,
   "installed-version": installedVersion,
+  "storage-page": storagePage,
+  "knowledge-page": knowledgePage,
   "list-view": listView,
   "login-page": loginPage,
   "logs-page": logsPage,
@@ -145,6 +150,7 @@ export default {
   "security-banner": securityBanner,
   "sessions-list": sessionsList,
   "settings-backup": settingsBackup,
+  "settings-folders": settingsFolders,
   "settings-channels": settingsChannels,
   "settings-claude": settingsClaude,
   "settings-embeds": settingsEmbeds,

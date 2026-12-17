@@ -21,6 +21,7 @@ export default {
   memories: "Memorie",
   byTriggersAmount: "{amount} dai trigger",
   servicesAmount: "{amount} per le immagini",
+  rerankingAmount: "{amount} per riordinare i risultati di ricerca",
   estimatedShort: "stimato",
   written: "{amount} scritti",
   failed: {

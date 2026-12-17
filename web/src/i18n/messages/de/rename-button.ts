@@ -10,6 +10,8 @@ export default {
   renameWebhook: "Diesen Webhook umbenennen",
   renameWorkflow: "Diesen Workflow umbenennen",
   renameTrigger: "Diesen Trigger umbenennen",
+  renameKnowledge: "Diese Sammlung umbenennen",
+  renameStorage: "Diese Ablage umbenennen",
   renameName: "{name} umbenennen",
   renamed: "Umbenannt in {name}.",
   description: "Alles, was es beim Namen nennt, ändert sich mit, in einem Commit.",

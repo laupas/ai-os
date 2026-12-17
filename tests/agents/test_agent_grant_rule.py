@@ -73,3 +73,21 @@ async def test_an_unnamed_or_disabled_agent_may_do_nothing(tmp_path) -> None:
 def test_a_granted_call_is_left_to_the_rules_after_it(tmp_path) -> None:
     w = AgentWorld(tmp_path)
     assert w.rule.evaluate(call("messenger", "mcp__aios__send_message")) is None
+
+
+def test_knowledge_search_is_no_grant_its_collections_decide(tmp_path) -> None:
+    """Every agent passes this rule with it; `KnowledgeAccessApprovalRule` refuses
+    an agent a collection does not name."""
+    w = AgentWorld(tmp_path)
+    decision = w.rule.evaluate(call("calendar", "mcp__aios__knowledge_search", collection="x"))
+    assert decision is None
+    assert denied(w, call(None, "mcp__aios__knowledge_search", collection="x"))
+
+
+def test_the_file_tools_are_no_grant_their_storages_decide(tmp_path) -> None:
+    """Every agent passes this rule with them; `StorageAccessApprovalRule` refuses an
+    agent a storage does not grant."""
+    w = AgentWorld(tmp_path)
+    for tool in ("file_list", "file_read", "file_write", "file_delete"):
+        assert w.rule.evaluate(call("calendar", f"mcp__aios__{tool}", storage="x")) is None
+    assert denied(w, call(None, "mcp__aios__file_write", storage="x"))

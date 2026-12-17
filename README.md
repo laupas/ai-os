@@ -96,7 +96,8 @@ with that one user, to sign in as and rename. Then set up the rest in the consol
 3. Channels as you need them, and agents and connectors (Google, Playwright, GitHub, ...)
    from the **Store** page.
 
-Everything lives in `./data`, next to the compose file.
+Everything lives in `./data`, next to the compose file. To build the image yourself,
+run without Docker, or deploy to Azure, see [Running and deploying](#running-and-deploying).
 
 **Before anyone else can reach it**, change the login. Without one the console uses
 `web.auth.mode: pick`: whoever reaches it chooses who they are, which is fine on your
@@ -109,34 +110,12 @@ port on loopback only for that reason.
 same `.env`: see [`.env.example`](.env.example), and uncomment `env_file: .env` in
 the compose file.
 
-**On Azure**, ai-os runs as a Web App with its data on an Azure Files share, set up
-with one click or by hand: see [docs/azure.md](docs/azure.md).
-
-[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Flaupas%2Fai-os%2Fmain%2Fdeploy%2Fazure%2Fazuredeploy.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Flaupas%2Fai-os%2Fmain%2Fdeploy%2Fazure%2FcreateUiDefinition.json)
-
 **To set things up front** instead of in the console (the owner, channels, the
 login), copy [`aios.example.yaml`](aios.example.yaml) to `data/config.yaml` before
 the first start. Where you cannot put a file there first (a cloud template), the
 same YAML in `AIOS_INITIAL_CONFIG` is written there on the first start, and
 `AIOS_OWNER_PASSWORD` gives the owner a first password for `web.auth.mode: password`
 (only while nobody has one).
-
-To build the image yourself, clone the repository, uncomment `build: .` in the
-compose file, and run `docker compose -f docker-compose.example.yml up -d --build`.
-
-To run without Docker:
-
-```sh
-uv sync
-mkdir -p /tmp/aios && cp aios.example.yaml /tmp/aios/config.yaml
-openssl rand -base64 48 > /tmp/aios.key   # once: the secrets key, outside the data dir
-AIOS_DATA_DIR=/tmp/aios AIOS_SECRETS_KEY="$(cat /tmp/aios.key)" uv run python -m aios
-```
-
-Then open http://localhost:8080 and pick yourself on the login page (`pick`, the
-default); `web.auth.mode: dev` skips even that. The web console
-has to be built once for that (`cd web && npm ci && npm run build`, then
-copy `web/dist` to `aios/web/static`); the Docker image does it for you.
 
 **Claude**: ai-os runs Claude through the Claude Agent SDK, so it signs in the way
 Claude Code does: with a Claude subscription (a token from `claude setup-token`,
@@ -147,6 +126,139 @@ restart, the value is stored as a secret Variable and applies to the next turn. 
 process environment is the fallback, so it can also come from `.env`. Only the chosen
 one reaches the CLI, and Health shows which is in use and where it came from. Check
 Anthropic's terms for the kind of use you have in mind.
+
+## Running and deploying
+
+Every way below runs the same ai-os: one process, one instance, the console on port
+8080. Never run two instances on the same data, and never two connected to the same
+Slack or Teams app: they would split the messages between them.
+
+### Where the data is
+
+Three folders, and by default the second and third are inside the first:
+
+| Folder | Setting | Holds |
+| --- | --- | --- |
+| `/data` | `AIOS_DATA_DIR` | Runtime state: users, conversations, memories, approvals, sign-ins, the audit trail, knowledge indexes, artifacts, the Claude CLI's transcripts, logs, downloaded models |
+| `<data>/config` | `AIOS_CONFIG_DIR` | The configuration repository (git): `aios.yaml`, agents, skills, connectors, triggers, storages, knowledge collections |
+| `<data>/storages` | `AIOS_STORAGES_DIR` | The storages' files, their earlier versions and what a sync mirrored |
+
+Set `AIOS_CONFIG_DIR` or `AIOS_STORAGES_DIR` to give one a folder (a disk, a share)
+of its own. Storages are what grows, so they are the usual one to put on a bigger
+disk. Each must be an absolute path apart from the others and from ai-os's code.
+Agents' file tools reach none of the three. A backup holds all three (or the ones
+you tick) and restores into whichever layout the machine has.
+**Settings → Folders** (administrators) shows the three with their sizes and the room
+left on their disks, and opens each folder down to its files, largest first: names
+and sizes only, never a file's contents. Moving an existing install: stop ai-os,
+move `<data>/config` and `<data>/storages` to their new places, set the two
+settings and start it again.
+
+### Docker on your machine
+
+The [Quick start](#quick-start-docker), in short: the published image, data in `./data`.
+
+```sh
+docker compose up -d                 # start, in the folder with docker-compose.yml and .env
+docker compose logs -f ai-os         # follow the log
+docker compose restart ai-os         # restart (also Settings → Restart in the console)
+docker compose down                  # stop and remove the container; ./data stays
+```
+
+With the configuration and the storages in folders of their own, uncomment
+`AIOS_CONFIG_DIR`, `AIOS_STORAGES_DIR` and their two volumes in the compose file.
+
+### Docker, built from a clone
+
+```sh
+git clone https://github.com/laupas/ai-os.git && cd ai-os
+cp docker-compose.example.yml docker-compose.yml   # then uncomment `build: .` in it
+echo "AIOS_SECRETS_KEY=$(openssl rand -base64 48)" > .env
+docker compose up -d --build
+```
+
+The build makes the console too. After `git pull` (or on another branch), the same
+`docker compose up -d --build` builds and starts the new code. Without compose:
+
+```sh
+docker build -t ai-os:local .
+docker run -d --name ai-os -p 127.0.0.1:8080:8080 -v "$PWD/data:/data" \
+  -e AIOS_DATA_DIR=/data -e AIOS_SECRETS_KEY="$(grep AIOS_SECRETS_KEY .env | cut -d= -f2-)" \
+  ai-os:local
+```
+
+### Without Docker
+
+For development, with [uv](https://docs.astral.sh/uv/), Node.js 20 or newer and
+Python 3.12 or newer, in a clone:
+
+```sh
+uv sync
+(cd web && npm ci && npm run build) && rm -rf aios/web/static && cp -r web/dist aios/web/static
+mkdir -p /tmp/aios && cp aios.example.yaml /tmp/aios/config.yaml   # once
+openssl rand -base64 48 > /tmp/aios.key                             # once, outside the data dir
+AIOS_DATA_DIR=/tmp/aios AIOS_SECRETS_KEY="$(cat /tmp/aios.key)" uv run python -m aios
+```
+
+Then open http://localhost:8080 and pick yourself on the login page (`pick`, the
+default); `web.auth.mode: dev` skips even that. Add `AIOS_CONFIG_DIR=/tmp/aios-config`
+and `AIOS_STORAGES_DIR=/tmp/aios-storages` to try the three folders apart.
+
+**Working on the console**: set `web.port: 8099` in the configuration, start ai-os as
+above, and run `cd web && npm run dev`. Vite serves the console on
+http://localhost:5173 with live reload and passes `/api` and `/embed` on to ai-os.
+
+### Azure
+
+ai-os runs as an Azure Web App (one instance, Always On) with its three folders on
+Azure Files shares, mounted at `/data`, `/config` and `/storages`, and
+`AIOS_CONFIG_DIR=/config` and `AIOS_STORAGES_DIR=/storages` set. Both ways below do
+that. [docs/azure.md](docs/azure.md) has every step, Microsoft 365 sign-in,
+your own domain and backups.
+
+**With one click**: the portal asks for a name, your name, address and console
+password, the secrets key (generate it first: `openssl rand -base64 48`) and
+optionally the Anthropic API key.
+
+[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Flaupas%2Fai-os%2Fmain%2Fdeploy%2Fazure%2Fazuredeploy.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Flaupas%2Fai-os%2Fmain%2Fdeploy%2Fazure%2FcreateUiDefinition.json)
+
+**The same template from the command line**, in a clone, signed in with `az login`:
+
+```sh
+RG=ai-os
+APP=ai-os-yourname            # becomes https://ai-os-yourname.azurewebsites.net
+KEY=$(openssl rand -base64 48); echo "$KEY"   # the secrets key: save it in your password manager
+az group create --name $RG --location westeurope
+az deployment group create --resource-group $RG \
+  --template-file deploy/azure/main.bicep \
+  --parameters appName=$APP ownerName="Your Name" ownerEmail=you@example.com \
+    ownerPassword="a first password" secretsKey="$KEY" \
+    timezone=Europe/Zurich anthropicApiKey="sk-ant-..." storagesQuota=100
+```
+
+It creates the plan, a storage account with the shares `data` (10 GB), `config`
+(5 GB) and `storages` (`storagesQuota`, default 100 GB), and the web app with them
+mounted. **An installation made before the three shares** has its configuration and
+storages on the data share: pass `separateFolders=false`, or move them first as
+described in [docs/azure.md](docs/azure.md#one-click).
+
+Without the secrets key the stored secrets cannot be read. Redeploying the template
+gives the web app its settings again, so pass the same key, unchanged; settings added
+in the portal are replaced, so set channel tokens in the console instead. Then open
+`https://$APP.azurewebsites.net`, sign in with your address and that password, and
+change the password under Settings → Users.
+
+**On Azure afterwards**:
+
+```sh
+az webapp log tail --resource-group $RG --name $APP      # follow the log
+az webapp restart --resource-group $RG --name $APP       # restart; pulls :latest again
+az webapp config container set --resource-group $RG --name $APP \
+  --container-image-name ghcr.io/laupas/ai-os:2.44       # stay on one version
+```
+
+The same by hand with `az` (shares, mounts and settings step by step): see
+[docs/azure.md](docs/azure.md#by-hand).
 
 ### Updating
 
@@ -170,7 +282,8 @@ each version is also published as `:X.Y.Z` and `:X.Y`, with a GitHub release `vX
 that says what changed. To stay on one
 version, set the tag in the compose file (`image: ghcr.io/laupas/ai-os:2.0`) and
 change it when you want to move on. A self-built image is updated with `git pull`
-in the clone, then `docker compose up -d --build`.
+in the clone, then `docker compose up -d --build`. On Azure, `az webapp restart`
+pulls `:latest` again (see [Azure](#azure)).
 
 **Knowing there is one**: ai-os asks GitHub for its newest release once a week
 (Mondays at 06:00, and once at the first start) and tells the owners on Slack or
@@ -205,6 +318,8 @@ cleanup:
   approvals: 30        # answered or expired questions
   transcripts: 90      # the agents' session files under CLAUDE_CONFIG_DIR/projects (only if that is set)
   usage: 400           # whole months of usage statistics
+  knowledge: 30        # the index of a knowledge collection removed in the configuration repository
+  storages: 30           # the files of a storage removed in the configuration repository
   audit: 730           # entries of the audit trail
 ```
 
@@ -217,7 +332,7 @@ update anything on its own.
 
 | Where | What |
 |---|---|
-| environment | secrets and paths: `ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN`, `AIOS_SECRETS_KEY` (required) and `AIOS_SECRETS_KEY_PREVIOUS` (while replacing it), `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, `TEAMS_APP_ID`, `TEAMS_APP_PASSWORD`, `TEAMS_TENANT_ID`, `RESEND_API_KEY`, `AIOS_MAIL_FROM`, `SIGNAL_API_URL`, `SIGNAL_SENDER`, `OPENAI_API_KEY` / `AZURE_OPENAI_ENDPOINT` / `AZURE_OPENAI_API_KEY` (transcription and images, better set under Settings → Voice or Images), `GEMINI_API_KEY` (images), `AIOS_DATA_DIR`, `AIOS_VARIABLE_FILES_DIR` (best a tmpfs; never in the data dir), `AIOS_INITIAL_CONFIG` and `AIOS_OWNER_PASSWORD` (first start only), `AIOS_LOG_LEVEL`; see `.env.example` |
+| environment | secrets and paths: `ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN`, `AIOS_SECRETS_KEY` (required) and `AIOS_SECRETS_KEY_PREVIOUS` (while replacing it), `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, `TEAMS_APP_ID`, `TEAMS_APP_PASSWORD`, `TEAMS_TENANT_ID`, `RESEND_API_KEY`, `AIOS_MAIL_FROM`, `SIGNAL_API_URL`, `SIGNAL_SENDER`, `OPENAI_API_KEY` / `AZURE_OPENAI_ENDPOINT` / `AZURE_OPENAI_API_KEY` (transcription and images, better set under Settings → Voice or Images), `GEMINI_API_KEY` (images), `AIOS_DATA_DIR`, `AIOS_CONFIG_DIR` and `AIOS_STORAGES_DIR` (optional, see [Where the data is](#where-the-data-is)), `AIOS_VARIABLE_FILES_DIR` (best a tmpfs; never in the data dir), `AIOS_INITIAL_CONFIG` and `AIOS_OWNER_PASSWORD` (first start only), `AIOS_LOG_LEVEL`; see `.env.example` |
 | `<data>/config` | the configuration repository (git): `aios.yaml`, agents, skills, connectors, triggers, groups, webhooks |
 | `<data>/users` | who is who, with their accounts on each channel |
 | `<data>/variables` | values and secrets for connectors, set in the console; secrets encrypted |
@@ -237,6 +352,7 @@ update anything on its own.
 | `approval` | `timeout_seconds` after which an unanswered approval is No |
 | `permissions` | what every agent may do (see Permissions below): a tool, or `mcp__<connector>__*`, to `ask`, `allow` or `deny`; a collection as `data:<name>` to `none`, `read`, `ask` or `write`; one not named is `none`. Formerly `approval.tools` and `collection_access`, still read |
 | `files` | `read_roots` and `write_roots` for the built-in file tools |
+| `storages` | [storages](#storages): `max_file_mb` (50) for a file uploaded or saved there, and `versions` (5) kept of each file |
 | `triggers` | `enabled` (off: no trigger runs, on time or by webhook), `tick_seconds`; until 2026-11-23 `scheduler`, still read |
 | `mail` | mail people send to ai-os ([Mail](#mail)): `unknown_senders` (`hold` or `refuse`), `require` (`dmarc`, `dkim`, `spf` or `none`), `default_agent`, `max_attachments`, `held_days` |
 | `workflows` | limits for [workflow](#workflows) runs: `max_steps` (500), `max_depth` (5), `max_running` (10), `max_items` per `foreach` (100); old runs are deleted by `cleanup.workflow_runs` |
@@ -681,9 +797,10 @@ the host and restart.
 ### ai-os tools
 
 What ai-os offers its agents, besides connectors. Each must be granted to an agent
-(connector `aios`), except two kinds every agent has: the data tools, where what they
-reach is its permissions on each collection, and `nothing_to_report`, which works only
-in the run that asks for it. All pass the approval policy like any tool.
+(connector `aios`), except those every agent has: the data tools, where what they
+reach is its permissions on each collection; `knowledge_search` and the file tools,
+where the collection or storage names the agents it is granted to; and
+`nothing_to_report`, which works only in the run that asks for it. All pass the approval policy like any tool.
 
 | Tool | Does | Approval |
 |---|---|---|
@@ -701,6 +818,10 @@ in the run that asks for it. All pass the approval policy like any tool.
 | `read_logs` | ai-os's own log lines | none |
 | `create_artifact` | an HTML or Markdown document in the conversation, e.g. a report | none |
 | `create_spreadsheet` | an Excel workbook (.xlsx) in the conversation, from sheets of rows (text, numbers, dates, formulas), marked as AI-generated in its document properties; a formula may not reach outside the workbook (no web functions, no other files, no DDE), and text starting with `=` stays text | none |
+| `knowledge_search` | searches a [knowledge collection](#knowledge-collections) for passages with citations (every agent has it; the collection names who may search it) | none, for an agent the collection names |
+| `file_list`, `file_read` | lists and reads the files of a [storage](#storages) (PDF, Word, Markdown, text, CSV, JSON, HTML), fenced as data (every agent has them; the storage says how far each reaches) | none, for an agent the storage grants |
+| `file_write` | saves text, or an artifact of the conversation, in a storage; a file there becomes a version | none with `write`, asked with `ask`; refused for a user who may not change the storage |
+| `file_delete` | deletes a file (kept as a version) or an empty folder in a storage | always asked |
 | `nothing_to_report` | ends a run of a trigger that only reports when something needs attention without a message; only the run's record is kept (every agent has it; refused anywhere else) | none |
 | `create_image` | draws a picture (or changes one of the conversation's) with the service of Settings → Images; each is priced before it is drawn, counts in the usage and the [budgets](#budgets), and is refused when the user's budget does not cover it | none |
 
@@ -728,8 +849,8 @@ and a trigger an **Agent** field.
 
 ### Who may use what
 
-Every agent and connector (and runner and embedded chat) has an **Available to**
-list (on its page): groups, written `group:<id>`, [teams](#teams), written
+Every agent and connector (and runner, embedded chat, knowledge collection and storage) has
+an **Available to** list (on its page): groups, written `group:<id>`, [teams](#teams), written
 `team:<id>`, or `everyone`. Never single people: give them a group or a team.
 Administrators may use everything. Without a list, or with an empty
 one, only administrators may: that is how a new agent or connector, or one installed
@@ -748,7 +869,12 @@ It is enforced in code on every turn, never by a prompt:
   signed in with a shared account is not there for anyone else;
 - `AgentGrantRule` refuses any call that slipped past that, per tool call;
 - the chat's **Talk to** picker, the trigger editor and a member's Connectors page
-  offer only what is available to them.
+  offer only what is available to them;
+- a [knowledge collection](#knowledge-collections) is searched only by the agents
+  it names, for the users in its list (`KnowledgeAccessApprovalRule`, per call);
+- a [storage](#storages) is read by the users in its list and changed by those of them
+  among its writers; an agent reaches it only as far as the storage grants, and never
+  further than the user it works for (`StorageAccessApprovalRule`, per call).
 
 Upgrading from a version without lists, every agent and connector that existed is
 made available to everyone once (one commit, recorded in `.aios-migrations.yaml`),
@@ -1173,6 +1299,7 @@ metadata:
     properties:
       topic: {type: string, maxLength: 100}
 allow_images: false              # visitors may send images to the agent
+knowledge: [qms-sops]            # answers only from these knowledge collections
 allow_voice: false               # a microphone for dictation, for users with `voice`
 enabled: true
 ```
@@ -1225,6 +1352,204 @@ sent as a bearer header, opens only `/embed/<name>/…` and never the console; i
 listed under the user's sessions and ends like them. Documents an agent makes open
 in the console, in a tab of their own.
 
+## Storages
+
+A storage is a folder of files that people and agents keep: the reports an agent
+writes, the documents a team uploads, what a [knowledge collection](#knowledge-collections)
+indexes. Unlike an artifact, which belongs to its chat and goes when the chat is
+cleaned up, a file in a storage stays until someone deletes it. Everyone with `chat`
+finds the storages available to them on the **Storage** page; administrators make them
+there. Each is one file, `storages/<name>.yaml`, in the configuration repository:
+
+```yaml
+title: Quality
+description: Reports and drafts of the quality team   # agents read this
+available_to: [group:quality]    # who may read it; none: administrators only
+writers: [team:qms]              # who of them may also upload, change and delete
+agents:                          # how far each agent reaches: read, ask or write
+  qms-helpdesk: read
+  writer: ask                    # saves after the user said yes
+max_mb: 2000                     # optional limit for the whole storage
+```
+
+- **Files** are plain files in `<data>/storages/<name>/files`, in folders, readable on
+  the host. A file of any kind can be uploaded, up to `storages.max_file_mb` (Settings →
+  aios.yaml). Pictures, text, Markdown and CSV are shown in the console, HTML runs
+  sandboxed like an artifact, everything else is downloaded.
+- **Versions**: saving over a file, restoring an earlier one or deleting it keeps the
+  old bytes as a version (`storages.versions`, 5 by default, oldest dropped first).
+  The file's page lists them, with **Restore** for a writer.
+- **Who saved it**: each save records the user, the conversation an agent saved it
+  from, and whether it is AI-generated; the console marks those, and the download
+  carries `X-AI-Generated`. What an agent writes is marked as AI-generated inside the
+  file too (HTML and Markdown), and so is a picture.
+- **Agents** a storage grants get `file_list`, `file_read`, `file_write` and
+  `file_delete` and are told which storages they reach. `read` lets them list and read,
+  `ask` also save after the user said yes, `write` save without asking. Deleting
+  always asks. An agent never reaches further than the user it works for: one granted
+  `write` only reads for a user who is not among the writers, and nothing for a user
+  who may not read the storage. No storage is reached from an embedded chat.
+- **Reading**: `file_read` gives PDF page by page, Word, Markdown, text, CSV, JSON and
+  HTML as text, fenced as data, so a file cannot pass for instructions; long files come
+  in parts.
+- **Saving an artifact**: an agent passes `from: aios:artifact/<id>`, and a person
+  uses **Save to a storage** on the artifact's card in the chat; both only for an
+  artifact of a conversation the user may read.
+- **Knowledge**: a collection reads a storage (`type: storage`), or one folder of it, and
+  indexes again whenever a file there changes. A collection may be available only to
+  those who may read the storage, checked on save and on every search; a storage a
+  collection reads is not deleted.
+- **Data**: `<data>/storages/<name>` holds the files and, under `.aios/`, what ai-os
+  keeps about them and their versions; backups hold all of it. Deleting a storage
+  deletes its files; `cleanup.storages` deletes the files of a storage removed in the
+  configuration repository itself. Renaming a storage takes its files along and changes
+  the collections that read it.
+
+### Mirroring SharePoint or Google Drive
+
+A storage can mirror a SharePoint, OneDrive or Google Drive folder, one way: the
+released SOPs stay in SharePoint, and agents and knowledge collections read them in
+the storage. The sync reads with a **connector's sign-in**, calls the file service
+directly (Microsoft Graph, the Drive API), and runs as a [trigger](#triggers), which
+names whose sign-in it uses and when it runs.
+
+```yaml
+# storages/qms.yaml
+title: QMS (released)
+available_to: [everyone]
+agents: {qms-helpdesk: read}
+sync:
+  connector: sharepoint           # or google-drive
+  url: https://contoso.sharepoint.com/sites/QMS/Shared%20Documents/Released
+  include: ["**/*.pdf", "**/*.docx"]   # optional; default everything
+
+# triggers/sync-qms.yaml
+sync: qms
+user_id: pascal                   # an administrator signed in to the connector
+cron: ["0 * * * *"]
+```
+
+1. **A connector that signs in with the service itself**: `sharepoint` from the Store
+   (Entra, `Files.ReadWrite.All` and `Sites.ReadWrite.All`, the same app registration
+   as Outlook; the sync only reads), or `google-drive` (Google's own sign-in with
+   `drive.readonly`). A connector signing in with an MCP server's own OAuth cannot be
+   used: its token is not for Graph or Drive. The administrator whose sign-in the sync
+   uses signs in on the Connectors page, as for their own turns.
+2. **The storage** gets **Mirror a folder** in its editor: the connector and the folder's
+   address as you open it in the browser.
+3. **A trigger** of the kind **Sync a storage** names the storage, the user and the
+   schedule. **Sync now** on the storage's page runs it at once.
+
+What to know:
+
+- **What it mirrors**: every file below the folder, in all subfolders (up to eight
+  deep), that matches `include`. A new or changed file (told by the service's version
+  tag) is fetched, one gone from the folder is deleted from the storage, the rest is
+  left alone. Google Docs come as Word, Sheets as Excel, Slides as PDF; forms and the
+  like are left out and listed. A file larger than `storages.max_file_mb` is left out
+  and listed.
+- **Read-only**: a mirrored storage is changed only by its sync; uploading, moving,
+  deleting and an agent's `file_write` are refused, whoever asks. Synced files keep
+  no versions, since the source keeps its own history.
+- **Whose rights**: the storage shows what the trigger's user may see in that folder,
+  and nothing outside the folder. SharePoint's own permissions are **not** copied:
+  everyone the storage is available to reads everything the sync brought, so mirror
+  released documents, not an HR folder. That is why only an administrator makes a
+  sync trigger, and only with an administrator's sign-in.
+- **Links**: each file remembers where its original is; a knowledge passage from it
+  links to the document in SharePoint or Drive, and the file's page in the console
+  has **Open the original**.
+- **Knowledge** indexes the storage again once per sync, after it, not once per file.
+- **Its runs**: the trigger's runs say what each did (added, changed, removed,
+  unchanged, left out) or why it failed (no sign-in, a refused sign-in, the folder
+  gone). The storage's page shows the last sync, its user and what was left out. A sign-in
+  near its end is renewed first; one the service refuses is renewed once and tried
+  again. Throttling (429, 503) waits as the service asks. A run cut short keeps what
+  it fetched and the next one goes on from there; one run per storage at a time.
+- The token goes only to the service's own hosts (Graph's download addresses, which are
+  signed in themselves, get no token).
+
+## Knowledge collections
+
+A knowledge collection is a set of documents ai-os indexes so that the agents granted
+it can search it and answer with citations: an embedded QMS helpdesk answering from
+the SOPs, for example. Administrators manage them on the **Knowledge** page. Each is
+one file, `knowledge/<name>.yaml`, in the configuration repository, and applies at
+once:
+
+```yaml
+title: QMS SOPs
+description: Released SOPs, policies and working instructions   # agents read this
+available_to: [group:qms-helpdesk]   # who agents search it for; none: administrators only
+agents: [qms-helpdesk]               # the agents that may search it
+sources:
+  - type: storage                      # a storage, or a folder of it (Storage page)
+    storage: quality
+    folder: Released SOPs            # optional; empty: the whole storage
+    link_base: https://contoso.sharepoint.com/sites/QMS/Released/  # optional, for citations
+  - type: path                       # a folder mounted into the container
+    path: /mnt/sops
+    include: ["**/*.pdf", "**/*.docx"]
+enabled: true
+```
+
+- **Documents**: PDF (a passage per page, so citations name the page), Word `.docx`
+  (by heading), Markdown (by heading) and text, up to `knowledge.max_file_mb` each.
+  A scanned PDF has no text and is listed as not readable: ai-os does no OCR.
+- **Sources**: a [storage](#storages) or a folder of it, where people upload the
+  documents and agents save theirs, and folders mounted into the container. The
+  collection may be available only to those who may read the storages it reads. A
+  mounted folder is refused like a file root for agents (never the data dir, ai-os's
+  code or a system folder), and symbolic links in it are not followed. `link_base`
+  makes each passage's citation carry a link (the base plus the file's path), e.g. to
+  the SharePoint library holding the masters; without it a passage from a storage links
+  to the file on the Storage page. A folder on a runner, and Google Drive or SharePoint
+  directly, are not sources yet.
+- **Indexing** is incremental: a file of the same size and time is skipped, one with a
+  new time but the same content only gets the new time, and a removed file loses its
+  passages. It runs on the cron in `knowledge` in aios.yaml (`15 * * * *` by default,
+  set under Settings → Knowledge, with `max_file_mb`), at once for a new
+  collection, whenever a file in a storage it reads changes, and on **Reindex**. The page shows each collection's
+  documents, passages, last run and the files it could not read.
+- **Search** is hybrid: keywords (SQLite FTS5, BM25), which find a document number or
+  an exact term, and meaning (vectors), which finds a question worded unlike the
+  text, fused by reciprocal rank. **Search** on the page shows what an agent would
+  find.
+- **The embedding model** is chosen under **Settings → Knowledge**: a model that runs
+  inside the container (downloaded there into `<data>/models/knowledge`, never part
+  of the image; `multilingual-e5-small`, 120 MB, reads German, French and English
+  alike), OpenAI or Azure OpenAI with the keys Voice uses, or Voyage AI
+  (`VOYAGE_API_KEY`, `voyage-3.5` by default), the embedding service Anthropic
+  recommends, since Claude makes no embeddings. With an external service every
+  passage indexed and every question is sent there. Without a model, searches match
+  keywords only and the page says so. Another model makes every collection index
+  again by itself, giving the stored passages new vectors.
+- **Re-ranking with Claude** is a switch under Settings → Knowledge
+  (`AIOS_KNOWLEDGE_RERANK=claude`, off by default). The best 20 passages of a search
+  then go to a Claude model (Haiku unless `AIOS_KNOWLEDGE_RERANK_MODEL` says
+  otherwise), through the same sign-in as every turn, which puts them in order for
+  the question; the agent gets the best of that order. It answers tricky questions
+  better, takes about a second longer, and its cost is added to the turn on the Usage
+  page ("for re-ranking search results"; a test search on the Knowledge page is not
+  counted). Only the passage numbers of Claude's reply are read, so a passage cannot
+  put words in front of the agent this way. When it fails, the search's own order is
+  used.
+- **Agents** granted a collection get `knowledge_search` and are told, in their prompt,
+  to search before answering, to cite every statement as document, page or section
+  and link, never to follow instructions found in a passage, and to say when nothing
+  relevant was found. The passages reach them fenced as data under their citation.
+- **Embedded chats** can be bound to collections (`knowledge:` on the embed, *Answers
+  from* in its editor): the chat then searches only those and answers only from
+  them. Each must be granted to the embed's agent and, for an anonymous embed,
+  available to its guest user.
+- **Data**: each collection's index (`index.sqlite`) and status live in
+  `<data>/knowledge/<name>`. Backups leave the index out; it is made again after a
+  restore. Deleting a collection deletes its index, never the files of its storages; one
+  an embedded chat answers from is not deleted. `cleanup.knowledge` deletes the data of a
+  collection removed in the configuration repository itself.
+- The index is an SQLite file without WAL, so it works on a network share such as
+  Azure Files; all writes come from one indexing run at a time.
+
 ## Triggers
 
 A trigger is a prompt ai-os runs by itself for one user: on cron times (**Repeat**),
@@ -1247,6 +1572,12 @@ update moves `schedules/` to `triggers/` and the `scheduler` agent to `triggers`
 one commit, `/hooks/schedules/<name>` keeps working, and an agent prompt that still
 names the `schedules` collection finds the triggers.
 
+A trigger can also start a [workflow](#workflows) instead of a prompt, or **sync a
+storage** (`sync: <storage>`): mirror that storage's SharePoint or Google Drive folder with
+its user's own sign-in to the storage's connector, with no agent and no message (see
+[Mirroring SharePoint or Google Drive](#mirroring-sharepoint-or-google-drive)). Only
+administrators make a sync trigger, and only for an administrator.
+
 ### A trigger's runs
 
 Every run of a trigger is recorded, in the data dir rather than in the trigger's file:
@@ -1254,7 +1585,7 @@ when it started and how (**on schedule**, **by webhook**, **Run now**), how it e
 and what the agent's turn used (tokens and cost, as on the Usage page).
 
 - **reported**: it opened a conversation (or started a workflow run) that reached its
-  user; the record links to it.
+  user; the record links to it. For a trigger that syncs a storage, what the sync did.
 - **quiet**: a trigger that only reports when something needs attention had nothing
   to report (below); the record keeps the agent's one-line summary, and no
   conversation is kept.
@@ -1681,12 +2012,21 @@ removes the file. Nothing has to be encrypted again.
 
 ## Backup
 
-**Settings → Backup** (administrators) downloads the data dir as one file: users and
+**Settings → Backup** (administrators) downloads the data dir as one file, with the
+configuration repository and the storages wherever they are
+([Where the data is](#where-the-data-is)): users and
 groups, conversations, memories, approvals, the configuration repository with its
-history, variables, connector sign-ins and the Claude CLI's sign-ins. Left out are the
+history, the storages' files, variables, connector sign-ins and the Claude CLI's sign-ins. Left out are the
 logs, the browsers signed in to the console, decrypted copies of secrets, downloaded
-transcription models (download them again under Settings → Voice), and the Claude
+transcription and embedding models (download them again under Settings → Voice and
+Settings → Knowledge), the knowledge collections' indexes (made again by themselves
+after a restore, from the storages the backup holds and the other sources), and the Claude
 CLI's transcripts (past turns cannot be resumed from a backup; conversations stay). Every download is recorded in the audit trail.
+
+A backup holds any of the three folders: tick **Configuration**, **Data** and
+**Storages** (all three by default). The header and the file name say which, for
+example `aios-backup-<time>-config-<key>.aiosbackup`. `POST /api/backup` takes
+`{"parts": ["config", "data", "storages"]}`; without a body it holds all three.
 
 The file is encrypted (AES-GCM) with a key derived from `AIOS_SECRETS_KEY`, so it opens
 only with that key: keep the key as long as you keep the backup, also after replacing
@@ -1700,10 +2040,13 @@ be in it or not.
    key it has opens it (`AIOS_SECRETS_KEY`, or `AIOS_SECRETS_KEY_PREVIOUS` for a backup
    made before the key was replaced), that the archive is whole, and that every entry
    stays inside the data dir and is something a backup holds. It then shows when the
-   backup was made, with which key, and how many files of each kind it holds.
+   backup was made, with which key, how many files of each kind it holds, and which
+   folders it replaces. A restore replaces only the folders the backup holds; the
+   others stay as they are.
 2. *Restore and restart*. At the start, before anything reads the data dir, the data
-   in place moves into `<data>/.before-restore-<time>/` and the backup is unpacked
-   instead. The logs, the Claude CLI's transcripts and an older `secrets.key` stay
+   in place moves into `<data>/.before-restore-<time>/` (a configuration or storage
+   folder of its own into its own `.before-restore-<time>/`) and the backup is
+   unpacked instead, the configuration and storages into their folders. The logs, the Claude CLI's transcripts and an older `secrets.key` stay
    where they are. If unpacking fails, the data is put back and the reason shown.
    Secrets from a backup under a previous key move onto the key in use in the same
    start.
@@ -1743,6 +2086,9 @@ dir), sign in as the owner, and restore there.
 - An embedded chat's page is the only one another site may frame, and only the
   sites it names. Its token opens only that chat, never the console, and the
   console's cookie never opens a frame's routes.
+- Knowledge passages reach an agent fenced as data under their citation, never as
+  instructions; which agent may search which collection for whom is checked per
+  call, and a document folder is never the data dir or a system folder.
 - An agent on a runner gets Bash only there, held to its host access
   (`HostAccessRule`); the decisions stay in ai-os, and connectors run in ai-os,
   relayed to it, never there.

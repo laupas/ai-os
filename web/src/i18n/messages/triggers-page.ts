@@ -84,4 +84,8 @@ export const triggersPageMessages = defineMessages("triggers-page", {
   quiet: "Only report when something needs attention",
   quietHint: "The prompt becomes a checklist. When nothing needs attention the agent says so with nothing_to_report: no message, no conversation, only the run in Last runs. Otherwise the run reaches the user like any other. A failure always does.",
   checklist: "Checklist",
+  tabSync: "Sync a storage",
+  syncStorage: "Storage",
+  syncHint: "Each run mirrors the storage's SharePoint or Google Drive folder with this user's own sign-in to the storage's connector; no agent runs and nothing is sent. Only administrators make such a trigger, and only for an administrator.",
+  syncsStorage: "Mirrors the folder of the storage {storage}",
 });

@@ -72,6 +72,23 @@ async def test_a_new_machine_clones_its_whole_configuration(tmp_path, monkeypatc
     assert (new_data / "config" / "agents" / "weather.md").exists()
 
 
+async def test_a_new_machine_clones_into_a_configuration_root_of_its_own(
+    tmp_path, monkeypatch
+) -> None:
+    old = RepoWorld(tmp_path / "old")
+    await _initializer(old, tmp_path / "old").run()
+    await old.agents.put(Agent(id="weather", description="Weather.", prompt="Say it.\n"))
+    bare = tmp_path / "github.git"
+    git("clone", "--quiet", "--bare", str(old.root), str(bare))
+
+    monkeypatch.setenv("AIOS_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("AIOS_CONFIG_DIR", str(tmp_path / "config"))
+    monkeypatch.setenv("AIOS_CONFIG_REMOTE", str(bare))
+    ConfigRepoBootstrap(Settings()).run()
+    assert (tmp_path / "config" / "agents" / "weather.md").exists()
+    assert not (tmp_path / "data" / "config").exists()
+
+
 async def test_an_existing_repository_gets_config_yaml_moved_in(tmp_path, monkeypatch) -> None:
     from aios.config_repo.current_author import AIOS
     from aios.config_repo.git_repository import GitRepository

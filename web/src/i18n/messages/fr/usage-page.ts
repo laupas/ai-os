@@ -21,6 +21,7 @@ export default {
   memories: "Mémoires",
   byTriggersAmount: "{amount} par des déclencheurs",
   servicesAmount: "{amount} pour les images",
+  rerankingAmount: "{amount} pour le reclassement des résultats",
   estimatedShort: "estimé",
   written: "{amount} écrits",
   failed: {

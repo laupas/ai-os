@@ -131,7 +131,10 @@ files together. The console and every backup show it.
   `agent.builtin_tools`, and never Bash: the process environment holds secrets.
 - The file tools reach only `files.read_roots` / `files.write_roots`
   (`FileAccessRule` resolves symlinks and `..`, and refuses a search without a path).
-  Never add `/data` or `/app` there.
+  Never add `/data` or `/app` there. `FileRootGuard` refuses every root in
+  `Settings.protected_dirs()`: the data dir, the configuration and storage roots
+  (`AIOS_CONFIG_DIR`, `AIOS_STORAGES_DIR`, wherever they are), ai-os's code, the
+  variable files and the CLI's home. A new root of ai-os's own goes there too.
 - Each agent may use only the built-in tools, skills, connectors and connector tools
   it was granted (`AgentGrantRule`, fed by `AgentTracker` from the `SubagentStart`
   hook). A call whose agent cannot be named is denied. Agents are passed with
@@ -345,14 +348,87 @@ files together. The console and every backup show it.
   credentials.
 - The page's metadata goes through `EmbedContextReader` (declared fields, schema,
   size) and reaches the agent as data (`ContextPromptSection`).
-- The orchestrator and the configurator are never an embed's agent, and `embeds`
-  stays `AgentAccess.NONE`.
+- The orchestrator and the configurator are never an embed's agent (refused on save,
+  whatever the console offers), and `embeds` stays `AgentAccess.NONE`.
 - An anonymous embed's visitors are its `guest_user` (`GUEST_MODE` sessions, account
   `embed:<id>` from `GuestAccounts`), who may hold no right but chat and voice
   (`EmbedAccess.guest_problem`, checked on save and every request). A visitor sees
   only conversations whose `context.visitor` is their session, such turns get no
   memories, and `VisitorApprovalPolicy` refuses whatever would be asked (and
   `ask_human`). Keep all four.
+
+### Knowledge collections (`aios/knowledge/`)
+
+- Which agent may search which collection for whom is decided in code, in one place
+  (`KnowledgeAccess`): the collection's own `agents` and `available_to` (none:
+  administrators only), and in an embedded chat bound to collections only those.
+  Keep all three checks: what a subagent sees and is told (`AgentDefinitionsBuilder`,
+  `KnowledgePromptSection`), per call (`KnowledgeAccessApprovalRule`, which allows
+  and never asks, so visitors work), and the tool's own check of the user and the
+  embed (`KnowledgeSearchTool.run`, since a tool cannot tell its agent).
+  `knowledge_search` is never granted as a tool (`KNOWLEDGE_TOOLS`).
+- `knowledge` is `AgentAccess.NONE` and not configurable: an agent that could write
+  a collection could grant itself documents.
+- Passages reach the agent only through `DataFence`, under a label built by
+  `CitationLabel`, which strips what could close or leave the label (line breaks,
+  backticks, brackets, quotes): file and folder names are attacker-chosen too.
+- A path source is refused like a file root (`FileRootGuard`: never the data dir,
+  ai-os's code or a system folder) on save and on every run, and symbolic links in
+  it are not followed. A storage source reads only inside the storage (`StorageLocator`).
+- A collection reading storages is searched only for a user who may read each of them
+  (`KnowledgeAccess._storages_readable`, on every search), and its `available_to` may
+  not be wider than the storage's readers (checked on save): it must never show what a
+  storage keeps from someone.
+- The index is derived data: it stays out of backups (`LEFT_OUT_FILES`) and is made
+  again; the storages' files are backed up. An external embedding service is used only when
+  an administrator chose it: an OpenAI key in place never switches the provider.
+- Re-ranking (`ClaudeReranker`) sends passages to Claude fenced as data and reads
+  only passage numbers back (`RerankReply`), keeping every passage; keep it that
+  way, so text in a document can reorder passages but never reach the agent as
+  Claude's words. Its cost goes to the turn through `ServiceCharges`.
+
+### Storages (`aios/storages/`)
+
+- Who may do what in which storage is decided in one place (`StorageAccess`): people
+  read with `available_to` and change with `writers` too (none: administrators
+  only); an agent reaches as far as the storage's `agents` says, capped by the user it
+  works for (`write` becomes `read` for a user who may not change the storage, `none`
+  for one who may not read it), and nothing in an embedded chat. Keep the three
+  checks: what a subagent sees and is told (`AgentDefinitionsBuilder`,
+  `StoragePromptSection`), per call (`StorageAccessApprovalRule`: reads allow, `write`
+  saves allow, `ask` saves ask, deletes always ask), and the tools' own check of the
+  user and the embed (`StorageToolBase.storage_of`). The file tools are never granted as
+  tools (`FILE_TOOLS`).
+- `storages` is `AgentAccess.NONE` and not configurable: an agent that could write a
+  storage could grant itself the files.
+- Every path goes through `StoragePath` (safe segments, no `..`, no leading dot, at
+  most eight folders) and `StorageLocator` (no symbolic link on the way, resolved
+  inside the storage). Files are served with `nosniff`, HTML under the artifact
+  sandbox (`HTML_CSP`), anything not a picture or text as an attachment; never SVG
+  inline.
+- What a file says reaches an agent only through `DataFence`, with the path cleaned
+  of line breaks and backticks in the label.
+- An artifact is copied into a storage only from a conversation the user may read
+  (`ReadableArtifacts`), whether a person or an agent asks.
+- What an agent saves is marked AI-generated in the file where the kind allows it
+  (`StorageWriteContent`) and in its metadata (`StorageFileMeta.ai_generated`), which the
+  download's `X-AI-Generated` carries.
+
+### Storage sync (`aios/storages/sync/`)
+
+- A sync reads with one user's own connector sign-in into a storage others read, so it
+  runs only as an administrator (`StorageSync`, checked on every run) and only an
+  administrator makes or changes a sync trigger (`TriggerRoutes._check_sync`). Keep
+  both.
+- Only a connector that signs in with the service itself qualifies
+  (`ConnectorTokenSource.problem`: its `oauth.token_endpoint` host is the provider's).
+- The token goes only to the provider's own host (`ProviderHttp`, pinned to the base
+  it was made with); next-page links elsewhere are refused, and a redirect (Graph's
+  signed download address) is followed without the token. Keep it that way.
+- A synced storage is read-only for people and agents (`StorageAccess.can_write`,
+  `agent_access`, `refusal`); only `StorageSync` writes there, through `StorageFiles`,
+  with `StorageAuthor.synced_from`, which keeps no versions. SharePoint permissions are
+  not copied: the storage's `available_to` is the boundary.
 
 ### Received mail (`aios/channels/mail/`)
 

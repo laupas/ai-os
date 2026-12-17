@@ -3,6 +3,7 @@ from aios.agents.agent_unavailable_error import AgentUnavailableError
 from aios.entities.embeds.embed import Embed
 from aios.entities.users.permission import Permission
 from aios.entities.users.user import User
+from aios.knowledge.knowledge_access import KnowledgeAccess
 from aios.storage.collection import Collection
 from aios.users.audience import Audience
 from aios.users.authorizer import Authorizer
@@ -15,7 +16,9 @@ class EmbedAccess:
     permission who is in the embed's `available_to` and in its agent's. Asked when a
     browser is connected and again on every request, so a change to either list, or
     an embed switched off, applies at once. An anonymous embed's visitors are its
-    `guest_user`, who must stay a user with no right but chatting."""
+    `guest_user`, who must stay a user with no right but chatting. The knowledge
+    collections it answers from must be granted to its agent and available to the
+    user (`KnowledgeAccess.embed_problem`)."""
 
     def __init__(
         self,
@@ -24,7 +27,9 @@ class EmbedAccess:
         audience: Audience,
         authorizer: Authorizer,
         users: Collection[User],
+        knowledge: KnowledgeAccess | None = None,
     ) -> None:
+        self._knowledge = knowledge
         self._users = users
         self._embeds = embeds
         self._agents = agents
@@ -67,4 +72,6 @@ class EmbedAccess:
             return str(exc)
         if not self._audience.includes(user, agent.available_to):
             return f"the agent {embed.agent} is not available to you"
+        if self._knowledge is not None:
+            return self._knowledge.embed_problem(embed, user)
         return None

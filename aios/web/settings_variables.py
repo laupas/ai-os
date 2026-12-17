@@ -4,6 +4,7 @@ from aios.channels.channel_catalog import ChannelCatalog
 from aios.config.sso_provider import SsoProvider
 from aios.engine.claude_credentials import VARIABLES as CLAUDE
 from aios.imaging.image_settings import ImageSettings
+from aios.knowledge.knowledge_settings import KnowledgeSettings
 from aios.transcription.transcription_settings import TranscriptionSettings
 from aios.variables.variable_resolver import RESERVED
 
@@ -35,6 +36,7 @@ class SettingsVariables:
             *CLAUDE.values(),
             *TranscriptionSettings.names(),
             *ImageSettings.names(),
+            *KnowledgeSettings.names(),
             *(f.variable for c in self._channels.all() for f in c.fields),
             *(p.client_secret_variable for p in self._sso if p.client_secret_variable),
         }
