@@ -1,7 +1,5 @@
 from dependency_injector import containers, providers
 
-from aios.agents.repo_agent_reader import RepoAgentReader
-from aios.agents.repo_skill_reader import RepoSkillReader
 from aios.config_repo.config_branches import ConfigBranches
 from aios.config_repo.config_remote import ConfigRemote
 from aios.config_repo.config_repo_initializer import ConfigRepoInitializer
@@ -32,12 +30,6 @@ class ConfigRepoContainer(containers.DeclarativeContainer):
         store=store,
         legacy=legacy_store,
         collections=collections,
-        agent_reader=providers.Singleton(
-            RepoAgentReader, agents_dir=providers.Callable(lambda r: r / "agents", repo_dir)
-        ),
-        skill_reader=providers.Singleton(
-            RepoSkillReader, skills_dir=providers.Callable(lambda r: r / "skills", repo_dir)
-        ),
         mcp_servers=mcp_servers,
         legacy_config=settings.provided.legacy_config_file.call(),
     )

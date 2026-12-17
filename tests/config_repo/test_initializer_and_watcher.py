@@ -1,38 +1,40 @@
 import subprocess
 
-from aios.agents.repo_agent_reader import RepoAgentReader
-from aios.agents.repo_skill_reader import RepoSkillReader
 from aios.config_repo.config_repo_initializer import ConfigRepoInitializer
 from aios.config_repo.config_repo_watcher import ConfigRepoWatcher
 from aios.entities.triggers.trigger import Trigger
 from tests.config_repo.repo_world import RepoWorld
 
 
-def _seed(tmp_path):  # type: ignore[no-untyped-def]
-    (tmp_path / "seed" / "agents").mkdir(parents=True)
-    (tmp_path / "seed" / "agents" / "general.md").write_text(
-        "---\nname: general\ndescription: Answers.\ntools: WebSearch\n---\nAnswer.\n"
+async def _seed(w: RepoWorld) -> None:
+    """An agent and a skill from before the repository, as an earlier version kept them."""
+    await w.legacy.put(
+        "agents",
+        "general",
+        {
+            "id": "general",
+            "description": "Answers.",
+            "prompt": "Answer.\n",
+            "builtin_tools": ["WebSearch"],
+        },
     )
-    (tmp_path / "seed" / "skills" / "voice").mkdir(parents=True)
-    (tmp_path / "seed" / "skills" / "voice" / "SKILL.md").write_text(
-        "---\nname: voice\ndescription: Voice.\n---\n\nBe brief.\n"
+    await w.legacy.put(
+        "skills", "voice", {"id": "voice", "description": "Voice.", "content": "Be brief.\n"}
     )
 
 
-def _initializer(w: RepoWorld, tmp_path) -> ConfigRepoInitializer:  # type: ignore[no-untyped-def]
+def _initializer(w: RepoWorld) -> ConfigRepoInitializer:
     return ConfigRepoInitializer(
         w.store,
         w.legacy,
         w.collections,
-        RepoAgentReader(tmp_path / "seed" / "agents"),
-        RepoSkillReader(tmp_path / "seed" / "skills"),
         {"gcal": {"command": "npx", "env": {"T": "${TOKEN}"}}},
     )
 
 
 async def test_the_first_start_takes_old_data_else_the_seed_in_one_commit(tmp_path) -> None:
-    _seed(tmp_path)
     w = RepoWorld(tmp_path)
+    await _seed(w)
     old = Trigger(id="s1", name="brief", prompt="Brief me.", cron=["0 7 * * *"], user_id="u")
     older_shape = {
         **old.model_dump(mode="json", exclude={"user_id"}),
@@ -40,7 +42,7 @@ async def test_the_first_start_takes_old_data_else_the_seed_in_one_commit(tmp_pa
         "run_as_user_id": "u",
     }
     await w.legacy.put("triggers", "s1", older_shape)
-    await _initializer(w, tmp_path).run()
+    await _initializer(w).run()
     assert w.agents.get("general").builtin_tools == ["WebSearch"]  # type: ignore[union-attr]
     assert w.skills.get("voice").content == "Be brief.\n"  # type: ignore[union-attr]
     assert w.connectors.get("gcal").config["env"]["T"] == "${TOKEN}"  # type: ignore[union-attr]
@@ -53,19 +55,19 @@ async def test_the_first_start_takes_old_data_else_the_seed_in_one_commit(tmp_pa
 
 
 async def test_an_existing_repository_is_left_alone(tmp_path) -> None:
-    _seed(tmp_path)
     w = RepoWorld(tmp_path)
-    await _initializer(w, tmp_path).run()
+    await _seed(w)
+    await _initializer(w).run()
     await w.agents.delete("general")
-    await _initializer(w, tmp_path).run()
+    await _initializer(w).run()
     await w.agents.load()
     assert w.agents.get("general") is None
 
 
 async def test_an_outside_commit_is_picked_up_and_a_broken_one_ignored(tmp_path) -> None:
-    _seed(tmp_path)
     w = RepoWorld(tmp_path)
-    await _initializer(w, tmp_path).run()
+    await _seed(w)
+    await _initializer(w).run()
     watcher = ConfigRepoWatcher(w.store, w.collections)
     general = w.root / "agents" / "general.md"
     general.write_text(general.read_text().replace("Answer.", "Answer in German."))
@@ -86,9 +88,9 @@ async def test_an_outside_commit_is_picked_up_and_a_broken_one_ignored(tmp_path)
 
 
 async def test_a_commit_loads_what_it_holds_not_the_edits_beside_it(tmp_path) -> None:
-    _seed(tmp_path)
     w = RepoWorld(tmp_path)
-    await _initializer(w, tmp_path).run()
+    await _seed(w)
+    await _initializer(w).run()
     watcher = ConfigRepoWatcher(w.store, w.collections)
     git = ["git", "-C", str(w.root), "-c", "user.name=t", "-c", "user.email=t@t"]
     trigger = w.root / "triggers" / "t1.yaml"

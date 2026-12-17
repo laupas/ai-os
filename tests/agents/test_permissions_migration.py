@@ -191,12 +191,14 @@ async def test_a_new_installation_gives_agents_little(tmp_path) -> None:
     }
 
 
-def test_the_seed_agents_that_write_say_so_themselves() -> None:
+def test_the_builtin_agents_that_write_say_so_themselves() -> None:
     from pathlib import Path
 
-    from aios.agents.repo_agent_reader import RepoAgentReader
+    from aios.store.builtin_source import BuiltinSource
+    from aios.store.store_source_reader import StoreSourceReader
 
-    seeds = {a.id: a for a in RepoAgentReader(Path(__file__).parents[2] / "agents").read()}
-    assert seeds["memory"].permissions == {"data:users": "write"}
-    assert seeds["triggers"].permissions == {"data:triggers": "write"}
-    assert seeds["ai-os-configurator"].permissions == {"data:triggers": "write"}
+    root = Path(__file__).parents[2] / "builtin"
+    shipped = {i.id: i.document for i in BuiltinSource(root, StoreSourceReader()).listing().items}
+    assert shipped["memory"]["permissions"] == {"data:users": "write"}
+    assert shipped["triggers"]["permissions"] == {"data:triggers": "write"}
+    assert shipped["ai-os-configurator"]["permissions"] == {"data:triggers": "write"}

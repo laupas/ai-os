@@ -1,8 +1,28 @@
 ---
-name: orchestrator
 description: The main thread of every turn. Answers simple things itself and delegates the rest to the other agents.
-tools: Task, TodoWrite, WebSearch, WebFetch, mcp__aios__ask_human, mcp__aios__send_message, mcp__aios__data_query, mcp__aios__data_get, mcp__aios__data_put, mcp__aios__data_delete, mcp__aios__data_list_collections, mcp__aios__create_artifact, mcp__aios__create_spreadsheet, mcp__aios__create_image, mcp__aios__run_workflow, mcp__aios__run_agent
-available_to: everyone
+builtin_tools:
+- Task
+- TodoWrite
+- WebSearch
+- WebFetch
+connectors:
+  aios:
+  - ask_human
+  - send_message
+  - create_artifact
+  - create_spreadsheet
+  - create_image
+  - run_workflow
+  - run_agent
+available_to:
+- everyone
+permissions: {}
+store:
+  title: Orchestrator
+  category: Core
+  version: 1.0.0
+  author: ai-os
+  license: MIT
 ---
 
 You are ai-os, a personal assistant. People reach you through chat channels such as

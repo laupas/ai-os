@@ -2,7 +2,6 @@ from pathlib import Path
 
 from aios.agents.agent_catalog import AgentCatalog
 from aios.agents.agent_grant_rule import AgentGrantRule
-from aios.agents.repo_agent_reader import RepoAgentReader
 from aios.connectors.connector_catalog import ConnectorCatalog
 from aios.entities.agents.agent import Agent
 from aios.entities.connectors.connector import Connector
@@ -11,6 +10,7 @@ from aios.storage.collection_definition import CollectionDefinition
 from aios.storage.in_memory_document_store import InMemoryDocumentStore
 from aios.users.audience import Audience
 from tests.fakes.open_audience import OpenAudience
+from tests.fakes.repo_agent_reader import RepoAgentReader
 
 ORCHESTRATOR = """---
 name: orchestrator

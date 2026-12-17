@@ -27,5 +27,9 @@ export default {
   replaceBody: "To zastąpi {id} przez {from} z {source}, a wraz z tym każdą zmianę wprowadzoną tutaj.",
   codeConnector: "To konektor kodu: jego kod jest ponownie kopiowany ze źródła i działa na tym serwerze.",
   runsProgram: "Uruchamia program ze swojego źródła na tym serwerze.",
+  mergeBody: "To aktualizuje {id} do {from} z {source}. To, co zmieniono tutaj, zostaje wszędzie tam, gdzie nowa wersja tego nie zmienia; kto go ma, czy jest włączony i jego uprawnienia pozostają bez zmian.",
+  conflictTitle: "{id} został tutaj zmieniony",
+  conflictBody: "Nowa wersja zmienia częściowo te same rzeczy. Przyjęcie jej bez zmian odrzuca wprowadzone tutaj zmiany w tych miejscach.",
+  overwrite: "Przyjmij nową wersję",
   updating: "Aktualizowanie…",
 } satisfies Translation<typeof storeUpdateButtonMessages>;

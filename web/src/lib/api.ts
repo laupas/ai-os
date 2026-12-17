@@ -920,6 +920,8 @@ export interface StoreSource {
   /** Why the last fetch failed, if it did. */
   error: string | null;
   fetched_at: string | null;
+  /** ai-os's own agents, shipped with this version: never fetched, never removed. */
+  builtin?: boolean;
 }
 
 export interface StoreRequirement {
@@ -992,6 +994,9 @@ export type InstalledVersions = Record<
     code?: boolean;
     /** Its source's version starts a program here: a code connector or a command. */
     runs_program?: boolean;
+    /** An update keeps what was changed here (an agent or skill whose installed
+     * version is known); otherwise it replaces it. */
+    merges?: boolean;
     /** A newer version the source offered when last fetched. */
     latest: string | null;
   }

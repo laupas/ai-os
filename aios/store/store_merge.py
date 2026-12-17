@@ -1,0 +1,53 @@
+from typing import Any
+
+from aios.store.store_merge_result import StoreMergeResult
+from aios.store.text_merge import TextMerge
+
+MISSING = object()
+"""A field one side does not have."""
+CONFLICT = object()
+
+
+class StoreMerge:
+    """Brings an item to its source's new version while keeping what was changed
+    here, field by field against the version both started from (`base`): a field
+    only one side changed takes that side's value; one both changed alike is fine;
+    text both changed is merged line by line; anything else is a conflict, and
+    `document` then holds the local value. `kept` fields are always the local ones."""
+
+    def __init__(self, text: TextMerge) -> None:
+        self._text = text
+
+    def merge(
+        self,
+        base: dict[str, Any],
+        local: dict[str, Any],
+        new: dict[str, Any],
+        kept: frozenset[str] = frozenset(),
+    ) -> StoreMergeResult:
+        document: dict[str, Any] = {}
+        conflicts: list[str] = []
+        for key in dict.fromkeys([*local, *new, *base]):
+            mine, theirs, before = (
+                local.get(key, MISSING),
+                new.get(key, MISSING),
+                base.get(key, MISSING),
+            )
+            value = self._field(before, mine, theirs) if key not in kept else mine
+            if value is CONFLICT:
+                conflicts.append(key)
+                value = mine
+            if value is not MISSING:
+                document[key] = value
+        return StoreMergeResult(document=document, conflicts=conflicts)
+
+    def _field(self, before: Any, mine: Any, theirs: Any) -> Any:
+        """The merged value, or `CONFLICT`."""
+        if mine == theirs or theirs == before:
+            return mine
+        if mine == before:
+            return theirs
+        if isinstance(mine, str) and isinstance(theirs, str):
+            text = self._text.merge(before if isinstance(before, str) else "", mine, theirs)
+            return CONFLICT if text is None else text
+        return CONFLICT

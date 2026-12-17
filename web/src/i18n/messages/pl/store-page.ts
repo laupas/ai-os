@@ -41,6 +41,7 @@ export default {
   addSource: "Dodaj źródło",
   noSources: "Brak źródeł. Dodaj repozytorium git z szablonami.",
   notFetchedYet: "Jeszcze niepobrane",
+  builtIn: "Dostarczane z ai-os",
   fetchFailed: "pobieranie nieudane",
   fetched: "pobrano {when}",
   removeLabel: "Usuń {url}",

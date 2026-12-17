@@ -39,6 +39,7 @@ export const storePageMessages = defineMessages("store-page", {
   addSource: "Add source",
   noSources: "No sources. Add a git repository with templates.",
   notFetchedYet: "Not fetched yet",
+  builtIn: "Comes with ai-os",
   fetchFailed: "fetch failed",
   fetched: "fetched {when}",
   removeLabel: "Remove {url}",

@@ -12,7 +12,7 @@ MCP_PREFIX = "mcp__"
 
 
 class RepoAgentReader:
-    """Reads the agents that ship with ai-os from `agents/*.md`, to seed the store.
+    """Reads agents written as ai-os's seed once held them, for test fixtures.
 
     Each file is YAML front matter (name, description, tools, skills, model,
     available_to, permissions) and the prompt. `tools` names built-in tools and connector tools

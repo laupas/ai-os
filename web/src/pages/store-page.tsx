@@ -212,12 +212,19 @@ function SourcesCard({ sources }: { sources: StoreSource[] }) {
                     <GitBranch /> {s.branch}
                   </Badge>
                 ) : null}
-                {s.error ? <Badge variant="destructive">{t("fetchFailed")}</Badge> : s.fetched_at ? <Badge variant="secondary">{t("fetched", { when: when(s.fetched_at) })}</Badge> : null}
+                {s.builtin ? (
+                  <Badge variant="secondary">{t("builtIn")}</Badge>
+                ) : s.error ? (
+                  <Badge variant="destructive">{t("fetchFailed")}</Badge>
+                ) : s.fetched_at ? (
+                  <Badge variant="secondary">{t("fetched", { when: when(s.fetched_at) })}</Badge>
+                ) : null}
               </div>
               <div className="truncate font-mono text-xs text-muted-foreground">{s.url}</div>
               {s.description ? <p className="mt-0.5 text-sm text-muted-foreground">{s.description}</p> : null}
               {s.error ? <p className="mt-1 text-xs break-words text-destructive">{s.error}</p> : null}
             </div>
+            {s.builtin ? null : (
             <Button
               size="icon"
               variant="ghost"
@@ -238,6 +245,7 @@ function SourcesCard({ sources }: { sources: StoreSource[] }) {
             >
               <Trash2 />
             </Button>
+            )}
           </div>
         ))}
       </div>
