@@ -82,7 +82,7 @@ class RunnerHookRoutes(WebRoutes):
     async def _connect(self, request: web.Request) -> web.StreamResponse:
         scheme, _, secret = request.headers.get("Authorization", "").partition(" ")
         runner = (
-            self._join.authenticate(secret.strip())
+            await self._join.authenticate(secret.strip())
             if scheme.casefold() == "bearer" and secret.strip()
             else None
         )

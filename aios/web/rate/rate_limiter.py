@@ -18,6 +18,7 @@ LOGIN_PATHS = ("/api/login", "/api/oauth/callback")
 # An embedded chat's frame starting a sign-in, or an anonymous visit: counted as a login.
 EMBED_HANDOFF = re.compile(r"^/embed/[a-z0-9-]+/(handoffs|guest)/?$")
 HOOKS = "/hooks/"
+API = "/api/"
 # Requests that start work costing tokens or transcription: counted on their own.
 MESSAGES = frozenset(
     {
@@ -35,7 +36,7 @@ class RateLimiter:
     """Answers 429 (with `Retry-After`) to whoever asks too often. Two middlewares:
     `before_auth` counts per client address what anyone can reach without signing
     in (the login routes, webhooks), and blocks an address that keeps sending wrong
-    webhook tokens; `after_auth` counts per user: messages, reads and writes on
+    webhook or API tokens; `after_auth` counts per user: messages, reads and writes on
     their own, messages by the user's groups where they set a limit. The limits
     come from aios.yaml as it is now."""
 
@@ -77,6 +78,20 @@ class RateLimiter:
             if response.status == 404:
                 self._failed(client)
             return response
+        if path.startswith(API) and request.headers.get("Authorization", "").lower().startswith(
+            "bearer "
+        ):
+            # A program with an API token: counted per user after signing in like
+            # anyone, but an address that keeps sending wrong tokens is blocked like
+            # one guessing webhook tokens.
+            client = self._address.of(request)
+            if self._blocked(client, config):
+                raise self._too_many(config.hook_block_minutes * 60)
+            try:
+                return await handler(request)
+            except web.HTTPUnauthorized:
+                self._failed(client)
+                raise
         return await handler(request)
 
     @web.middleware

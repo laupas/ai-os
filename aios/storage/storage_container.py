@@ -29,6 +29,7 @@ from aios.entities.runners.runner import Runner
 from aios.entities.skill_proposals.skill_proposal import SkillProposal
 from aios.entities.skills.skill import Skill
 from aios.entities.storages.storage import Storage
+from aios.entities.tokens.api_token import ApiToken
 from aios.entities.triggers.trigger import Trigger
 from aios.entities.triggers.trigger_run import TriggerRun
 from aios.entities.users.appearance import Appearance
@@ -135,14 +136,8 @@ class StorageContainer(containers.DeclarativeContainer):
             "triggers": ["last_fired_at"],
             # What a runner's joining sets is its computer's, not configuration:
             # it stays in the data dir, and a runner that never joined on this
-            # installation has none of it.
-            "runners": [
-                "token_sha256",
-                "public_key",
-                "join_sha256",
-                "join_expires_at",
-                "joined_at",
-            ],
+            # installation has none of it. Its tokens are `ApiTokens`.
+            "runners": ["public_key", "joined_at"],
         },
     )
     # Those whose access `permissions` may set (`data:<name>`), checked per call
@@ -267,6 +262,15 @@ class StorageContainer(containers.DeclarativeContainer):
         CollectionDefinition,
         name="web-sessions",
         entity=WebSession,
+        agent_access=AgentAccess.NONE,
+    )
+    # Tokens of programs, runners and embedded chats (`ApiTokens`): only hashes, in
+    # the data dir. Not in the audit trail, or every visitor of an anonymous embed
+    # and every use would be a change; the routes that make one for a person record it.
+    api_tokens_definition = providers.Singleton(
+        CollectionDefinition,
+        name="api-tokens",
+        entity=ApiToken,
         agent_access=AgentAccess.NONE,
     )
     # Each user's look of the console. Not in the audit trail: a colour is no setting.
@@ -466,6 +470,9 @@ class StorageContainer(containers.DeclarativeContainer):
     web_sessions = providers.Singleton(
         Collection, definition=web_sessions_definition, store=document_store
     )
+    api_tokens = providers.Singleton(
+        Collection, definition=api_tokens_definition, store=document_store
+    )
     appearances = providers.Singleton(
         Collection, definition=appearances_definition, store=document_store
     )
@@ -514,6 +521,7 @@ class StorageContainer(containers.DeclarativeContainer):
             git_remotes,
             web_passwords,
             web_sessions,
+            api_tokens,
             appearances,
             runners,
             remote_sessions,

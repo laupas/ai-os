@@ -12,8 +12,8 @@ class Runner(BaseModel):
 
     An agent runs on it when the runner has every label of `Agent.runs_on`, the
     turn's user may use it, and it has room. Its settings are configuration, in
-    the repository (`runners/<name>.yaml`); what joining sets (the token hash, the
-    computer's key, the join token's hash) stays in the data dir.
+    the repository (`runners/<name>.yaml`); what joining sets (the computer's key)
+    stays in the data dir, and its tokens are `ApiTokens` (`RunnerJoin`).
     """
 
     id: str
@@ -36,13 +36,8 @@ class Runner(BaseModel):
     (`agent.overflow_after_seconds`), for the users it is open to, always with
     `sandbox` access."""
     enabled: bool = True
-    token_sha256: str | None = None
-    """The hash of the runner's secret, set when it joined."""
     public_key: str | None = None
     """The runner's X25519 key (base64): the Claude credentials are sealed to it."""
-    join_sha256: str | None = None
-    """The hash of the single-use join token, until it is used."""
-    join_expires_at: datetime | None = None
     joined_at: datetime | None = None
 
     @property

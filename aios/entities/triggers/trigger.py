@@ -66,9 +66,10 @@ class Trigger(BaseModel):
     enabled: bool = True
     max_lateness_minutes: int = 60
     """A run that is later than this (e.g. after downtime) is skipped, not replayed."""
-    webhook_token_sha256: str | None = None
-    """Set: a POST to `/hooks/triggers/<name>` with this token also starts a run.
-    Only the token's hash is kept, so the configuration repository holds no secret."""
+    webhook: bool = False
+    """A POST to `/hooks/triggers/<name>` with its token also starts a run. The token
+    is an `ApiToken` in the data dir (`TriggerWebhookTokens`), never in the
+    configuration repository: a trigger restored from there needs a new one."""
     last_fired_at: datetime | None = None
     created_at: datetime | None = None
 
@@ -83,7 +84,11 @@ class Trigger(BaseModel):
             data = {**data, "user_id": data["run_as_user_id"]}
         # Before 2026-12-15 a trigger had a random id and a `name`; `TriggerNamesMigration`
         # moves it to a file named after it, and reads the name from the file for that.
-        dropped = ("channel", "address", "run_as_user_id", "name")
+        # Before 2026-12-17 the webhook token's hash was kept here; that token is no
+        # longer good for anything, but the trigger still has a webhook.
+        if "webhook_token_sha256" in data and "webhook" not in data:
+            data = {**data, "webhook": data["webhook_token_sha256"] is not None}
+        dropped = ("channel", "address", "run_as_user_id", "name", "webhook_token_sha256")
         return {k: v for k, v in data.items() if k not in dropped}
 
     @model_validator(mode="after")
@@ -101,7 +106,7 @@ class Trigger(BaseModel):
             raise ValueError("a trigger that starts a workflow cannot be quiet")
         if self.cron and self.once_at is not None:
             raise ValueError("set either `cron` or `once_at`, not both")
-        if not self.cron and self.once_at is None and self.webhook_token_sha256 is None:
+        if not self.cron and self.once_at is None and not self.webhook:
             raise ValueError("set `cron`, `once_at` or a webhook")
         for expression in self.cron:
             if not croniter.is_valid(expression):
@@ -110,7 +115,3 @@ class Trigger(BaseModel):
         if self.once_at is not None and self.once_at.tzinfo is None:
             raise ValueError("`once_at` needs a timezone offset")
         return self
-
-    @property
-    def webhook(self) -> bool:
-        return self.webhook_token_sha256 is not None

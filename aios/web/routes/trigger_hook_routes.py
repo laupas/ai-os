@@ -12,9 +12,10 @@ from aios.config.triggers_config import TriggersConfig
 from aios.entities.triggers.trigger import Trigger
 from aios.entities.triggers.trigger_run_start import TriggerRunStart
 from aios.storage.collection import Collection
+from aios.tokens.api_tokens import ApiTokens
 from aios.triggers.trigger_finder import TriggerFinder
 from aios.triggers.trigger_runner import TriggerRunner
-from aios.triggers.webhook_token import WebhookToken
+from aios.triggers.trigger_webhook_tokens import TriggerWebhookTokens
 from aios.web.web_routes import WebRoutes
 
 log = logging.getLogger(__name__)
@@ -23,10 +24,10 @@ log = logging.getLogger(__name__)
 class TriggerHookRoutes(WebRoutes):
     """`POST /hooks/triggers/{name}`: starts a run of a trigger that has a webhook.
 
-    The only routes outside the console's sign-in: the caller is a program, and
-    `Authorization: Bearer <token>` is its whole proof. An unknown trigger, one
-    without a webhook and a wrong token all answer 404, so the answer tells a
-    guesser nothing. The body, if any, reaches the run as data below the prompt.
+    Outside the console's sign-in: the caller is a program, and
+    `Authorization: Bearer <token>` (`TriggerWebhookTokens`) is its whole proof.
+    An unknown trigger, one without a webhook and a wrong token all answer 404, so
+    the answer tells a guesser nothing. The body, if any, reaches the run as data below the prompt.
 
     A trigger starts at most once per `COOLDOWN`, so a sender stuck in a loop
     cannot start agent turns without end. `triggers` switched off in aios.yaml
@@ -42,6 +43,7 @@ class TriggerHookRoutes(WebRoutes):
     def __init__(
         self,
         triggers: Collection[Trigger],
+        tokens: TriggerWebhookTokens,
         runner: TriggerRunner,
         clock: Clock,
         config: Callable[[], TriggersConfig],
@@ -49,6 +51,7 @@ class TriggerHookRoutes(WebRoutes):
     ) -> None:
         self._admission = admission
         self._triggers = TriggerFinder(triggers)
+        self._tokens = tokens
         self._runner = runner
         self._clock = clock
         self._config = config
@@ -62,12 +65,12 @@ class TriggerHookRoutes(WebRoutes):
 
     async def _trigger(self, request: web.Request) -> web.Response:
         trigger = self._triggers.find(request.match_info["name"])
-        token = self._token(request)
-        if (
-            trigger is None
-            or token is None
-            or not WebhookToken.matches(token, trigger.webhook_token_sha256)
-        ):
+        token = (
+            self._tokens.matching(ApiTokens.bearer_of(request), trigger)
+            if trigger is not None and trigger.webhook
+            else None
+        )
+        if trigger is None or token is None:
             raise web.HTTPNotFound(text="no such webhook")
         if not trigger.enabled:
             raise web.HTTPConflict(text="the trigger is switched off")
@@ -86,11 +89,6 @@ class TriggerHookRoutes(WebRoutes):
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         return web.json_response({"ok": True}, status=202)
-
-    @staticmethod
-    def _token(request: web.Request) -> str | None:
-        scheme, _, token = request.headers.get("Authorization", "").partition(" ")
-        return token.strip() or None if scheme.casefold() == "bearer" else None
 
     @staticmethod
     async def _payload(request: web.Request) -> str | None:

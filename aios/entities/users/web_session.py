@@ -23,5 +23,6 @@ class WebSession(BaseModel):
     address: str = ""
     """Where it signed in from, as the request said."""
     embed: str | None = None
-    """The embedded chat it was made for: it opens that chat's routes, and nothing
-    of the console. None: a console session."""
+    """Only in a session stored before 2.46, when an embedded chat's frame had a
+    session too (now an `ApiToken`). Such a session is never alive (`WebSessions`):
+    its token was held by a page on another site and must never open the console."""

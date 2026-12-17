@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ListView } from "@/components/list-view";
 import { SessionsList } from "@/components/sessions-list";
+import { TokensList } from "@/components/tokens-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -273,6 +274,9 @@ function UserForm({ user: u, groups, teams, onDone }: { user: User | null; group
           <div>
             <div className="mb-1 text-sm font-medium">{t("signedIn")}</div>
             <SessionsList userId={u.id} />
+            <div className="mt-3">
+              <TokensList userId={u.id} />
+            </div>
           </div>
         ) : null}
       </div>

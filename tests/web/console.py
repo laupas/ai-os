@@ -83,6 +83,7 @@ from aios.entities.memories.consolidation_pass import ConsolidationPass
 from aios.entities.memories.memory import Memory
 from aios.entities.memories.memory_version import MemoryVersion
 from aios.entities.skills.skill import Skill
+from aios.entities.tokens.api_token import ApiToken
 from aios.entities.triggers.trigger import Trigger
 from aios.entities.triggers.trigger_run import TriggerRun
 from aios.entities.users.appearance import Appearance
@@ -134,6 +135,7 @@ from aios.store.store_update_check import StoreUpdateCheck
 from aios.store.store_update_state_file import StoreUpdateStateFile
 from aios.store.store_update_watch import StoreUpdateWatch
 from aios.store.store_updater import StoreUpdater
+from aios.tokens.api_tokens import ApiTokens
 from aios.tools.ai_content_mark import AiContentMark
 from aios.tools.ai_image_mark import AiImageMark
 from aios.tools.message_routes import MessageRoutes
@@ -147,6 +149,7 @@ from aios.transcription.transcription_settings import TranscriptionSettings
 from aios.triggers.trigger_run_log import TriggerRunLog
 from aios.triggers.trigger_runner import TriggerRunner
 from aios.triggers.trigger_timing import TriggerTiming
+from aios.triggers.trigger_webhook_tokens import TriggerWebhookTokens
 from aios.updates.aios_update_state_file import AiosUpdateStateFile
 from aios.updates.aios_update_watch import AiosUpdateWatch
 from aios.usage.usage_log import UsageLog
@@ -235,6 +238,7 @@ from aios.web.routes.skill_routes import SkillRoutes
 from aios.web.routes.storage_routes import StorageRoutes
 from aios.web.routes.store_routes import StoreRoutes
 from aios.web.routes.team_routes import TeamRoutes
+from aios.web.routes.token_routes import TokenRoutes
 from aios.web.routes.trigger_hook_routes import TriggerHookRoutes
 from aios.web.routes.trigger_routes import TriggerRoutes
 from aios.web.routes.usage_routes import UsageRoutes
@@ -681,6 +685,11 @@ class Console:
             CollectionDefinition(name="web-sessions", entity=WebSession), w.store
         )
         self.sessions = WebSessions(self.web_sessions, w.clock)
+        self.api_token_store: Collection[ApiToken] = Collection(
+            CollectionDefinition(name="api-tokens", entity=ApiToken), w.store
+        )
+        self.api_tokens = ApiTokens(self.api_token_store, w.clock)
+        self.trigger_tokens = TriggerWebhookTokens(self.api_tokens)
         maker = NewUserMaker(w.users, w.groups, w.ids)
         self.group_values_seen = GroupValuesSeen()
         self.identities = WebIdentityFactory(
@@ -750,10 +759,11 @@ class Console:
                 if self.new_users
                 else None,
                 embeds=EmbedAuth(
-                    self.sessions, login, console_users, self.embed_access, w.authorizer
+                    self.api_tokens, login, console_users, self.embed_access, w.authorizer
                 )
                 if login
                 else None,
+                tokens=self.api_tokens,
             ),
             [
                 LoginRoutes(
@@ -763,6 +773,7 @@ class Console:
                     idle_minutes=self.auth.idle_minutes if self.auth else None,
                 ),
                 SessionRoutes(self.sessions, w.users, login is not None),
+                TokenRoutes(self.api_tokens, w.users, self.usage_trail),
                 PasswordRoutes(self.passwords, w.users, w.authorizer, self.sessions),
                 AppearanceRoutes(
                     Collection(CollectionDefinition(name="appearances", entity=Appearance), w.store)
@@ -802,8 +813,8 @@ class Console:
                 TeamRoutes(w.teams, w.users, self.memories, w.conversations),
                 EmbedSignInRoutes(
                     self.embed_access,
-                    EmbedHandoffs(self.sessions, login, w.clock) if login else None,
-                    self.sessions,
+                    EmbedHandoffs(self.api_tokens, login, w.clock) if login else None,
+                    self.api_tokens,
                     self.usage_trail,
                 ),
                 EmbedChatRoutes(
@@ -828,6 +839,7 @@ class Console:
                     self.embed_access,
                     GuestAccounts(w.users),
                     self.knowledge.access,
+                    tokens=self.api_tokens,
                 ),
                 KnowledgeRoutes(
                     self.knowledge.collections,
@@ -943,6 +955,7 @@ class Console:
                     self.restart,
                     self.sessions,
                     w.teams,
+                    tokens=self.api_tokens,
                 ),
                 SettingsSectionRoutes(
                     AiosYamlFile(self.config_file, live=self.live_config), self.collection_overrides
@@ -1032,6 +1045,7 @@ class Console:
                     w.users,
                     aw.agents,
                     self.audience,
+                    self.trigger_tokens,
                     self.workflows,
                     ThreadOpener(channels),
                     self.trigger_runs,
@@ -1055,6 +1069,7 @@ class Console:
                 ),
                 TriggerHookRoutes(
                     self.triggers,
+                    self.trigger_tokens,
                     TriggerRunner(w.users, ThreadOpener(channels), gateway, runs=self.trigger_runs),
                     w.clock,
                     lambda: self.triggers_config,

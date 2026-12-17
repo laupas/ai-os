@@ -27,6 +27,7 @@ export const settingsPageMessages = defineMessages("settings-page", {
   groups: "Groups",
   teams: "Teams",
   security: "Security",
+  tokens: "Tokens",
   general: "General",
   channels: "Channels",
   voice: "Voice",

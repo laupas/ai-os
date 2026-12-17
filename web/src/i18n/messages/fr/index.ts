@@ -52,6 +52,8 @@ import scheduleBuilder from "./schedule-builder";
 import schemaForm from "./schema-form";
 import securityBanner from "./security-banner";
 import sessionsList from "./sessions-list";
+import tokensList from "./tokens-list";
+import settingsTokens from "./settings-tokens";
 import settingsBackup from "./settings-backup";
 import settingsFolders from "./settings-folders";
 import settingsChannels from "./settings-channels";
@@ -149,6 +151,8 @@ export default {
   "schema-form": schemaForm,
   "security-banner": securityBanner,
   "sessions-list": sessionsList,
+  "tokens-list": tokensList,
+  "settings-tokens": settingsTokens,
   "settings-backup": settingsBackup,
   "settings-folders": settingsFolders,
   "settings-channels": settingsChannels,

@@ -54,6 +54,8 @@ export const NAMESPACES = [
   "schema-form",
   "security-banner",
   "sessions-list",
+  "tokens-list",
+  "settings-tokens",
   "settings-backup",
   "settings-folders",
   "settings-channels",

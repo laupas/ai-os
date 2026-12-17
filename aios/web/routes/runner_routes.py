@@ -106,6 +106,7 @@ class RunnerRoutes(WebRoutes):
         WebAuth.caller(request, Permission.ADMINISTER)
         runner = self._existing(request)
         await self._runners.delete(runner.id)
+        await self._join.forget(runner.id)
         self._registry.kick(runner.id)
         return web.json_response({"ok": True})
 
@@ -114,7 +115,7 @@ class RunnerRoutes(WebRoutes):
         return web.json_response(await self._invitation(request, self._existing(request)))
 
     async def _invitation(self, request: web.Request, runner: Runner) -> dict:
-        token = await self._join.invite(runner)
+        token = await self._join.invite(runner, created_by=WebAuth.caller(request).user.id)
         url = self._address.of(request, "")
         stored = self._runners.get(runner.id) or runner
         return {
@@ -142,10 +143,10 @@ class RunnerRoutes(WebRoutes):
         link = self._registry.link(runner.id)
         online = link is not None and not link.closed
         return {
-            **runner.model_dump(mode="json", exclude={"token_sha256", "join_sha256", "public_key"}),
+            **runner.model_dump(mode="json", exclude={"public_key"}),
             "name": runner.id,
-            "joined": runner.token_sha256 is not None,
-            "join_pending": runner.join_sha256 is not None,
+            "joined": self._join.joined(runner),
+            "join_pending": self._join.join_pending(runner),
             "online": online,
             "active": link.active if online and link else 0,
             "platform": link.platform if online and link else None,

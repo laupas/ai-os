@@ -8,8 +8,14 @@ from aios.common.clock import Clock
 from aios.entities.users.web_session import WebSession
 from aios.storage.collection import Collection
 from aios.web.client_address import ClientAddress
+from aios.web.public_address import PublicAddress
 
-COOKIE = "aios_session"
+COOKIE = "__Host-aios_session"
+"""Over https: `__Host-` makes the browser refuse it unless it is Secure, has
+`Path=/` and no `Domain`, so a site on a sibling host (another service under the
+same domain) can neither set nor overwrite it."""
+PLAIN_COOKIE = "aios_session"
+"""Over plain http (a console on localhost), where `__Host-` cannot be had."""
 CURRENT = web.RequestKey("aios.session", str)
 """The session id of the request, once `SessionIdentity` recognised it."""
 TOUCH_EVERY = timedelta(minutes=5)
@@ -20,6 +26,8 @@ class WebSessions:
     """The browsers signed in with the console's own login, kept on the server so
     each can be ended: signing out ends this one, an administrator or the user can
     end any or all of theirs, and a new password or a deleted user ends them too.
+    Only the console's browsers: everything else that signs in sends a token
+    (`ApiTokens`).
 
     The cookie holds a random token; only its hash is stored. A session ends at
     `expires_at`, after `idle_minutes` without a request, when its mode is no longer
@@ -30,10 +38,12 @@ class WebSessions:
         sessions: Collection[WebSession],
         clock: Clock,
         address: ClientAddress | None = None,
+        public: PublicAddress | None = None,
     ) -> None:
         self._sessions = sessions
         self._clock = clock
         self._client = address or ClientAddress([])
+        self._public = public or PublicAddress(None)
 
     async def issue(
         self,
@@ -43,7 +53,6 @@ class WebSessions:
         days: float,
         request: web.Request | None = None,
         idle_minutes: int | None = None,
-        embed: str | None = None,
     ) -> str:
         await self._prune()
         token = secrets.token_urlsafe(32)
@@ -60,7 +69,6 @@ class WebSessions:
                 idle_minutes=idle_minutes,
                 user_agent=(request.headers.get("User-Agent", "")[:300] if request else ""),
                 address=self._client.of(request) if request else "",
-                embed=embed,
             )
         )
         return token
@@ -109,23 +117,18 @@ class WebSessions:
         """What the console shows and sends back: part of the hash, never the token."""
         return session.id[:PUBLIC_ID]
 
-    @staticmethod
-    def token_of(request: web.Request) -> str | None:
-        return request.cookies.get(COOKIE)
-
-    @staticmethod
-    def bearer_of(request: web.Request) -> str | None:
-        """An embedded chat's token: sent as `Authorization: Bearer`, never a cookie,
-        since a frame on another site's page may not keep one."""
-        scheme, _, token = request.headers.get("Authorization", "").partition(" ")
-        if scheme.lower() != "bearer":
-            return None
-        return token.strip() or None
+    def token_of(self, request: web.Request) -> str | None:
+        """The session token of the request's cookie. Over https only the `__Host-`
+        cookie counts, or a sibling host could plant a session of its choosing
+        under the plain name."""
+        if self._public.secure(request):
+            return request.cookies.get(COOKIE)
+        return request.cookies.get(PLAIN_COOKIE)
 
     @staticmethod
     def set_cookie(response: web.Response, token: str, days: int, secure: bool) -> None:
         response.set_cookie(
-            COOKIE,
+            COOKIE if secure else PLAIN_COOKIE,
             token,
             max_age=days * 86400,
             path="/",
@@ -136,23 +139,17 @@ class WebSessions:
 
     @staticmethod
     def clear_cookie(response: web.Response) -> None:
-        response.del_cookie(COOKIE, path="/")
+        response.del_cookie(COOKIE, path="/", secure=True)
+        response.del_cookie(PLAIN_COOKIE, path="/")
 
     def _alive(self, session: WebSession) -> bool:
+        if session.embed is not None:
+            return False
         now = self._clock.now()
         if session.expires_at <= now:
             return False
         idle = session.idle_minutes
         return idle is None or now - session.last_seen_at < timedelta(minutes=idle)
-
-    async def keep_newest(self, embed: str, mode: str, count: int) -> None:
-        """Ends the least recently used sessions of `embed` in `mode` beyond `count`,
-        so sessions nobody signed in for (an anonymous embed's visitors) cannot grow
-        the store without end."""
-        mine = [s for s in self._sessions.all() if s.embed == embed and s.mode == mode]
-        mine.sort(key=lambda s: s.last_seen_at, reverse=True)
-        for session in mine[count:]:
-            await self._sessions.delete(session.id)
 
     async def _prune(self) -> None:
         for session in self._sessions.all():

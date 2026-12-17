@@ -14,6 +14,7 @@ class RunnersContainer(containers.DeclarativeContainer):
     (`RunnerDelegation`) needs the engine, so it is composed after it."""
 
     runners = providers.Dependency()
+    api_tokens = providers.Dependency()
     agents = providers.Dependency()
     audience = providers.Dependency()
     clock = providers.Dependency()
@@ -33,7 +34,9 @@ class RunnersContainer(containers.DeclarativeContainer):
         wait_seconds=wait_seconds,
     )
     sealer = providers.Singleton(CredentialSealer)
-    join = providers.Singleton(RunnerJoin, runners=runners, registry=registry, clock=clock)
+    join = providers.Singleton(
+        RunnerJoin, runners=runners, tokens=api_tokens, registry=registry, clock=clock
+    )
     placement = providers.Singleton(
         RunnerPlacement,
         agents=agents,

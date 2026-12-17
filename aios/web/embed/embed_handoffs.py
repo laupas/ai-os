@@ -7,10 +7,11 @@ from aiohttp import web
 
 from aios.common.clock import Clock
 from aios.entities.embeds.embed import Embed
+from aios.entities.tokens.token_kind import TokenKind
 from aios.entities.users.user import User
+from aios.tokens.api_tokens import ApiTokens
 from aios.web.embed.embed_handoff import EmbedHandoff
 from aios.web.login.web_login import WebLogin
-from aios.web.login.web_sessions import WebSessions
 
 LIFETIME = timedelta(minutes=3)
 MAX_PENDING = 500
@@ -23,7 +24,7 @@ class EmbedHandoffs:
 
     The frame `start`s a handoff and opens the console in a window of its own with
     the handoff's id. There, the user signs in as always (any login) and `confirm`s
-    it; that makes a session for this one embed (`WebSession.embed`). The frame
+    it; that makes a token for this one embed (`TokenKind.EMBED`). The frame
     `collect`s the token with the secret only it got, once. The window cannot hand
     the token over itself: a sign-in through another site drops its link to the
     frame (`Cross-Origin-Opener-Policy`).
@@ -34,8 +35,8 @@ class EmbedHandoffs:
     handoff lives only minutes, and its token opens only that embed's chat.
     """
 
-    def __init__(self, sessions: WebSessions, login: WebLogin, clock: Clock) -> None:
-        self._sessions = sessions
+    def __init__(self, tokens: ApiTokens, login: WebLogin, clock: Clock) -> None:
+        self._tokens = tokens
         self._login = login
         self._clock = clock
         self._pending: dict[str, EmbedHandoff] = {}
@@ -76,13 +77,16 @@ class EmbedHandoffs:
                 raise web.HTTPForbidden(text="wrong code too often; start the sign-in again")
             self._pending[handoff.id] = handoff.model_copy(update={"tries": tries})
             raise web.HTTPForbidden(text="that is not the code the chat shows")
-        token = await self._sessions.issue(
-            user.id,
-            self._login.mode,
-            self._login.stamp(user),
-            embed.session_hours / 24,
-            request,
-            embed=embed.id,
+        _, token = await self._tokens.issue(
+            TokenKind.EMBED,
+            user_id=user.id,
+            subject=embed.id,
+            name=f"embedded chat {embed.id}",
+            mode=self._login.mode,
+            stamp=self._login.stamp(user),
+            lifetime=timedelta(hours=embed.session_hours),
+            created_by=user.id,
+            request=request,
         )
         self._pending[handoff.id] = handoff.model_copy(update={"user_id": user.id, "token": token})
 

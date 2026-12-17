@@ -54,6 +54,7 @@ from aios.storages.storage_paths import StoragePaths
 from aios.storages.storages_container import StoragesContainer
 from aios.storages.sync.storage_sync_container import StorageSyncContainer
 from aios.store.store_container import StoreContainer
+from aios.tokens.tokens_container import TokensContainer
 from aios.tools.tools_container import ToolsContainer
 from aios.transcription.transcription_container import TranscriptionContainer
 from aios.triggers.quiet_verdicts import QuietVerdicts
@@ -385,9 +386,16 @@ class ApplicationContainer(containers.DeclarativeContainer):
         grant_rules=providers.List(agents.grant_rule, connectors.approval_rule),
         extra_rules=tools.approval_rules,
     )
+    tokens = providers.Container(
+        TokensContainer,
+        tokens=storage.api_tokens,
+        clock=common.clock,
+        trusted_proxies=app_config.provided.web.trusted_proxies,
+    )
     runners = providers.Container(
         RunnersContainer,
         runners=storage.runners,
+        api_tokens=tokens.api_tokens,
         agents=agents.catalog,
         audience=users.audience,
         clock=common.clock,
@@ -772,6 +780,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         local_image_generator=imaging.local,
         web_passwords=storage.web_passwords,
         web_sessions=storage.web_sessions,
+        api_tokens=tokens.api_tokens,
         appearances=storage.appearances,
         secrets_rotation=variables.rotation,
         secrets_key_source=variables.key_source,
