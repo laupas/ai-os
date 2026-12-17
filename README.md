@@ -1115,7 +1115,7 @@ image): the five core agents, installed and kept up to date by ai-os itself on e
 start. An installation from before this recognises its core agents by their text
 against every version ever shipped (`builtin/history.yaml`), and one changed beyond
 recognition is recorded but left alone until you update it here. `general`,
-`log-checker` and the `message-style` skill came with ai-os before 2.48.0 and are in
+`log-checker` and the `message-style` skill came with ai-os before 2.49.0 and are in
 the templates now; an installation that still has them unchanged has them recorded
 as installed from there, and gets their updates.
 
