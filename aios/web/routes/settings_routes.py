@@ -95,6 +95,9 @@ class SettingsRoutes(WebRoutes):
                 else [],
                 "permissions": [p.value for p in Permission],
                 "permission_descriptions": {p.value: p.description for p in Permission},
+                "permission_implied": {
+                    p.value: sorted(i.value for i in p.implied) for p in Permission if p.implied
+                },
             }
         )
 

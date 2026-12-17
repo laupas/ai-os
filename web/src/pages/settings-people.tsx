@@ -13,7 +13,7 @@ import { Card } from "@/components/ui/card";
 import { CheckRow } from "@/components/ui/checkbox";
 import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { api, type ChannelAccount, type GroupDoc, type PasswordState, type Settings, type TeamDoc, type User } from "@/lib/api";
+import { api, type ChannelAccount, type GroupDoc, type PasswordState, type Permission, type Settings, type TeamDoc, type User } from "@/lib/api";
 import { useT } from "@/i18n/i18n";
 import { LANGUAGES } from "@/i18n/languages";
 import { commonMessages } from "@/i18n/messages/common";
@@ -38,6 +38,16 @@ function useRefresh() {
   const queryClient = useQueryClient();
   return () => void queryClient.invalidateQueries({ queryKey: ["settings"] });
 }
+
+/** The rights in the order a group editor reads them; one unknown here lands under administration. */
+const RIGHT_SECTIONS: [ "rightsUse" | "rightsMessages" | "rightsBuild" | "rightsRun" | "rightsAdmin", Permission[]][] = [
+  ["rightsUse", ["chat", "voice", "mcp"]],
+  ["rightsMessages", ["approve", "receive_unapproved"]],
+  ["rightsBuild", ["manage_agents", "manage_skills", "manage_workflows", "manage_triggers", "manage_shared_memories"]],
+  ["rightsRun", ["manage_connectors", "manage_variables", "view_logs"]],
+  ["rightsAdmin", ["manage_users", "administer"]],
+];
+const SECTIONED = new Set<Permission>(RIGHT_SECTIONS.flatMap(([, rights]) => rights));
 
 export function UsersPanel({ data }: { data: Settings }) {
   const t = useT(settingsPeopleMessages);
@@ -546,9 +556,28 @@ function GroupForm({ group: g, data, onDone }: { group: GroupDoc | null; data: S
         </Label>
         <div>
           <div className="mb-1 text-sm font-medium">{t("rights")}</div>
-          {data.permissions.map((p) => (
-            <CheckRow key={p} label={<code>{p}</code>} hint={data.permission_descriptions?.[p]} checked={permissions.has(p)} onChange={(on) => setPermissions(toggle(permissions, p, on))} />
-          ))}
+          {RIGHT_SECTIONS.map(([section, rights]) => {
+            const shown = [...rights.filter((p) => data.permissions.includes(p)), ...(section === "rightsAdmin" ? data.permissions.filter((p) => !SECTIONED.has(p)) : [])];
+            return shown.length ? (
+              <div key={section} className="mb-2">
+                <div className="mt-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">{t(section)}</div>
+                {shown.map((p) => {
+                  // A right another chosen right already brings: shown ticked, and not to be chosen on its own.
+                  const by = [...permissions].find((q) => data.permission_implied?.[q]?.includes(p));
+                  return (
+                    <CheckRow
+                      key={p}
+                      label={<code>{p}</code>}
+                      hint={by ? `${data.permission_descriptions?.[p] ?? ""} ${t("impliedBy", { name: by })}` : data.permission_descriptions?.[p]}
+                      checked={Boolean(by) || permissions.has(p)}
+                      disabled={Boolean(by)}
+                      onChange={(on) => setPermissions(toggle(permissions, p, on))}
+                    />
+                  );
+                })}
+              </div>
+            ) : null;
+          })}
           <Hint>{t("rightsHint")}</Hint>
         </div>
         <Label>
