@@ -123,7 +123,7 @@ async def test_a_failed_restore_puts_every_root_back(tmp_path) -> None:
     pending, cipher = await _confirmed(tmp_path, roots)
 
     class Broken(BackupExtractor):
-        def extract(self, archive, roots):  # type: ignore[no-untyped-def]
+        def extract(self, archive, roots, parts=()):  # type: ignore[no-untyped-def]
             (roots.config / "half.yaml").write_text("half")
             raise OSError("disk full")
 

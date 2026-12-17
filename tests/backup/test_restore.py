@@ -139,7 +139,7 @@ async def test_a_failed_unpack_puts_the_data_back(tmp_path, monkeypatch) -> None
     pending.confirm()
     before = _read(data)
 
-    def broken(self, archive, roots):  # type: ignore[no-untyped-def]
+    def broken(self, archive, roots, parts=()):  # type: ignore[no-untyped-def]
         (roots.data / "users").mkdir(exist_ok=True)
         (roots.data / "users" / "half.json").write_text("half")
         raise OSError("disk full")

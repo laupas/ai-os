@@ -76,3 +76,18 @@ async def test_only_administrators_restore(tmp_path) -> None:
         assert (await c.client.post("/api/backup/restore", data=b"x", headers=h)).status == 403
         assert (await c.client.post("/api/backup/restore/confirm", headers=h)).status == 403
         assert (await c.client.delete("/api/backup/restore", headers=h)).status == 403
+
+
+async def test_a_download_holds_the_parts_asked_for(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        h = c.headers(ALICE, write=True)
+        (tmp_path / "data" / "users").mkdir(parents=True, exist_ok=True)
+        (tmp_path / "data" / "users" / "alice.json").write_text("{}")
+        response = await c.client.post("/api/backup", json={"parts": ["config"]}, headers=h)
+        assert response.status == 200
+        assert "-config-" in response.headers["Content-Disposition"]
+        blob = await response.read()
+        assert b"data/users/alice.json" not in gzip.decompress(c.backup_cipher.open(blob))
+        for bad in ({"parts": []}, {"parts": ["photos"]}, {"parts": "config"}, ["config"]):
+            refused = await c.client.post("/api/backup", json=bad, headers=h)
+            assert refused.status == 400, bad

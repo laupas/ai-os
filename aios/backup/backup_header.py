@@ -1,6 +1,8 @@
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from aios.backup.backup_part import BackupPart
 
 
 class BackupHeader(BaseModel):
@@ -15,3 +17,5 @@ class BackupHeader(BaseModel):
     needs that key, as AIOS_SECRETS_KEY or AIOS_SECRETS_KEY_PREVIOUS."""
     left_out: list[str]
     """What the backup does not hold, relative to the data dir."""
+    parts: list[BackupPart] = Field(default_factory=BackupPart.all)
+    """The folders it holds; a backup made before this choice existed holds all three."""

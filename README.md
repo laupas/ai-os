@@ -122,8 +122,8 @@ Three folders, and by default the second and third are inside the first:
 Set `AIOS_CONFIG_DIR` or `AIOS_STORAGES_DIR` to give one a folder (a disk, a share)
 of its own. Storages are what grows, so they are the usual one to put on a bigger
 disk. Each must be an absolute path apart from the others and from ai-os's code.
-Agents' file tools reach none of the three. A backup holds all three and restores
-into whichever layout the machine has. Moving an existing install: stop ai-os,
+Agents' file tools reach none of the three. A backup holds all three (or the ones
+you tick) and restores into whichever layout the machine has. Moving an existing install: stop ai-os,
 move `<data>/config` and `<data>/storages` to their new places, set the two
 settings and start it again.
 
@@ -1928,6 +1928,11 @@ Settings → Knowledge), the knowledge collections' indexes (made again by thems
 after a restore, from the storages the backup holds and the other sources), and the Claude
 CLI's transcripts (past turns cannot be resumed from a backup; conversations stay). Every download is recorded in the audit trail.
 
+A backup holds any of the three folders: tick **Configuration**, **Data** and
+**Storages** (all three by default). The header and the file name say which, for
+example `aios-backup-<time>-config-<key>.aiosbackup`. `POST /api/backup` takes
+`{"parts": ["config", "data", "storages"]}`; without a body it holds all three.
+
 The file is encrypted (AES-GCM) with a key derived from `AIOS_SECRETS_KEY`, so it opens
 only with that key: keep the key as long as you keep the backup, also after replacing
 it. Its readable header, and its name, carry the key's fingerprint. It is made while
@@ -1940,7 +1945,9 @@ be in it or not.
    key it has opens it (`AIOS_SECRETS_KEY`, or `AIOS_SECRETS_KEY_PREVIOUS` for a backup
    made before the key was replaced), that the archive is whole, and that every entry
    stays inside the data dir and is something a backup holds. It then shows when the
-   backup was made, with which key, and how many files of each kind it holds.
+   backup was made, with which key, how many files of each kind it holds, and which
+   folders it replaces. A restore replaces only the folders the backup holds; the
+   others stay as they are.
 2. *Restore and restart*. At the start, before anything reads the data dir, the data
    in place moves into `<data>/.before-restore-<time>/` (a configuration or storage
    folder of its own into its own `.before-restore-<time>/`) and the backup is
