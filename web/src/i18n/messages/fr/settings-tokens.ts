@@ -2,8 +2,17 @@ import type { Translation } from "@/i18n/i18n";
 import type { settingsTokensMessages } from "@/i18n/messages/settings-tokens";
 
 export default {
-  newTitle: "Nouveau jeton API",
-  newDescription: "Un programme (un script, n8n, une tâche CI) appelle l'API de la console en votre nom avec ce jeton. Il n'a jamais administer ni aucun autre droit qui contrôle ai-os, et un jeton en lecture seule ne peut rien modifier.",
+  newTitle: "Nouveau jeton",
+  newDescription: "Un programme (un script, n8n) appelle l'API de la console avec ce jeton, ou un client MCP (Claude Code, Claude Desktop) parle à ai-os, en votre nom. Il n'a jamais administer ni aucun autre droit qui contrôle ai-os, et un jeton API en lecture seule ne peut rien modifier.",
+  newForTitle: "Nouveau jeton pour {user}",
+  newForDescription: "Un programme ou un client MCP agit alors en tant que {user}, avec ses droits, jamais avec les vôtres. Prévenez la personne : elle voit le jeton parmi les siens et peut le révoquer.",
+  shownOnceForTitle: "Le nouveau jeton pour {user}",
+  newForButton: "Nouveau jeton",
+  kindLabel: "Pour",
+  kindApiOption: "l'API (un script, n8n)",
+  kindMcpOption: "un client MCP (Claude Code, Claude Desktop)",
+  mcpUsage: "Ajouter ai-os à Claude Code :",
+  mcpOther: "Tout autre client MCP : l'adresse ci-dessous, avec le jeton comme en-tête bearer.",
   name: "Nom",
   namePlaceholder: "n8n sur le serveur",
   validity: "Valable",

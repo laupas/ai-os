@@ -19,6 +19,7 @@ LOGIN_PATHS = ("/api/login", "/api/oauth/callback")
 EMBED_HANDOFF = re.compile(r"^/embed/[a-z0-9-]+/(handoffs|guest)/?$")
 HOOKS = "/hooks/"
 API = "/api/"
+MCP = "/mcp"
 # Requests that start work costing tokens or transcription: counted on their own.
 MESSAGES = frozenset(
     {
@@ -67,32 +68,43 @@ class RateLimiter:
             return await handler(request)
         if path.startswith(HOOKS):
             client = self._address.of(request)
-            if self._blocked(client, config):
-                raise self._too_many(config.hook_block_minutes * 60)
             self._take(f"hooks:{client}", config.hooks_per_minute, client)
             try:
                 response = await handler(request)
             except web.HTTPNotFound:
-                self._failed(client)
+                self._refuse(client, path, config)
                 raise
             if response.status == 404:
-                self._failed(client)
+                self._refuse(client, path, config)
             return response
-        if path.startswith(API) and request.headers.get("Authorization", "").lower().startswith(
-            "bearer "
-        ):
-            # A program with an API token: counted per user after signing in like
-            # anyone, but an address that keeps sending wrong tokens is blocked like
-            # one guessing webhook tokens.
+        if path == MCP or (path.startswith(API) and self._has_bearer(request)):
+            # A program with a token: counted per user after signing in like anyone,
+            # but an address that keeps sending wrong tokens is blocked like one
+            # guessing webhook tokens. A request with no token at all guesses
+            # nothing (an MCP client asks how to sign in that way) and is not counted.
             client = self._address.of(request)
-            if self._blocked(client, config):
-                raise self._too_many(config.hook_block_minutes * 60)
             try:
                 return await handler(request)
             except web.HTTPUnauthorized:
-                self._failed(client)
+                if self._has_bearer(request):
+                    self._refuse(client, path, config)
                 raise
         return await handler(request)
+
+    def _refuse(self, client: str, path: str, config: RateLimitConfig) -> None:
+        """Counts a wrong token from `client`; past the limit, answers 429. Only a
+        request whose token was wrong gets here, so a blocked address still gets
+        in with a right one: behind a proxy that hides addresses, one caller with
+        an old token must not lock everyone else out."""
+        if self._blocked(client, config):
+            log.warning("web: %s is blocked for wrong tokens (%s refused again)", client, path)
+            raise self._too_many(config.hook_block_minutes * 60)
+        self._failed(client)
+        log.info("web: wrong token from %s for %s", client, path)
+
+    @staticmethod
+    def _has_bearer(request: web.Request) -> bool:
+        return request.headers.get("Authorization", "").lower().startswith("bearer ")
 
     @web.middleware
     async def after_auth(self, request: web.Request, handler):  # type: ignore[no-untyped-def]

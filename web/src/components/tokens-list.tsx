@@ -18,6 +18,7 @@ interface Token {
   last_used_at: string | null;
   last_used_from: string;
   user?: string | null;
+  made_by?: string | null;
 }
 
 const when = (iso: string) => new Date(iso).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" });
@@ -73,6 +74,7 @@ export function TokensList({ userId, all, heading = true, empty }: { userId?: st
               <span className="font-medium break-words">{label(token)}</span>
               {token.read_only ? <Badge variant="secondary">{t("readOnly")}</Badge> : null}
               {all ? <span className="text-xs text-muted-foreground">{token.user ? t("owner", { user: token.user }) : t("noOwner")}</span> : null}
+              {token.made_by ? <Badge variant="outline">{t("madeBy", { user: token.made_by })}</Badge> : null}
             </div>
             <div className="text-xs text-muted-foreground">
               {token.last_used_from ? `${token.last_used_from} · ` : ""}

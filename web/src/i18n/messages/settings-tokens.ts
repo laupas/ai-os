@@ -2,8 +2,17 @@ import { defineMessages } from "@/i18n/i18n";
 
 /** English, the source. The other languages are in ./<language>/settings-tokens.ts. */
 export const settingsTokensMessages = defineMessages("settings-tokens", {
-  newTitle: "New API token",
-  newDescription: "A program (a script, n8n, a CI job) calls the console's API as you with it. It never has administer or any other right that controls ai-os, and a read-only one cannot change anything.",
+  newTitle: "New token",
+  newDescription: "A program (a script, n8n) calls the console's API with it, or an MCP client (Claude Code, Claude Desktop) talks to ai-os, as you. It never has administer or any other right that controls ai-os, and a read-only API token cannot change anything.",
+  newForTitle: "New token for {user}",
+  newForDescription: "A program or an MCP client then acts as {user}, with their rights, never with yours. Tell them it exists: they see it among their tokens and can revoke it.",
+  shownOnceForTitle: "The new token for {user}",
+  newForButton: "New token",
+  kindLabel: "For",
+  kindApiOption: "the API (a script, n8n)",
+  kindMcpOption: "an MCP client (Claude Code, Claude Desktop)",
+  mcpUsage: "Add ai-os to Claude Code:",
+  mcpOther: "Any other MCP client: the address below, with the token as a bearer header.",
   name: "Name",
   namePlaceholder: "n8n on the server",
   validity: "Valid for",

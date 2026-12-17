@@ -574,8 +574,8 @@ Behind a login proxy the proxy's sessions are the ones to end; ai-os keeps none.
 The cookie is for the console's browsers only. Everything else that signs in sends a
 token as `Authorization: Bearer`: a program calling the API, a trigger's webhook, a
 runner, an embedded chat's frame. All of them are kept in one place, `<data>/api-tokens`, as hashes only, and
-look alike: `aios_<kind>_<random><check>`, where the kind (`api`, `trg`, `run`,
-`join`, `emb`) says what the token opens and the last six characters are a checksum, so a
+look alike: `aios_<kind>_<random><check>`, where the kind (`api`, `mcp`, `trg`,
+`run`, `join`, `emb`) says what the token opens and the last six characters are a checksum, so a
 leaked token is recognisable to a secret scanner and a mistyped one is refused
 without a lookup. A token of one kind never opens another's routes, and each is
 bound to the one trigger, runner or embedded chat it was made for.
@@ -592,9 +592,54 @@ bound to the one trigger, runner or embedded chat it was made for.
   webhooks) and, for an administrator, everyone's and the runners'; each can be
   revoked. Your own are also under **Browsers**, and a person's on their page under
   Settings → Users. Deleting a user revokes all of theirs.
+- An administrator also makes an API or MCP token **for someone else**, on that
+  person's page under Settings → Users (**New token**). It carries that person's
+  rights, never the administrator's, an MCP token only for someone with the `mcp`
+  right, and it is shown once to the administrator, who hands it over. The person
+  sees it among their own tokens, marked *made by* the administrator, and can revoke
+  it; the audit trail records who made it for whom.
 - A trigger's, runner's or embedded chat's tokens end when it is deleted, so one made
   again under the same name starts without them.
 - Tokens are in backups, so a restored installation keeps its webhooks and runners.
+
+### MCP server
+
+ai-os is also an MCP server, at `https://ai-os.example.com/mcp`, so Claude Code, Claude
+Desktop or another agent can hand it questions and tasks as you. It needs the **`mcp`**
+right (administrators have it; give it to other groups as wanted). Make an **MCP token**
+(kind *an MCP client* when making a token); the console then shows the command:
+
+```sh
+claude mcp add --transport http ai-os https://ai-os.example.com/mcp \
+  --header "Authorization: Bearer aios_mcp_..."
+```
+
+- **`ask`** runs a turn as you and answers ai-os's reply and the conversation's id;
+  with `conversation_id` it continues that conversation, and with `agent` a new one
+  goes straight to that agent. It is an ordinary web conversation of yours, in the
+  console like any other, with your agents, grants, approvals and budgets. A turn
+  waiting for an approval waits here too, answered in the console or wherever you get
+  approvals; after 10 minutes the call answers that it is still running and the turn
+  goes on. While it waits the connection is kept busy, so a proxy does not drop it.
+- **`list_agents`** lists the agents a new conversation may go to.
+- **`read_conversation`** reads a conversation's last messages, e.g. a reply that took
+  longer than `ask` waited.
+- **Connector tools, directly** (`<connector>__<tool>`, e.g. `homey__list_devices`):
+  only those a user's **groups** offer (Settings → Groups → *MCP tools*, per connector
+  all tools or a list; none until chosen; a member gets those of all their groups), and
+  only when the connector is switched on and available to them, a `per_user` one with
+  their own sign-in. No agent
+  runs, so it is quicker and cheaper than `ask`. `permissions` apply as in a turn:
+  `deny` refuses, and a tool set to `ask` (or a code connector's own approval) puts
+  the call to the user in their **MCP** conversation in the console while the client
+  waits. Every call is recorded there and in the audit trail.
+- A conversation started over MCP shows `mcp` beside its channels in the console.
+- `/mcp` takes only an MCP token: never the console's cookie (so no web page can drive
+  it) and never an API token, and an MCP token opens nothing else. It carries the same
+  rights as an API token, never `administer`. Without one it answers `401` with
+  `WWW-Authenticate: Bearer`. Both the handshake protocol and the single-exchange one
+  of 2026-07-28 are spoken, statelessly: nothing about a client is kept between
+  requests.
 
 Passwords are hashed (scrypt) in `<data>/web-passwords`, never
 in git; a new password signs that user out everywhere, and five wrong attempts for

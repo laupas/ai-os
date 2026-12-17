@@ -111,3 +111,38 @@ async def test_an_administrator_sees_every_token_with_its_user(tmp_path) -> None
         runner = next(r for r in rows if r["kind"] == "run")
         assert (await c.client.delete(f"/api/tokens/{runner['id']}?all=1", headers=W)).status == 200
         assert c.api_tokens.of_subject(TokenKind.RUNNER, "mac") == []
+
+
+async def test_an_administrator_makes_a_token_for_someone_else(tmp_path) -> None:
+    async with Console(tmp_path, auth=PICK) as c:
+        await _sign_in(c, "alice")
+        made_response = await c.client.post(
+            "/api/tokens", json={"name": "script", "user_id": "bob"}, headers=W
+        )
+        assert made_response.status == 201, await made_response.text()
+        token = (await made_response.json())["token"]
+        c.client.session.cookie_jar.clear()
+        [made] = c.api_tokens.of_user("bob")
+        assert made.created_by == "alice" and c.api_tokens.of_user("alice") == []
+        # It carries Bob's rights, not Alice's.
+        assert (await c.client.get("/api/settings", headers=_bearer(token))).status == 403
+        assert (await c.client.get("/api/me/appearance", headers=_bearer(token))).status == 200
+
+        await _sign_in(c, "bob")
+        [row] = (await (await c.client.get("/api/tokens")).json())["tokens"]
+        assert row["made_by"] == "Alice"
+
+        await _sign_in(c, "alice")
+        body = {"name": "x", "user_id": "nobody"}
+        assert (await c.client.post("/api/tokens", json=body, headers=W)).status == 404
+        # An MCP token only for someone with the mcp right.
+        body = {"name": "x", "kind": "mcp", "user_id": "bob"}
+        assert (await c.client.post("/api/tokens", json=body, headers=W)).status == 403
+
+
+async def test_only_an_administrator_makes_a_token_for_someone_else(tmp_path) -> None:
+    async with Console(tmp_path, auth=PICK) as c:
+        await _sign_in(c, "bob")
+        body = {"name": "x", "user_id": "alice"}
+        assert (await c.client.post("/api/tokens", json=body, headers=W)).status == 403
+        assert c.api_tokens.of_user("alice") == []

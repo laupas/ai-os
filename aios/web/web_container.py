@@ -4,9 +4,11 @@ from dependency_injector import containers, providers
 
 from aios.agents.data_reach import DataReach
 from aios.approvals.approver_rights import ApproverRights
+from aios.approvals.rule_based_approval_policy import RuleBasedApprovalPolicy
 from aios.audit.audit_feed import AuditFeed
 from aios.audit.config_history import ConfigHistory
 from aios.common.build_version import BuildVersion
+from aios.connectors.connector_client_opener import ConnectorClientOpener
 from aios.conversations.document_preview import DocumentPreview
 from aios.conversations.thread_opener import ThreadOpener
 from aios.disk.folder_explorer import FolderExplorer
@@ -53,6 +55,11 @@ from aios.web.login.sso.sso_login import SsoLogin
 from aios.web.login.sso.team_sync import TeamSync
 from aios.web.login.web_passwords import WebPasswords
 from aios.web.login.web_sessions import WebSessions
+from aios.web.mcp.mcp_call_conversation import McpCallConversation
+from aios.web.mcp.mcp_connector_rule import McpConnectorRule
+from aios.web.mcp.mcp_connector_tools import McpConnectorTools
+from aios.web.mcp.mcp_offer import McpOffer
+from aios.web.mcp.mcp_tools import McpTools
 from aios.web.public_address import PublicAddress
 from aios.web.rate.rate_limiter import RateLimiter
 from aios.web.restart_request import RestartRequest
@@ -89,6 +96,7 @@ from aios.web.routes.language_routes import LanguageRoutes
 from aios.web.routes.load_routes import LoadRoutes
 from aios.web.routes.log_routes import LogRoutes
 from aios.web.routes.login_routes import LoginRoutes
+from aios.web.routes.mcp_routes import McpRoutes
 from aios.web.routes.memory_auto_apply_routes import MemoryAutoApplyRoutes
 from aios.web.routes.memory_consolidation_routes import MemoryConsolidationRoutes
 from aios.web.routes.memory_routes import MemoryRoutes
@@ -225,6 +233,11 @@ class WebContainer(containers.DeclarativeContainer):
     web_passwords = providers.Dependency()
     web_sessions = providers.Dependency()
     api_tokens = providers.Dependency()
+    turn_asker = providers.Dependency()
+    # The rules a direct connector call from an MCP client is held to after its grants.
+    deny_list_rule = providers.Dependency(default=None)
+    code_connector_rule = providers.Dependency(default=None)
+    tool_approval_rule = providers.Dependency(default=None)
     appearances = providers.Dependency()
     secrets_rotation = providers.Dependency()
     secrets_key_source = providers.Dependency()
@@ -283,6 +296,7 @@ class WebContainer(containers.DeclarativeContainer):
         public=providers.Singleton(PublicAddress, app_config.provided.web.public_url),
     )
     trigger_webhook_tokens = providers.Singleton(TriggerWebhookTokens, tokens=api_tokens)
+    mcp_offer = providers.Singleton(McpOffer, groups=groups)
     new_user_maker = providers.Singleton(NewUserMaker, users=users, groups=groups, ids=ids)
     group_sync = providers.Singleton(GroupSync, users=users, groups=groups)
     group_values_seen = providers.Singleton(GroupValuesSeen)
@@ -462,7 +476,54 @@ class WebContainer(containers.DeclarativeContainer):
             users=users,
             own_login=providers.Callable(lambda login: login is not None, login),
         ),
-        providers.Singleton(TokenRoutes, tokens=api_tokens, users=users, trail=audit_trail),
+        providers.Singleton(
+            TokenRoutes,
+            tokens=api_tokens,
+            users=users,
+            trail=audit_trail,
+            authorizer=authorizer,
+        ),
+        providers.Singleton(
+            McpRoutes,
+            tools=providers.Singleton(
+                McpTools,
+                asker=turn_asker,
+                resolver=resolver,
+                recorder=recorder,
+                channel=web_channel,
+                agents=agents,
+                audience=audience,
+                connectors=providers.Singleton(
+                    McpConnectorTools,
+                    offer=mcp_offer,
+                    catalog=connector_catalog,
+                    audience=audience,
+                    opener=providers.Singleton(ConnectorClientOpener),
+                    # As an agent's call is decided, with the groups' offers for its grants.
+                    policy=providers.Singleton(
+                        RuleBasedApprovalPolicy,
+                        rules=providers.Callable(
+                            lambda offer, catalog, audience, deny, code, ask: [
+                                McpConnectorRule(offer, catalog, audience),
+                                *(r for r in (deny, code, ask) if r is not None),
+                            ],
+                            mcp_offer,
+                            connector_catalog,
+                            audience,
+                            deny_list_rule,
+                            code_connector_rule,
+                            tool_approval_rule,
+                        ),
+                    ),
+                    approvals=approval_service,
+                    conversation=providers.Singleton(
+                        McpCallConversation, resolver=resolver, recorder=recorder
+                    ),
+                    trail=audit_trail,
+                ),
+            ),
+            version=providers.Singleton(BuildVersion).provided.version,
+        ),
         providers.Singleton(
             ApiDocsRoutes,
             live=live_config.provided.current,

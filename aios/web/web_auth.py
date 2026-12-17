@@ -35,6 +35,8 @@ OPTIONAL_PATHS = frozenset({"/api/oauth/callback"})
 HOOK_PREFIXES = ("/hooks/",)
 # The console's API, which a program may call with an API token instead of a cookie.
 API_PREFIX = "/api/"
+# ai-os as an MCP server: only ever with an MCP token, never the console's cookie.
+MCP_PATH = "/mcp"
 READING = frozenset({"GET", "HEAD"})
 
 
@@ -64,6 +66,10 @@ class WebAuth:
     header decides alone: a cookie sent beside it does not count, and a wrong token
     is refused rather than falling back to the cookie. No CSRF check, since a
     browser never adds that header by itself.
+
+    `/mcp` takes an MCP token (`TokenKind.MCP`) and nothing else: without one it
+    answers 401 with `WWW-Authenticate: Bearer`, as an MCP client expects, and a
+    cookie never opens it, so no page in a browser can drive it.
     """
 
     def __init__(
@@ -91,8 +97,10 @@ class WebAuth:
         if EmbedAuth.handles(request.path):
             return await self._embedded(request, handler)
         bearer = ApiTokens.bearer_of(request)
+        if request.path == MCP_PATH:
+            return await self._with_token(request, handler, bearer, TokenKind.MCP)
         if bearer is not None and request.path.startswith(API_PREFIX):
-            return await self._with_token(request, handler, bearer)
+            return await self._with_token(request, handler, bearer, TokenKind.API)
         if self._login_page and self._open(request.path):
             self._check_csrf(request)
             return await handler(request)
@@ -119,11 +127,17 @@ class WebAuth:
         CurrentAuthor.set(ChangeAuthor(name=caller.user.name, email=caller.account.address))
         return await handler(request)
 
-    async def _with_token(self, request: web.Request, handler, bearer: str):  # type: ignore[no-untyped-def]
-        token = self._tokens.read(bearer, TokenKind.API) if self._tokens else None
+    async def _with_token(  # type: ignore[no-untyped-def]
+        self, request: web.Request, handler, bearer: str | None, kind: TokenKind
+    ):
+        token = self._tokens.read(bearer, kind) if self._tokens else None
         user = self._users.get(token.user_id) if token and token.user_id else None
         if token is None or user is None or not self._authorizer.has(user, Permission.CHAT):
-            raise web.HTTPUnauthorized(text="no such token, or it ended")
+            raise web.HTTPUnauthorized(
+                text="no such token, or it ended", headers={"WWW-Authenticate": "Bearer"}
+            )
+        if kind is TokenKind.MCP and not self._authorizer.has(user, Permission.MCP):
+            raise web.HTTPForbidden(text="you may not use ai-os over MCP (the mcp right)")
         if token.read_only and request.method not in READING:
             raise web.HTTPForbidden(text="this token may only read")
         account = next((a for a in user.accounts if a.channel == CHANNEL), None)

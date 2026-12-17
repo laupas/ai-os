@@ -44,6 +44,10 @@ class Permission(StrEnum):
     """May write memories shared with every user: in the console, and by approving an
     agent's request to write one from a chat."""
 
+    MCP = "mcp"
+    """May make MCP tokens and use ai-os from an MCP client (`/mcp`): ask it, and
+    call the connector tools `mcp.connectors` offers, as themselves."""
+
     VIEW_LOGS = "view_logs"
     """May read the logs, the audit trail and the health page."""
 
@@ -85,6 +89,10 @@ class Permission(StrEnum):
                 "May write memories shared with every user, in the console and by "
                 "approving an agent's request to."
             ),
+            Permission.MCP: (
+                "May use ai-os from an MCP client (Claude Code, Claude Desktop) with an "
+                "MCP token of their own."
+            ),
             Permission.VIEW_LOGS: "May read logs, the audit trail and health.",
             Permission.MANAGE_USERS: "May approve an agent's changes to users and groups.",
             Permission.ADMINISTER: (
@@ -101,6 +109,7 @@ class Permission(StrEnum):
             return frozenset(
                 {
                     Permission.VOICE,
+                    Permission.MCP,
                     Permission.MANAGE_AGENTS,
                     Permission.MANAGE_SKILLS,
                     Permission.MANAGE_CONNECTORS,

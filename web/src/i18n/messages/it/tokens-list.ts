@@ -3,7 +3,7 @@ import type { tokensListMessages } from "@/i18n/messages/tokens-list";
 
 export default {
   heading: "Token",
-  newToken: "Nuovo token API",
+  newToken: "Nuovo token",
   none: "Nessun token.",
   kindEmbed: "Chat incorporata {subject}",
   kindTrigger: "Webhook del trigger {subject}",
@@ -14,6 +14,7 @@ export default {
   readOnly: "sola lettura",
   owner: "di {user}",
   noOwner: "di nessun utente",
+  madeBy: "creato da {user}",
   kindOther: "Token {name}",
   details: "creato {created} · ultimo uso {used}",
   never: "mai",
