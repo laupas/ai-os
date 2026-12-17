@@ -23,7 +23,8 @@ class ConfigPutTool(AiosTool):
         return (
             "Create or replace an agent, skill or connector of ai-os. `document.id` is its "
             "name. This replaces the whole document: read the current one first when "
-            "changing it. Every save asks an administrator for approval."
+            "changing it. Every save asks an administrator for approval; a change to an agent "
+            "may also be approved by somebody who may make it on the Agents page."
         )
 
     @property

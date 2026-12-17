@@ -58,6 +58,7 @@ class WorkflowToolCaller:
                 )
                 if decision.preview
                 else None,
+                change=decision.change,
             )
             await session.resumed(key)
             if answer is None:

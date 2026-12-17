@@ -110,6 +110,7 @@ class ToolPermissionGate:
                     [YES, NO],
                     decision.approver_permission,
                     preview=decision.preview,
+                    change=decision.change,
                 )
             if answer == YES:
                 return await allow(tool_name, tool_input, agent)

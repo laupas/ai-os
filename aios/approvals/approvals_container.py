@@ -21,6 +21,8 @@ class ApprovalsContainer(containers.DeclarativeContainer):
     conversations = providers.Dependency()
     observers = providers.Dependency(default=[])
     listeners = providers.Dependency(default=[])
+    # A getter of the `ApproverCheck`s, who else may answer: they are built later.
+    checks = providers.Dependency(default=lambda: [])
     agents = providers.Dependency()
 
     permissions = providers.Singleton(
@@ -42,4 +44,5 @@ class ApprovalsContainer(containers.DeclarativeContainer):
         conversations=conversations,
         observers=observers,
         listeners=listeners,
+        checks=checks,
     )

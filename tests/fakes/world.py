@@ -1,4 +1,5 @@
 from aios.approvals.approval_service import ApprovalService
+from aios.approvals.approver_check import ApproverCheck
 from aios.approvals.permission_settings import PermissionSettings
 from aios.channels.channel_directory import ChannelDirectory
 from aios.common.id_generator import IdGenerator
@@ -77,6 +78,7 @@ class World:
         self.authorizer = Authorizer(self.groups)
         self.channel = FakeChannel()
         self.channels = ChannelDirectory({"fake": lambda: self.channel}, ["fake"])
+        self.approver_checks: list[ApproverCheck] = []
         self.approval_service = ApprovalService(
             self.approvals,
             self.users,
@@ -85,6 +87,7 @@ class World:
             self.clock,
             self.ids,
             lambda: timeout_seconds,
+            checks=lambda: self.approver_checks,
         )
         self.resolver = ConversationResolver(self.conversations, self.clock, self.ids)
         self.recorder = MessageRecorder(self.log, self.clock, self.ids)

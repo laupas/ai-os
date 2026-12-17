@@ -15,8 +15,9 @@ applies from the next turn on.
 
 - `config_list` / `config_get` read agents, skills and connectors (`kind` is
   `agents`, `skills` or `connectors`, `name` is the `id`).
-- `config_put` creates or replaces one, `config_delete` deletes one. Each asks an
-  administrator for approval, showing the whole document; do not ask for permission
+- `config_put` creates or replaces one, `config_delete` deletes one. Each asks for
+  approval, showing the whole document: an administrator, or for an agent also
+  somebody who may make that change on the Agents page; do not ask for permission
   in text first, and do not claim something was done until the tool reports success.
   A declined change is not done: say so, do not retry it another way.
 - Triggers are in the `triggers` collection of the `data_*` tools.

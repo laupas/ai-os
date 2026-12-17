@@ -8,6 +8,7 @@ from aios.agents.skill_catalog import SkillCatalog
 from aios.approvals.policy_verdict import PolicyVerdict
 from aios.approvals.tool_call import ToolCall
 from aios.connectors.code_connector_library import CodeConnectorLibrary
+from aios.entities.approvals.approval_change import ApprovalChange
 from aios.entities.connectors.connector import Connector
 from aios.entities.skills.skill import Skill
 from aios.entities.users.permission import Permission
@@ -62,6 +63,11 @@ def test_every_change_asks_an_administrator_with_the_document(tmp_path) -> None:
     delete = rule.evaluate(_call("config_delete", kind="skills", name="old"))
     assert delete is not None and delete.verdict is PolicyVerdict.ASK
     assert "Name: old" in delete.question and "Change: deleted" in delete.question
+    # Kept on the approval, so its approvers can be judged against the change itself.
+    assert put.change == ApprovalChange(
+        kind="agents", name="x", action="save", document={"id": "x", "prompt": "Do X"}
+    )
+    assert delete.change == ApprovalChange(kind="skills", name="old", action="delete")
 
 
 async def test_a_change_to_an_agent_shows_what_changes(tmp_path) -> None:
