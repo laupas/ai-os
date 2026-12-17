@@ -33,6 +33,10 @@ class Conversation(BaseModel):
     """The conversation whose agent started this one with `run_agent`; set when it
     starts and kept. Such a conversation may not start another agent, so agents
     cannot start each other in a loop."""
+    via: str | None = None
+    """The client it was started from when that is no channel of its own: `mcp`
+    for an MCP client (`McpTools`), which talks through a web binding. Shown with
+    the channels; set when it starts and kept."""
     hidden: bool = False
     """A quiet trigger run's conversation while its agent decides whether there is
     anything to report: listed and searched nowhere. Deleted when it stays quiet,

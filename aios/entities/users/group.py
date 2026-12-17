@@ -18,6 +18,10 @@ class Group(BaseModel):
     """How many messages, voice notes and trigger runs a member may start a minute
     (they cost tokens); None: the general `rate_limits.messages_per_minute`. A user
     in several groups gets the most generous one set."""
+    mcp_tools: dict[str, list[str]] = {}
+    """The connector tools members with the `mcp` right may call directly from an MCP
+    client, by connector (`["*"]`: all of its tools). A member gets those of all
+    their groups; the connector must still be switched on and available to them."""
     role_ids: list[str] = Field(default=[], exclude=True)
     """Read, never written. Older form: roles whose permissions the group gave.
     Moved into `permissions` at the next start (`GroupsMigration`)."""

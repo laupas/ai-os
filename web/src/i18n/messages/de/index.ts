@@ -54,6 +54,7 @@ import securityBanner from "./security-banner";
 import sessionsList from "./sessions-list";
 import tokensList from "./tokens-list";
 import settingsTokens from "./settings-tokens";
+import mcpToolPicker from "./mcp-tool-picker";
 import settingsBackup from "./settings-backup";
 import settingsFolders from "./settings-folders";
 import settingsChannels from "./settings-channels";
@@ -153,6 +154,7 @@ export default {
   "sessions-list": sessionsList,
   "tokens-list": tokensList,
   "settings-tokens": settingsTokens,
+  "mcp-tool-picker": mcpToolPicker,
   "settings-backup": settingsBackup,
   "settings-folders": settingsFolders,
   "settings-channels": settingsChannels,

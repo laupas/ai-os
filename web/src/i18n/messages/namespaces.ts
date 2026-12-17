@@ -56,6 +56,7 @@ export const NAMESPACES = [
   "sessions-list",
   "tokens-list",
   "settings-tokens",
+  "mcp-tool-picker",
   "settings-backup",
   "settings-folders",
   "settings-channels",

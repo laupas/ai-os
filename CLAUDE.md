@@ -341,6 +341,22 @@ files together. The console and every backup show it.
   a bearer header deciding alone (no fallback to the cookie), read-only tokens to GET,
   and token making and revoking (`TokenRoutes`) to the console's own sign-in
   (`WebCaller.token_id` is None).
+- `/mcp` (`McpRoutes`, tools in `McpTools`) takes only an MCP token (`TokenKind.MCP`),
+  never the console's cookie, so no page in a browser can drive it, and an MCP token
+  opens nothing else. Its caller carries `token_rights` like an API token. A turn runs
+  through `TurnAsker` as a web conversation of that user, so grants, approvals and
+  budgets apply unchanged; never run a turn there any other way, and never let a tool
+  reach a conversation the user may not read (`Conversation.readable_by`). It needs
+  the `mcp` right on every request, and an MCP token is made only with it.
+- A connector tool called directly over MCP (`McpConnectorTools`) is decided by its
+  own policy, as an agent's call less the agent: `McpConnectorRule` (offered by one
+  of the user's groups, `Group.mcp_tools` through `McpOffer`, connector on and
+  available to the user) in place of the grants,
+  then `DenyListRule`, `CodeConnectorApprovalRule` and `ToolApprovalRule`; an `ask`
+  is put to the user (`ApprovalService.request`) and waited for. It reaches the
+  connector only through `ConnectorCatalog.server_config` for that user, so a
+  `per_user` connector carries only their own sign-in. ai-os's own tools are never
+  offered there.
 - Every response gets `SecurityHeaders` (CSP with `script-src 'self'`, no framing,
   HSTS over https). Keep the console free of inline scripts; a page that needs more
   (the API docs) sets its own CSP, never a looser global one.

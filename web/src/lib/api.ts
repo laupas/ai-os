@@ -29,6 +29,7 @@ export type Permission =
   | "voice"
   | "approve"
   | "receive_unapproved"
+  | "mcp"
   | "manage_agents"
   | "manage_skills"
   | "manage_connectors"
@@ -329,6 +330,8 @@ export interface GroupDoc {
   permissions: Permission[];
   /** Messages, voice notes and trigger runs a member may start a minute; null: the general limit. */
   messages_per_minute?: number | null;
+  /** Connector tools members with the mcp right may call over MCP ("*": all). */
+  mcp_tools?: Record<string, string[]>;
 }
 
 export type ClaudeAuth = "subscription" | "api_key";

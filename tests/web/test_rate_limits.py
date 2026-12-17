@@ -68,6 +68,35 @@ async def test_wrong_webhook_tokens_block_the_address(tmp_path) -> None:
         assert (await c.client.post("/hooks/triggers/x")).status == 404
 
 
+async def test_a_blocked_address_still_gets_in_with_a_right_token(tmp_path) -> None:
+    from aios.entities.tokens.token_kind import TokenKind
+
+    limits = RateLimitConfig(hook_failures=2, hook_block_minutes=15)
+    async with Console(tmp_path, rate_limits=limits) as c:
+        _, api = await c.api_tokens.issue(TokenKind.API, user_id="bob")
+        _, mcp = await c.api_tokens.issue(TokenKind.MCP, user_id="bob")
+        for _ in range(2):
+            assert (await c.client.post("/hooks/triggers/x")).status == 404
+        assert (await c.client.post("/hooks/triggers/x")).status == 429
+        wrong = {"Authorization": "Bearer aios_api_wrong"}
+        assert (await c.client.get("/api/me/appearance", headers=wrong)).status == 429
+        # Behind a proxy every caller may share one address: a right token gets in.
+        right = {"Authorization": f"Bearer {api}"}
+        assert (await c.client.get("/api/me/appearance", headers=right)).status == 200
+        assert (
+            await c.client.post("/mcp", json={}, headers={"Authorization": f"Bearer {mcp}"})
+        ).status != 429
+
+
+async def test_asking_mcp_without_a_token_is_not_counted_as_guessing(tmp_path) -> None:
+    limits = RateLimitConfig(hook_failures=2, hook_block_minutes=15)
+    async with Console(tmp_path, rate_limits=limits) as c:
+        assert {(await c.client.post("/mcp", json={})).status for _ in range(5)} == {401}
+        wrong = {"Authorization": "Bearer aios_mcp_wrong"}
+        statuses = [(await c.client.post("/mcp", json={}, headers=wrong)).status for _ in range(3)]
+        assert statuses == [401, 401, 429]
+
+
 async def test_messages_are_limited_per_user_apart_from_reads(tmp_path) -> None:
     limits = RateLimitConfig(messages_per_minute=2, reads_per_minute=100)
     async with Console(tmp_path, rate_limits=limits) as c:

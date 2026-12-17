@@ -2,8 +2,17 @@ import type { Translation } from "@/i18n/i18n";
 import type { settingsTokensMessages } from "@/i18n/messages/settings-tokens";
 
 export default {
-  newTitle: "Neuer API-Token",
-  newDescription: "Damit ruft ein Programm (ein Skript, n8n, ein CI-Job) die API der Konsole in deinem Namen auf. Er hat nie administer oder ein anderes Recht, das ai-os steuert, und ein Token nur zum Lesen kann nichts ändern.",
+  newTitle: "Neuer Token",
+  newDescription: "Damit ruft ein Programm (ein Skript, n8n) die API der Konsole auf, oder ein MCP-Client (Claude Code, Claude Desktop) spricht mit ai-os, jeweils in deinem Namen. Er hat nie administer oder ein anderes Recht, das ai-os steuert, und ein API-Token nur zum Lesen kann nichts ändern.",
+  newForTitle: "Neues Token für {user}",
+  newForDescription: "Ein Programm oder ein MCP-Client handelt damit als {user}, mit deren Rechten, nie mit deinen. Sag es der Person: Sie sieht das Token unter ihren Tokens und kann es widerrufen.",
+  shownOnceForTitle: "Das neue Token für {user}",
+  newForButton: "Neues Token",
+  kindLabel: "Für",
+  kindApiOption: "die API (ein Skript, n8n)",
+  kindMcpOption: "einen MCP-Client (Claude Code, Claude Desktop)",
+  mcpUsage: "ai-os in Claude Code hinzufügen:",
+  mcpOther: "Jeder andere MCP-Client: die Adresse unten, mit dem Token als Bearer-Header.",
   name: "Name",
   namePlaceholder: "n8n auf dem Server",
   validity: "Gültig für",

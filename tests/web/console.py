@@ -196,6 +196,7 @@ from aios.web.login.sso.sso_login import SsoLogin
 from aios.web.login.sso.team_sync import TeamSync
 from aios.web.login.web_passwords import WebPasswords
 from aios.web.login.web_sessions import WebSessions
+from aios.web.mcp.mcp_tools import McpTools
 from aios.web.rate.rate_limiter import RateLimiter
 from aios.web.restart_request import RestartRequest
 from aios.web.routes.agent_routes import AgentRoutes
@@ -225,6 +226,7 @@ from aios.web.routes.knowledge_settings_routes import KnowledgeSettingsRoutes
 from aios.web.routes.language_routes import LanguageRoutes
 from aios.web.routes.log_routes import LogRoutes
 from aios.web.routes.login_routes import LoginRoutes
+from aios.web.routes.mcp_routes import McpRoutes
 from aios.web.routes.memory_auto_apply_routes import MemoryAutoApplyRoutes
 from aios.web.routes.memory_consolidation_routes import MemoryConsolidationRoutes
 from aios.web.routes.memory_routes import MemoryRoutes
@@ -310,8 +312,10 @@ class Console:
         auth: WebAuthConfig | None = None,
         new_users: tuple[str, list[str]] | None = None,
         rate_limits: RateLimitConfig | None = None,
+        mcp_wait_seconds: float = 600.0,
     ) -> None:
         self.tmp_path = tmp_path
+        self.mcp_wait_seconds = mcp_wait_seconds
         self.auth = auth
         self.new_users = new_users
         self.rate_limits = rate_limits
@@ -783,7 +787,18 @@ class Console:
                     idle_minutes=self.auth.idle_minutes if self.auth else None,
                 ),
                 SessionRoutes(self.sessions, w.users, login is not None),
-                TokenRoutes(self.api_tokens, w.users, self.usage_trail),
+                TokenRoutes(self.api_tokens, w.users, self.usage_trail, w.authorizer),
+                McpRoutes(
+                    McpTools(
+                        gateway,
+                        w.resolver,
+                        self.recorder,
+                        self.channel,
+                        aw.agents,
+                        self.audience,
+                        wait_seconds=self.mcp_wait_seconds,
+                    )
+                ),
                 PasswordRoutes(self.passwords, w.users, w.authorizer, self.sessions),
                 AppearanceRoutes(
                     Collection(CollectionDefinition(name="appearances", entity=Appearance), w.store)

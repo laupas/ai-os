@@ -2,8 +2,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Globe, KeyRound, Pencil, Plus, Trash2, User as UserIcon, Users, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { McpToolPicker, type McpTools } from "@/components/mcp-tool-picker";
 import { ListView } from "@/components/list-view";
 import { SessionsList } from "@/components/sessions-list";
+import { TokenForUser } from "@/components/token-for-user";
 import { TokensList } from "@/components/tokens-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -276,6 +278,7 @@ function UserForm({ user: u, groups, teams, onDone }: { user: User | null; group
             <SessionsList userId={u.id} />
             <div className="mt-3">
               <TokensList userId={u.id} />
+              {isMe ? null : <TokenForUser user={u} />}
             </div>
           </div>
         ) : null}
@@ -460,6 +463,7 @@ function GroupForm({ group: g, data, onDone }: { group: GroupDoc | null; data: S
   const [description, setDescription] = useState(g?.description ?? "");
   const [permissions, setPermissions] = useState(new Set<string>(g?.permissions ?? ["chat"]));
   const [perMinute, setPerMinute] = useState(g?.messages_per_minute ? String(g.messages_per_minute) : "");
+  const [mcpTools, setMcpTools] = useState<McpTools>(g?.mcp_tools ?? {});
   const before = new Set(g ? data.users.filter((u) => u.group_ids.includes(g.id)).map((u) => u.id) : []);
   const [members, setMembers] = useState(new Set(before));
   const [search, setSearch] = useState("");
@@ -484,6 +488,7 @@ function GroupForm({ group: g, data, onDone }: { group: GroupDoc | null; data: S
         description: description.trim(),
         permissions: [...permissions],
         messages_per_minute: perMinute.trim() ? Number(perMinute) : null,
+        mcp_tools: mcpTools,
       };
       let id = g?.id;
       if (g) await send("PUT", `/api/settings/groups/${encodeURIComponent(g.id)}`, body);
@@ -551,6 +556,7 @@ function GroupForm({ group: g, data, onDone }: { group: GroupDoc | null; data: S
           <Input type="number" min={1} className="w-32" placeholder={t("general")} value={perMinute} onChange={(e) => setPerMinute(e.target.value)} />
           <Hint>{t("messagesPerMinuteHint")}</Hint>
         </Label>
+        <McpToolPicker value={mcpTools} onChange={setMcpTools} active={permissions.has("mcp") || permissions.has("administer")} />
         <div className="space-y-2">
           <div className="text-sm font-medium">
             {t("members")} <span className="font-normal text-muted-foreground">({members.size})</span>

@@ -45,7 +45,10 @@ class ConversationChat:
         return {
             "id": conversation.id,
             "title": conversation.title,
-            "channels": sorted({b.channel for b in conversation.bindings}),
+            "channels": sorted(
+                {b.channel for b in conversation.bindings}
+                | ({conversation.via} if conversation.via else set())
+            ),
             "participants": names,
             "team_ids": conversation.team_ids,
             "status": conversation.status,
