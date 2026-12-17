@@ -272,7 +272,7 @@ function MemoryRow({
     <div className={cn("px-4 py-2", checked && "bg-accent/40")}>
       <div className="flex items-start gap-3">
         <Checkbox className="mt-1" checked={checked} disabled={!memory.editable} onCheckedChange={(v) => onCheck(v === true)} aria-label={t("select")} />
-        <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <button type="button" className="min-w-0 flex-1 cursor-pointer text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
           <div className={cn("text-sm whitespace-pre-wrap", !open && "line-clamp-2")}>{memory.text}</div>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}

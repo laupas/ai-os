@@ -478,6 +478,8 @@ export interface Settings {
   teams: TeamDoc[];
   permissions: Permission[];
   permission_descriptions?: Record<string, string>;
+  /** The rights each right brings with it (administer: every managing right). */
+  permission_implied?: Record<string, string[]>;
   restart_needed?: boolean;
   in_repository?: boolean;
 }

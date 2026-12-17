@@ -63,41 +63,61 @@ class Permission(StrEnum):
         """What the right means, for the console's group editor."""
         return {
             Permission.CHAT: (
-                "May talk to ai-os on a channel and in the web console, and read and "
-                "write their own memories and read the shared ones."
+                "Talk to ai-os on every channel they have an account on and in the web "
+                "console, with memories and conversations of their own."
             ),
-            Permission.VOICE: "May talk to ai-os by voice in the web console.",
-            Permission.APPROVE: "May answer approval requests.",
-            Permission.RECEIVE_UNAPPROVED: (
-                "May be sent a message without asking for approval first."
-            ),
-            Permission.MANAGE_AGENTS: (
-                "May create and change agents (not the fixed ones), with the connectors "
-                "available to them, for their own groups or everyone."
-            ),
-            Permission.MANAGE_SKILLS: "May create and change skills.",
-            Permission.MANAGE_CONNECTORS: (
-                "May add and change connectors. A connector runs programs and reads "
-                "secrets: as good as administer."
-            ),
-            Permission.MANAGE_VARIABLES: "May set variables and secrets (never read one back).",
-            Permission.MANAGE_TRIGGERS: "May create and change their own triggers.",
-            Permission.MANAGE_WORKFLOWS: (
-                "May create and change workflows, for their own groups or everyone."
-            ),
-            Permission.MANAGE_SHARED_MEMORIES: (
-                "May write memories shared with every user, in the console and by "
-                "approving an agent's request to."
+            Permission.VOICE: (
+                "Speak to ai-os in the web console. Each recording is sent for "
+                "transcription, which costs."
             ),
             Permission.MCP: (
-                "May use ai-os from an MCP client (Claude Code, Claude Desktop) with an "
-                "MCP token of their own."
+                "Use ai-os from an MCP client such as Claude Code or Claude Desktop, "
+                "with a token they make themselves."
             ),
-            Permission.VIEW_LOGS: "May read logs, the audit trail and health.",
-            Permission.MANAGE_USERS: "May approve an agent's changes to users and groups.",
+            Permission.APPROVE: (
+                "Answer the approvals ai-os asks for, from anyone's conversation: a tool "
+                "call or an agent's question waiting for a yes. Without anyone holding "
+                "it, those wait."
+            ),
+            Permission.RECEIVE_UNAPPROVED: (
+                "ai-os may send this person a message on its own (a reminder, a "
+                "trigger's result, something passed on) without asking first. "
+                "Otherwise every such message needs an approval."
+            ),
+            Permission.MANAGE_AGENTS: (
+                "Create and change agents (not the fixed ones). An agent gets only "
+                "connectors they may use themselves and is shared only with their own "
+                "groups or everyone."
+            ),
+            Permission.MANAGE_SKILLS: "Create, change and delete skills.",
+            Permission.MANAGE_WORKFLOWS: (
+                "Create and change workflows, shared with their own groups or everyone. "
+                "A run acts with the rights of whoever starts it."
+            ),
+            Permission.MANAGE_TRIGGERS: (
+                "Create and change triggers of their own; a trigger runs as the person who made it."
+            ),
+            Permission.MANAGE_SHARED_MEMORIES: (
+                "Write memories every user's turns see, and approve an agent's request "
+                "to write one. Without it, memories are only their own."
+            ),
+            Permission.MANAGE_CONNECTORS: (
+                "Add and change connectors and sign in their shared accounts. A "
+                "connector runs programs on the server and reads secrets: as powerful "
+                "as administer."
+            ),
+            Permission.MANAGE_VARIABLES: (
+                "Set variables and secrets. A secret can be replaced, never read back."
+            ),
+            Permission.VIEW_LOGS: "Read the Logs, Audit and Health pages.",
+            Permission.MANAGE_USERS: (
+                "Approve an agent's change to users and groups, and reset the passwords "
+                "of people without a powerful right. Editing them in Settings needs "
+                "administer."
+            ),
             Permission.ADMINISTER: (
-                "Everything: voice, all of the managing rights, every user's triggers, memories "
-                "and conversations, settings, store, restart."
+                "Settings, the store, restart, and every user's triggers, memories and "
+                "conversations. Brings the rights shown ticked with it."
             ),
         }[self]
 
