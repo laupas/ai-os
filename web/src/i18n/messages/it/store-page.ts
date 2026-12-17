@@ -39,6 +39,7 @@ export default {
   addSource: "Aggiungi fonte",
   noSources: "Nessuna fonte. Aggiungi un repository git con dei modelli.",
   notFetchedYet: "Non ancora recuperata",
+  builtIn: "Incluso in ai-os",
   fetchFailed: "recupero fallito",
   fetched: "recuperata {when}",
   removeLabel: "Rimuovi {url}",

@@ -157,6 +157,10 @@ class StoreUpdateWatch(BackgroundService):
             if missing:
                 outcome.skipped[key] = f"needs a value for {', '.join(missing)}"
                 return
+            if plan.conflicts:
+                changed = ", ".join(plan.conflicts)
+                outcome.skipped[key] = f"changed here too ({changed}): update it on the Store page"
+                return
             result = await self._updater.apply(plan, AIOS, trust_code=config.include_code)
             outcome.updated[key] = result.version or update.latest
         except StoreError as exc:

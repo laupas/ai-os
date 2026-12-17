@@ -5,7 +5,7 @@ import { useInstalledVersions } from "@/components/installed-version";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n/i18n";
 import { storeUpdateButtonMessages } from "@/i18n/messages/store-update-button";
-import { api, type StoreInstallResult, type StoreKind } from "@/lib/api";
+import { api, ApiError, type StoreInstallResult, type StoreKind } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { can, useMe } from "@/lib/use-me";
 
@@ -35,13 +35,22 @@ export function StoreUpdateButton({ kind, id, onDone }: { kind: StoreKind; id: s
   const { data } = useInstalledVersions();
   const row = data?.[`${kind}:${id}`];
   const update = useMutation({
-    mutationFn: () => api<StoreInstallResult>("POST", "/api/store/update", { kind, id, trust_code: Boolean(row?.runs_program) }),
+    mutationFn: (overwrite: boolean) =>
+      api<StoreInstallResult>("POST", "/api/store/update", { kind, id, trust_code: Boolean(row?.runs_program), overwrite }),
     onSuccess: async (result) => {
       toast.success(t("isNow", { id, version: result.version ? v(result.version) : t("theTemplate") }));
       await Promise.all(["store", "connectors", "agents", "skills"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
       onDone?.();
     },
-    onError: (e) => toast.error(e.message),
+    onError: async (e, overwrite) => {
+      // Changed here where the new version changes it too: ask before dropping that.
+      if (!overwrite && e instanceof ApiError && e.status === 409) {
+        const body = [t("conflictBody", { id }), e.message].join(" ");
+        if (await confirm({ title: t("conflictTitle", { id }), body, action: t("overwrite"), destructive: true })) update.mutate(true);
+        return;
+      }
+      toast.error(e.message);
+    },
   });
   const link = useMutation({
     mutationFn: () => api("POST", "/api/store/link", { source: row?.source, kind, id }),
@@ -68,9 +77,10 @@ export function StoreUpdateButton({ kind, id, onDone }: { kind: StoreKind; id: s
   const ask = async () => {
     const from = row.copy_of ? t("theTemplateNamed", { name: row.copy_of }) : t("theTemplate");
     const kept = KEPT[kind];
+    const source = row.source.replace(/^https?:\/\//, "");
     const body = [
-      t("replaceBody", { id, from, source: row.source.replace(/^https?:\/\//, "") }),
-      kept ? t(kept) : "",
+      row.merges ? t("mergeBody", { id, from, source }) : t("replaceBody", { id, from, source }),
+      kept && !row.merges ? t(kept) : "",
       row.code
         ? t("codeConnector")
         : row.runs_program
@@ -78,7 +88,7 @@ export function StoreUpdateButton({ kind, id, onDone }: { kind: StoreKind; id: s
           : "",
     ];
     if (await confirm({ title: row.latest ? t("updateTitle", { id }) : t("reinstallTitle", { id }), body: body.filter(Boolean).join(" "), action: verb, destructive: !row.latest }))
-      update.mutate();
+      update.mutate(false);
   };
   return (
     <Button size="sm" variant={row.latest ? "default" : "outline"} onClick={() => void ask()} disabled={update.isPending}>

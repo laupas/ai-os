@@ -271,9 +271,11 @@ docker compose up -d
 
 pulls the new image and restarts ai-os with it; conversations in progress are
 interrupted, nothing else. Everything in `./data` stays as it is: an update never
-changes your agents, skills, connectors, triggers, users or Variables. The agents
-that ship with ai-os only seed an empty installation, and a setting that was renamed
-is still read under its old name. Before a bigger jump, copy `./data` (with ai-os
+changes your skills, connectors, triggers, users or Variables, nor an agent you
+installed or made. ai-os's own five agents (below) come with the image and are
+brought to the version it ships on the first start, keeping what you changed in
+them where the new version leaves it alone. A setting that was renamed is still read
+under its old name. Before a bigger jump, copy `./data` (with ai-os
 stopped), or push the configuration to a remote (Settings → Branches) so it is off the
 machine anyway.
 
@@ -958,11 +960,17 @@ It is enforced in code on every turn, never by a prompt:
 Upgrading from a version without lists, every agent and connector that existed is
 made available to everyone once (one commit, recorded in `.aios-migrations.yaml`),
 so nothing changes until you narrow it. Of the core agents, `ai-os-configurator`
-and `log-checker` start as administrators-only on a new installation.
+starts as administrators-only on a new installation.
 
-A new installation starts with the core agents (a seed: edit them freely; the
-fixed ones cannot be switched off or deleted). Everything else comes from the
-[Store](#store).
+ai-os comes with five agents it cannot do without. They are a Store source of their
+own, built into the image (the Store page lists it as *Comes with ai-os*): a new
+installation gets them on its first start, and every start brings them to the
+version the image ships. Edit them freely: an update keeps what you changed where
+the new version leaves it alone, and where both changed the same thing it waits on
+the Store page for you to decide (see [Versions and updates](#store)). They cannot be
+switched off, deleted or uninstalled. Everything else comes from the [Store](#store),
+`general` (questions, web research), `log-checker` (ai-os's own errors and warnings)
+and the `message-style` skill included.
 
 | Agent | Does |
 |---|---|
@@ -970,13 +978,11 @@ fixed ones cannot be switched off or deleted). Everything else comes from the
 | `ai-os-configurator` | creates and changes agents, skills, connectors and triggers from a chat; every change is approved by an administrator (fixed) |
 | `triggers` | creates and manages triggers and reminders (fixed) |
 | `memory` | remembers and recalls (fixed) |
-| `messenger` | writes and sends Signal / mail, or drafts (fixed; needs a sender, recipients as users) |
-| `general` | questions, web research |
-| `log-checker` | ai-os's own errors and warnings |
+| `messenger` | writes and sends Signal / mail, or drafts, in the user's voice (fixed; needs a sender, recipients as users) |
 
 **Skills** are instructions an agent loads when a task calls for them, edited on the
-**Skills** page; which agent may use one is set on the agent. One ships:
-`message-style`, the user's voice for messages and mails.
+**Skills** page; which agent may use one is set on the agent. None ships with ai-os;
+the Store has them.
 
 ### Skills agents propose
 
@@ -1094,17 +1100,34 @@ command (`npx …`, `uvx …`), is installed only after you confirm you trust th
 source: it is a program that runs on this server.
 
 **Versions and updates**: ai-os records which source and version each item came
-from, in `.aios-store.yaml` in the configuration repository. When a source offers a
-higher version, the item shows **Update**, which replaces only the item itself.
+from, in `.aios-store.yaml` in the configuration repository, and for an agent or a
+skill also the document it came as (`.aios-store/<kind>/<id>/base.yaml`). When a
+source offers a higher version, the item shows **Update**, which changes only the
+item itself. An agent or skill you changed keeps your changes: each field only one
+side changed takes that side, and a prompt or skill text both changed is merged line
+by line, as git merges. Where both changed the same lines (or the same setting
+differently), the update asks first and **Take the new version** drops your changes
+to those parts. A connector, a workflow, and an item installed before this record
+existed are replaced as a whole.
+
+The first source is always ai-os's own (*Comes with ai-os*, `builtin/` in the
+image): the five core agents, installed and kept up to date by ai-os itself on every
+start. An installation from before this recognises its core agents by their text
+against every version ever shipped (`builtin/history.yaml`), and one changed beyond
+recognition is recorded but left alone until you update it here. `general`,
+`log-checker` and the `message-style` skill came with ai-os before 2.49.0 and are in
+the templates now; an installation that still has them unchanged has them recorded
+as installed from there, and gets their updates.
 
 **Scheduled updates** (the Store page, or `store_updates` in `aios.yaml`): ai-os
 fetches the sources on a schedule (daily, weekly, every few hours, or any cron
 expression, in the `timezone`) and tells the owners on Slack or Teams about newer
 versions, each version once. With `mode: update` it installs them itself first,
-keeping what **Update** keeps, and says what it installed. It leaves two kinds for
+keeping what **Update** keeps, and says what it installed. It leaves three kinds for
 a person and says why: a code connector or one that starts a command, unless
-`include_code` is set, and an item
-whose new version asks for a Variable that has no value yet. A trigger is never
+`include_code` is set, an item whose new version asks for a Variable that has no
+value yet, and an agent or skill changed here where the new version changes the
+same thing. A trigger is never
 updated. **Check now** runs it at once; the card shows the next run and what the
 last one found. State (last run, what was told) is in `<data>/store-updates.json`.
 
@@ -2011,7 +2034,7 @@ it. A connector does nothing until an agent is granted it.
     one. All are still read; the first start after moves them, writes each
     collection's former access into `aios.yaml` (memories and triggers `write`,
     conversations and approvals `read`; a new installation gets less: memories
-    `write`, conversations, approvals, triggers and users `read`, and the seed
+    `write`, conversations, approvals, triggers and users `read`, and ai-os's own
     agents that write say so themselves), and gives each agent that had no data
     tools `none`, and one with only reading ones `read`, for every collection, so
     none reaches more than before. A store template without `permissions` is read
@@ -2056,9 +2079,9 @@ triggers, groups, webhooks, code connectors) is one git repository at `<data>/co
   configuration before reading it. Not in the repository, by design: users and
   memories (personal), variables and sign-ins (secrets), and runtime state.
 
-On the first start the repository is created from the seed in this repo: `agents/`,
-`skills/` and `mcp_servers` in `config.yaml`. Editing the seed afterwards changes
-nothing in a running installation.
+On the first start the repository is created (with `mcp_servers` from an older
+`config.yaml` as connectors), and ai-os's own agents are installed into it from the
+image's `builtin/` source.
 
 ## Secrets key
 
@@ -2428,7 +2451,7 @@ The supply chain is checked on GitHub:
 
 | To add | Do |
 |---|---|
-| an agent, skill or connector | in the console (the files in this repo only seed a new install) |
+| an agent, skill or connector | in the console, or as a Store item in a source of your own; one of ai-os's own agents in `builtin/agents/`, with a new `store.version` and that version added to `builtin/history.yaml` |
 | a tool | a class implementing `AiosTool` in `aios/tools/`, registered in `ToolsContainer`; approval logic as an `ApprovalRule` beside it |
 | a chat channel | a package `aios/channels/<name>/` with a `ChannelType` and its `MessageChannel`, one entry in `ChannelsContainer.types` |
 | a sender | a package `aios/messaging/<name>/` with a `ChannelType` and its `MessageSender`, one entry in `ChannelsContainer.types` |

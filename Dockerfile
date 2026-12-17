@@ -59,9 +59,8 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY aios ./aios
-COPY agents ./agents
+COPY builtin ./builtin
 COPY .claude ./.claude
-COPY skills ./skills
 COPY node ./node
 COPY runner ./runner
 COPY --from=web /web/dist ./aios/web/static

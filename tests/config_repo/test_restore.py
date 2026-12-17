@@ -1,7 +1,5 @@
 import subprocess
 
-from aios.agents.repo_agent_reader import RepoAgentReader
-from aios.agents.repo_skill_reader import RepoSkillReader
 from aios.config.settings import Settings
 from aios.config_repo.config_repo_bootstrap import ConfigRepoBootstrap
 from aios.config_repo.config_repo_initializer import ConfigRepoInitializer
@@ -20,8 +18,6 @@ def _initializer(w: RepoWorld, tmp_path, collections=None):  # type: ignore[no-u
         w.store,
         w.legacy,
         collections or [*w.collections, w.roles],
-        RepoAgentReader(tmp_path / "no-seed"),
-        RepoSkillReader(tmp_path / "no-seed"),
         {},
         legacy_config=tmp_path / "data" / "config.yaml",
     )

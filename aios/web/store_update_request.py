@@ -10,3 +10,6 @@ class StoreUpdateRequest(BaseModel):
     kind: StoreKind
     id: str
     trust_code: bool = False
+    overwrite: bool = False
+    """Take the new version as it is, dropping what was changed here where both
+    changed the same thing."""

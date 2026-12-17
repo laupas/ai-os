@@ -1,14 +1,18 @@
 from dependency_injector import containers, providers
 
+from aios.store.builtin_source import BuiltinSource
+from aios.store.builtin_sync import BuiltinSync
 from aios.store.owner_store_update_notifier import OwnerStoreUpdateNotifier
 from aios.store.store_installer import StoreInstaller
 from aios.store.store_installs import StoreInstalls
+from aios.store.store_merge import StoreMerge
 from aios.store.store_source_reader import StoreSourceReader
 from aios.store.store_sources import StoreSources
 from aios.store.store_update_check import StoreUpdateCheck
 from aios.store.store_update_state_file import StoreUpdateStateFile
 from aios.store.store_update_watch import StoreUpdateWatch
 from aios.store.store_updater import StoreUpdater
+from aios.store.text_merge import TextMerge
 from aios.variables.variable_field_state import VariableFieldState
 
 
@@ -16,6 +20,7 @@ class StoreContainer(containers.DeclarativeContainer):
     """The Store: sources to install agents, skills, connectors and triggers from."""
 
     root = providers.Dependency()  # where the sources are checked out
+    builtin_root = providers.Dependency()  # ai-os's own agents, in the image
     sources = providers.Dependency()  # a getter: the sources in aios.yaml now
     config_store = providers.Dependency()
     agents = providers.Dependency()
@@ -36,8 +41,10 @@ class StoreContainer(containers.DeclarativeContainer):
     icons = providers.Dependency()  # a getter: `icons` in aios.yaml as it is now
     collections = providers.Dependency(default=None)  # those `permissions` may set
 
+    reader = providers.Singleton(StoreSourceReader)
+    builtin = providers.Singleton(BuiltinSource, root=builtin_root, reader=reader)
     catalog = providers.Singleton(
-        StoreSources, root=root, sources=sources, reader=providers.Singleton(StoreSourceReader)
+        StoreSources, root=root, sources=sources, reader=reader, builtin=builtin
     )
     installs = providers.Singleton(StoreInstalls, config_store=config_store, clock=clock)
     installer = providers.Singleton(
@@ -55,7 +62,21 @@ class StoreContainer(containers.DeclarativeContainer):
         collections=collections,
         workflows=workflows,
     )
-    updater = providers.Singleton(StoreUpdater, sources=catalog, installer=installer)
+    updater = providers.Singleton(
+        StoreUpdater,
+        sources=catalog,
+        installer=installer,
+        merge=providers.Singleton(StoreMerge, text=providers.Singleton(TextMerge)),
+    )
+    # A startup step: ai-os's own agents as this version ships them.
+    builtin_sync = providers.Singleton(
+        BuiltinSync,
+        builtin=builtin,
+        installer=installer,
+        updater=updater,
+        config_store=config_store,
+        sources=providers.Callable(lambda get: lambda: [s.url for s in get()], sources),
+    )
     watch = providers.Singleton(
         StoreUpdateWatch,
         sources=catalog,

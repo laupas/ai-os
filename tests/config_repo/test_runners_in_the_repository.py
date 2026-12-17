@@ -1,7 +1,5 @@
 from datetime import UTC, datetime
 
-from aios.agents.repo_agent_reader import RepoAgentReader
-from aios.agents.repo_skill_reader import RepoSkillReader
 from aios.config_repo.config_repo_initializer import ConfigRepoInitializer
 from aios.config_repo.git_document_store import GitDocumentStore
 from aios.config_repo.git_repository import GitRepository
@@ -72,14 +70,10 @@ async def test_the_runners_of_the_data_dir_move_into_the_repository_once(tmp_pat
     store.repo.commit([".aios-imported"], "marker", _Author())
     old = Runner(id="test", labels=["test"], public_key="k")
     await data.put("runners", "test", old.model_dump(mode="json"))
-    (tmp_path / "agents").mkdir()
-    (tmp_path / "skills").mkdir()
     initializer = ConfigRepoInitializer(
         store,
         data,
         [runners],
-        RepoAgentReader(tmp_path / "agents"),
-        RepoSkillReader(tmp_path / "skills"),
         {},
     )
     await initializer.run()

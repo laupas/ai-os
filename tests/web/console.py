@@ -129,12 +129,14 @@ from aios.storages.sync.sync_providers import SyncProviders
 from aios.storages.sync.sync_state_file import SyncStateFile
 from aios.store.store_installer import StoreInstaller
 from aios.store.store_installs import StoreInstalls
+from aios.store.store_merge import StoreMerge
 from aios.store.store_source_reader import StoreSourceReader
 from aios.store.store_sources import StoreSources
 from aios.store.store_update_check import StoreUpdateCheck
 from aios.store.store_update_state_file import StoreUpdateStateFile
 from aios.store.store_update_watch import StoreUpdateWatch
 from aios.store.store_updater import StoreUpdater
+from aios.store.text_merge import TextMerge
 from aios.tokens.api_tokens import ApiTokens
 from aios.tools.ai_content_mark import AiContentMark
 from aios.tools.ai_image_mark import AiImageMark
@@ -566,7 +568,9 @@ class Console:
             self.collection_overrides,
             self.workflows,
         )
-        self.store_updater = StoreUpdater(self.store_sources, self.store_installer)
+        self.store_updater = StoreUpdater(
+            self.store_sources, self.store_installer, StoreMerge(TextMerge())
+        )
         self.store_notices = RecordingStoreUpdateNotifier()
         self.store_watch = StoreUpdateWatch(
             self.store_sources,

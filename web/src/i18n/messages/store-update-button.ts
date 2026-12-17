@@ -27,5 +27,9 @@ export const storeUpdateButtonMessages = defineMessages("store-update-button", {
   replaceBody: "This replaces {id} with {from} from {source}, and with it any change made to it here.",
   codeConnector: "It is a code connector: its code is copied again from the source and runs on this server.",
   runsProgram: "It starts a program from its source on this server.",
+  mergeBody: "This brings {id} to {from} from {source}. What was changed here is kept wherever the new version leaves it alone; who has it, whether it is on and its permissions stay as they are.",
+  conflictTitle: "{id} was changed here",
+  conflictBody: "The new version changes some of the same things. Taking it as it is drops the changes made here to those parts.",
+  overwrite: "Take the new version",
   updating: "Updating…",
 });

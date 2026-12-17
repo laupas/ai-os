@@ -3,8 +3,6 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from aios.agents.repo_agent_reader import RepoAgentReader
-from aios.agents.repo_skill_reader import RepoSkillReader
 from aios.bootstrap.startup_step import StartupStep
 from aios.config.settings import CONFIG_FILE_NAME
 from aios.config_repo.git_document_store import GitDocumentStore
@@ -24,10 +22,11 @@ class ConfigRepoInitializer(StartupStep):
     later imports any kind of configuration that moved into it since.
 
     Each kind comes from where it lived before, if anywhere: the per-document JSON
-    files of an earlier version, else (only for a new repository) the seed: the
-    repo's `agents/` and `skills/`, `mcp_servers` from config.yaml. A new repository
-    also takes the data dir's `config.yaml` as `aios.yaml`. `.aios-imported` records
-    what was imported, so a kind emptied on purpose is never filled again.
+    files of an earlier version, else (only for a new repository) `mcp_servers` from
+    config.yaml for the connectors. A new repository also takes the data dir's
+    `config.yaml` as `aios.yaml`. `.aios-imported` records what was imported, so a
+    kind emptied on purpose is never filled again. ai-os's own agents are installed
+    later, from the Store's built-in source (`BuiltinSync`).
     """
 
     def __init__(
@@ -35,16 +34,12 @@ class ConfigRepoInitializer(StartupStep):
         store: GitDocumentStore,
         legacy: DocumentStore,
         collections: list[Collection[Any]],
-        agent_reader: RepoAgentReader,
-        skill_reader: RepoSkillReader,
         mcp_servers: dict[str, dict[str, Any]],
         legacy_config: Path | None = None,
     ) -> None:
         self._store = store
         self._legacy = legacy
         self._collections = collections
-        self._agent_reader = agent_reader
-        self._skill_reader = skill_reader
         self._mcp_servers = mcp_servers
         self._legacy_config = legacy_config
         self.created = False
@@ -84,8 +79,6 @@ class ConfigRepoInitializer(StartupStep):
 
     async def _import(self, collection: Collection[Any], fresh: bool) -> None:
         seeds = {
-            "agents": lambda: [a.model_dump(mode="json") for a in self._agent_reader.read()],
-            "skills": lambda: [s.model_dump(mode="json") for s in self._skill_reader.read()],
             "connectors": lambda: [
                 {"id": name, "description": "", "config": config, "enabled": True}
                 for name, config in self._mcp_servers.items()

@@ -1,3 +1,5 @@
+from typing import Any
+
 from pydantic import BaseModel
 
 from aios.store.store_item import StoreItem
@@ -15,6 +17,12 @@ class StorePlan(BaseModel):
     kept: list[StoreRef] = []
     missing: list[StoreRef] = []
     variables: list[VariableField] = []
+    merged: dict[str, Any] | None = None
+    """For an update of an agent or skill changed here: the item's new version with
+    those changes kept (`StoreMerge`), installed instead of the source's document."""
+    conflicts: list[str] = []
+    """The fields both the source and this installation changed differently: the
+    update then needs `overwrite`, which takes the source's version as it is."""
 
     @property
     def code(self) -> bool:

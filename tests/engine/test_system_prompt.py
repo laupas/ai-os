@@ -1,7 +1,6 @@
 from datetime import UTC, datetime
 
 from aios.agents.agent_catalog import AgentCatalog
-from aios.agents.repo_agent_reader import RepoAgentReader
 from aios.common.clock import Clock
 from aios.config.app_config_loader import AppConfigLoader
 from aios.engine.memory_prompt_section import MemoryPromptSection
@@ -20,6 +19,7 @@ from aios.storage.collection import Collection
 from aios.storage.collection_definition import CollectionDefinition
 from aios.storage.in_memory_document_store import InMemoryDocumentStore
 from tests.fakes.open_audience import OpenAudience
+from tests.fakes.repo_agent_reader import RepoAgentReader
 
 
 class _Clock(Clock):

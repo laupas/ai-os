@@ -602,6 +602,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
     store = providers.Container(
         StoreContainer,
         root=providers.Callable(lambda s: s.data_dir / "store", config.settings),
+        builtin_root=providers.Callable(lambda r: r / "builtin", config.settings.provided.repo_dir),
         sources=providers.Callable(lambda live: lambda: live.current().store.sources, config.live),
         config_store=storage.config_store,
         agents=agents.catalog,
@@ -911,6 +912,9 @@ class ApplicationContainer(containers.DeclarativeContainer):
                     lambda made: lambda: made.created, config_repo.initializer
                 ),
             ),
+            # ai-os's own agents: installed on a new installation, kept up to date on
+            # every start. After the migrations, which they are written for already.
+            store.builtin_sync,
             users.bootstrapper,
             web.owner_password_seed,
             config_repo.remote_from_env,

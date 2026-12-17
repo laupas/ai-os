@@ -39,6 +39,7 @@ export default {
   addSource: "Quelle hinzufügen",
   noSources: "Keine Quellen. Füge ein Git-Repository mit Vorlagen hinzu.",
   notFetchedYet: "Noch nicht abgerufen",
+  builtIn: "Kommt mit ai-os",
   fetchFailed: "Abruf fehlgeschlagen",
   fetched: "abgerufen {when}",
   removeLabel: "{url} entfernen",

@@ -22,6 +22,7 @@ from aios.entities.users.user import User
 from aios.entities.workflows.workflow import Workflow
 from aios.storage.collection import Collection
 from aios.storage.configurable_collections import ConfigurableCollections
+from aios.store.builtin_source import BuiltinSource
 from aios.store.store_error import StoreError
 from aios.store.store_install_result import StoreInstallResult
 from aios.store.store_installs import StoreInstalls
@@ -99,6 +100,22 @@ class StoreInstaller:
         not installed from the Store."""
         return self._installs.get(item.ref) if self.installed(item) else None
 
+    def current(self, ref: StoreRef) -> dict[str, Any] | None:
+        """The installed agent or skill as it is here now; None for another kind."""
+        match ref.kind:
+            case StoreKind.AGENT:
+                agent = self._agents.get(ref.id)
+                return agent.model_dump(mode="json") if agent else None
+            case StoreKind.SKILL:
+                skill = self._skills.get(ref.id)
+                return skill.model_dump(mode="json") if skill else None
+            case _:
+                return None
+
+    @property
+    def installs(self) -> StoreInstalls:
+        return self._installs
+
     def records(self) -> dict[StoreRef, StoreInstallRecord]:
         """Every item installed from the Store that is still there."""
         return {r: rec for r, rec in self._installs.all().items() if self._has(r.kind, r.id)}
@@ -152,10 +169,21 @@ class StoreInstaller:
         values: dict[str, str],
         replace: bool = False,
         trust_code: bool = False,
+        overwrite: bool = False,
     ) -> StoreInstallResult:
+        """With `overwrite`, an update takes the source's version as it is, dropping
+        what was changed here; otherwise it keeps those changes (`StorePlan.merged`)
+        and refuses where both changed the same thing (`StorePlan.conflicts`)."""
         item = plan.item
         if self.installed(item) and not replace:
             raise StoreError(f"{item.kind.value} {item.id} is installed already", conflict=True)
+        if plan.conflicts and not overwrite:
+            raise StoreError(
+                f"{item.kind.value} {item.id} was changed here where its new version changes "
+                f"it too: {', '.join(plan.conflicts)}. Update it anyway to take the new "
+                "version as it is.",
+                conflict=True,
+            )
         if plan.runs_program and not trust_code:
             raise StoreError("this installs a connector that runs a program on this server")
         files = {
@@ -170,7 +198,10 @@ class StoreInstaller:
         for each in plan.install:
             if each.kind is StoreKind.TRIGGER:
                 each = each.model_copy(update={"id": self._ids.new_id(), "copy_of": each.id})
-            prepared.append((each, self._prepare(each, user)))
+            # The changes made here kept; the record still names the source's version.
+            merged = each.ref == item.ref and plan.merged is not None and not overwrite
+            wanted = each.model_copy(update={"document": plan.merged}) if merged else each
+            prepared.append((each, self._prepare(wanted, user)))
         await self._save_variables(plan, values, user)
         result = StoreInstallResult(
             kept=[str(r) for r in plan.kept],
@@ -279,15 +310,19 @@ class StoreInstaller:
                         names = sorted(self._collections.defaults()) if self._collections else []
                         agent = DataGrants.convert(agent, names)
                     # A template may tighten, never loosen: "no approval" and
-                    # writing data are this installation's to give.
-                    tight = {
-                        k: v
-                        for k, v in agent.permissions.items()
-                        if not (
-                            v is ToolApproval.ALLOW or v is DataAccess.ASK or v is DataAccess.WRITE
-                        )
-                    }
-                    agent = agent.model_copy(update={"permissions": tight})
+                    # writing data are this installation's to give. ai-os's own
+                    # agents are not a template: `memory` writes the users.
+                    if item.source != BuiltinSource.URL:
+                        tight = {
+                            k: v
+                            for k, v in agent.permissions.items()
+                            if not (
+                                v is ToolApproval.ALLOW
+                                or v is DataAccess.ASK
+                                or v is DataAccess.WRITE
+                            )
+                        }
+                        agent = agent.model_copy(update={"permissions": tight})
                     existing = self._agents.get(agent.id)
                     if existing is not None:
                         kept = {k: getattr(existing, k) for k in KEPT_AGENT}

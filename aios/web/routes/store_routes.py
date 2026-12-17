@@ -7,6 +7,7 @@ from aios.config.app_config import AppConfig
 from aios.config.config_yaml_editor import ConfigYamlEditor
 from aios.config.store_source import StoreSource
 from aios.entities.users.permission import Permission
+from aios.store.builtin_source import BuiltinSource
 from aios.store.store_connector_copy import StoreConnectorCopy
 from aios.store.store_error import StoreError
 from aios.store.store_installer import StoreInstaller
@@ -103,6 +104,8 @@ class StoreRoutes(WebRoutes):
                 "code": bool(offered and offered.code_folder is not None),
                 "runs_program": bool(offered and offered.runs_program),
                 "linked": True,
+                # Whether an update keeps what was changed here, or replaces it.
+                "merges": self._installer.installs.bases.get(ref) is not None,
             }
         for listing in listings.values():
             for item in listing.items:
@@ -181,17 +184,23 @@ class StoreRoutes(WebRoutes):
         return web.json_response(result.model_dump())
 
     async def _update(self, request: web.Request) -> web.Response:
-        """Replaces one installed item with what its source offers now, by the id it
-        has here: what a page of agents, skills or connectors offers as Update."""
+        """Brings one installed item to what its source offers now, by the id it has
+        here: what a page of agents, skills or connectors offers as Update. An agent
+        or skill changed here keeps those changes; where the new version changes the
+        same thing the answer is 409, and `overwrite` takes the new version as it is."""
         caller = WebAuth.caller(request, Permission.ADMINISTER)
         body = await RequestBody.parse(request, StoreUpdateRequest)
         try:
             plan = await self._updater.plan(StoreRef(kind=body.kind, id=body.id))
-            result = await self._updater.apply(plan, caller.user, trust_code=body.trust_code)
+            result = await self._updater.apply(
+                plan, caller.user, trust_code=body.trust_code, overwrite=body.overwrite
+            )
         except StoreItemGone as exc:
             raise web.HTTPNotFound(text=str(exc)) from exc
         except StoreError as exc:
-            raise web.HTTPBadRequest(text=str(exc)) from exc
+            # A conflict: changed here where the new version changes it too.
+            error = web.HTTPConflict if exc.conflict else web.HTTPBadRequest
+            raise error(text=str(exc)) from exc
         return web.json_response(result.model_dump())
 
     async def _updates(self, request: web.Request) -> web.Response:
@@ -252,6 +261,8 @@ class StoreRoutes(WebRoutes):
                     "error": s.error,
                     "problems": s.problems,
                     "fetched_at": s.fetched_at.isoformat() if s.fetched_at else None,
+                    # ai-os's own agents, in the image: not in aios.yaml, not removable.
+                    "builtin": s.url == BuiltinSource.URL,
                 }
                 for s in listings
             ],

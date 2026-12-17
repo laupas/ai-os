@@ -27,5 +27,9 @@ export default {
   replaceBody: "Das ersetzt {id} durch {from} aus {source} und damit jede Änderung, die hier daran gemacht wurde.",
   codeConnector: "Es ist ein Code-Connector: Sein Code wird erneut aus der Quelle kopiert und läuft auf diesem Server.",
   runsProgram: "Es startet ein Programm aus seiner Quelle auf diesem Server.",
+  mergeBody: "Das bringt {id} auf {from} aus {source}. Was hier geändert wurde, bleibt erhalten, wo die neue Version es nicht anfasst; wer es hat, ob es an ist und seine Berechtigungen bleiben, wie sie sind.",
+  conflictTitle: "{id} wurde hier geändert",
+  conflictBody: "Die neue Version ändert zum Teil dasselbe. Wird sie so übernommen, gehen die hier gemachten Änderungen an diesen Stellen verloren.",
+  overwrite: "Neue Version übernehmen",
   updating: "Wird aktualisiert…",
 } satisfies Translation<typeof storeUpdateButtonMessages>;
