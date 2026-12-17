@@ -5,11 +5,13 @@ from collections.abc import Callable
 from aios.approvals.approval_answer_handler import ApprovalAnswerHandler
 from aios.approvals.approval_listener import ApprovalListener
 from aios.approvals.approval_presenter_resolver import ApprovalPresenterResolver
+from aios.approvals.approver_check import ApproverCheck
 from aios.common.clock import Clock
 from aios.common.id_generator import IdGenerator
 from aios.conversations.conversation_event import ConversationEvent
 from aios.conversations.conversation_observer import ConversationObserver
 from aios.entities.approvals.approval import Approval
+from aios.entities.approvals.approval_change import ApprovalChange
 from aios.entities.approvals.approval_preview import ApprovalPreview
 from aios.entities.approvals.approval_status import ApprovalStatus
 from aios.entities.conversations.channel_binding import ChannelBinding
@@ -49,6 +51,7 @@ class ApprovalService(ApprovalAnswerHandler):
         conversations: Collection[Conversation] | None = None,
         observers: list[ConversationObserver] | None = None,
         listeners: list[ApprovalListener] | None = None,
+        checks: Callable[[], list[ApproverCheck]] = list,
     ) -> None:
         self._approvals = approvals
         self._users = users
@@ -60,6 +63,8 @@ class ApprovalService(ApprovalAnswerHandler):
         self._conversations = conversations
         self._observers = list(observers or [])
         self._listeners = list(listeners or [])
+        # A getter: the checks are built after this service, by what needs it.
+        self._checks = checks
         self._waiting: dict[str, asyncio.Future[str]] = {}
 
     async def request(
@@ -71,6 +76,7 @@ class ApprovalService(ApprovalAnswerHandler):
         approver_permission: Permission = Permission.APPROVE,
         voice_answerable: bool = False,
         preview: ApprovalPreview | None = None,
+        change: ApprovalChange | None = None,
     ) -> str | None:
         """Returns the chosen option, or None if nobody answered in time."""
         approval = await self._approvals.put(
@@ -82,6 +88,7 @@ class ApprovalService(ApprovalAnswerHandler):
                 options=options,
                 preview=preview,
                 approver_permission=approver_permission,
+                change=change,
                 voice_answerable=voice_answerable,
                 created_at=self._clock.now(),
             )
@@ -132,8 +139,13 @@ class ApprovalService(ApprovalAnswerHandler):
         await self._expire(approval_id)
 
     def may_answer(self, user: User | None, approval: Approval) -> bool:
-        """Whether `user` holds the right this approval asks for."""
-        return self._authorizer.has(user, approval.approver_permission)
+        """Whether `user` holds the right this approval asks for, or a check lets them
+        answer it all the same."""
+        if user is None:
+            return False
+        if self._authorizer.has(user, approval.approver_permission):
+            return True
+        return any(check.allows(user, approval) for check in self._checks())
 
     async def answer(self, approval_id: str, answer: str, sender: ChannelAccount) -> bool:
         approval = self._approvals.get(approval_id)

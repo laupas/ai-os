@@ -165,6 +165,7 @@ from aios.variables.secrets_key_source import SecretsKeySource
 from aios.variables.variable_catalog import VariableCatalog
 from aios.variables.variable_field_state import VariableFieldState
 from aios.variables.variable_resolver import VariableResolver
+from aios.web.agent_change_approver import AgentChangeApprover
 from aios.web.agent_edit_scope import AgentEditScope
 from aios.web.aios_yaml_file import AiosYamlFile
 from aios.web.api_docs.openapi_builder import OpenApiBuilder
@@ -749,6 +750,15 @@ class Console:
         self.trigger_runner = TriggerRunner(
             w.users, ThreadOpener(channels), gateway, runs=self.trigger_runs, sync=self.storage_sync
         )
+        agent_scope = AgentEditScope(
+            aw.agents,
+            aw.connectors,
+            w.groups,
+            PermissionAudience(w.authorizer),
+            self.permissions,
+            self.data_registry,
+        )
+        w.approver_checks.append(AgentChangeApprover(aw.agents, agent_scope, w.authorizer))
         server = WebServer(
             WebAuth(
                 identity,
@@ -891,14 +901,7 @@ class Console:
                     aw.connectors,
                     board,
                     lambda: ["Task", "WebSearch", "WebFetch"],
-                    AgentEditScope(
-                        aw.agents,
-                        aw.connectors,
-                        w.groups,
-                        PermissionAudience(w.authorizer),
-                        self.permissions,
-                        self.data_registry,
-                    ),
+                    agent_scope,
                     lambda: self.live_config.current().permissions,
                     DataReach(self.data_registry, self.permissions),
                 ),

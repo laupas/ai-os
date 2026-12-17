@@ -10,8 +10,8 @@ from aios.entities.users.group import Group
 from aios.entities.users.permission import Permission
 from aios.storage.collection import Collection
 from aios.storage.collection_registry import CollectionRegistry
+from aios.users.acting_user import ActingUser
 from aios.users.audience import Audience
-from aios.web.web_caller import WebCaller
 
 
 class AgentEditScope:
@@ -50,7 +50,7 @@ class AgentEditScope:
         self._permissions = permissions
         self._registry = registry
 
-    def connectors(self, caller: WebCaller) -> set[str] | None:
+    def connectors(self, caller: ActingUser) -> set[str] | None:
         """The connectors the caller may grant; None: every one, ai-os's own included."""
         if caller.can(Permission.ADMINISTER):
             return None
@@ -60,14 +60,14 @@ class AgentEditScope:
             if c.enabled and self._audience.includes(caller.user, c.available_to)
         }
 
-    def groups(self, caller: WebCaller) -> list[Group]:
+    def groups(self, caller: ActingUser) -> list[Group]:
         """The groups the caller may make an agent available to."""
         groups = sorted(self._groups.all(), key=lambda g: g.name.casefold())
         if caller.can(Permission.ADMINISTER):
             return groups
         return [g for g in groups if g.id in caller.user.group_ids]
 
-    def may_change(self, caller: WebCaller, agent: Agent) -> str | None:
+    def may_change(self, caller: ActingUser, agent: Agent) -> str | None:
         """Why the caller may not change or delete `agent` at all; None: they may."""
         if caller.can(Permission.ADMINISTER):
             return None
@@ -79,7 +79,7 @@ class AgentEditScope:
             return f"only an administrator changes {agent.id}: {problem}"
         return None
 
-    def refusal(self, caller: WebCaller, current: Agent | None, wanted: Agent) -> str | None:
+    def refusal(self, caller: ActingUser, current: Agent | None, wanted: Agent) -> str | None:
         """Why the caller may not turn `current` (None: a new agent) into `wanted`."""
         if caller.can(Permission.ADMINISTER):
             return None

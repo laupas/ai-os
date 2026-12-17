@@ -403,6 +403,10 @@ connectors. A few are less separate than they look:
   stays when such a person edits the agent, but they open it to more people only
   if it holds nothing they could not have granted, and removing an administrator's
   "always ask" or "never" counts as loosening it.
+  The same limits decide when they may approve the configurator changing or
+  deleting an agent in chat: whoever could make exactly that change on the Agents
+  page may approve it, without `administer` or `approve`. Every other configuration
+  change still waits for an administrator.
 - **`manage_triggers`** without `administer` covers only triggers that run for
   oneself: a run acts with its user's rights.
 - **`manage_connectors`** is as good as `administer`: a connector can run a program
@@ -839,7 +843,7 @@ where the collection or storage names the agents it is granted to; and
 | `ask_human` | asks the user to choose between options and waits | none |
 | `data_list_collections`, `data_query`, `data_get` | read stored data (users, triggers, memories, …) | as the agent's `data:<collection>` permission allows |
 | `data_put`, `data_delete` | change stored data | asked, except a user's own memories with `write`; refused below `ask` |
-| `config_list`, `config_get`, `config_put`, `config_delete` | read and change agents, skills and connectors | only the `ai-os-configurator`, and every change is asked of an administrator |
+| `config_list`, `config_get`, `config_put`, `config_delete` | read and change agents, skills and connectors | only the `ai-os-configurator`, and every change is asked of an administrator (a change to an agent also of whoever may make it on the Agents page) |
 | `propose_skill` | proposes a skill learned from a task, or a better version of one, with the agents that should get it ([Skills agents propose](#skills-agents-propose)) | never granted: the agent's **Proposes skills** setting; each proposal is asked of an administrator without holding up the turn |
 | `conversation_search` | the user's own earlier conversations and their teams' | none |
 | `run_remote_agent` | hands a task to an agent that runs on a [runner](#runners) | the runner's placement and the agent's grants |

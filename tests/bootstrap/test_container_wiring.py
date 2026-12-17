@@ -36,6 +36,10 @@ def test_every_provider_resolves(tmp_path, monkeypatch) -> None:
         container.skill_proposals.applier()
     ]
     assert "propose_skill" in container.tools.server().tool_names()
+    # Handed over late: the approval service is built before the web console.
+    assert container.approvals.service()._checks() == [  # type: ignore[attr-defined]
+        container.web.agent_change_approver()
+    ]
 
 
 def test_the_console_gets_the_collections_whose_access_can_change(tmp_path, monkeypatch) -> None:

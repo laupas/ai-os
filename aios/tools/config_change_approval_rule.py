@@ -3,6 +3,7 @@ from aios.approvals.approval_rule import ApprovalRule
 from aios.approvals.document_diff import DocumentDiff
 from aios.approvals.policy_decision import PolicyDecision
 from aios.approvals.tool_call import ToolCall
+from aios.entities.approvals.approval_change import ApprovalChange
 from aios.entities.approvals.approval_preview import ApprovalPreview
 from aios.entities.approvals.preview_field import PreviewField
 from aios.entities.users.permission import Permission
@@ -22,7 +23,9 @@ class ConfigChangeApprovalRule(ApprovalRule):
     """The `config_*` tools belong to the configurator agent alone, whatever an
     agent was granted: an agent that could change agents could grant itself anything.
     Every change is asked of an administrator, with what it changes and the whole
-    document shown."""
+    document shown. The change is kept on the approval, so that somebody who may
+    make exactly that change in the console may approve it too
+    (`AgentChangeApprover`)."""
 
     def __init__(self, editor: ConfigEditor) -> None:
         self._editor = editor
@@ -51,4 +54,5 @@ class ConfigChangeApprovalRule(ApprovalRule):
                 sections=sections,
             ),
             Permission.ADMINISTER,
+            ApprovalChange(kind=kind, name=name, action=action, document=document),
         )

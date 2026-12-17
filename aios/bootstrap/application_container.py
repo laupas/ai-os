@@ -816,6 +816,10 @@ class ApplicationContainer(containers.DeclarativeContainer):
         artifact_store=conversations.artifacts,
         storage_sync=storage_sync,
     )
+    # The approval service is built long before the web console that knows who may
+    # change an agent, and some of what that needs is built with the service: the
+    # delegate hands over a getter, resolved the first time somebody answers.
+    approvals.checks.override(providers.Delegate(providers.List(web.agent_change_approver)))
 
     # aios.yaml applied while ai-os runs. In the configuration repository only a
     # commit counts, as for the rest of the configuration.

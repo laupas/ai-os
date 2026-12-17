@@ -20,6 +20,7 @@ from aios.tools.message_routes import MessageRoutes
 from aios.tools.storage_write_content import StorageWriteContent
 from aios.triggers.trigger_webhook_tokens import TriggerWebhookTokens
 from aios.users.group_limits import GroupLimits
+from aios.web.agent_change_approver import AgentChangeApprover
 from aios.web.agent_edit_scope import AgentEditScope
 from aios.web.aios_yaml_file import AiosYamlFile
 from aios.web.api_docs.openapi_builder import OpenApiBuilder
@@ -418,6 +419,11 @@ class WebContainer(containers.DeclarativeContainer):
         audience=audience,
         permissions=permission_settings,
         registry=collection_registry,
+    )
+    # Who may approve the configurator changing an agent: given to the approval
+    # service, which is built before this container (`ApplicationContainer`).
+    agent_change_approver = providers.Singleton(
+        AgentChangeApprover, agents=agents, scope=agent_edit_scope, authorizer=authorizer
     )
     routes = providers.List(
         providers.Singleton(

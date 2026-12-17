@@ -22,7 +22,8 @@ class ConfigDeleteTool(AiosTool):
     def description(self) -> str:
         return (
             "Delete an agent, skill or connector of ai-os by name. Fixed agents cannot be "
-            "deleted. Asks an administrator for approval."
+            "deleted. Asks an administrator for approval; deleting an agent may also be "
+            "approved by somebody who may delete it on the Agents page."
         )
 
     @property
