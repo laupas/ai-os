@@ -207,8 +207,10 @@ http://localhost:5173 with live reload and passes `/api` and `/embed` on to ai-o
 
 ### Azure
 
-ai-os runs as an Azure Web App (one instance, Always On) with its data on an Azure
-Files share. [docs/azure.md](docs/azure.md) has every step, Microsoft 365 sign-in,
+ai-os runs as an Azure Web App (one instance, Always On) with its three folders on
+Azure Files shares, mounted at `/data`, `/config` and `/storages`, and
+`AIOS_CONFIG_DIR=/config` and `AIOS_STORAGES_DIR=/storages` set. Both ways below do
+that. [docs/azure.md](docs/azure.md) has every step, Microsoft 365 sign-in,
 your own domain and backups.
 
 **With one click**: the portal asks for a name, your name, address and console
@@ -228,8 +230,14 @@ az deployment group create --resource-group $RG \
   --template-file deploy/azure/main.bicep \
   --parameters appName=$APP ownerName="Your Name" ownerEmail=you@example.com \
     ownerPassword="a first password" secretsKey="$KEY" \
-    timezone=Europe/Zurich anthropicApiKey="sk-ant-..."
+    timezone=Europe/Zurich anthropicApiKey="sk-ant-..." storagesQuota=100
 ```
+
+It creates the plan, a storage account with the shares `data` (10 GB), `config`
+(5 GB) and `storages` (`storagesQuota`, default 100 GB), and the web app with them
+mounted. **An installation made before the three shares** has its configuration and
+storages on the data share: pass `separateFolders=false`, or move them first as
+described in [docs/azure.md](docs/azure.md#one-click).
 
 Without the secrets key the stored secrets cannot be read. Redeploying the template
 gives the web app its settings again, so pass the same key, unchanged; settings added
@@ -246,8 +254,8 @@ az webapp config container set --resource-group $RG --name $APP \
   --container-image-name ghcr.io/laupas/ai-os:2.44       # stay on one version
 ```
 
-Storages on an Azure Files share of their own (`AIOS_STORAGES_DIR`): see
-[docs/azure.md](docs/azure.md#4-the-web-app).
+The same by hand with `az` (shares, mounts and settings step by step): see
+[docs/azure.md](docs/azure.md#by-hand).
 
 ### Updating
 

@@ -5,7 +5,7 @@
   "parameters": {
     "config": {
       "basics": {
-        "description": "**ai-os** as an Azure Web App, with its data on an Azure Files share. You sign in to the console with your address and the password below; switch to Microsoft 365 sign-in later under Settings → Login. See [docs/azure.md](https://github.com/laupas/ai-os/blob/main/docs/azure.md).",
+        "description": "**ai-os** as an Azure Web App, with its data, configuration and storages on three Azure Files shares. You sign in to the console with your address and the password below; switch to Microsoft 365 sign-in later under Settings → Login. See [docs/azure.md](https://github.com/laupas/ai-os/blob/main/docs/azure.md).",
         "location": {
           "label": "Region",
           "toolTip": "Where the web app and its storage are created."

@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "4216373855431239353"
+      "templateHash": "3740829399433586104"
     }
   },
   "parameters": {
@@ -81,7 +81,23 @@
       "type": "string",
       "defaultValue": "ghcr.io/laupas/ai-os:latest",
       "metadata": {
-        "description": "The ai-os image."
+        "description": "The ai-os image (2.45.0 or later for the three shares)."
+      }
+    },
+    "separateFolders": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "Configuration and storages on shares of their own, mounted at /config and /storages. Set false only for an installation made with one share, until its config and storages folders are moved onto the new shares."
+      }
+    },
+    "storagesQuota": {
+      "type": "int",
+      "defaultValue": 100,
+      "minValue": 1,
+      "maxValue": 102400,
+      "metadata": {
+        "description": "Size of the storages share in GB: the storages' files, what grows."
       }
     }
   },
@@ -133,8 +149,13 @@
       {
         "name": "AIOS_VARIABLE_FILES_DIR",
         "value": "/tmp/aios-variable-files"
+      },
+      {
+        "name": "AIOS_DATA_DIR",
+        "value": "/data"
       }
     ],
+    "folderSettings": "[if(parameters('separateFolders'), createArray(createObject('name', 'AIOS_CONFIG_DIR', 'value', '/config'), createObject('name', 'AIOS_STORAGES_DIR', 'value', '/storages')), createArray())]",
     "optionalSettings": "[if(empty(parameters('anthropicApiKey')), createArray(), createArray(createObject('name', 'ANTHROPIC_API_KEY', 'value', parameters('anthropicApiKey'))))]"
   },
   "resources": [
@@ -173,6 +194,30 @@
       ]
     },
     {
+      "condition": "[parameters('separateFolders')]",
+      "type": "Microsoft.Storage/storageAccounts/fileServices/shares",
+      "apiVersion": "2023-05-01",
+      "name": "[format('{0}/{1}/{2}', variables('storageName'), 'default', 'config')]",
+      "properties": {
+        "shareQuota": 5
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts/fileServices', variables('storageName'), 'default')]"
+      ]
+    },
+    {
+      "condition": "[parameters('separateFolders')]",
+      "type": "Microsoft.Storage/storageAccounts/fileServices/shares",
+      "apiVersion": "2023-05-01",
+      "name": "[format('{0}/{1}/{2}', variables('storageName'), 'default', 'storages')]",
+      "properties": {
+        "shareQuota": "[parameters('storagesQuota')]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts/fileServices', variables('storageName'), 'default')]"
+      ]
+    },
+    {
       "type": "Microsoft.Web/serverfarms",
       "apiVersion": "2023-12-01",
       "name": "[format('{0}-plan', parameters('appName'))]",
@@ -203,22 +248,16 @@
           "webSocketsEnabled": true,
           "minTlsVersion": "1.2",
           "ftpsState": "Disabled",
-          "appSettings": "[concat(variables('baseSettings'), variables('optionalSettings'))]",
-          "azureStorageAccounts": {
-            "data": {
-              "type": "AzureFiles",
-              "accountName": "[variables('storageName')]",
-              "shareName": "data",
-              "mountPath": "/data",
-              "accessKey": "[listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('storageName')), '2023-05-01').keys[0].value]"
-            }
-          }
+          "appSettings": "[concat(variables('baseSettings'), variables('folderSettings'), variables('optionalSettings'))]",
+          "azureStorageAccounts": "[union(createObject('data', createObject('type', 'AzureFiles', 'accountName', variables('storageName'), 'shareName', 'data', 'mountPath', '/data', 'accessKey', listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('storageName')), '2023-05-01').keys[0].value)), if(parameters('separateFolders'), createObject('config', createObject('type', 'AzureFiles', 'accountName', variables('storageName'), 'shareName', 'config', 'mountPath', '/config', 'accessKey', listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('storageName')), '2023-05-01').keys[0].value), 'storages', createObject('type', 'AzureFiles', 'accountName', variables('storageName'), 'shareName', 'storages', 'mountPath', '/storages', 'accessKey', listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('storageName')), '2023-05-01').keys[0].value)), createObject()))]"
         }
       },
       "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts/fileServices/shares', variables('storageName'), 'default', 'config')]",
         "[resourceId('Microsoft.Web/serverfarms', format('{0}-plan', parameters('appName')))]",
         "[resourceId('Microsoft.Storage/storageAccounts/fileServices/shares', variables('storageName'), 'default', 'data')]",
-        "[resourceId('Microsoft.Storage/storageAccounts', variables('storageName'))]"
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('storageName'))]",
+        "[resourceId('Microsoft.Storage/storageAccounts/fileServices/shares', variables('storageName'), 'default', 'storages')]"
       ]
     }
   ],
