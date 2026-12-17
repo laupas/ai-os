@@ -96,7 +96,8 @@ with that one user, to sign in as and rename. Then set up the rest in the consol
 3. Channels as you need them, and agents and connectors (Google, Playwright, GitHub, ...)
    from the **Store** page.
 
-Everything lives in `./data`, next to the compose file.
+Everything lives in `./data`, next to the compose file. To build the image yourself,
+run without Docker, or deploy to Azure, see [Running and deploying](#running-and-deploying).
 
 **Before anyone else can reach it**, change the login. Without one the console uses
 `web.auth.mode: pick`: whoever reaches it chooses who they are, which is fine on your
@@ -108,6 +109,29 @@ port on loopback only for that reason.
 **Other settings** from the environment (channel tokens and the rest) go into the
 same `.env`: see [`.env.example`](.env.example), and uncomment `env_file: .env` in
 the compose file.
+
+**To set things up front** instead of in the console (the owner, channels, the
+login), copy [`aios.example.yaml`](aios.example.yaml) to `data/config.yaml` before
+the first start. Where you cannot put a file there first (a cloud template), the
+same YAML in `AIOS_INITIAL_CONFIG` is written there on the first start, and
+`AIOS_OWNER_PASSWORD` gives the owner a first password for `web.auth.mode: password`
+(only while nobody has one).
+
+**Claude**: ai-os runs Claude through the Claude Agent SDK, so it signs in the way
+Claude Code does: with a Claude subscription (a token from `claude setup-token`,
+`CLAUDE_CODE_OAUTH_TOKEN`, the default) or an Anthropic API key (`ANTHROPIC_API_KEY`,
+recommended for a server). Pick one and paste the token or key on the console's
+Settings, Claude tab: the choice is `agent.auth` in `aios.yaml` and applies after a
+restart, the value is stored as a secret Variable and applies to the next turn. The
+process environment is the fallback, so it can also come from `.env`. Only the chosen
+one reaches the CLI, and Health shows which is in use and where it came from. Check
+Anthropic's terms for the kind of use you have in mind.
+
+## Running and deploying
+
+Every way below runs the same ai-os: one process, one instance, the console on port
+8080. Never run two instances on the same data, and never two connected to the same
+Slack or Teams app: they would split the messages between them.
 
 ### Where the data is
 
@@ -127,44 +151,103 @@ you tick) and restores into whichever layout the machine has. Moving an existing
 move `<data>/config` and `<data>/storages` to their new places, set the two
 settings and start it again.
 
-**On Azure**, ai-os runs as a Web App with its data on an Azure Files share, set up
-with one click or by hand: see [docs/azure.md](docs/azure.md).
+### Docker on your machine
 
-[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Flaupas%2Fai-os%2Fmain%2Fdeploy%2Fazure%2Fazuredeploy.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Flaupas%2Fai-os%2Fmain%2Fdeploy%2Fazure%2FcreateUiDefinition.json)
+The [Quick start](#quick-start-docker), in short: the published image, data in `./data`.
 
-**To set things up front** instead of in the console (the owner, channels, the
-login), copy [`aios.example.yaml`](aios.example.yaml) to `data/config.yaml` before
-the first start. Where you cannot put a file there first (a cloud template), the
-same YAML in `AIOS_INITIAL_CONFIG` is written there on the first start, and
-`AIOS_OWNER_PASSWORD` gives the owner a first password for `web.auth.mode: password`
-(only while nobody has one).
+```sh
+docker compose up -d                 # start, in the folder with docker-compose.yml and .env
+docker compose logs -f ai-os         # follow the log
+docker compose restart ai-os         # restart (also Settings → Restart in the console)
+docker compose down                  # stop and remove the container; ./data stays
+```
 
-To build the image yourself, clone the repository, uncomment `build: .` in the
-compose file, and run `docker compose -f docker-compose.example.yml up -d --build`.
+With the configuration and the storages in folders of their own, uncomment
+`AIOS_CONFIG_DIR`, `AIOS_STORAGES_DIR` and their two volumes in the compose file.
 
-To run without Docker:
+### Docker, built from a clone
+
+```sh
+git clone https://github.com/laupas/ai-os.git && cd ai-os
+cp docker-compose.example.yml docker-compose.yml   # then uncomment `build: .` in it
+echo "AIOS_SECRETS_KEY=$(openssl rand -base64 48)" > .env
+docker compose up -d --build
+```
+
+The build makes the console too. After `git pull` (or on another branch), the same
+`docker compose up -d --build` builds and starts the new code. Without compose:
+
+```sh
+docker build -t ai-os:local .
+docker run -d --name ai-os -p 127.0.0.1:8080:8080 -v "$PWD/data:/data" \
+  -e AIOS_DATA_DIR=/data -e AIOS_SECRETS_KEY="$(grep AIOS_SECRETS_KEY .env | cut -d= -f2-)" \
+  ai-os:local
+```
+
+### Without Docker
+
+For development, with [uv](https://docs.astral.sh/uv/), Node.js 20 or newer and
+Python 3.12 or newer, in a clone:
 
 ```sh
 uv sync
-mkdir -p /tmp/aios && cp aios.example.yaml /tmp/aios/config.yaml
-openssl rand -base64 48 > /tmp/aios.key   # once: the secrets key, outside the data dir
+(cd web && npm ci && npm run build) && rm -rf aios/web/static && cp -r web/dist aios/web/static
+mkdir -p /tmp/aios && cp aios.example.yaml /tmp/aios/config.yaml   # once
+openssl rand -base64 48 > /tmp/aios.key                             # once, outside the data dir
 AIOS_DATA_DIR=/tmp/aios AIOS_SECRETS_KEY="$(cat /tmp/aios.key)" uv run python -m aios
 ```
 
 Then open http://localhost:8080 and pick yourself on the login page (`pick`, the
-default); `web.auth.mode: dev` skips even that. The web console
-has to be built once for that (`cd web && npm ci && npm run build`, then
-copy `web/dist` to `aios/web/static`); the Docker image does it for you.
+default); `web.auth.mode: dev` skips even that. Add `AIOS_CONFIG_DIR=/tmp/aios-config`
+and `AIOS_STORAGES_DIR=/tmp/aios-storages` to try the three folders apart.
 
-**Claude**: ai-os runs Claude through the Claude Agent SDK, so it signs in the way
-Claude Code does: with a Claude subscription (a token from `claude setup-token`,
-`CLAUDE_CODE_OAUTH_TOKEN`, the default) or an Anthropic API key (`ANTHROPIC_API_KEY`,
-recommended for a server). Pick one and paste the token or key on the console's
-Settings, Claude tab: the choice is `agent.auth` in `aios.yaml` and applies after a
-restart, the value is stored as a secret Variable and applies to the next turn. The
-process environment is the fallback, so it can also come from `.env`. Only the chosen
-one reaches the CLI, and Health shows which is in use and where it came from. Check
-Anthropic's terms for the kind of use you have in mind.
+**Working on the console**: set `web.port: 8099` in the configuration, start ai-os as
+above, and run `cd web && npm run dev`. Vite serves the console on
+http://localhost:5173 with live reload and passes `/api` and `/embed` on to ai-os.
+
+### Azure
+
+ai-os runs as an Azure Web App (one instance, Always On) with its data on an Azure
+Files share. [docs/azure.md](docs/azure.md) has every step, Microsoft 365 sign-in,
+your own domain and backups.
+
+**With one click**: the portal asks for a name, your name, address and console
+password, the secrets key (generate it first: `openssl rand -base64 48`) and
+optionally the Anthropic API key.
+
+[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Flaupas%2Fai-os%2Fmain%2Fdeploy%2Fazure%2Fazuredeploy.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Flaupas%2Fai-os%2Fmain%2Fdeploy%2Fazure%2FcreateUiDefinition.json)
+
+**The same template from the command line**, in a clone, signed in with `az login`:
+
+```sh
+RG=ai-os
+APP=ai-os-yourname            # becomes https://ai-os-yourname.azurewebsites.net
+KEY=$(openssl rand -base64 48); echo "$KEY"   # the secrets key: save it in your password manager
+az group create --name $RG --location westeurope
+az deployment group create --resource-group $RG \
+  --template-file deploy/azure/main.bicep \
+  --parameters appName=$APP ownerName="Your Name" ownerEmail=you@example.com \
+    ownerPassword="a first password" secretsKey="$KEY" \
+    timezone=Europe/Zurich anthropicApiKey="sk-ant-..."
+```
+
+Without the secrets key the stored secrets cannot be read. Redeploying the template
+gives the web app its settings again, so pass the same key, unchanged; settings added
+in the portal are replaced, so set channel tokens in the console instead. Then open
+`https://$APP.azurewebsites.net`, sign in with your address and that password, and
+change the password under Settings → Users.
+
+**On Azure afterwards**:
+
+```sh
+az webapp log tail --resource-group $RG --name $APP      # follow the log
+az webapp restart --resource-group $RG --name $APP       # restart; pulls :latest again
+az webapp config container set --resource-group $RG --name $APP \
+  --container-image-name ghcr.io/laupas/ai-os:2.44       # stay on one version
+```
+
+Storages on an Azure Files share of their own (`AIOS_STORAGES_DIR`): see
+[docs/azure.md](docs/azure.md#4-the-web-app).
 
 ### Updating
 
@@ -188,7 +271,8 @@ each version is also published as `:X.Y.Z` and `:X.Y`, with a GitHub release `vX
 that says what changed. To stay on one
 version, set the tag in the compose file (`image: ghcr.io/laupas/ai-os:2.0`) and
 change it when you want to move on. A self-built image is updated with `git pull`
-in the clone, then `docker compose up -d --build`.
+in the clone, then `docker compose up -d --build`. On Azure, `az webapp restart`
+pulls `:latest` again (see [Azure](#azure)).
 
 **Knowing there is one**: ai-os asks GitHub for its newest release once a week
 (Mondays at 06:00, and once at the first start) and tells the owners on Slack or

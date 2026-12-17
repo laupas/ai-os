@@ -25,6 +25,20 @@ see below), and optionally the Anthropic API key. It creates the plan, the stora
 open `https://<name>.azurewebsites.net` and sign in with your address and that
 password.
 
+The same template from the command line, in a clone of the repository:
+
+```sh
+KEY=$(openssl rand -base64 48); echo "$KEY"   # save it in your password manager
+az group create --name ai-os --location westeurope
+az deployment group create --resource-group ai-os \
+  --template-file deploy/azure/main.bicep \
+  --parameters appName=ai-os-yourname ownerName="Your Name" ownerEmail=you@example.com \
+    ownerPassword="a first password" secretsKey="$KEY" timezone=Europe/Zurich
+```
+
+Optional parameters: `anthropicApiKey`, `sku` (default `B2`), `image` (default
+`ghcr.io/laupas/ai-os:latest`, or a version tag) and `location`.
+
 The console uses its own password login from the first start, so nobody can sign
 in before you do. Afterwards:
 
