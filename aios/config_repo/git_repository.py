@@ -52,9 +52,21 @@ class GitRepository:
         result = self._git("rev-parse", "--verify", "--quiet", "HEAD", check=False)
         return result.stdout.strip() or None
 
+    def _born(self) -> bool:
+        """Whether the checked-out branch has a commit, after taking the remote's
+        when it has none (`adopt_remote_branch`)."""
+        if self.head() is not None:
+            return True
+        self.adopt_remote_branch()
+        return self.head() is not None
+
     def commit(self, paths: list[str], message: str, author: ChangeAuthor) -> str | None:
         """Commits exactly `paths` (added, changed or removed); None when nothing in
-        them changed. Other edits in the working tree are left alone."""
+        them changed. Other edits in the working tree are left alone, except on a
+        branch without any commit, where the first commit takes the whole tree
+        (`_born`)."""
+        if not self._born():
+            return self.commit_all(message, author)
         self._git("add", "--all", "--", *paths)
         staged = self._git("diff", "--cached", "--quiet", "--", *paths, check=False)
         if staged.returncode == 0:
@@ -239,6 +251,7 @@ class GitRepository:
 
     def commit_all(self, message: str, author: ChangeAuthor) -> str | None:
         """Commits every edit in the working tree; None when there is none."""
+        self._born()
         self._git("add", "--all")
         if self._git("diff", "--cached", "--quiet", check=False).returncode == 0:
             return None
@@ -268,7 +281,30 @@ class GitRepository:
         self._git("branch", name, start)
 
     def checkout(self, name: str) -> None:
+        """Switches to `name`; a branch only the remote has is created from it.
+        Should the switch leave the branch without a commit, it takes the remote's."""
         self._git("checkout", "--quiet", name)
+        if not self._born():
+            log.warning("the configuration is on %s, which has no commit yet", name)
+
+    def adopt_remote_branch(self, name: str = "origin") -> str | None:
+        """When the checked-out branch has no commit yet but the remote has that
+        branch, points it at the remote's commit, as a checkout would have; the
+        files on disk and the index stay as they are, so what differs from the
+        remote shows as edits. Returns that commit, or None when there was nothing
+        to do. A commit on such a branch would otherwise start a history of its own
+        that the remote refuses, holding only the files of that one save."""
+        if self.head() is not None:
+            return None
+        branch = self.current_branch()
+        if branch == "HEAD":
+            return None
+        commit = self.resolve(f"refs/remotes/{name}/{branch}")
+        if commit is None:
+            return None
+        # The empty old value: only while the branch still does not exist.
+        self._git("update-ref", f"refs/heads/{branch}", commit, "", check=False)
+        return commit if self.head() == commit else None
 
     def delete_branch(self, name: str, force: bool = False) -> None:
         self._git("branch", "-D" if force else "-d", name)
