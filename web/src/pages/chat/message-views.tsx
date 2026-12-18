@@ -249,7 +249,7 @@ export function AskCard({
     }
   };
   return (
-    <div className="rounded-xl border border-warning/60 bg-warning/5 p-3">
+    <div className="min-w-0 rounded-xl border border-warning/60 bg-warning/5 p-3">
       <div className="mb-1 flex items-center gap-2 text-xs font-medium text-muted-foreground">
         <ShieldQuestion className="size-4" /> {t.rich("asks", { context: context ?? null })}
       </div>
