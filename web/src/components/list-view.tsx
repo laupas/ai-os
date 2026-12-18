@@ -223,7 +223,7 @@ export function ListView<T>({
           </span>
         </Empty>
       ) : (
-        <div className={cn("grid gap-3", className)}>
+        <div className={cn("grid grid-cols-1 gap-3", className)}>
           {shown.slice(current * size, (current + 1) * size).map((item) => (
             <Fragment key={keyOf(item)}>{children(item)}</Fragment>
           ))}
