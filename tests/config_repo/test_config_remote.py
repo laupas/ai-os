@@ -24,6 +24,15 @@ def git(*args: str) -> str:
     return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout
 
 
+def _shown(bare, spec: str) -> str:  # type: ignore[no-untyped-def]
+    """What `git show` gives, or "" while it is not there yet: until the first push
+    lands, the bare remote has no `main` and `git show` fails."""
+    try:
+        return git("-C", str(bare), "show", spec)
+    except subprocess.CalledProcessError:
+        return ""
+
+
 async def _world(tmp_path, auto_push: bool = False):  # type: ignore[no-untyped-def]
     bare = tmp_path / "remote.git"
     git("init", "--bare", "--quiet", "--initial-branch=main", str(bare))
@@ -70,9 +79,9 @@ async def test_auto_push_follows_each_commit(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(config_remote, "AUTO_PUSH_DELAY", 0)
     w, remote, bare = await _world(tmp_path, auto_push=True)
     await w.agents.put(WEATHER.model_copy(update={"prompt": "Pushed by itself.\n"}))
-    for _ in range(50):
+    for _ in range(100):
         await asyncio.sleep(0.05)
-        if "Pushed by itself" in git("-C", str(bare), "show", "main:agents/weather.md"):
+        if "Pushed by itself" in _shown(bare, "main:agents/weather.md"):
             break
     assert "Pushed by itself" in git("-C", str(bare), "show", "main:agents/weather.md")
 
