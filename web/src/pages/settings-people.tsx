@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Globe, KeyRound, Pencil, Plus, Trash2, User as UserIcon, Users, X } from "lucide-react";
+import { KeyRound, Pencil, Plus, Trash2, User as UserIcon, Users, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { McpToolPicker, type McpTools } from "@/components/mcp-tool-picker";
@@ -387,23 +387,6 @@ export function GroupsPanel({ data }: { data: Settings }) {
           <Plus /> {t("newGroup")}
         </Button>
       </div>
-      <Card className="p-4">
-        <div className="flex items-start gap-3">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
-            <Globe className="size-4" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium">{c("everyone")}</span>
-              <code className="text-xs text-muted-foreground">everyone</code>
-              <Badge variant="secondary">{t("builtIn")}</Badge>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {t("everyoneDescription", { count: data.users.length })}
-            </p>
-          </div>
-        </div>
-      </Card>
       <ListView
         items={data.groups}
         noun={t("groupsNoun")}
