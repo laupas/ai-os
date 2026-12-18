@@ -16,6 +16,6 @@ class DefaultGroups:
             Group(
                 id="trusted_contact",
                 name="Trusted contacts",
-                permissions={Permission.RECEIVE_UNAPPROVED},
+                permissions={Permission.TRUSTED_RECIPIENT},
             ),
         ]

@@ -17,8 +17,8 @@ MAX_DAYS = 3 * 366
 class UsageRoutes(WebRoutes):
     """Statistics: tokens, cost, turns, conversations and triggers per user.
 
-    Everyone sees their own numbers; administrators see everyone's and may delete
-    the recorded usage before a month, or all of it."""
+    Everyone sees their own numbers; `view_usage` sees everyone's, and
+    administrators may delete the recorded usage before a month, or all of it."""
 
     def __init__(
         self, statistics: UsageStatistics, usage: UsageLog, trail: AuditTrail, clock: Clock
@@ -38,7 +38,7 @@ class UsageRoutes(WebRoutes):
         end = self._date(request.query.get("to"), "to")
         if end < start or (end - start).days > MAX_DAYS:
             raise web.HTTPBadRequest(text=f"the period must run forward, at most {MAX_DAYS} days")
-        everyone = caller.can(Permission.ADMINISTER)
+        everyone = caller.can(Permission.VIEW_USAGE)
         if everyone:
             only = request.query.get("user")
             user_ids = {only} if only else None

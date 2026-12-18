@@ -60,7 +60,10 @@ async def test_a_read_only_token_only_reads(tmp_path) -> None:
 async def test_an_administrator_s_token_never_administers(tmp_path) -> None:
     async with Console(tmp_path, auth=PICK) as c:
         token = await _make(c, "alice")
-        assert (await c.client.get("/api/settings", headers=_bearer(token))).status == 403
+        # Managing teams is not powerful, so the token reads people, never aios.yaml.
+        settings = await c.client.get("/api/settings", headers=_bearer(token))
+        assert (await settings.json())["config"] == ""
+        assert (await c.client.get("/api/restart-needed", headers=_bearer(token))).status == 403
         assert (await c.client.get("/api/tokens?all=1", headers=_bearer(token))).status == 403
         assert (await c.client.get("/api/me/appearance", headers=_bearer(token))).status == 200
 

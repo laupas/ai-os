@@ -65,6 +65,7 @@ from aios.updates.updates_container import UpdatesContainer
 from aios.usage.usage_container import UsageContainer
 from aios.users.access_lists_migration import AccessListsMigration
 from aios.users.groups_migration import GroupsMigration
+from aios.users.permission_names_migration import PermissionNamesMigration
 from aios.users.users_container import UsersContainer
 from aios.variables.encrypted_fields import EncryptedFields
 from aios.variables.variables_container import VariablesContainer
@@ -900,6 +901,9 @@ class ApplicationContainer(containers.DeclarativeContainer):
                 roles=storage.roles,
                 groups=storage.groups,
                 config=web.aios_yaml,
+            ),
+            providers.Singleton(
+                PermissionNamesMigration, store=storage.config_store, groups=storage.groups
             ),
             # After GroupsMigration, which still reads `collection_access`.
             providers.Singleton(

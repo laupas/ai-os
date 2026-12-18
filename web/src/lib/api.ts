@@ -28,22 +28,24 @@ export type Permission =
   | "chat"
   | "voice"
   | "approve"
-  | "receive_unapproved"
+  | "trusted_recipient"
   | "mcp"
   | "manage_agents"
   | "manage_skills"
   | "manage_connectors"
-  | "manage_variables"
   | "manage_triggers"
   | "manage_workflows"
   | "manage_shared_memories"
   | "view_logs"
-  | "manage_users"
+  | "view_usage"
+  | "manage_knowledge"
+  | "manage_teams"
+  | "manage_people"
   | "administer";
 
 /** Rights whose holder controls ai-os: a group with one is never filled automatically
  * (new users, a sign-in provider's groups). The server's `Permission.powerful`. */
-export const POWERFUL: Permission[] = ["administer", "manage_users", "manage_connectors"];
+export const POWERFUL: Permission[] = ["administer", "manage_people", "manage_connectors"];
 
 export function isPowerful(permissions: Permission[]): boolean {
   return permissions.some((p) => POWERFUL.includes(p));
@@ -588,6 +590,8 @@ export interface KnowledgeData {
   storages: { id: string; title: string; available_to: string[] | null }[];
   extensions: string[];
   embedding: { model: string; available: boolean };
+  /** False for whoever does not administer: no folders on the server, no knowledge settings. */
+  folders?: boolean;
 }
 
 /** How far an agent reaches into a storage. */

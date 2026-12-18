@@ -150,7 +150,7 @@ class StorageContainer(containers.DeclarativeContainer):
                 name="users",
                 entity=User,
                 agent_access=AgentAccess.WRITE,
-                write_permission=Permission.MANAGE_USERS,
+                write_permission=Permission.MANAGE_PEOPLE,
             )
         )
     )
@@ -164,18 +164,18 @@ class StorageContainer(containers.DeclarativeContainer):
                 name="groups",
                 entity=Group,
                 agent_access=AgentAccess.WRITE,
-                write_permission=Permission.MANAGE_USERS,
+                write_permission=Permission.MANAGE_PEOPLE,
             )
         )
     )
-    # Only administrators manage teams; an agent may read them, to know who is in one.
+    # Only `manage_teams` manages teams; an agent may read them, to know who is in one.
     teams_definition = providers.Singleton(
         collection_overrides.provided.apply.call(
             CollectionDefinition(
                 name="teams",
                 entity=Team,
                 agent_access=AgentAccess.READ,
-                write_permission=Permission.ADMINISTER,
+                write_permission=Permission.MANAGE_TEAMS,
             )
         )
     )

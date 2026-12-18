@@ -24,6 +24,7 @@ from aios.web.request_body import RequestBody
 from aios.web.restart_request import RestartRequest
 from aios.web.text_request import TextRequest
 from aios.web.web_auth import WebAuth
+from aios.web.web_caller import WebCaller
 from aios.web.web_routes import WebRoutes
 
 RESTART_DELAY_SECONDS = 0.5
@@ -34,7 +35,10 @@ GROUP_ID_CHARS = re.compile(r"[^a-z0-9_-]+")
 class SettingsRoutes(WebRoutes):
     """aios.yaml, users and groups, and the restart that applies what needs one.
 
-    Administrators only. Every save is validated against the same model ai-os reads
+    Administrators only, except users and groups: `manage_people` manages those too,
+    short of anything powerful (`Permission.powerful`): a group that grants such a
+    right, and a user in one, stay with administrators. Who is in a team changes
+    only with `manage_teams`. Every save is validated against the same model ai-os reads
     it with, so a typo is refused here rather than found at the next start. Users
     and groups take effect at once, and so does aios.yaml within seconds, except
     the sections read only at startup (`LiveAppConfig`). With a configuration
@@ -80,13 +84,18 @@ class SettingsRoutes(WebRoutes):
         app.router.add_get("/api/restart-needed", self._restart_needed)
 
     async def _read(self, request: web.Request) -> web.Response:
-        WebAuth.caller(request, Permission.ADMINISTER)
-        text = self._config.read()
+        """Everything for an administrator; for whoever manages only people or
+        teams, users, groups and teams without aios.yaml."""
+        caller = WebAuth.caller_any(
+            request, Permission.ADMINISTER, Permission.MANAGE_PEOPLE, Permission.MANAGE_TEAMS
+        )
+        admin = caller.can(Permission.ADMINISTER)
+        text = self._config.read() if admin else ""
         return web.json_response(
             {
                 "config": text,
-                "config_schema": AppConfig.model_json_schema(),
-                "restart_needed": self._live.restart_needed(text),
+                "config_schema": AppConfig.model_json_schema() if admin else {},
+                "restart_needed": admin and self._live.restart_needed(text),
                 "in_repository": self._config.in_repository(),
                 "users": [u.model_dump(mode="json") for u in self._users.all()],
                 "groups": [g.model_dump(mode="json") for g in self._groups.all()],
@@ -131,32 +140,37 @@ class SettingsRoutes(WebRoutes):
         return web.json_response({"restart_needed": self._live.restart_needed(self._config.read())})
 
     async def _create_user(self, request: web.Request) -> web.Response:
-        WebAuth.caller(request, Permission.ADMINISTER)
+        caller = WebAuth.caller(request, Permission.MANAGE_PEOPLE)
         user = self._document(await RequestBody.parse(request, TextRequest), User)
         user = user.model_copy(update={"id": self._ids.new_id(), "role_ids": []})
         self._check_user(user)
+        self._may_change_user(caller, None, user)
         await self._users.put(user)
         return web.json_response(user.model_dump(mode="json"), status=201)
 
     async def _save_user(self, request: web.Request) -> web.Response:
-        WebAuth.caller(request, Permission.ADMINISTER)
+        caller = WebAuth.caller(request, Permission.MANAGE_PEOPLE)
         user_id = request.match_info["id"]
-        if self._users.get(user_id) is None:
+        current = self._users.get(user_id)
+        if current is None:
             raise web.HTTPNotFound(text="no such user")
         user = self._document(await RequestBody.parse(request, TextRequest), User)
         user = user.model_copy(update={"id": user_id, "role_ids": []})
         self._check_user(user)
+        self._may_change_user(caller, current, user)
         self._keep_an_administrator(users={user_id: user})
         await self._users.put(user)
         return web.json_response({"ok": True})
 
     async def _delete_user(self, request: web.Request) -> web.Response:
-        caller = WebAuth.caller(request, Permission.ADMINISTER)
+        caller = WebAuth.caller(request, Permission.MANAGE_PEOPLE)
         user_id = request.match_info["id"]
         if user_id == caller.user.id:
             raise web.HTTPConflict(text="you cannot delete yourself")
-        if self._users.get(user_id) is None:
+        user = self._users.get(user_id)
+        if user is None:
             raise web.HTTPNotFound(text="no such user")
+        self._may_change_user(caller, user, None)
         await self._users.delete(user_id)
         if self._sessions is not None:
             await self._sessions.end_all(user_id)
@@ -165,8 +179,9 @@ class SettingsRoutes(WebRoutes):
         return web.json_response({"ok": True})
 
     async def _create_group(self, request: web.Request) -> web.Response:
-        WebAuth.caller(request, Permission.ADMINISTER)
+        caller = WebAuth.caller(request, Permission.MANAGE_PEOPLE)
         group = self._document(await RequestBody.parse(request, TextRequest), Group)
+        self._may_change_group(caller, group)
         group_id = (
             group.id if group.id != "new" else GROUP_ID_CHARS.sub("_", group.name.strip().lower())
         )
@@ -181,21 +196,25 @@ class SettingsRoutes(WebRoutes):
         return web.json_response(group.model_dump(mode="json"), status=201)
 
     async def _save_group(self, request: web.Request) -> web.Response:
-        WebAuth.caller(request, Permission.ADMINISTER)
+        caller = WebAuth.caller(request, Permission.MANAGE_PEOPLE)
         group_id = request.match_info["id"]
-        if self._groups.get(group_id) is None:
+        current = self._groups.get(group_id)
+        if current is None:
             raise web.HTTPNotFound(text="no such group")
         group = self._document(await RequestBody.parse(request, TextRequest), Group)
         group = group.model_copy(update={"id": group_id, "role_ids": []})
+        self._may_change_group(caller, current, group)
         self._keep_an_administrator(groups={group_id: group})
         await self._groups.put(group)
         return web.json_response({"ok": True})
 
     async def _delete_group(self, request: web.Request) -> web.Response:
-        WebAuth.caller(request, Permission.ADMINISTER)
+        caller = WebAuth.caller(request, Permission.MANAGE_PEOPLE)
         group_id = request.match_info["id"]
-        if self._groups.get(group_id) is None:
+        group = self._groups.get(group_id)
+        if group is None:
             raise web.HTTPNotFound(text="no such group")
+        self._may_change_group(caller, group)
         members = [u.name for u in self._users.all() if group_id in u.group_ids]
         if members:
             raise web.HTTPConflict(text=f"{', '.join(members)} still in it; take them out first")
@@ -209,6 +228,38 @@ class SettingsRoutes(WebRoutes):
         unknown = [t for t in user.team_ids if self._teams is None or self._teams.get(t) is None]
         if unknown:
             raise web.HTTPBadRequest(text=f"no such team: {', '.join(unknown)}")
+
+    def _may_change_user(self, caller: WebCaller, before: User | None, after: User | None) -> None:
+        """Refuses what the caller's rights do not cover: who is in a team needs
+        `manage_teams`, and a user in a group with a powerful right, before or
+        after, needs an administrator."""
+        teams_before = set(before.team_ids) if before else set()
+        teams_after = set(after.team_ids) if after else teams_before
+        if teams_before != teams_after and not caller.can(Permission.MANAGE_TEAMS):
+            raise web.HTTPForbidden(text="who is in a team needs the manage_teams permission")
+        if caller.can(Permission.ADMINISTER):
+            return
+        for user in (before, after):
+            powerful = [g.name for g in self._powerful_groups() if user and g.id in user.group_ids]
+            if powerful:
+                raise web.HTTPForbidden(
+                    text=f"{user.name} is or would be in {', '.join(powerful)}, which grants a "
+                    "powerful right: that needs an administrator"
+                )
+
+    def _may_change_group(self, caller: WebCaller, *versions: Group) -> None:
+        """Refuses a group that grants a powerful right, before or after the
+        change, to anyone but an administrator."""
+        if caller.can(Permission.ADMINISTER):
+            return
+        for group in versions:
+            if any(p.powerful for p in group.permissions):
+                raise web.HTTPForbidden(
+                    text=f"{group.name} grants a powerful right: that needs an administrator"
+                )
+
+    def _powerful_groups(self) -> list[Group]:
+        return [g for g in self._groups.all() if any(p.powerful for p in g.permissions)]
 
     def _keep_an_administrator(
         self, users: dict[str, User] | None = None, groups: dict[str, Group] | None = None

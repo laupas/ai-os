@@ -7,9 +7,10 @@ import { useT } from "@/i18n/i18n";
 import { commandPaletteMessages } from "@/i18n/messages/command-palette";
 import { api, type ConversationSummary } from "@/lib/api";
 import { href } from "@/lib/router";
+import { useMe } from "@/lib/use-me";
 import { cn, when } from "@/lib/utils";
 import { useAgents } from "@/pages/agents-page";
-import { SECTIONS } from "@/pages/settings-page";
+import { sectionsFor } from "@/pages/settings-page";
 
 interface Hit {
   group: string;
@@ -27,6 +28,7 @@ export const shortcut = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘K" : "
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const t = useT(commandPaletteMessages);
   const nav = useNav();
+  const { data: me } = useMe();
   const may = (id: string) => nav.some((n) => n.id === id);
   // The same queries as the pages, so their data is shared rather than fetched twice.
   const agents = useAgents({ enabled: open && may("agents") });
@@ -54,7 +56,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       { group: t("pages"), label: t("appearance"), hint: t("account"), to: href("appearance") },
     ].filter((p) => matches(`${p.label} ${p.to === href("appearance") ? `${t("appearanceWords")} theme colour color dark light language` : ""}`));
     const sections: Hit[] = may("settings")
-      ? SECTIONS.flatMap((g) => g.items)
+      ? sectionsFor(me).flatMap((g) => g.items)
           .filter((s) => needle && matches(`settings ${s.label}`))
           .map((s) => ({ group: t("settings"), label: s.label, hint: t("settings"), to: href("settings", s.id) }))
       : [];
@@ -65,7 +67,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       .filter((c) => matches([c.title, c.preview, c.agent, ...c.participants].filter(Boolean).join(" ")))
       .map((c) => ({ group: needle ? t("conversations") : t("recentConversations"), label: c.title || c.preview || t("noMessages"), hint: when(c.last_at || c.updated_at), to: href("chat", c.id) }));
     return [pages, sections, agentHits, chats].flatMap((group) => group.slice(0, PER_GROUP));
-  }, [query, nav, agents.data, conversations.data, t]);
+  }, [query, nav, me, agents.data, conversations.data, t]);
 
   const current = Math.min(active, Math.max(0, hits.length - 1));
   useEffect(() => {

@@ -47,7 +47,7 @@ def test_it_says_what_every_agent_gets_and_who_approves() -> None:
                     name="users",
                     entity=User,
                     agent_access=AgentAccess.WRITE,
-                    write_permission=Permission.MANAGE_USERS,
+                    write_permission=Permission.MANAGE_PEOPLE,
                 ),
                 _collection(configurable, name="notes", entity=Memory),
                 _collection(None, name="roles", entity=User),
@@ -78,6 +78,6 @@ def test_it_says_what_every_agent_gets_and_who_approves() -> None:
             "configurable": True,
             "owned": False,
             "approval": "always",
-            "approver": "manage_users",
+            "approver": "manage_people",
         },
     ]

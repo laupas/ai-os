@@ -241,7 +241,7 @@ async def test_logs_and_variables_have_rights_of_their_own(tmp_path) -> None:
     async with Console(tmp_path) as c:
         assert (await c.client.get("/api/logs", headers=c.headers(BOB))).status == 403
         assert (await c.client.get("/api/variables", headers=c.headers(BOB))).status == 403
-        await c.grant("member", Permission.VIEW_LOGS, Permission.MANAGE_VARIABLES)
+        await c.grant("member", Permission.VIEW_LOGS, Permission.MANAGE_CONNECTORS)
         assert (await c.client.get("/api/logs", headers=c.headers(BOB))).status == 200
         assert (await c.client.get("/api/variables", headers=c.headers(BOB))).status == 200
         assert (await c.client.get("/api/settings", headers=c.headers(BOB))).status == 403
@@ -249,7 +249,7 @@ async def test_logs_and_variables_have_rights_of_their_own(tmp_path) -> None:
 
 async def test_only_an_administrator_sets_the_variables_ai_os_reads_itself(tmp_path) -> None:
     async with Console(tmp_path) as c:
-        await c.grant("member", Permission.MANAGE_VARIABLES)
+        await c.grant("member", Permission.MANAGE_CONNECTORS)
 
         async def create(who: str, name: str) -> int:
             body = {"name": name, "value": "x", "secret": False}

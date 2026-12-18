@@ -10,6 +10,7 @@ from aios.approvals.tool_call import ToolCall
 from aios.entities.agents.data_access import DataAccess
 from aios.entities.approvals.approval_preview import ApprovalPreview
 from aios.entities.approvals.preview_field import PreviewField
+from aios.entities.users.permission import Permission
 from aios.storage.collection import Collection
 from aios.storage.collection_registry import CollectionRegistry
 from aios.tools.aios_tool_server import AiosToolServer
@@ -28,7 +29,9 @@ class DataAccessApprovalRule(ApprovalRule):
     """Refuses data tools beyond what `permissions` give the calling agent on a
     collection (`data:<collection>`), and asks before a write when they say `ask`,
     when the collection's definition says writes need approval, or when the write
-    creates, changes or deletes a document shared with others."""
+    creates, changes or deletes a document shared with others. A change to a group
+    granting a powerful right, or to a user in one, is for an administrator to
+    approve, not for whoever may write users and groups (`manage_people`)."""
 
     def __init__(self, registry: CollectionRegistry, permissions: PermissionSettings) -> None:
         self._registry = registry
@@ -72,8 +75,39 @@ class DataAccessApprovalRule(ApprovalRule):
                 fields=[*fields, change],
                 sections=sections,
             ),
-            definition.write_permission,
+            Permission.ADMINISTER
+            if self._touches_powerful(name, old, new)
+            else definition.write_permission,
         )
+
+    def _touches_powerful(
+        self, name: str, old: dict[str, Any] | None, new: dict[str, Any] | None
+    ) -> bool:
+        """Whether the group, before or after, grants a powerful right, or the user,
+        before or after, is in a group that does."""
+        if name == "groups":
+            return any(self._powerful(d.get("permissions")) for d in (old, new) if d)
+        if name != "users":
+            return False
+        groups = self._registry.get("groups")
+        if groups is None:
+            return False
+        for document in (old, new):
+            for group_id in (document or {}).get("group_ids") or []:
+                group = groups.get(str(group_id))
+                if group is not None and self._powerful(group.model_dump().get("permissions")):
+                    return True
+        return False
+
+    @staticmethod
+    def _powerful(permissions: object) -> bool:
+        for value in permissions if isinstance(permissions, (list, set, tuple)) else []:
+            try:
+                if Permission(str(value)).powerful:
+                    return True
+            except ValueError:
+                continue
+        return False
 
     @staticmethod
     def _current(
