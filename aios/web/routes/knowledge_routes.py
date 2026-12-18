@@ -16,15 +16,20 @@ from aios.knowledge.knowledge_search import KnowledgeSearch
 from aios.knowledge.knowledge_status_file import KnowledgeStatusFile
 from aios.knowledge.path_source_reader import PathSourceReader
 from aios.storage.collection import Collection
+from aios.users.audience import Audience
 from aios.web.knowledge_request import KnowledgeRequest
 from aios.web.request_body import RequestBody
 from aios.web.web_auth import WebAuth
+from aios.web.web_caller import WebCaller
 from aios.web.web_routes import WebRoutes
 
 
 class KnowledgeRoutes(WebRoutes):
-    """Knowledge collections, for administrators only: a collection decides which
-    agents read which documents for whom.
+    """Knowledge collections, for `manage_knowledge`: a collection decides which
+    agents read which documents for whom. Whoever does not administer sees, changes
+    and searches only collections that read nothing but storages available to them,
+    and makes only such collections: a folder on the server, or a storage they may
+    not read, would show them files they may not see.
 
     A collection is a file in the configuration repository and applies at once;
     saving one starts indexing, and so does any change to a storage it reads. Its
@@ -46,7 +51,9 @@ class KnowledgeRoutes(WebRoutes):
         paths: PathSourceReader,
         extractors: ExtractorRegistry,
         embedder: Embedder,
+        audience: Audience | None = None,
     ) -> None:
+        self._audience = audience
         self._collections = collections
         self._agents = agents
         self._groups = groups
@@ -69,8 +76,11 @@ class KnowledgeRoutes(WebRoutes):
 
     async def _list(self, request: web.Request) -> web.Response:
         """The collections with their index's state, and what the editor offers."""
-        WebAuth.caller(request, Permission.ADMINISTER)
-        collections = sorted(self._collections.all(), key=lambda c: c.id)
+        caller = WebAuth.caller(request, Permission.MANAGE_KNOWLEDGE)
+        collections = sorted(
+            (c for c in self._collections.all() if self._may_handle(caller, c)),
+            key=lambda c: c.id,
+        )
         return web.json_response(
             {
                 "collections": [self._row(c) for c in collections],
@@ -83,10 +93,12 @@ class KnowledgeRoutes(WebRoutes):
                     (
                         {"id": sp.id, "title": sp.title, "available_to": sp.available_to}
                         for sp in self._storages.all()
+                        if self._may_read(caller, sp)
                     ),
                     key=lambda sp: sp["id"],
                 ),
                 "extensions": self._extractors.extensions,
+                "folders": caller.can(Permission.ADMINISTER),
                 "embedding": {
                     "model": self._embedder.model_id(),
                     "available": self._embedder.is_available(),
@@ -96,8 +108,9 @@ class KnowledgeRoutes(WebRoutes):
 
     async def _create(self, request: web.Request) -> web.Response:
         """Adds a collection and starts indexing it."""
-        WebAuth.caller(request, Permission.ADMINISTER)
+        caller = WebAuth.caller(request, Permission.MANAGE_KNOWLEDGE)
         body = await RequestBody.parse(request, KnowledgeRequest)
+        self._may_use_sources(caller, body)
         if not body.name or not KnowledgeCollection.NAME.match(body.name):
             raise web.HTTPBadRequest(text="a name is lower-case letters, digits and dashes")
         if self._collections.get(body.name) is not None:
@@ -108,9 +121,10 @@ class KnowledgeRoutes(WebRoutes):
 
     async def _save(self, request: web.Request) -> web.Response:
         """Changes a collection; indexes it again when its sources changed."""
-        WebAuth.caller(request, Permission.ADMINISTER)
-        current = self._existing(request)
+        caller = WebAuth.caller(request, Permission.MANAGE_KNOWLEDGE)
+        current = self._existing(request, caller)
         body = await RequestBody.parse(request, KnowledgeRequest)
+        self._may_use_sources(caller, body)
         collection = await self._store(current.id, body)
         if collection.sources != current.sources or (collection.enabled and not current.enabled):
             self._job.reindex_now(collection)
@@ -119,8 +133,8 @@ class KnowledgeRoutes(WebRoutes):
     async def _delete(self, request: web.Request) -> web.Response:
         """Deletes a collection with its index, unless an embedded chat answers from
         it. The storages it read keep their files."""
-        WebAuth.caller(request, Permission.ADMINISTER)
-        collection = self._existing(request)
+        caller = WebAuth.caller(request, Permission.MANAGE_KNOWLEDGE)
+        collection = self._existing(request, caller)
         bound = sorted(e.id for e in self._embeds.all() if collection.id in e.knowledge)
         if bound:
             raise web.HTTPConflict(
@@ -132,8 +146,8 @@ class KnowledgeRoutes(WebRoutes):
 
     async def _reindex(self, request: web.Request) -> web.Response:
         """Looks for changed files at once, without waiting for the schedule."""
-        WebAuth.caller(request, Permission.ADMINISTER)
-        collection = self._existing(request)
+        caller = WebAuth.caller(request, Permission.MANAGE_KNOWLEDGE)
+        collection = self._existing(request, caller)
         self._job.reindex_now(collection)
         return web.json_response(self._row(collection))
 
@@ -141,8 +155,8 @@ class KnowledgeRoutes(WebRoutes):
         """What an agent would find for `q`: to try a collection out. Re-ranked when
         chosen, so it shows what agents get; that cost belongs to no turn and is not
         on the Usage page (a few tenths of a cent per search)."""
-        WebAuth.caller(request, Permission.ADMINISTER)
-        collection = self._existing(request)
+        caller = WebAuth.caller(request, Permission.MANAGE_KNOWLEDGE)
+        collection = self._existing(request, caller)
         query = request.query.get("q", "").strip()
         if not query:
             raise web.HTTPBadRequest(text="give a query: ?q=")
@@ -218,8 +232,35 @@ class KnowledgeRoutes(WebRoutes):
             )
         return None
 
-    def _existing(self, request: web.Request) -> KnowledgeCollection:
+    def _existing(self, request: web.Request, caller: WebCaller) -> KnowledgeCollection:
         collection = self._collections.get(request.match_info["name"])
-        if collection is None:
+        if collection is None or not self._may_handle(caller, collection):
             raise web.HTTPNotFound(text="no such knowledge collection")
         return collection
+
+    def _may_handle(self, caller: WebCaller, collection: KnowledgeCollection) -> bool:
+        """Whether every source of the collection is a storage the caller may read."""
+        return caller.can(Permission.ADMINISTER) or all(
+            isinstance(s, StorageSource) and self._may_read(caller, self._storages.get(s.storage))
+            for s in collection.sources
+        )
+
+    def _may_use_sources(self, caller: WebCaller, body: KnowledgeRequest) -> None:
+        if caller.can(Permission.ADMINISTER):
+            return
+        for source in body.sources:
+            if not isinstance(source, StorageSource):
+                raise web.HTTPForbidden(text="a folder on the server needs an administrator")
+            if not self._may_read(caller, self._storages.get(source.storage)):
+                raise web.HTTPForbidden(
+                    text=f"the storage {source.storage} is not available to you"
+                )
+
+    def _may_read(self, caller: WebCaller, storage: Storage | None) -> bool:
+        if storage is None:
+            return False
+        if caller.can(Permission.ADMINISTER):
+            return True
+        return self._audience is not None and self._audience.includes(
+            caller.user, storage.available_to
+        )

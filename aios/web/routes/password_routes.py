@@ -15,7 +15,7 @@ from aios.web.web_routes import WebRoutes
 
 class PasswordRoutes(WebRoutes):
     """Passwords for the console's own login. Anyone may change their own (with the
-    current one, if they have one); `manage_users` sets and clears other people's,
+    current one, if they have one); `manage_people` sets and clears other people's,
     and an administrator's only by another administrator. The hash never leaves
     ai-os: the console learns only who has a password."""
 
@@ -40,7 +40,7 @@ class PasswordRoutes(WebRoutes):
     async def _list(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request)
         mine = self._passwords.has(caller.user.id)
-        if not caller.can(Permission.MANAGE_USERS):
+        if not caller.can(Permission.MANAGE_PEOPLE):
             return web.json_response({"mine": mine, "users": None})
         return web.json_response({"mine": mine, "users": self._passwords.user_ids()})
 
@@ -71,7 +71,7 @@ class PasswordRoutes(WebRoutes):
         return web.json_response({"ok": True})
 
     def _target(self, request: web.Request) -> tuple[WebCaller, User]:
-        caller = WebAuth.caller(request, Permission.MANAGE_USERS)
+        caller = WebAuth.caller(request, Permission.MANAGE_PEOPLE)
         user = self._users.get(request.match_info["id"])
         if user is None:
             raise web.HTTPNotFound(text="no such user")

@@ -874,6 +874,7 @@ class WebContainer(containers.DeclarativeContainer):
             paths=knowledge.path_reader,
             extractors=knowledge.extractors,
             embedder=knowledge.embedder,
+            audience=audience,
         ),
         providers.Singleton(
             StorageRoutes,

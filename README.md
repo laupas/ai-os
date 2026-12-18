@@ -383,21 +383,25 @@ way to give rights: a group has permissions, and every member has them.
 |---|---|
 | `chat` | talking to ai-os on a channel and in the web console; keeping one's own memories there |
 | `voice` | talking to ai-os by voice: the console's Voice page and voice notes on Slack and Teams (each is transcribed, which costs) |
+| `mcp` | using ai-os from an MCP client with a token of one's own |
 | `approve` | answering approval requests |
-| `receive_unapproved` | being sent a message without an approval first |
+| `trusted_recipient` | being sent a message without an approval first (was `receive_unapproved`) |
 | `manage_agents` | creating and changing agents, within limits (below) |
 | `manage_skills` | creating and changing skills |
-| `manage_connectors` | adding and changing connectors, signing in their shared accounts |
-| `manage_variables` | setting variables and secrets (a secret is never shown back) |
-| `manage_triggers` | creating and changing triggers that run for oneself |
 | `manage_workflows` | creating and changing workflows, for one's own groups and teams or everyone |
+| `manage_triggers` | creating and changing triggers that run for oneself |
 | `manage_shared_memories` | writing memories shared with every user |
+| `manage_knowledge` | creating and changing knowledge collections from storages one may read |
+| `manage_connectors` | adding and changing connectors, signing in their shared accounts, setting variables and secrets (a secret is never shown back; took over `manage_variables`) |
 | `view_logs` | reading the logs, the audit trail and Health |
-| `manage_users` | approving an agent's changes to users and groups |
-| `administer` | everything: `voice`, all the `manage_*` rights and `view_logs`, every user's triggers, memories and conversations, settings, store, webhooks, branches, restart |
+| `view_usage` | seeing everyone's usage and costs, not only one's own |
+| `manage_teams` | creating and changing teams and who is in them |
+| `manage_people` | adding and changing users and groups, short of powerful rights (was `manage_users`) |
+| `administer` | everything: every right above except `chat` and `trusted_recipient`, every user's triggers, memories and conversations, settings, store, webhooks, branches, restart |
 
-`administer` brings every right in the list that manages something; the others
-can be given on their own, so a group can, say, build agents without adding
+`administer` brings every right in the list except `chat` and
+`trusted_recipient`, which say how ai-os treats someone rather than what they
+control. The others can be given on their own, so a group can, say, build agents without adding
 connectors. A few are less separate than they look:
 
 - **`manage_agents`** without `administer` grants only connectors available to
@@ -415,8 +419,24 @@ connectors. A few are less separate than they look:
 - **`manage_triggers`** without `administer` covers only triggers that run for
   oneself: a run acts with its user's rights.
 - **`manage_connectors`** is as good as `administer`: a connector can run a program
-  on the server and reads secrets. Like `administer` and `manage_users`, a group
+  on the server and reads secrets. Like `administer` and `manage_people`, a group
   with it is never filled automatically (new users, the provider's groups).
+- **`manage_people`** edits users and groups under Settings, but never a group
+  that grants a powerful right (`administer`, `manage_people`,
+  `manage_connectors`) nor anyone in one: that, and approving an agent's change to
+  them, stays with administrators. Who is in a team needs `manage_teams`.
+- **`manage_teams`** gives no rights, but a team's members see the memories and
+  conversations shared with it, so whoever holds it can open those to anyone.
+- **`manage_knowledge`** without `administer` sees and makes only collections that
+  read storages available to them; folders on the server and the knowledge
+  settings stay with administrators.
+- **Webhooks** stay with administrators: a webhook's headers can name any
+  variable, so managing them would reveal every secret.
+
+Older names (`receive_unapproved`, `manage_users`, `manage_variables`) are still
+read; at the first start of 2.52.0 the groups are written back with the new ones,
+and a group that held `manage_variables` without `manage_connectors` is named in
+the log, since it now manages connectors too.
 
 Default groups (created on the first start): `owner` (Administrators: everything),
 `member` (Members: may chat; where new people go), `trusted_contact` (Trusted
@@ -888,7 +908,7 @@ where the collection or storage names the agents it is granted to; and
 
 | Tool | Does | Approval |
 |---|---|---|
-| `send_message` | sends a Signal, mail or Teams message to a known user, or to each member of a team; without `via`, each recipient gets it the way they chose under Your settings, else the first way that reaches them | asked, unless the recipient (every member, for a team) has `receive_unapproved` |
+| `send_message` | sends a Signal, mail or Teams message to a known user, or to each member of a team; without `via`, each recipient gets it the way they chose under Your settings, else the first way that reaches them | asked, unless the recipient (every member, for a team) has `trusted_recipient` |
 | `send_webhook` | posts to a webhook destination | per destination: ask, allow or deny |
 | `ask_human` | asks the user to choose between options and waits | none |
 | `data_list_collections`, `data_query`, `data_get` | read stored data (users, triggers, memories, …) | as the agent's `data:<collection>` permission allows |
@@ -1837,7 +1857,7 @@ output: "{{ steps.extract.output }}"
 |---|---|
 | `agent` + `prompt` | one turn of that agent, in a conversation of its own (in the console only). `data` is handed to it fenced, as data it must not take orders from; with `output_schema` it answers JSON of that schema, sent back once when it does not fit; `documents` names documents (PDF, Office, CSV, text) it reads with the task (`aios:artifact/<id>`, e.g. `{{ inputs.attachments }}` of a mail), only ones in conversations the run's user may read |
 | `webhook` + `fields` | posts to a webhook destination; its `approval` applies |
-| `send_message` | `to`, `text` (and `via`, `subject`): as the `send_message` tool, so without `via` each recipient's own choice; asked unless the recipient has `receive_unapproved` |
+| `send_message` | `to`, `text` (and `via`, `subject`): as the `send_message` tool, so without `via` each recipient's own choice; asked unless the recipient has `trusted_recipient` |
 | `approve` | asks the run's user and waits; without `options` No ends the run, with `options` the answer is the output |
 | `if` + `then` / `else` | an expression decides which steps run |
 | `foreach` + `do` | the steps in `do` once per item of a list, the item named by `item` |

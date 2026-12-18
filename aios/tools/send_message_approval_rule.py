@@ -13,7 +13,7 @@ from aios.users.authorizer import Authorizer
 
 
 class SendMessageApprovalRule(ApprovalRule):
-    """Users with `receive_unapproved` get messages directly; anyone else only
+    """Users with `trusted_recipient` get messages directly; anyone else only
     after a human said yes. A message to a team is asked once, naming everyone it
     reaches, unless all of them may receive it unapproved. Unknown recipients, and
     a team nobody of which can be reached that way, are refused outright."""
@@ -48,7 +48,7 @@ class SendMessageApprovalRule(ApprovalRule):
             if found.team:
                 return PolicyDecision.deny(f"Nobody in {found.label} has {way}.")
             return PolicyDecision.deny(f"{found.label} has no {way}.")
-        if all(self._authorizer.has(u, Permission.RECEIVE_UNAPPROVED) for u, _, _ in reached):
+        if all(self._authorizer.has(u, Permission.TRUSTED_RECIPIENT) for u, _, _ in reached):
             return PolicyDecision.allow()
         ways = {via for _, via, _ in reached}
         who = ", ".join(

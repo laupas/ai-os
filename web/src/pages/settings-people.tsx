@@ -13,13 +13,13 @@ import { Card } from "@/components/ui/card";
 import { CheckRow } from "@/components/ui/checkbox";
 import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { api, type ChannelAccount, type GroupDoc, type PasswordState, type Permission, type Settings, type TeamDoc, type User } from "@/lib/api";
+import { api, POWERFUL, type ChannelAccount, type GroupDoc, type PasswordState, type Permission, type Settings, type TeamDoc, type User } from "@/lib/api";
 import { useT } from "@/i18n/i18n";
 import { LANGUAGES } from "@/i18n/languages";
 import { commonMessages } from "@/i18n/messages/common";
 import { settingsPeopleMessages } from "@/i18n/messages/settings-people";
 import { useConfirm } from "@/lib/confirm";
-import { useMe } from "@/lib/use-me";
+import { can, useMe } from "@/lib/use-me";
 
 const CHANNELS = ["slack", "teams", "telegram", "web", "signal", "mail"];
 const ADDRESS_HINT: Record<string, "hintSlack" | "hintTeams" | "hintTelegram" | "hintWeb" | "hintSignal" | "hintMail"> = {
@@ -39,13 +39,14 @@ function useRefresh() {
   return () => void queryClient.invalidateQueries({ queryKey: ["settings"] });
 }
 
+
 /** The rights in the order a group editor reads them; one unknown here lands under administration. */
 const RIGHT_SECTIONS: [ "rightsUse" | "rightsMessages" | "rightsBuild" | "rightsRun" | "rightsAdmin", Permission[]][] = [
   ["rightsUse", ["chat", "voice", "mcp"]],
-  ["rightsMessages", ["approve", "receive_unapproved"]],
-  ["rightsBuild", ["manage_agents", "manage_skills", "manage_workflows", "manage_triggers", "manage_shared_memories"]],
-  ["rightsRun", ["manage_connectors", "manage_variables", "view_logs"]],
-  ["rightsAdmin", ["manage_users", "administer"]],
+  ["rightsMessages", ["approve", "trusted_recipient"]],
+  ["rightsBuild", ["manage_agents", "manage_skills", "manage_workflows", "manage_triggers", "manage_shared_memories", "manage_knowledge"]],
+  ["rightsRun", ["manage_connectors", "view_logs", "view_usage"]],
+  ["rightsAdmin", ["manage_teams", "manage_people", "administer"]],
 ];
 const SECTIONED = new Set<Permission>(RIGHT_SECTIONS.flatMap(([, rights]) => rights));
 
@@ -474,6 +475,9 @@ function GroupForm({ group: g, data, onDone }: { group: GroupDoc | null; data: S
   const [permissions, setPermissions] = useState(new Set<string>(g?.permissions ?? ["chat"]));
   const [perMinute, setPerMinute] = useState(g?.messages_per_minute ? String(g.messages_per_minute) : "");
   const [mcpTools, setMcpTools] = useState<McpTools>(g?.mcp_tools ?? {});
+  const { data: me } = useMe();
+  // Without administer, powerful rights are neither given nor taken (the server refuses it too).
+  const admin = can(me, "administer");
   const before = new Set(g ? data.users.filter((u) => u.group_ids.includes(g.id)).map((u) => u.id) : []);
   const [members, setMembers] = useState(new Set(before));
   const [search, setSearch] = useState("");
@@ -570,7 +574,7 @@ function GroupForm({ group: g, data, onDone }: { group: GroupDoc | null; data: S
                       label={<code>{p}</code>}
                       hint={by ? `${data.permission_descriptions?.[p] ?? ""} ${t("impliedBy", { name: by })}` : data.permission_descriptions?.[p]}
                       checked={Boolean(by) || permissions.has(p)}
-                      disabled={Boolean(by)}
+                      disabled={Boolean(by) || (!admin && POWERFUL.includes(p))}
                       onChange={(on) => setPermissions(toggle(permissions, p, on))}
                     />
                   );

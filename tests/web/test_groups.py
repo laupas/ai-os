@@ -26,16 +26,16 @@ async def test_a_member_of_a_group_has_its_permissions(tmp_path) -> None:
         h = c.headers(ALICE, write=True)
         made = await c.client.post(
             "/api/settings/groups",
-            json=text({"name": "Family", "permissions": ["chat", "receive_unapproved"]}),
+            json=text({"name": "Family", "permissions": ["chat", "trusted_recipient"]}),
             headers=h,
         )
         assert made.status == 201 and (await made.json())["id"] == "family"
         bob = c.world.users.get(c.world.bob.id)
         assert bob is not None
-        assert not c.world.authorizer.has(bob, Permission.RECEIVE_UNAPPROVED)
+        assert not c.world.authorizer.has(bob, Permission.TRUSTED_RECIPIENT)
         bob = bob.model_copy(update={"group_ids": ["family"]})
         assert await _put_user(c, bob, h) == 200
-        assert c.world.authorizer.has(bob, Permission.RECEIVE_UNAPPROVED)
+        assert c.world.authorizer.has(bob, Permission.TRUSTED_RECIPIENT)
         settings = await (await c.client.get("/api/settings", headers=h)).json()
         assert "family" in [g["id"] for g in settings["groups"]]
         assert "roles" not in settings

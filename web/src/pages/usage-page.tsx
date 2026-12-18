@@ -65,7 +65,7 @@ const when = (iso: string | null) =>
 const format = (metric: Metric, n: number) => (metric === "cost" ? dollars(n) : compact.format(n));
 
 /** Tokens, cost and activity per user. Everyone sees their own numbers;
- * administrators everyone's, and may delete what is recorded. */
+ * view_usage everyone's, and administrators may delete what is recorded. */
 export function UsagePage() {
   const t = useT(usagePageMessages);
   const c = useT(commonMessages);

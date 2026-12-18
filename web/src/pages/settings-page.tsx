@@ -10,7 +10,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Textarea } from "@/components/ui/input";
 import { tr, useT } from "@/i18n/i18n";
 import { settingsPageMessages } from "@/i18n/messages/settings-page";
-import { api, type Settings } from "@/lib/api";
+import { api, type Me, type Permission, type Settings } from "@/lib/api";
+import { can, useMe } from "@/lib/use-me";
 import { useConfirm } from "@/lib/confirm";
 import { restartAiOs } from "@/lib/restart";
 import { href } from "@/lib/router";
@@ -57,7 +58,14 @@ export const SECTIONS = [
   group("groupSystem", [item("general"), item("channels"), item("voice"), item("images"), item("budgets"), item("knowledge"), item("files"), item("backup"), item("folders"), item("cleanup"), item("updates"), item("shell")]),
   group("groupConfiguration", [item("repository"), item("git"), { id: "config", label: "aios.yaml" }]),
 ];
-const ALL = SECTIONS.flatMap((g) => g.items);
+/** The sections someone without administer may open, by the right that opens each. */
+const OPENED_BY: Record<string, Permission> = { users: "manage_people", groups: "manage_people", teams: "manage_teams" };
+
+/** SECTIONS as far as `me` may open them: all for an administrator. */
+export function sectionsFor(me: Me | undefined) {
+  if (can(me, "administer")) return SECTIONS;
+  return SECTIONS.map((g) => ({ group: g.group, items: g.items.filter((s) => OPENED_BY[s.id] && can(me, OPENED_BY[s.id])) })).filter((g) => g.items.length);
+}
 /** Sections that were merged into another; their old links land there. */
 const MOVED: Record<string, string> = { approvals: "permissions", access: "permissions" };
 
@@ -69,6 +77,7 @@ export function SettingsPage({ tab }: { tab?: string }) {
   const { data, isLoading, error } = useQuery({ queryKey: ["settings"], queryFn: () => api<Settings>("GET", "/api/settings") });
   const confirm = useConfirm();
   const t = useT(settingsPageMessages);
+  const { data: me } = useMe();
   if (isLoading) return <Loading />;
   if (error || !data) return <ErrorBox error={error} />;
   const restart = async () => {
@@ -80,8 +89,10 @@ export function SettingsPage({ tab }: { tab?: string }) {
       toast.error((e as Error).message);
     }
   };
-  const chosen = ALL.find((s) => s.id === (tab && (MOVED[tab] ?? tab)));
-  const shown = chosen ?? ALL[0];
+  const sections = sectionsFor(me);
+  const all = sections.flatMap((g) => g.items);
+  const chosen = all.find((s) => s.id === (tab && (MOVED[tab] ?? tab)));
+  const shown = chosen ?? all[0];
   const panel = {
     claude: <ClaudePanel />,
     channels: <ChannelsPanel />,
@@ -116,9 +127,11 @@ export function SettingsPage({ tab }: { tab?: string }) {
         <PageHeader
           title={t("title")}
           actions={
-            <Button variant="outline" onClick={restart}>
-              <Power /> {t("restartAiOs")}
-            </Button>
+            can(me, "administer") ? (
+              <Button variant="outline" onClick={restart}>
+                <Power /> {t("restartAiOs")}
+              </Button>
+            ) : null
           }
         />
       </div>
@@ -133,7 +146,7 @@ export function SettingsPage({ tab }: { tab?: string }) {
         </div>
       ) : null}
       <div className="md:grid md:grid-cols-[12rem_minmax(0,1fr)] md:items-start md:gap-8">
-        <SectionNav current={shown.id} className={cn("md:sticky md:top-0", chosen && "max-md:hidden")} />
+        <SectionNav sections={sections} current={shown.id} className={cn("md:sticky md:top-0", chosen && "max-md:hidden")} />
         <div className={cn("min-w-0", !chosen && "max-md:hidden")}>{panel}</div>
       </div>
     </Page>
@@ -141,11 +154,11 @@ export function SettingsPage({ tab }: { tab?: string }) {
 }
 
 /** Grouped rows to tap on a phone; on a wider screen a list of links beside the section. */
-function SectionNav({ current, className }: { current: string; className?: string }) {
+function SectionNav({ sections, current, className }: { sections: typeof SECTIONS; current: string; className?: string }) {
   const t = useT(settingsPageMessages);
   return (
     <nav aria-label={t("sectionsNav")} className={cn("space-y-5 md:space-y-4", className)}>
-      {SECTIONS.map(({ group, items }) => (
+      {sections.map(({ group, items }) => (
         <div key={group}>
           <div className="px-1 pb-1.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase md:px-3 md:pb-1 md:text-[11px]">{group}</div>
           <div className="divide-y overflow-hidden rounded-xl border bg-card md:space-y-0.5 md:divide-y-0 md:overflow-visible md:rounded-none md:border-0 md:bg-transparent">

@@ -15,8 +15,9 @@ class Permission(StrEnum):
     APPROVE = "approve"
     """May answer approval requests."""
 
-    RECEIVE_UNAPPROVED = "receive_unapproved"
-    """May be sent a message without asking for approval first."""
+    TRUSTED_RECIPIENT = "trusted_recipient"
+    """May be sent a message without asking for approval first. Says how ai-os
+    treats them, not something they do. Was `receive_unapproved`."""
 
     MANAGE_AGENTS = "manage_agents"
     """May create, change and delete agents other than the fixed ones, granting only
@@ -26,12 +27,10 @@ class Permission(StrEnum):
     """May create, change and delete skills."""
 
     MANAGE_CONNECTORS = "manage_connectors"
-    """May add, change and delete connectors and sign in their shared accounts. A
-    connector can run a program on the server and reads secrets, so this is as good
-    as administering."""
-
-    MANAGE_VARIABLES = "manage_variables"
-    """May set variables and secrets (never read a secret back)."""
+    """May add, change and delete connectors, sign in their shared accounts, and set
+    the variables and secrets they read (never read a secret back). A connector can
+    run a program on the server and reads secrets, so this is as good as
+    administering. Took over `manage_variables`."""
 
     MANAGE_TRIGGERS = "manage_triggers"
     """May create and change triggers that run for themselves."""
@@ -51,8 +50,23 @@ class Permission(StrEnum):
     VIEW_LOGS = "view_logs"
     """May read the logs, the audit trail and the health page."""
 
-    MANAGE_USERS = "manage_users"
-    """May approve changes to users and groups."""
+    VIEW_USAGE = "view_usage"
+    """May see everyone's usage and costs on the Usage page, not only their own."""
+
+    MANAGE_KNOWLEDGE = "manage_knowledge"
+    """May create, change and delete knowledge collections that read only storages
+    available to them. Folders on the server and the knowledge settings stay with
+    administrators."""
+
+    MANAGE_TEAMS = "manage_teams"
+    """May create, change and delete teams and set who is in them. A team grants no
+    right, but its members see what is shared with it."""
+
+    MANAGE_PEOPLE = "manage_people"
+    """May add, change and remove users and groups, and approve an agent's change to
+    them, except anything that gives or holds a powerful right: that stays with
+    administrators. Resets the passwords of people without a powerful right. Was
+    `manage_users`."""
 
     ADMINISTER = "administer"
     """Everything in the console: the rights above that manage something, every
@@ -79,7 +93,7 @@ class Permission(StrEnum):
                 "call or an agent's question waiting for a yes. Without anyone holding "
                 "it, those wait."
             ),
-            Permission.RECEIVE_UNAPPROVED: (
+            Permission.TRUSTED_RECIPIENT: (
                 "ai-os may send this person a message on its own (a reminder, a "
                 "trigger's result, something passed on) without asking first. "
                 "Otherwise every such message needs an approval."
@@ -102,17 +116,29 @@ class Permission(StrEnum):
                 "to write one. Without it, memories are only their own."
             ),
             Permission.MANAGE_CONNECTORS: (
-                "Add and change connectors and sign in their shared accounts. A "
+                "Add and change connectors, sign in their shared accounts, and set the "
+                "variables and secrets they read (a secret is never shown back). A "
                 "connector runs programs on the server and reads secrets: as powerful "
                 "as administer."
             ),
-            Permission.MANAGE_VARIABLES: (
-                "Set variables and secrets. A secret can be replaced, never read back."
-            ),
             Permission.VIEW_LOGS: "Read the Logs, Audit and Health pages.",
-            Permission.MANAGE_USERS: (
-                "Approve an agent's change to users and groups, and reset the passwords "
-                "of people without a powerful right. Editing them in Settings needs "
+            Permission.VIEW_USAGE: (
+                "See everyone's usage and costs on the Usage page. Without it, only their own."
+            ),
+            Permission.MANAGE_KNOWLEDGE: (
+                "Create and change knowledge collections from storages they may read "
+                "themselves. Folders on the server and the knowledge settings need "
+                "administer."
+            ),
+            Permission.MANAGE_TEAMS: (
+                "Create and change teams and who is in them. A team gives no rights, "
+                "but its members see the memories and conversations shared with it, "
+                "so this can open those to anyone, themselves included."
+            ),
+            Permission.MANAGE_PEOPLE: (
+                "Add, change and remove users and groups in Settings, and approve an "
+                "agent's change to them. Never touches a powerful right (administer, "
+                "manage_people, manage_connectors) or anyone holding one: that needs "
                 "administer."
             ),
             Permission.ADMINISTER: (
@@ -123,21 +149,26 @@ class Permission(StrEnum):
 
     @property
     def implied(self) -> frozenset["Permission"]:
-        """The rights that come with this one: administer brings voice and every
-        managing right."""
+        """The rights that come with this one: administer brings every right but
+        `chat` and `trusted_recipient`, which say how ai-os treats someone rather
+        than what they may control."""
         if self is Permission.ADMINISTER:
             return frozenset(
                 {
                     Permission.VOICE,
                     Permission.MCP,
+                    Permission.APPROVE,
                     Permission.MANAGE_AGENTS,
                     Permission.MANAGE_SKILLS,
                     Permission.MANAGE_CONNECTORS,
-                    Permission.MANAGE_VARIABLES,
                     Permission.MANAGE_TRIGGERS,
                     Permission.MANAGE_WORKFLOWS,
                     Permission.MANAGE_SHARED_MEMORIES,
                     Permission.VIEW_LOGS,
+                    Permission.VIEW_USAGE,
+                    Permission.MANAGE_KNOWLEDGE,
+                    Permission.MANAGE_TEAMS,
+                    Permission.MANAGE_PEOPLE,
                 }
             )
         return frozenset()
@@ -148,6 +179,20 @@ class Permission(StrEnum):
         filled automatically (new users, a sign-in provider's groups)."""
         return self in {
             Permission.ADMINISTER,
-            Permission.MANAGE_USERS,
+            Permission.MANAGE_PEOPLE,
             Permission.MANAGE_CONNECTORS,
         }
+
+    @classmethod
+    def _missing_(cls, value: object) -> "Permission | None":
+        """Older names, as stored groups and older consoles still say them
+        (`PermissionNamesMigration` rewrites the groups)."""
+        return RENAMED.get(value) if isinstance(value, str) else None
+
+
+RENAMED: dict[str, Permission] = {
+    "receive_unapproved": Permission.TRUSTED_RECIPIENT,
+    "manage_users": Permission.MANAGE_PEOPLE,
+    "manage_variables": Permission.MANAGE_CONNECTORS,
+}
+"""Rights that were renamed or merged, by their old name."""

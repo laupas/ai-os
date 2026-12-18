@@ -21,8 +21,8 @@ class TeamRoutes(WebRoutes):
     """Teams and who is in them.
 
     Everyone signed in reads the teams they are in (what they can share with and
-    make things available to); administrators read all of them and are the only
-    ones who make, change or delete a team or change who is in it. Membership is
+    make things available to); `manage_teams` reads all of them and is the only
+    right that makes, changes or deletes a team or changes who is in it. Membership is
     kept on each user (`team_ids`), so saving a team's members writes those users.
     A team is deleted only once no memory is shared with it; conversations shared
     with it are unshared, so a later team of the same id does not inherit them."""
@@ -48,12 +48,12 @@ class TeamRoutes(WebRoutes):
     async def _list(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request)
         teams = sorted(self._teams.all(), key=lambda t: t.name.casefold())
-        if not caller.can(Permission.ADMINISTER):
+        if not caller.can(Permission.MANAGE_TEAMS):
             teams = [t for t in teams if t.id in caller.user.team_ids]
         return web.json_response({"teams": [self._row(t) for t in teams]})
 
     async def _create(self, request: web.Request) -> web.Response:
-        WebAuth.caller(request, Permission.ADMINISTER)
+        WebAuth.caller(request, Permission.MANAGE_TEAMS)
         body = await RequestBody.parse(request, TeamRequest)
         team_id = body.id or TEAM_ID_CHARS.sub("_", body.name.strip().lower()).strip("_")
         if not TEAM_ID.match(team_id):
@@ -68,7 +68,7 @@ class TeamRoutes(WebRoutes):
         return web.json_response(self._row(team), status=201)
 
     async def _save(self, request: web.Request) -> web.Response:
-        WebAuth.caller(request, Permission.ADMINISTER)
+        WebAuth.caller(request, Permission.MANAGE_TEAMS)
         team = self._team(request)
         body = await RequestBody.parse(request, TeamRequest)
         self._check_members(body.member_ids)
@@ -79,7 +79,7 @@ class TeamRoutes(WebRoutes):
         return web.json_response(self._row(team))
 
     async def _delete(self, request: web.Request) -> web.Response:
-        WebAuth.caller(request, Permission.ADMINISTER)
+        WebAuth.caller(request, Permission.MANAGE_TEAMS)
         team = self._team(request)
         shared = self._memories.filter(lambda m: m.team_id == team.id)
         if shared:

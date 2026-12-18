@@ -268,9 +268,9 @@ files together. The console and every backup show it.
   not. Never let a missing list mean everyone. Lists name groups and teams only (and
   the built-in `everyone`), never single people; rights come only from groups.
 - A team (`Team`, `User.team_ids`) gives no right: it is who shares memories and
-  conversations, and only administrators manage it. A message to a team
+  conversations, and only `manage_teams` manages it. A message to a team
   (`send_message`, `MessageRecipients`) goes to each member and is asked once unless
-  every one of them has `receive_unapproved`. A trigger's run is shared only with a
+  every one of them has `trusted_recipient`. A trigger's run is shared only with a
   team its user is in (`TriggerRunner`), since it speaks with that user's rights.
 - A right that manages something must not reach further than its holder. Without
   `administer`:
@@ -287,10 +287,22 @@ files together. The console and every backup show it.
   - `manage_workflows` changes or deletes only a workflow available to the caller
     whose agents and workflows are too (a run acts as whoever starts it), and a
     tested step's answer is its tester's own.
-  - `manage_variables` never sets the variables ai-os reads for itself
-    (`SettingsVariables`: `RESERVED`, Claude, the channels, transcription, SSO
-    secrets, every `AIOS_` name), which are for administrators like their settings
-    pages.
+  - `manage_connectors` (which took over `manage_variables`) never sets the
+    variables ai-os reads for itself (`SettingsVariables`: `RESERVED`, Claude, the
+    channels, transcription, SSO secrets, every `AIOS_` name), which are for
+    administrators like their settings pages.
+  - `manage_people` never creates, changes or deletes a group that grants a
+    powerful right, nor a user in one, before or after the change
+    (`SettingsRoutes._may_change_*`); an agent's write touching either is asked of
+    an administrator (`DataAccessApprovalRule`). A user's `team_ids` change only
+    with `manage_teams`.
+  - `manage_knowledge` handles only collections whose sources are all storages
+    available to the caller (`KnowledgeRoutes._may_handle`); path sources and the
+    knowledge settings stay with administrators.
+  - Webhooks stay with administrators: a destination's headers can name any
+    Variable, so managing them reveals every secret.
+- Renaming a right: map the old name in `permission.RENAMED` (read by
+  `Permission._missing_`) and let `PermissionNamesMigration` write groups back.
   - Memories are one's own; a team's are its members' (an agent's write to one is
     asked like a shared one); those shared with everyone need
     `manage_shared_memories`.

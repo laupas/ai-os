@@ -75,9 +75,11 @@ export function KnowledgePage() {
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warning/60 bg-warning/5 p-3 text-sm">
           <TriangleAlert className="size-4 shrink-0 text-warning" />
           <span className="flex-1">{t("noModel")}</span>
-          <Button size="sm" variant="outline" asChild>
-            <a href="#/settings/knowledge">{t("openSettings")}</a>
-          </Button>
+          {data.folders === false ? null : (
+            <Button size="sm" variant="outline" asChild>
+              <a href="#/settings/knowledge">{t("openSettings")}</a>
+            </Button>
+          )}
         </div>
       )}
       <div className="space-y-3">
@@ -391,6 +393,7 @@ function CollectionForm({ data, row, onDone }: { data: KnowledgeData; row: Knowl
           )}
           <Hint className="block">{t("storageHint")}</Hint>
         </div>
+        {data.folders === false ? null : (
         <details className="text-sm" open={folders.length > 0}>
           <summary className="cursor-pointer font-medium">{t("containerFolders")}</summary>
           <div className="mt-3 space-y-3">
@@ -422,6 +425,7 @@ function CollectionForm({ data, row, onDone }: { data: KnowledgeData; row: Knowl
             </Button>
           </div>
         </details>
+        )}
       </fieldset>
       <label className="flex h-9 items-center gap-3 text-sm font-medium">
         <Switch checked={enabled} onCheckedChange={setEnabled} />

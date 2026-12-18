@@ -11,7 +11,7 @@ from aios.workflows.workflow_tool_caller import WorkflowToolCaller
 
 class MessageStepRunner(StepRunner):
     """Sends a message through `send_message`: a recipient without
-    `receive_unapproved` is asked for, as when an agent sends it."""
+    `trusted_recipient` is asked for, as when an agent sends it."""
 
     def __init__(
         self, tool: SendMessageTool, caller: WorkflowToolCaller, templates: WorkflowTemplates

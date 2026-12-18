@@ -153,7 +153,7 @@ async def test_passwords_are_set_by_user_managers_and_by_each_user_for_themselve
 
 async def test_a_user_manager_does_not_reset_a_powerful_users_password(tmp_path) -> None:
     async with Console(tmp_path) as c:
-        await c.grant("member", Permission.MANAGE_USERS)
+        await c.grant("member", Permission.MANAGE_PEOPLE)
         await c.world.groups.put(
             Group(id="ops", name="Ops", permissions={Permission.CHAT, Permission.MANAGE_CONNECTORS})
         )

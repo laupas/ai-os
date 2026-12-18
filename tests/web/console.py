@@ -882,6 +882,7 @@ class Console:
                     self.knowledge.path_reader,
                     self.knowledge.extractors,
                     self.knowledge.embedder,
+                    self.audience,
                 ),
                 StorageRoutes(
                     self.knowledge.storages.storages,
