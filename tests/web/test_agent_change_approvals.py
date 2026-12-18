@@ -5,6 +5,7 @@ from aios.entities.approvals.approval_change import ApprovalChange
 from aios.entities.connectors.connector import Connector
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.users.permission import Permission
+from aios.web.agent_change_approver import AgentChangeApprover
 from tests.web.console import ALICE, BOB, Console
 
 HELPER = {
@@ -131,3 +132,41 @@ async def test_without_manage_agents_or_for_other_kinds_nothing_changes(tmp_path
         assert await _answer(c, BOB, approval_id) == 200
         assert await asking == "Yes"
         skill_asking.cancel()
+
+
+def _approver(c: Console) -> AgentChangeApprover:
+    return next(a for a in c.world.approver_checks if isinstance(a, AgentChangeApprover))
+
+
+async def test_the_configurator_learns_why_only_an_administrator_may_approve(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        await _manager(c)
+        approver = _approver(c)
+        bob, alice = c.world.users.get("bob"), c.world.users.get("alice")
+        assert bob is not None and alice is not None
+        assert approver.why_administrator(bob, _save(prompt="Help more.")) is None
+        widened = approver.why_administrator(bob, _save(available_to=["group:owner"]))
+        assert widened is not None and "group:owner" in widened
+        assert approver.why_administrator(alice, _save(available_to=["group:owner"])) is None
+        skill = ApprovalChange(kind="skills", name="s", action="delete")
+        assert "skills" in (approver.why_administrator(bob, skill) or "")
+
+
+async def test_an_agent_an_administrator_gave_more_is_theirs_to_change(tmp_path) -> None:
+    """Untouched lines count too: the agent holds a tool of ai-os's own connector."""
+    async with Console(tmp_path) as c:
+        await _manager(c)
+        granted = {"weather": None, "aios": ["ask_human"]}
+        await c.agent_world.agents.save(Agent.model_validate({**HELPER, "connectors": granted}))
+        bob = c.world.users.get("bob")
+        assert bob is not None
+        reason = _approver(c).why_administrator(bob, _save(connectors=granted, prompt="More."))
+        assert reason is not None and "aios" in reason
+
+
+async def test_without_manage_agents_the_reason_is_the_right(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        bob = c.world.users.get("bob")
+        assert bob is not None
+        reason = _approver(c).why_administrator(bob, _save(prompt="Help more."))
+        assert reason is not None and "manage agents" in reason

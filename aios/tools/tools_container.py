@@ -74,6 +74,9 @@ class ToolsContainer(containers.DeclarativeContainer):
     recorder = providers.Dependency()
     opener = providers.Dependency()
     conversations = providers.Dependency()
+    # Whether the asker could approve a configuration change themselves: built by
+    # the web console, after this container (`ApplicationContainer`).
+    config_change_check = providers.Dependency(default=lambda: None)
     approvals = providers.Dependency()
     registry = providers.Dependency()
     ids = providers.Dependency()
@@ -283,7 +286,9 @@ class ToolsContainer(containers.DeclarativeContainer):
         ),
         providers.Singleton(SendWebhookApprovalRule, destinations=webhooks),
         providers.Singleton(DataAccessApprovalRule, registry=registry, permissions=permissions),
-        providers.Singleton(ConfigChangeApprovalRule, editor=config_editor),
+        providers.Singleton(
+            ConfigChangeApprovalRule, editor=config_editor, check=config_change_check
+        ),
         providers.Singleton(RunWorkflowApprovalRule, workflows=workflows, audience=audience),
         providers.Singleton(QuietRunApprovalRule, conversations=conversations),
         providers.Singleton(SkillProposalRule, agents=agent_catalog, switch=skill_proposal_switch),

@@ -17,6 +17,7 @@ from aios.storage.collection import Collection
 from aios.storage.collection_definition import CollectionDefinition
 from aios.storage.in_memory_document_store import InMemoryDocumentStore
 from aios.tools.config_change_approval_rule import ConfigChangeApprovalRule
+from aios.tools.config_change_check import ConfigChangeCheck
 from aios.tools.config_editor import ConfigEditor
 from aios.tools.tool_error import ToolError
 from tests.agents.agent_world import AgentWorld
@@ -158,3 +159,38 @@ async def test_an_agent_cannot_touch_a_locked_setting(tmp_path) -> None:
     with pytest.raises(ToolError, match="locked settings"):
         await editor.delete("connectors", "hello")
     assert w.connector_store.get("hello").config["settings"]["max_shout_length"] == 5  # type: ignore[union-attr]
+
+
+class _NotYours(ConfigChangeCheck):
+    def __init__(self, reason: str | None) -> None:
+        self.reason = reason
+        self.asked: list[tuple[str, ApprovalChange]] = []
+
+    def why_administrator(self, user: User, change: ApprovalChange) -> str | None:
+        self.asked.append((user.id, change))
+        return self.reason
+
+
+def test_whoever_cannot_approve_is_told_why_before_anybody_is_asked(tmp_path) -> None:
+    check = _NotYours("available only to your own groups and teams, not: group:owner")
+    rule = ConfigChangeApprovalRule(_editor(AgentWorld(tmp_path)), lambda: check)
+    document = {"id": "x", "prompt": "Do X", "available_to": ["group:owner"]}
+    denied = rule.evaluate(_call("config_put", kind="agents", document=document))
+    assert denied is not None and denied.verdict is PolicyVerdict.DENY
+    assert "group:owner" in denied.reason and "for_administrator: true" in denied.reason
+    assert check.asked == [
+        ("alice", ApprovalChange(kind="agents", name="x", action="save", document=document))
+    ]
+    sent_on = rule.evaluate(
+        _call("config_put", kind="agents", document=document, for_administrator=True)
+    )
+    assert sent_on is not None and sent_on.verdict is PolicyVerdict.ASK
+    assert sent_on.approver_permission is Permission.ADMINISTER
+    deleted = rule.evaluate(_call("config_delete", kind="skills", name="old"))
+    assert deleted is not None and deleted.verdict is PolicyVerdict.DENY
+
+
+def test_whoever_may_approve_is_asked_at_once(tmp_path) -> None:
+    rule = ConfigChangeApprovalRule(_editor(AgentWorld(tmp_path)), lambda: _NotYours(None))
+    put = rule.evaluate(_call("config_put", kind="agents", document={"id": "x", "prompt": "X"}))
+    assert put is not None and put.verdict is PolicyVerdict.ASK

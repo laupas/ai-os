@@ -826,6 +826,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
     # change an agent, and some of what that needs is built with the service: the
     # delegate hands over a getter, resolved the first time somebody answers.
     approvals.checks.override(providers.Delegate(providers.List(web.agent_change_approver)))
+    tools.config_change_check.override(providers.Delegate(web.agent_change_approver))
 
     # aios.yaml applied while ai-os runs. In the configuration repository only a
     # commit counts, as for the rest of the configuration.
