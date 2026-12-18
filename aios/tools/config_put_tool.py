@@ -24,7 +24,8 @@ class ConfigPutTool(AiosTool):
             "Create or replace an agent, skill or connector of ai-os. `document.id` is its "
             "name. This replaces the whole document: read the current one first when "
             "changing it. Every save asks an administrator for approval; a change to an agent "
-            "may also be approved by somebody who may make it on the Agents page."
+            "may also be approved by somebody who may make it on the Agents page. When the user "
+            "cannot approve it themselves, the tool says why instead of asking."
         )
 
     @property
@@ -34,6 +35,13 @@ class ConfigPutTool(AiosTool):
             "properties": {
                 "kind": {"type": "string", "enum": list(ConfigEditor.KINDS)},
                 "document": {"type": "object"},
+                "for_administrator": {
+                    "type": "boolean",
+                    "description": (
+                        "Only after the user chose to: ask an administrator even though "
+                        "the user cannot approve this change themselves."
+                    ),
+                },
             },
             "required": ["kind", "document"],
         }
