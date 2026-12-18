@@ -172,7 +172,10 @@ class GitRepository:
         return result.stdout
 
     def current_branch(self) -> str:
-        return self._git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+        """The checked-out branch, also before its first commit; `HEAD` when
+        detached."""
+        result = self._git("symbolic-ref", "--quiet", "--short", "HEAD", check=False)
+        return result.stdout.strip() or "HEAD"
 
     def branches(self) -> list[dict[str, str]]:
         """Every branch with its newest commit, newest branch first."""
