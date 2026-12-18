@@ -15,7 +15,10 @@ SETTINGS = "Settings → Branches"
 class UncommittedEditsWatch(BackgroundService):
     """Keeps an eye on the files of the running branch that no commit holds.
 
-    First it puts back git's index where it lost track of files that are on disk
+    First, should the running branch have no commit while the remote has it (a
+    switch that stopped half-way), it sets the branch to the remote's
+    (`GitRepository.adopt_remote_branch`) and tells the owners. Then it puts back
+    git's index where it lost track of files that are on disk
     just as committed (`GitRepository.repair_index`), and tells the owners, since
     that should never happen. Then, when files are left that differ from the
     commit (changed, deleted or new on disk), it tells the owners once per new
@@ -52,12 +55,25 @@ class UncommittedEditsWatch(BackgroundService):
     async def _check(self) -> None:
         if not self._repo.exists():
             return
+        repaired: list[str] = []
+        edits: list[dict[str, str]] = []
         async with self._store.lock:
-            if await asyncio.to_thread(self._repo.head) is None:
-                return
+            adopted = await asyncio.to_thread(self._repo.adopt_remote_branch)
             branch = await asyncio.to_thread(self._repo.current_branch)
-            repaired = await asyncio.to_thread(self._repo.repair_index)
-            edits = await asyncio.to_thread(self._repo.uncommitted)
+            born = await asyncio.to_thread(self._repo.head) is not None
+            if born:
+                repaired = await asyncio.to_thread(self._repo.repair_index)
+                edits = await asyncio.to_thread(self._repo.uncommitted)
+        if adopted is not None:
+            log.warning("%s had no commit; set it to the remote's %s", branch, adopted[:8])
+            await self._owners.send(
+                f":warning: the configuration's branch {branch} had no commit, so nothing "
+                f"could be committed or pushed. ai-os has set it to the remote's {branch} "
+                f"({adopted[:8]}); no file changed, and what differs from it is listed in "
+                f"{SETTINGS} to commit or discard."
+            )
+        if not born:
+            return
         if repaired:
             log.warning("repaired git's index for %s", ", ".join(repaired))
             await self._owners.send(
