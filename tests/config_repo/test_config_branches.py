@@ -16,6 +16,14 @@ async def _world(tmp_path):  # type: ignore[no-untyped-def]
     return w, ConfigBranches(w.store, w.collections)
 
 
+async def test_the_overview_works_before_the_first_commit(tmp_path) -> None:
+    w = RepoWorld(tmp_path)
+    w.repo.init()
+    overview = await ConfigBranches(w.store, w.collections).overview()
+    assert overview["current"] == "main"
+    assert overview["branches"] == []
+
+
 async def test_a_branch_is_a_version_ai_os_switches_to_and_back(tmp_path) -> None:
     w, branches = await _world(tmp_path)
     await branches.create("experiment", None)
