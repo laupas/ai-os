@@ -116,10 +116,12 @@ async def test_a_delegated_run_reports_progress_and_holds_the_outer_clock(tmp_pa
     )
     deadline = TurnDeadline(60)
     paused: list[bool] = []
+    steerable: list[bool] = []
 
     class _Engine(AgentEngine):
         async def run_turn(self, request, on_progress, on_text=None):  # type: ignore[no-untyped-def]
             paused.append(deadline._waiting > 0)
+            steerable.append(request.steerable)
             await on_progress(ProgressEvent(label="Reading notes.md", tool_name="Read"))
             return TurnResult(text="done", session_id="s1")
 
@@ -140,10 +142,16 @@ async def test_a_delegated_run_reports_progress_and_holds_the_outer_clock(tmp_pa
 
     binding = ChannelBinding(channel="web", address="a", thread="t")
     context = ToolContext(
-        conversation_id="c", user=USER, binding=binding, deadline=deadline, progress=progress
+        conversation_id="c",
+        user=USER,
+        binding=binding,
+        deadline=deadline,
+        progress=progress,
+        steerable=True,
     )
     async with deadline.running():
         answer = await delegation.run("mac", "look", context)
     assert answer == "done"
     assert seen == ["mac: Reading notes.md"]
     assert paused == [True]
+    assert steerable == [True]  # a message sent meanwhile reaches the agent at work

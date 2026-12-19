@@ -48,6 +48,7 @@ from aios.runners.remote_agents_binding import RemoteAgentsBinding
 from aios.runners.runner_delegation import RunnerDelegation
 from aios.runners.runners_container import RunnersContainer
 from aios.skill_proposals.skill_proposals_container import SkillProposalsContainer
+from aios.steering.steering_container import SteeringContainer
 from aios.storage.storage_container import StorageContainer
 from aios.storages.storage_links import StorageLinks
 from aios.storages.storage_paths import StoragePaths
@@ -255,6 +256,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         presenters=channels.directory,
         public_url=app_config.provided.web.public_url,
     )
+    steering = providers.Container(SteeringContainer)
     owner_notice = providers.Singleton(
         OwnerNotice, users=storage.users, channels=channels.directory
     )
@@ -435,6 +437,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         registry=storage.registry,
         knowledge=knowledge.access,
         storages=storages.access,
+        steering=steering.inbox,
         sign_in_links=providers.Singleton(
             SignInLinks, public_url=app_config.provided.web.public_url
         ),
@@ -503,6 +506,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         images=conversations.images,
         languages=users.user_language,
         documents=conversations.documents,
+        steering=steering.inbox,
     )
     workflows = providers.Container(
         WorkflowsContainer,

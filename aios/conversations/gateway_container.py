@@ -18,6 +18,7 @@ class GatewayContainer(containers.DeclarativeContainer):
     images = providers.Dependency(default=None)
     languages = providers.Dependency(default=None)
     documents = providers.Dependency(default=None)
+    steering = providers.Dependency(default=None)
 
     delivery = providers.Singleton(ConversationDelivery, channels=channels)
     gateway = providers.Singleton(
@@ -36,4 +37,5 @@ class GatewayContainer(containers.DeclarativeContainer):
         images=images,
         languages=languages,
         documents=documents,
+        steering=steering,
     )

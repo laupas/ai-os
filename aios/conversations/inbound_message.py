@@ -29,3 +29,6 @@ class InboundMessage(BaseModel):
     """Whether a reply such as "yes" may answer a pending approval. False for a
     channel whose sender is not proven well enough for that (mail, which answers
     approvals only through its own stricter check)."""
+    steers: bool = True
+    """Whether, sent while a turn of its sender runs, it goes into that turn
+    (`SteeringInbox`). False for mail, whose reply waits for the next turn."""

@@ -71,6 +71,7 @@ class RunnerDelegation(RemoteAgents):
             binding=context.binding,
             text=task,
             own_history=False,
+            steerable=context.steerable,
         )
 
         async def forward(event: ProgressEvent) -> None:
