@@ -5,6 +5,7 @@ from aios.cleanup.audit_cleanup import AuditCleanup
 from aios.cleanup.cleanup_job import CleanupJob
 from aios.cleanup.cleanup_state_file import CleanupStateFile
 from aios.cleanup.conversation_cleanup import ConversationCleanup
+from aios.cleanup.goal_cleanup import GoalCleanup
 from aios.cleanup.knowledge_cleanup import KnowledgeCleanup
 from aios.cleanup.message_cleanup import MessageCleanup
 from aios.cleanup.storage_cleanup import StorageCleanup
@@ -26,6 +27,7 @@ class CleanupContainer(containers.DeclarativeContainer):
     approvals = providers.Dependency()
     workflow_runs = providers.Dependency()
     trigger_runs = providers.Dependency()
+    goals = providers.Dependency()
     usage_log = providers.Dependency()
     append_log = providers.Dependency()
     audit_trail = providers.Dependency()
@@ -60,6 +62,7 @@ class CleanupContainer(containers.DeclarativeContainer):
         ),
         providers.Singleton(WorkflowRunCleanup, runs=workflow_runs),
         providers.Singleton(TriggerRunCleanup, runs=trigger_runs),
+        providers.Singleton(GoalCleanup, goals=goals, conversations=conversations),
         providers.Singleton(ApprovalCleanup, approvals=approvals),
         providers.Singleton(TranscriptCleanup, claude_dir=claude_dir),
         providers.Singleton(UsageCleanup, usage=usage_log),

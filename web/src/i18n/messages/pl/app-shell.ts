@@ -8,6 +8,7 @@ export default {
   navChat: "Czat",
   navVoice: "Głos",
   navApprovals: "Zatwierdzenia",
+  navGoals: "Cele",
   navMemories: "Wspomnienia",
   navWorkflows: "Przepływy pracy",
   navAgents: "Agenci",

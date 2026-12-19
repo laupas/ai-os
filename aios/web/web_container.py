@@ -77,6 +77,7 @@ from aios.web.routes.claude_settings_routes import ClaudeSettingsRoutes
 from aios.web.routes.cleanup_routes import CleanupRoutes
 from aios.web.routes.connector_auth_routes import ConnectorAuthRoutes
 from aios.web.routes.connector_routes import ConnectorRoutes
+from aios.web.routes.conversation_goal_routes import ConversationGoalRoutes
 from aios.web.routes.conversation_routes import ConversationRoutes
 from aios.web.routes.disk_routes import DiskRoutes
 from aios.web.routes.embed_chat_routes import EmbedChatRoutes
@@ -86,6 +87,7 @@ from aios.web.routes.embed_sign_in_routes import EmbedSignInRoutes
 from aios.web.routes.emoji_preview_routes import EmojiPreviewRoutes
 from aios.web.routes.files_settings_routes import FilesSettingsRoutes
 from aios.web.routes.git_routes import GitRoutes
+from aios.web.routes.goal_routes import GoalRoutes
 from aios.web.routes.health_routes import HealthRoutes
 from aios.web.routes.held_mail_routes import HeldMailRoutes
 from aios.web.routes.history_routes import HistoryRoutes
@@ -175,6 +177,10 @@ class WebContainer(containers.DeclarativeContainer):
     workflows = providers.Dependency()
     workflow_runs = providers.Dependency()
     trigger_runs = providers.Dependency()
+    goals = providers.Dependency()  # the collection
+    goal_book = providers.Dependency()
+    goal_access = providers.Dependency()
+    goal_owners = providers.Dependency()
     workflow_runner = providers.Dependency()
     workflow_checker = providers.Dependency()
     workflow_samples = providers.Dependency()
@@ -405,6 +411,7 @@ class WebContainer(containers.DeclarativeContainer):
         workflow_samples=workflow_samples,
         workflow_runs=workflow_runs,
         trigger_runs=trigger_runs,
+        goals=goals,
         triggers=triggers,
         embeds=embeds,
         conversations=conversations,
@@ -596,6 +603,25 @@ class WebContainer(containers.DeclarativeContainer):
             agents=agents,
             audience=audience,
             teams=teams,
+        ),
+        providers.Singleton(
+            GoalRoutes,
+            goals=goals,
+            book=goal_book,
+            access=goal_access,
+            owners=goal_owners,
+            runs=trigger_run_log,
+            users=users,
+            conversations=conversations,
+            agents=agent_store,
+            teams=teams,
+        ),
+        providers.Singleton(
+            ConversationGoalRoutes,
+            conversations=conversations,
+            goals=goals,
+            book=goal_book,
+            access=goal_access,
         ),
         providers.Singleton(
             TeamRoutes,

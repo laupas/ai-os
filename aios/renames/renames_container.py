@@ -5,6 +5,7 @@ from aios.renames.agent_references import AgentReferences
 from aios.renames.connector_state_references import ConnectorStateReferences
 from aios.renames.conversation_references import ConversationReferences
 from aios.renames.embed_references import EmbedReferences
+from aios.renames.goal_references import GoalReferences
 from aios.renames.knowledge_references import KnowledgeReferences
 from aios.renames.permission_references import PermissionReferences
 from aios.renames.rename_kind import RenameKind
@@ -32,6 +33,7 @@ class RenamesContainer(containers.DeclarativeContainer):
     workflow_runs = providers.Dependency()
     triggers = providers.Dependency()
     trigger_runs = providers.Dependency()
+    goals = providers.Dependency()
     embeds = providers.Dependency()
     conversations = providers.Dependency()
     tokens = providers.Dependency()
@@ -65,6 +67,7 @@ class RenamesContainer(containers.DeclarativeContainer):
             providers.Singleton(TriggerReferences, triggers=triggers),
             providers.Singleton(TriggerRunReferences, runs=trigger_runs),
             providers.Singleton(AgentReferences, agents=agents),
+            providers.Singleton(GoalReferences, goals=goals),
             providers.Singleton(EmbedReferences, embeds=embeds),
             providers.Singleton(KnowledgeReferences, collections=knowledge, data=knowledge_data),
             providers.Singleton(

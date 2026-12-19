@@ -8,6 +8,7 @@ export const appShellMessages = defineMessages("app-shell", {
   navChat: "Chat",
   navVoice: "Voice",
   navApprovals: "Approvals",
+  navGoals: "Goals",
   navMemories: "Memories",
   navWorkflows: "Workflows",
   navAgents: "Agents",

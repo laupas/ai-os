@@ -26,6 +26,9 @@ class CleanupConfig(BaseModel):
     trigger_runs: int | None = Field(None, ge=1)
     """Days after a trigger's run ended that its record (when, how it ended, what it
     used) is deleted from the trigger's history. Its conversation is not touched."""
+    goals: int | None = Field(None, ge=1)
+    """Days after a goal ended (done or dropped) that it is deleted, with its log. Its
+    conversations stay; open, working and waiting goals are kept however old."""
     approvals: int | None = Field(None, ge=1)
     """Days after which answered or expired questions and approvals are deleted.
     Open ones are kept."""

@@ -10,6 +10,8 @@ export default {
   workflowRunsHint: "Zakończone uruchomienia (gotowe, nieudane, anulowane), liczone od chwili zakończenia. Trwające i oczekujące zostają.",
   triggerRuns: "Uruchomienia wyzwalaczy",
   triggerRunsHint: "Zapis każdego uruchomienia wyzwalacza (kiedy, jak się skończyło, co zużyło), liczony od jego zakończenia. Rozmowy zostają do ich własnego czyszczenia.",
+  goals: "Zakończone cele",
+  goalsHint: "Cele osiągnięte lub porzucone, wraz z dziennikiem, liczone od ich zakończenia. Ich rozmowy zostają; cele otwarte, w toku i oczekujące są zachowywane.",
   approvals: "Pytania i zatwierdzenia",
   approvalsHint: "Te z odpowiedzią lub wygasłe. Otwarte zostają.",
   transcripts: "Transkrypcje agentów",

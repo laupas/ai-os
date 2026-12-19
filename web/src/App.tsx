@@ -21,6 +21,7 @@ import { HealthPage } from "@/pages/health-page";
 import { KnowledgePage } from "@/pages/knowledge-page";
 import { LoginScreen } from "@/pages/login-page";
 import { LogsPage } from "@/pages/logs-page";
+import { GoalsPage } from "@/pages/goals/goals-page";
 import { MemoriesPage } from "@/pages/memories-page";
 import { TriggersPage } from "@/pages/triggers-page";
 import { UsagePage } from "@/pages/usage-page";
@@ -74,6 +75,7 @@ export function App() {
     chat: <ChatPage id={arg} />,
     voice: <VoicePage />,
     approvals: <ApprovalsPage />,
+    goals: <GoalsPage id={arg} />,
     triggers: <TriggersPage />,
     workflows: (
       <Suspense fallback={<Loading />}>

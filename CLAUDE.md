@@ -309,6 +309,18 @@ files together. The console and every backup show it.
   - A conversation shared with a team (`Conversation.team_ids`) is read by its
     members; only a participant shares it, only with their own teams, and only a
     participant deletes it.
+- Goals (`aios/goals/`): who sees and changes one is decided only by `GoalAccess`
+  (owner, team members, maker; `view_goals`, `manage_goals`), for the console and the
+  goal tools alike, and whom a new goal may belong to only by `GoalOwnerCheck`, which
+  follows the rights of messaging them (`MessageRecipients`, `trusted_recipient`).
+  `goals` stays `AgentAccess.NONE`, so no data tool goes around either. Making a goal
+  and ending one from a turn are asked (`GoalApprovalRule`); the turn's user may
+  answer only questions naming them in `ApprovalChange.document["asked_of"]`, set by
+  that rule from `ToolCall.user`, never from the tool's input
+  (`GoalApproverCheck`). Every write goes through `GoalBook`. Follow-ups run only
+  through the trigger loop's `FollowUpSource` as quiet trigger runs, so budgets, the
+  quiet verdict and the records apply unchanged; never give them a scheduler of
+  their own.
 - Memory consolidation (`aios/consolidation/`) changes memories only through
   `ConsolidationApplier`, and only as `ConsolidationDecider` and
   `ConsolidationApprovers` allow: a user's own when they opted in

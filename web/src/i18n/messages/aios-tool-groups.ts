@@ -8,6 +8,8 @@ export const aiosToolGroupsMessages = defineMessages("aios-tool-groups", {
   askHint: "Put a question with choices to the user and wait for the answer.",
   sendLabel: "Send messages",
   sendHint: "Message people on a channel, or call a webhook. May ask for approval first.",
+  goalsLabel: "Goals",
+  goalsHint: "Keep track of goals across conversations and record progress. Making or ending one is confirmed by the user.",
   artifactsLabel: "Create artifacts",
   artifactsHint: "Make a file, page or Excel workbook the user can open.",
   imagesLabel: "Create images",

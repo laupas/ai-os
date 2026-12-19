@@ -10,6 +10,8 @@ export const cleanupCardMessages = defineMessages("cleanup-card", {
   workflowRunsHint: "Finished runs (done, failed, cancelled), counted from when they finished. Running and waiting ones stay.",
   triggerRuns: "Trigger runs",
   triggerRunsHint: "The record of each trigger run (when, how it ended, what it used), counted from when it ended. The conversations stay until their own cleanup.",
+  goals: "Ended goals",
+  goalsHint: "Goals that were done or dropped, with their log, counted from when they ended. Their conversations stay; open, working and waiting goals are kept.",
   approvals: "Questions and approvals",
   approvalsHint: "Answered or expired ones. Open ones stay.",
   transcripts: "Agent transcripts",

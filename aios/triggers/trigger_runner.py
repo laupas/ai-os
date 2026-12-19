@@ -207,4 +207,6 @@ class TriggerRunner:
         return await self._threads.open(user, self._title(trigger, webhook), trigger.channels)
 
     def _title(self, trigger: Trigger, webhook: bool) -> str:
-        return self._icons().mark("webhook" if webhook else "trigger") + trigger.id
+        return self._icons().mark("webhook" if webhook else "trigger") + (
+            trigger.title or trigger.id
+        )

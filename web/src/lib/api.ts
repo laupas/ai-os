@@ -38,6 +38,8 @@ export type Permission =
   | "manage_shared_memories"
   | "view_logs"
   | "view_usage"
+  | "view_goals"
+  | "manage_goals"
   | "manage_knowledge"
   | "manage_teams"
   | "manage_people"
@@ -82,6 +84,8 @@ export interface ConversationSummary {
   agent: string | null;
   /** The trigger whose run started it, if one did. */
   trigger_id?: string | null;
+  /** The goal it belongs to, if any (`/api/goals/<id>`). */
+  goal_id?: string | null;
   updated_at: string;
   writable: boolean;
   preview: string;
@@ -215,6 +219,67 @@ export interface TriggerRun {
   error: string | null;
   tokens: { input: number; output: number; cache_read: number; cache_write: number };
   cost_usd: number;
+}
+
+export type GoalState = "open" | "working" | "waiting" | "done" | "dropped";
+
+export const GOAL_STATES: GoalState[] = ["open", "working", "waiting", "done", "dropped"];
+
+/** One line of a goal's log: what happened, who did it, and where. */
+export interface GoalLogEntry {
+  at: string;
+  /** A user id, or `ai-os` for a follow-up or a notice. */
+  author: string;
+  /** The agent that did it in that user's turn. */
+  agent: string | null;
+  kind: "created" | "note" | "state" | "next_step" | "waiting" | "changed" | "attached" | "check" | "overdue";
+  text: string;
+  conversation_id: string | null;
+  trigger_id: string | null;
+  workflow_run_id: string | null;
+  workflow: string | null;
+  /** On a goal's page: the author's name. */
+  author_name?: string;
+}
+
+/** A goal ai-os follows across conversations and days (`/api/goals`). */
+export interface Goal {
+  id: string;
+  title: string;
+  done_when: string;
+  owner_user_id: string | null;
+  owner_team_id: string | null;
+  owner_name: string;
+  created_by: string;
+  created_by_name: string;
+  due_on: string | null;
+  state: GoalState;
+  next_steps: string[];
+  waiting_on: { on: string; expected_at: string } | null;
+  agent: string | null;
+  next_check_at: string | null;
+  overdue_noticed_at: string | null;
+  ended_at: string | null;
+  created_at: string;
+  updated_at: string;
+  /** Whether the caller may change it: theirs, their team's, or manage_goals. */
+  may_change: boolean;
+  last_log: GoalLogEntry | null;
+}
+
+/** Whom a new goal can be for: `""` the caller, `team:<id>` or `user:<id>`. */
+export interface GoalOwnerChoice {
+  key: string;
+  label: string;
+  kind: "me" | "team" | "user";
+}
+
+export interface GoalDetail extends Goal {
+  /** Newest first. */
+  log: GoalLogEntry[];
+  /** Its follow-up checks, newest first: trigger runs recorded as `goal:<id>`. */
+  runs: TriggerRun[];
+  conversations: { id: string; title: string | null; updated_at: string }[];
 }
 
 /** Someone a new conversation can be started with (`/api/chat/agents`). */
@@ -1087,7 +1152,7 @@ export interface AiosUpdatesStatus {
   last: AiosUpdateOutcome | null;
 }
 
-export type CleanupKind = "conversations" | "messages" | "workflow_runs" | "trigger_runs" | "approvals" | "transcripts" | "usage" | "audit";
+export type CleanupKind = "conversations" | "messages" | "workflow_runs" | "trigger_runs" | "goals" | "approvals" | "transcripts" | "usage" | "audit";
 
 /** `cleanup` in aios.yaml: days to keep each kind; none means for ever. */
 export type CleanupSettings = { enabled?: boolean; cron?: string[] } & Partial<Record<CleanupKind, number | null>>;

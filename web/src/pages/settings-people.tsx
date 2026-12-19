@@ -45,7 +45,7 @@ const RIGHT_SECTIONS: [ "rightsUse" | "rightsMessages" | "rightsBuild" | "rights
   ["rightsUse", ["chat", "voice", "mcp"]],
   ["rightsMessages", ["approve", "trusted_recipient"]],
   ["rightsBuild", ["manage_agents", "manage_skills", "manage_workflows", "manage_triggers", "manage_shared_memories", "manage_knowledge"]],
-  ["rightsRun", ["manage_connectors", "view_logs", "view_usage"]],
+  ["rightsRun", ["manage_connectors", "view_logs", "view_usage", "view_goals", "manage_goals"]],
   ["rightsAdmin", ["manage_teams", "manage_people", "administer"]],
 ];
 const SECTIONED = new Set<Permission>(RIGHT_SECTIONS.flatMap(([, rights]) => rights));

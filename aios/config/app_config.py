@@ -13,6 +13,7 @@ from aios.config.channel_config import ChannelConfig
 from aios.config.cleanup_config import CleanupConfig
 from aios.config.connector_override import ConnectorOverride
 from aios.config.files_config import FilesConfig
+from aios.config.goals_config import GoalsConfig
 from aios.config.icons_config import IconsConfig
 from aios.config.knowledge_config import KnowledgeConfig
 from aios.config.mail_config import MailConfig
@@ -62,6 +63,8 @@ class AppConfig(BaseModel):
     store_updates: StoreUpdatesConfig = StoreUpdatesConfig()
     aios_updates: AiosUpdatesConfig = AiosUpdatesConfig()
     cleanup: CleanupConfig = CleanupConfig()
+    goals: GoalsConfig = GoalsConfig()
+    """Goals ai-os follows across days: how often a waiting one is checked again."""
     memory_consolidation: MemoryConsolidationConfig = MemoryConsolidationConfig()
     knowledge: KnowledgeConfig = KnowledgeConfig()
     """Knowledge collections: when changed files are indexed, and the largest file."""

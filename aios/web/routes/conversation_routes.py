@@ -92,6 +92,9 @@ class ConversationRoutes(WebRoutes):
             visible = [c for c in visible if c.trigger_id is not None]
         elif trigger:
             visible = [c for c in visible if c.trigger_id == trigger]
+        # `goal`: only those that belong to that goal (`ConversationGoalRoutes`).
+        if goal := request.query.get("goal"):
+            visible = [c for c in visible if c.goal_id == goal]
         visible.sort(key=lambda c: c.updated_at, reverse=True)
         try:
             limit = max(1, min(int(request.query.get("limit", "100")), 500))

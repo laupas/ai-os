@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowLeft, Bot, CalendarClock, ChevronDown, Eraser, MessageSquarePlus, Sparkles, Trash2, UsersRound } from "lucide-react";
+import { ArrowDown, ArrowLeft, Bot, CalendarClock, ChevronDown, Eraser, MessageSquarePlus, Sparkles, Target, Trash2, UsersRound } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ListView } from "@/components/list-view";
@@ -14,11 +14,14 @@ import { useConfirm } from "@/lib/confirm";
 import { go, href } from "@/lib/router";
 import { AI_NOTICE, AiNotice } from "@/components/ai-notice";
 import { useMe } from "@/lib/use-me";
+import { useGoals } from "@/lib/use-goals";
 import { useTeams } from "@/lib/use-teams";
 import { cn, when } from "@/lib/utils";
 import { transcribe, useVoiceAvailable } from "@/lib/transcribe";
 import { tr, useT } from "@/i18n/i18n";
 import { chatPageMessages } from "@/i18n/messages/chat-page";
+import { goalsPageMessages } from "@/i18n/messages/goals-page";
+import { ConversationGoal } from "@/pages/goals/conversation-goal";
 import { commonMessages } from "@/i18n/messages/common";
 import { Composer } from "./composer";
 import { ActivityCard, ImageSource, AskCard, MessageView, StreamingView } from "./message-views";
@@ -50,6 +53,10 @@ function ConversationList({ current }: { current?: string }) {
     refetchInterval: 30_000,
   });
   const [prune, setPrune] = useState(false);
+  const g = useT(goalsPageMessages);
+  // Goal titles, for the badge and the filter; only goals the caller may see.
+  const { data: goals } = useGoals(true);
+  const goalTitle = (id: string) => goals?.goals.find((x) => x.id === id)?.title ?? g("goal");
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <div className="flex items-center gap-2 border-b px-4 py-3">
@@ -87,6 +94,8 @@ function ConversationList({ current }: { current?: string }) {
                 optionLabel: (v) => (v === "trigger" ? t("startedByTrigger") : t("startedInChat")),
               },
               { id: "trigger", label: t("facetTriggers"), value: (c) => c.trigger_id },
+              // `goal` by id: a goal's page links here with it.
+              { id: "goal", label: g("facetGoals"), value: (c) => c.goal_id, optionLabel: goalTitle },
             ]}
             empty={t("empty")}
             // minmax(0, 1fr): a grid column otherwise grows to the longest title,
@@ -111,6 +120,11 @@ function ConversationList({ current }: { current?: string }) {
                   {c.trigger_id ? (
                     <Badge variant="outline" className="gap-1 px-1.5 py-0 font-normal" title={t("startedByTrigger")}>
                       <CalendarClock className="size-3" /> {c.trigger_id}
+                    </Badge>
+                  ) : null}
+                  {c.goal_id ? (
+                    <Badge variant="outline" className="max-w-40 gap-1 px-1.5 py-0 font-normal" title={g("belongsToGoal", { title: goalTitle(c.goal_id) })}>
+                      <Target className="size-3 shrink-0" /> <span className="truncate">{goalTitle(c.goal_id)}</span>
                     </Badge>
                   ) : null}
                   {c.channels.map((ch) => (
@@ -348,6 +362,7 @@ function Thread({ id }: { id: string }) {
         sub={c ? `${c.agent ? `${t("withAgent", { agent: c.agent })} · ` : ""}${c.channels.join(" · ")} · ${c.participants.join(", ")}` : undefined}
         actions={
           <>
+            {c ? <ConversationGoal key={`goal-${c.id}`} id={c.id} goalId={c.goal_id} /> : null}
             {c ? <ShareButton key={c.id} id={c.id} teamIds={c.team_ids ?? []} /> : null}
             <Button variant="ghost" size="icon" onClick={remove} aria-label={t("deleteConversation")}>
               <Trash2 />

@@ -38,8 +38,14 @@ def test_every_provider_resolves(tmp_path, monkeypatch) -> None:
     assert "propose_skill" in container.tools.server().tool_names()
     # Handed over late: the approval service is built before the web console.
     assert container.approvals.service()._checks() == [  # type: ignore[attr-defined]
-        container.web.agent_change_approver()
+        container.web.agent_change_approver(),
+        container.goals.approver_check(),
     ]
+    # A goal's follow-ups run through the one trigger loop, not a scheduler of their own.
+    assert container.triggers.loop()._sources == [container.goals.follow_ups()]  # type: ignore[attr-defined]
+    assert {"goal_create", "goal_update", "goal_list", "goal_get"} <= set(
+        container.tools.server().tool_names()
+    )
 
 
 def test_the_console_gets_the_collections_whose_access_can_change(tmp_path, monkeypatch) -> None:

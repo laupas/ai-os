@@ -54,3 +54,35 @@ def test_a_field_one_side_removed_or_added() -> None:
         BASE, {k: v for k, v in BASE.items() if k != "model"}, BASE
     )
     assert "model" not in removed.document
+
+
+def test_lists_of_names_both_changed_merge_as_sets_keeping_the_local_order() -> None:
+    base = {**BASE, "skills": ["a", "b"]}
+    result = StoreMerge(TextMerge()).merge(
+        base, {**base, "skills": ["b", "a", "mine"]}, {**base, "skills": ["a", "theirs"]}
+    )
+    assert result.conflicts == []
+    assert result.document["skills"] == ["a", "mine", "theirs"]  # b taken out by the source
+
+
+def test_connectors_both_changed_merge_per_connector_and_tool() -> None:
+    base = {**BASE, "connectors": {"aios": ["ask_human", "send_message"]}}
+    mine = {**base, "connectors": {"aios": ["send_message", "ask_human", "x"], "gmail": ["*"]}}
+    new = {**base, "connectors": {"aios": ["ask_human", "send_message", "goal_get"]}}
+    result = StoreMerge(TextMerge()).merge(base, mine, new)
+    assert result.conflicts == []
+    assert result.document["connectors"] == {
+        "aios": ["send_message", "ask_human", "x", "goal_get"],
+        "gmail": ["*"],
+    }
+
+
+def test_a_mapping_whose_values_clash_is_a_conflict() -> None:
+    base = {**BASE, "permissions": {"data:users": "read"}}
+    result = StoreMerge(TextMerge()).merge(
+        base,
+        {**base, "permissions": {"data:users": "write"}},
+        {**base, "permissions": {"data:users": "none"}},
+    )
+    assert result.conflicts == ["permissions"]
+    assert result.document["permissions"] == {"data:users": "write"}

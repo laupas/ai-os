@@ -35,6 +35,7 @@ export const NAMESPACES = [
   "embed-app",
   "storage-page",
   "git-page",
+  "goals-page",
   "health-page",
   "history-button",
   "installed-version",
