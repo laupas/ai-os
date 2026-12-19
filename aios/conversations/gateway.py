@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import uuid
 
 from aios.approvals.approval_service import ApprovalService
 from aios.channels.channel_directory import ChannelDirectory
@@ -40,6 +41,8 @@ from aios.entities.users.language import Language
 from aios.entities.users.permission import Permission
 from aios.entities.users.user import User
 from aios.progress.progress_event import ProgressEvent
+from aios.steering.steer import Steer
+from aios.steering.steering_inbox import SteeringInbox
 from aios.storage.collection import Collection
 from aios.users.account_index import AccountIndex
 from aios.users.authorizer import Authorizer
@@ -48,6 +51,7 @@ from aios.users.user_language import UserLanguage
 log = logging.getLogger(__name__)
 
 MAX_IMAGES = 10
+NOTICE_CHARS = 60
 
 
 class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
@@ -64,6 +68,12 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
     Documents sent with a message (PDFs, Excel, Word, PowerPoint, CSV and text
     files) are kept as artifacts of the conversation (`documents`) and read by the
     agent with its text.
+
+    A message its user sends while a turn of theirs runs is offered to that turn
+    (`steering`) and waits for the conversation as any other: if the turn took it
+    by then, it was answered there and starts nothing; otherwise it is a turn of its
+    own. Only a turn that answers a person's message takes messages: not a trigger's,
+    a workflow step's or one started by MCP.
     """
 
     def __init__(
@@ -82,6 +92,7 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
         images: ImageStore | None = None,
         languages: UserLanguage | None = None,
         documents: DocumentKeeper | None = None,
+        steering: SteeringInbox | None = None,
     ) -> None:
         self._languages = languages or UserLanguage(lambda: Language.EN)
         self._users = users
@@ -97,6 +108,7 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
         self._delivery = delivery or ConversationDelivery(channels)
         self._images = images
         self._documents = documents
+        self._steering = steering
 
     async def handle(self, message: InboundMessage) -> None:
         user = self._chat_user(message.sender)
@@ -126,6 +138,7 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
             images=message.images,
             files=message.files,
             agent=message.agent,
+            steer=message.steers,
         )
 
     async def start_turn(
@@ -227,9 +240,10 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
         files: list[InboundFile] | None = None,
         agent: str | None = None,
         documents: list[Artifact] | None = None,
+        steer: bool = False,
     ) -> TurnEnd:
         """How the turn ended: its result, or none when it failed or was stopped
-        (and said so).
+        (and said so), or went into the turn that was running (`steer`).
         `files` are documents sent with the message, kept here; `documents` ones
         already kept (a workflow step's)."""
         conversation = await self._resolver.resolve(binding, user, agent)
@@ -247,6 +261,11 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
         )
         if mirror:
             await self._delivery.mirror(conversation, binding, user, self._mirrored(text, kept))
+        offered = (
+            await self._offer(conversation, user, text)
+            if steer and not images and not files
+            else None
+        )
         if unreadable:
             text = f"{text}\n\n({unreadable} attached file(s) could not be opened as an image.)"
         papers = list(documents or [])
@@ -265,9 +284,21 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
                     f"or text file up to 32 MB: {names}.)"
                 )
         async with self._locks.hold(conversation.id):
+            if offered is not None and self._steering is not None:
+                if not self._steering.withdraw(offered):
+                    return TurnEnd()  # the turn before took it and answered it
             task = asyncio.create_task(
                 self._run_turn(
-                    conversation.id, user, binding, text, voice, trigger_id, kept, workflow, papers
+                    conversation.id,
+                    user,
+                    binding,
+                    text,
+                    voice,
+                    trigger_id,
+                    kept,
+                    workflow,
+                    papers,
+                    steerable=steer,
                 )
             )
             self._canceller.track(conversation.id, task)
@@ -283,6 +314,31 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
                 return TurnEnd(error="stopped")
             finally:
                 self._canceller.forget(conversation.id)
+
+    async def _offer(self, conversation: Conversation, user: User, text: str) -> Steer | None:
+        """Offers the message to the turn running in the conversation, if that is a
+        turn of its sender's; the message then waits there to be taken."""
+        if self._steering is None or not text.strip():
+            return None
+        excerpt = " ".join(text.split())
+        if len(excerpt) > NOTICE_CHARS:
+            excerpt = excerpt[: NOTICE_CHARS - 1].rstrip() + "…"
+        steer = Steer(
+            id=uuid.uuid4().hex,
+            conversation_id=conversation.id,
+            user_id=user.id,
+            sender_name=user.name,
+            text=text,
+            notice=self._phrase(Phrase.STEER_TAKEN, user).format(text=excerpt),
+        )
+        if not self._steering.offer(steer):
+            return None
+        if self._approvals.waiting_in(conversation.id):
+            # The message is no answer: say so, or the user waits for nothing.
+            label = self._phrase(Phrase.STEER_AFTER_QUESTION, user)
+            await self._delivery.report(conversation, ProgressEvent.steered(label))
+            self._notify(conversation.id, "progress", text=label)
+        return steer
 
     async def _keep_images(
         self, conversation_id: str, images: list[InboundImage]
@@ -326,6 +382,7 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
         images: list[StoredImage] | None = None,
         workflow: str | None = None,
         documents: list[Artifact] | None = None,
+        steerable: bool = False,
     ) -> TurnEnd:
         # Re-read under the lock: the previous turn may have stored a new session id.
         conversation = self._resolver.get(conversation_id)
@@ -345,6 +402,9 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
             self._notify(conversation_id, "delta", text=delta.text, restart=delta.restart)
 
         failure: Exception | None = None
+        steerable = steerable and self._steering is not None
+        if steerable:
+            self._steering.open(conversation_id, user.id)  # type: ignore[union-attr]
         try:
             result = await self._engine.run_turn(
                 TurnRequest(
@@ -357,6 +417,7 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
                     documents=list(documents or []),
                     trigger_id=trigger_id,
                     workflow=workflow,
+                    steerable=steerable,
                 ),
                 on_progress,
                 on_text if self._observers else None,
@@ -368,6 +429,8 @@ class Gateway(InboundHandler, TurnStarter, TurnAsker, ConversationContinuer):
             log.exception("turn failed in conversation %s", conversation_id)
             failure = exc
         finally:
+            if steerable:
+                self._steering.close(conversation_id)  # type: ignore[union-attr]
             await self._delivery.finish(conversation)
             self._notify(conversation_id, "done")
             if steps:  # before the reply, where it happened

@@ -180,6 +180,19 @@ class ApprovalService(ApprovalAnswerHandler):
                     log.exception("approval %s: a listener failed", approval_id)
         return True
 
+    def waiting_in(self, conversation_id: str) -> bool:
+        """Whether a turn of the conversation waits for an answer (an approval or
+        `ask_human`), not counting detached approvals."""
+        return bool(
+            self._approvals.filter(
+                lambda a: (
+                    a.status is ApprovalStatus.PENDING
+                    and a.subject is None
+                    and a.conversation_id == conversation_id
+                )
+            )
+        )
+
     async def answer_from_text(
         self, conversation_id: str, sender: ChannelAccount, text: str
     ) -> bool:

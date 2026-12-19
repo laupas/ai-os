@@ -187,6 +187,7 @@ class MailInbox(MailReceiver):
                 files=sorted_.files,
                 agent=route.agent if route is not None else None,
                 answers_approvals=False,
+                steers=False,
             )
         )
 

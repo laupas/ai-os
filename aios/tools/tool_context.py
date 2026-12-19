@@ -24,6 +24,9 @@ class ToolContext(BaseModel):
     """The turn's time limit, held while a tool only waits for other work."""
     progress: ProgressCallback | None = Field(default=None, exclude=True)
     """Reports to the turn's progress, e.g. what a delegated agent is doing."""
+    steerable: bool = False
+    """Messages its user sends meanwhile go into the turn (`SteeringHook`); work it
+    hands on (`run_remote_agent`) takes them too."""
     agent: str | None = None
     """The agent making this call, from its permit (`ToolPermit`); None when the
     call came without one."""

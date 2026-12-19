@@ -25,6 +25,8 @@ from aios.entities.conversations.conversation import Conversation
 from aios.entities.memories.memory import Memory
 from aios.entities.runners.host_access import HostAccess
 from aios.entities.users.user import User
+from aios.steering.steer import Steer
+from aios.steering.steering_inbox import SteeringInbox
 from aios.storage.collection import Collection
 from aios.storage.collection_definition import CollectionDefinition
 from aios.storage.in_memory_document_store import InMemoryDocumentStore
@@ -52,6 +54,9 @@ async def _options(  # type: ignore[no-untyped-def]
     host: HostRun | None = None,
     relay: ConnectorRelay | None = None,
     helper: bool = False,
+    steering: SteeringInbox | None = None,
+    steerable: bool = False,
+    own_history: bool = True,
 ):
     w = AgentWorld(tmp_path)
     await w.add_gcal()
@@ -92,6 +97,7 @@ async def _options(  # type: ignore[no-untyped-def]
         ),
         OpenAudience(),
         relay,
+        steering,
     )
     now = datetime.now(UTC)
     conversation = Conversation(id="c", agent=agent, created_at=now, updated_at=now)
@@ -101,6 +107,8 @@ async def _options(  # type: ignore[no-untyped-def]
             user=User(id="u", name="P"),
             binding=ChannelBinding(channel="web", address="a", thread="t"),
             text="hi",
+            steerable=steerable,
+            own_history=own_history,
         ),
         None,
         host=host,
@@ -210,3 +218,29 @@ async def test_in_the_sandbox_on_a_runner_the_orchestrator_still_hands_work_on(t
     )
     assert wider.agents == {}  # they would share the turn's wider scope
     assert "drive" not in wider.mcp_servers  # type: ignore[operator]
+
+
+async def test_a_turn_answering_a_person_takes_their_messages_after_each_tool(tmp_path) -> None:
+    options = await _options(tmp_path, None, steering=SteeringInbox(), steerable=True)
+    assert set(options.hooks or {}) == {"SubagentStart", "PostToolUse", "PostToolUseFailure"}
+
+
+async def test_a_turn_without_a_person_takes_no_messages(tmp_path) -> None:
+    options = await _options(tmp_path, None, steering=SteeringInbox(), steerable=False)
+    assert set(options.hooks or {}) == {"SubagentStart"}
+
+
+async def test_messages_for_a_turn_on_a_runner_go_through_its_hooks(tmp_path) -> None:
+    inbox = SteeringInbox()
+    inbox.open("c", "u")
+    inbox.offer(
+        Steer(id="1", conversation_id="c", user_id="u", sender_name="P", text="x", notice="n")
+    )
+    options = await _options(
+        tmp_path, "local", host=_Host(), steering=inbox, steerable=True, own_history=False
+    )
+    after = (options.hooks or {})["PostToolUse"][0].hooks[0]
+    out = await after({"hook_event_name": "PostToolUse"}, None, {"signal": None})
+    assert "x" in out["hookSpecificOutput"]["additionalContext"]
+    # Handed work: what it took is told to the turn that handed it on.
+    assert [agent for agent, _ in inbox.handed_on("c")] == ["local"]

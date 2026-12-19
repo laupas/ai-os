@@ -104,6 +104,22 @@ _TEXTS: dict[Phrase, dict[Language, str]] = {
         Language.IT: ", stimato",
         Language.PL: ", szacunkowo",
     },
+    Phrase.STEER_TAKEN: {
+        Language.EN: "Got it: {text}",
+        Language.DE: "Verstanden: {text}",
+        Language.FR: "Bien reçu : {text}",
+        Language.IT: "Ricevuto: {text}",
+        Language.PL: "Przyjęto: {text}",
+    },
+    Phrase.STEER_AFTER_QUESTION: {
+        Language.EN: "Answer the question above with its buttons; your message follows.",
+        Language.DE: "Beantworte die Frage oben mit ihren Knöpfen; deine Nachricht folgt danach.",
+        Language.FR: "Répondez à la question ci-dessus avec ses boutons ; votre message suivra.",
+        Language.IT: "Rispondi alla domanda sopra con i suoi pulsanti; il tuo messaggio segue.",
+        Language.PL: (
+            "Odpowiedz na pytanie powyżej przyciskami; twoja wiadomość zostanie przekazana potem."
+        ),
+    },
 }
 
 

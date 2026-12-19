@@ -42,6 +42,7 @@ class EngineContainer(containers.DeclarativeContainer):
     files = providers.Dependency(default=None)  # a conversation's files for connectors
     knowledge = providers.Dependency(default=None)  # who may search which collection
     storages = providers.Dependency(default=None)  # which agent reaches which storage
+    steering = providers.Dependency(default=None)  # messages sent during a turn
 
     credentials = providers.Singleton(
         ClaudeCredentials,
@@ -88,6 +89,7 @@ class EngineContainer(containers.DeclarativeContainer):
         credentials=credentials,
         audience=audience,
         relay=relay,
+        steering=steering,
     )
     connector_probe = providers.Singleton(
         ClaudeConnectorProbe,

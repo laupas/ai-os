@@ -10,11 +10,17 @@ class ProgressEvent(BaseModel):
     tool_name: str
 
     WAITING: ClassVar[str] = "aios:waiting"
+    STEERED: ClassVar[str] = "aios:steered"
 
     @classmethod
     def waiting(cls, label: str) -> "ProgressEvent":
         """The turn waits before it starts (for a slot, for a runner): nothing done yet."""
         return cls(label=label, tool_name=cls.WAITING)
+
+    @classmethod
+    def steered(cls, label: str) -> "ProgressEvent":
+        """About a message the user sent during the turn ("Got it: …")."""
+        return cls(label=label, tool_name=cls.STEERED)
 
     @property
     def is_waiting(self) -> bool:

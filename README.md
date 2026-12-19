@@ -848,6 +848,27 @@ the host and restart.
   written by them, where the app may).
 - While a turn runs, its progress shows ("Looking at the calendar", "Waiting for
   your answer"), with a **Stop** button on Slack, Teams, Telegram and the web.
+- **Steering.** What you write while your turn runs goes into that turn ("use the
+  work calendar", "only last week", "stop after the first draft"), on the web, in an
+  embedded chat, on Slack, Teams and Telegram. The agent gets it as soon as its
+  current tool call ends, marked as your message sent while it worked; nothing that
+  runs is stopped. Progress shows **Got it: …** when it is taken. A turn that ends
+  before any tool call took it answers it as the next turn, as before; a message is
+  never lost and never answered twice. Several messages in a row are taken together,
+  in order.
+  - Whoever is working gets it: a subagent at work takes it itself, and the agent
+    that handed the work on is told when it comes back. A turn or an agent running on
+    a [runner](#runners) gets it the same way, over the runner's connection.
+  - While a question waits (an approval or `ask_human`), typing one of its options
+    still answers it. Anything else is no answer: progress asks for the buttons, and
+    the message follows once the question is answered.
+  - Only the person the turn works for steers it. In a shared conversation (a
+    Slack channel thread, a team's conversation) someone else's message waits for
+    the turn to end and runs as a turn of their own, with their rights, as before.
+  - A message with pictures or documents waits for the next turn. Mail does not
+    steer: a reply that arrives during a turn is the next turn. Signal only sends.
+    Triggers and workflow steps have no person to steer them: what someone writes
+    meanwhile runs after them.
 - Approvals arrive as buttons on Slack, Teams and Telegram, in the console, or as a yes/no
   question where a channel has no buttons. A turn waits for the answer; an
   unanswered one is No after `approval.timeout_seconds`. Each shows what it is
@@ -2377,7 +2398,9 @@ conversation is also in the console, like every other. Pictures and documents
 (PDF, Excel, Word, PowerPoint, CSV, text) become the conversation's files:
 pictures as in a chat, the rest as documents the agent reads (and a card in the console, download only). Other attachments are only named. No
 progress is mailed; a document an agent makes arrives as an attached file. Mail
-never opens a conversation by itself (runs and notices go elsewhere).
+never opens a conversation by itself (runs and notices go elsewhere). A mail
+that arrives while a turn of its conversation runs never goes into that turn
+([steering](#conversations)): it is the next turn.
 
 **What the agent is told.** What the sender wrote now (above the quote and the
 signature) is their request, as in a chat. Everything else is handed over fenced as

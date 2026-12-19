@@ -21,6 +21,9 @@ from aios.engine.tool_permission_gate import ToolPermissionGate
 from aios.engine.turn_deadline import TurnDeadline
 from aios.engine.turn_request import TurnRequest
 from aios.entities.runners.host_access import HostAccess
+from aios.steering.steering_hook import SteeringHook
+from aios.steering.steering_inbox import SteeringInbox
+from aios.steering.steering_note import SteeringNote
 from aios.tools.aios_tool_server import AiosToolServer
 from aios.tools.tool_context import ToolContext
 from aios.tools.tool_permits import ToolPermits
@@ -65,6 +68,9 @@ class ClaudeOptionsFactory:
     sign-ins, stay here: the turn's agents' own are relayed (`ConnectorRelay`), and run in
     this process like ai-os's own tools, whatever computer the CLI runs on. It gets
     Bash when its scope offers it.
+
+    A turn that answers a person's message (`TurnRequest.steerable`) takes the
+    messages that person sends meanwhile, each time a tool call ends (`SteeringHook`).
     """
 
     ENV = {
@@ -87,8 +93,12 @@ class ClaudeOptionsFactory:
         credentials: ClaudeCredentials,
         audience: Audience,
         relay: ConnectorRelay | None = None,
+        steering: SteeringInbox | None = None,
+        steering_note: SteeringNote | None = None,
     ) -> None:
         self._relay = relay
+        self._steering = steering
+        self._steering_note = steering_note or SteeringNote()
         self._config = agent_config
         self._repo_dir = Path(repo_dir)
         self._prompts = prompts
@@ -116,6 +126,7 @@ class ClaudeOptionsFactory:
             slot=request.slot,
             deadline=deadline,
             progress=progress,
+            steerable=request.steerable and self._steering is not None,
         )
         main = self._agents.main(request.conversation.agent)
         user = request.user
@@ -169,7 +180,7 @@ class ClaudeOptionsFactory:
             },
             # Only our servers: never MCP connectors of whichever account runs this.
             strict_mcp_config=True,
-            hooks=tracker.hooks(),  # type: ignore[arg-type]
+            hooks=self._hooks(request, tracker, main.name, progress),  # type: ignore[arg-type]
             can_use_tool=self._gate.for_context(
                 context, tracker, permits, deadline, host.paths if host else None
             ),
@@ -182,6 +193,29 @@ class ClaudeOptionsFactory:
             max_buffer_size=self.MAX_MESSAGE_BYTES,
         )
         return host.adapt(options) if host is not None else options
+
+    def _hooks(
+        self,
+        request: TurnRequest,
+        tracker: AgentTracker,
+        main: str,
+        progress: ProgressCallback | None,
+    ) -> dict[str, Any]:
+        hooks: dict[str, Any] = dict(tracker.hooks())
+        if request.steerable and self._steering is not None:
+            steering = SteeringHook(
+                self._steering,
+                self._steering_note,
+                request.conversation.id,
+                request.user.id,
+                tracker,
+                progress,
+                # Work handed on in the same conversation (`run_remote_agent`): what
+                # it takes is told to the turn that handed it on.
+                delegate=None if request.own_history else main,
+            )
+            hooks.update(steering.hooks())
+        return hooks
 
     def _relayed(
         self, granted: set[str], servers: dict[str, Any], permits: ToolPermits

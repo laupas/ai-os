@@ -4,6 +4,7 @@ from aios.approvals.permission_settings import PermissionSettings
 from aios.channels.channel_directory import ChannelDirectory
 from aios.common.id_generator import IdGenerator
 from aios.conversations.conversation_lock_manager import ConversationLockManager
+from aios.conversations.conversation_observer import ConversationObserver
 from aios.conversations.conversation_resolver import ConversationResolver
 from aios.conversations.gateway import Gateway
 from aios.conversations.message_recorder import MessageRecorder
@@ -19,6 +20,7 @@ from aios.entities.users.group import Group
 from aios.entities.users.role import Role
 from aios.entities.users.team import Team
 from aios.entities.users.user import User
+from aios.steering.steering_inbox import SteeringInbox
 from aios.storage.agent_access import AgentAccess
 from aios.storage.collection import Collection
 from aios.storage.collection_definition import CollectionDefinition
@@ -39,7 +41,12 @@ class World:
     Users: Alice (owner, account fake:alice) and Bob (no role, fake:bob).
     """
 
-    def __init__(self, engine: AgentEngine | None = None, timeout_seconds: float = 5) -> None:
+    def __init__(
+        self,
+        engine: AgentEngine | None = None,
+        timeout_seconds: float = 5,
+        observers: list[ConversationObserver] | None = None,
+    ) -> None:
         self.store = InMemoryDocumentStore()
         self.log = InMemoryAppendLog()
         self.clock = FakeClock()
@@ -92,6 +99,9 @@ class World:
         self.resolver = ConversationResolver(self.conversations, self.clock, self.ids)
         self.recorder = MessageRecorder(self.log, self.clock, self.ids)
         self.engine = engine or FakeEngine()
+        self.steering = SteeringInbox()
+        if isinstance(self.engine, FakeEngine) and self.engine.steering is None:
+            self.engine.steering = self.steering
         self.gateway = Gateway(
             self.users,
             self.authorizer,
@@ -102,6 +112,8 @@ class World:
             self.engine,
             self.channels,
             self.approval_service,
+            observers=observers,
+            steering=self.steering,
         )
         self.alice = User(
             id="alice",

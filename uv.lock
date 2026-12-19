@@ -161,7 +161,7 @@ wheels = [
 
 [[package]]
 name = "aios"
-version = "2.54.3"
+version = "2.55.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },

@@ -14,3 +14,5 @@ class Phrase(StrEnum):
     OVER_BUDGET = "over_budget"
     BUDGET_WARNING = "budget_warning"
     BUDGET_ESTIMATED = "budget_estimated"
+    STEER_TAKEN = "steer_taken"
+    STEER_AFTER_QUESTION = "steer_after_question"

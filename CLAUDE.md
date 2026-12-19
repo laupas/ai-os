@@ -474,6 +474,22 @@ files together. The console and every backup show it.
   with `StorageAuthor.synced_from`, which keeps no versions. SharePoint permissions are
   not copied: the storage's `available_to` is the boundary.
 
+### Steering (`aios/steering/`)
+
+- A message sent during a turn goes into it only from the user that turn acts for
+  (`SteeringInbox.offer`), so one person's words never run with another's rights
+  or sign-ins. Only turns started by a person's message take messages
+  (`TurnRequest.steerable`, set by `Gateway.handle` alone): never a trigger's, a
+  workflow step's, an MCP `ask` or a continuation. Mail never steers
+  (`InboundMessage.steers=False`).
+- The text reaches the model only through `SteeringNote`, marked as the user's
+  message, its tag stripped from the text. Keep both: an unmarked message, or one
+  that can close its mark, reads like an instruction from elsewhere.
+- A message is taken (`SteeringHook`) or withdrawn (`Gateway._converse`) exactly
+  once, with no `await` between check and change. Never write it to the CLI with
+  `client.query()` mid-turn: a message arriving as the turn ends would be answered
+  in a turn ai-os never reads, or twice.
+
 ### Received mail (`aios/channels/mail/`)
 
 - `/hooks/mail/resend` takes only a call Resend signed (`SvixSignature`, fresh, each
