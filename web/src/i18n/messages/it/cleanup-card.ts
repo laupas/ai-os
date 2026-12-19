@@ -10,6 +10,8 @@ export default {
   workflowRunsHint: "Esecuzioni finite (completate, fallite, annullate), contate da quando sono finite. Quelle in corso e in attesa restano.",
   triggerRuns: "Esecuzioni dei trigger",
   triggerRunsHint: "La registrazione di ogni esecuzione di un trigger (quando, come è finita, cosa ha usato), contata da quando è finita. Le conversazioni restano fino alla loro pulizia.",
+  goals: "Obiettivi conclusi",
+  goalsHint: "Obiettivi raggiunti o abbandonati, con il loro registro, contati da quando si sono conclusi. Le loro conversazioni restano; gli obiettivi aperti, in corso o in attesa sono conservati.",
   approvals: "Domande e approvazioni",
   approvalsHint: "Quelle con risposta o scadute. Quelle aperte restano.",
   transcripts: "Trascrizioni degli agenti",

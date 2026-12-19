@@ -29,6 +29,7 @@ const KINDS: { key: CleanupKind; label: Text; hint: Text }[] = [
   { key: "messages", label: "messages", hint: "messagesHint" },
   { key: "workflow_runs", label: "workflowRuns", hint: "workflowRunsHint" },
   { key: "trigger_runs", label: "triggerRuns", hint: "triggerRunsHint" },
+  { key: "goals", label: "goals", hint: "goalsHint" },
   { key: "approvals", label: "approvals", hint: "approvalsHint" },
   { key: "transcripts", label: "transcripts", hint: "transcriptsHint" },
   { key: "usage", label: "usage", hint: "usageHint" },

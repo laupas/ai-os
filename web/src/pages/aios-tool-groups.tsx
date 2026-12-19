@@ -6,10 +6,11 @@ import { aiosToolGroupsMessages } from "@/i18n/messages/aios-tool-groups";
 /** ai-os's own tools, by what ticking them lets an agent do. The names are ai-os's
  * own, so the list lives here; a tool not in it lands under "Other". The data tools
  * are every agent's: what they reach is set under Data access. */
-const GROUPS: { id: "search" | "ask" | "send" | "artifacts" | "images" | "logs" | "wait" | "config"; tools: string[] }[] = [
+const GROUPS: { id: "search" | "ask" | "send" | "goals" | "artifacts" | "images" | "logs" | "wait" | "config"; tools: string[] }[] = [
   { id: "search", tools: ["conversation_search"] },
   { id: "ask", tools: ["ask_human"] },
   { id: "send", tools: ["send_message", "send_webhook"] },
+  { id: "goals", tools: ["goal_create", "goal_update", "goal_list", "goal_get"] },
   { id: "artifacts", tools: ["create_artifact", "create_spreadsheet"] },
   { id: "images", tools: ["create_image"] },
   { id: "logs", tools: ["read_logs"] },

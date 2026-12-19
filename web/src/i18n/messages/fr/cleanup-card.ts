@@ -10,6 +10,8 @@ export default {
   workflowRunsHint: "Exécutions terminées (réussies, échouées, annulées), comptées à partir de leur fin. Celles en cours ou en attente restent.",
   triggerRuns: "Exécutions de déclencheurs",
   triggerRunsHint: "L'enregistrement de chaque exécution d'un déclencheur (quand, comment elle s'est terminée, ce qu'elle a utilisé), compté à partir de sa fin. Les conversations restent jusqu'à leur propre nettoyage.",
+  goals: "Objectifs terminés",
+  goalsHint: "Objectifs atteints ou abandonnés, avec leur journal, comptés depuis leur fin. Leurs conversations restent ; les objectifs ouverts, en cours ou en attente sont gardés.",
   approvals: "Questions et approbations",
   approvalsHint: "Celles répondues ou expirées. Celles ouvertes restent.",
   transcripts: "Transcriptions des agents",

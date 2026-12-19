@@ -79,6 +79,7 @@ from aios.engine.memory_prompt_section import MemoryPromptSection
 from aios.entities.budgets.budget_extension import BudgetExtension
 from aios.entities.connectors.connector_token import ConnectorToken
 from aios.entities.embeds.embed import Embed
+from aios.entities.goals.goal import Goal
 from aios.entities.memories.consolidation_pass import ConsolidationPass
 from aios.entities.memories.memory import Memory
 from aios.entities.memories.memory_version import MemoryVersion
@@ -96,6 +97,10 @@ from aios.entities.webhooks.webhook_destination import WebhookDestination
 from aios.entities.workflows.workflow import Workflow
 from aios.entities.workflows.workflow_run import WorkflowRun
 from aios.entities.workflows.workflow_samples import WorkflowSamples
+from aios.goals.goal_access import GoalAccess
+from aios.goals.goal_book import GoalBook
+from aios.goals.goal_links import GoalLinks
+from aios.goals.goal_owner_check import GoalOwnerCheck
 from aios.imaging.azure_openai_image_generator import AzureOpenAiImageGenerator
 from aios.imaging.gemini_image_generator import GeminiImageGenerator
 from aios.imaging.image_settings import ImageSettings
@@ -140,6 +145,7 @@ from aios.store.text_merge import TextMerge
 from aios.tokens.api_tokens import ApiTokens
 from aios.tools.ai_content_mark import AiContentMark
 from aios.tools.ai_image_mark import AiImageMark
+from aios.tools.message_recipients import MessageRecipients
 from aios.tools.message_routes import MessageRoutes
 from aios.tools.storage_write_content import StorageWriteContent
 from aios.transcription.azure_openai_transcriber import AzureOpenAiTranscriber
@@ -213,6 +219,7 @@ from aios.web.routes.claude_settings_routes import ClaudeSettingsRoutes
 from aios.web.routes.cleanup_routes import CleanupRoutes
 from aios.web.routes.connector_auth_routes import ConnectorAuthRoutes
 from aios.web.routes.connector_routes import ConnectorRoutes
+from aios.web.routes.conversation_goal_routes import ConversationGoalRoutes
 from aios.web.routes.conversation_routes import ConversationRoutes
 from aios.web.routes.disk_routes import DiskRoutes
 from aios.web.routes.embed_chat_routes import EmbedChatRoutes
@@ -221,6 +228,7 @@ from aios.web.routes.embed_settings_routes import EmbedSettingsRoutes
 from aios.web.routes.embed_sign_in_routes import EmbedSignInRoutes
 from aios.web.routes.emoji_preview_routes import EmojiPreviewRoutes
 from aios.web.routes.files_settings_routes import FilesSettingsRoutes
+from aios.web.routes.goal_routes import GoalRoutes
 from aios.web.routes.history_routes import HistoryRoutes
 from aios.web.routes.image_settings_routes import ImageSettingsRoutes
 from aios.web.routes.knowledge_routes import KnowledgeRoutes
@@ -427,6 +435,30 @@ class Console:
             AuditedDocumentStore(
                 w.store, self.budget_trail, {"budget-extensions": AuditPolicy(show_values=True)}
             ),
+        )
+        # Goals, audited as in ai-os, so a board move shows in the trail.
+        self.goal_trail = AuditTrail(InMemoryAppendLog(), w.clock)
+        self.goals: Collection[Goal] = Collection(
+            CollectionDefinition(name="goals", entity=Goal),
+            AuditedDocumentStore(
+                w.store,
+                self.goal_trail,
+                {
+                    "goals": AuditPolicy(
+                        show_values=True,
+                        ignored_fields=frozenset(
+                            {"log", "updated_at", "ended_at", "next_check_at", "overdue_noticed_at"}
+                        ),
+                    )
+                },
+            ),
+        )
+        self.goal_access = GoalAccess(w.authorizer)
+        self.goal_owners = GoalOwnerCheck(
+            MessageRecipients(w.users, w.teams), w.authorizer, w.users
+        )
+        self.goal_book = GoalBook(
+            self.goals, w.clock, w.ids, GoalLinks(w.conversations, self.workflow_runs), w.resolver
         )
         budget_calendar = BudgetCalendar(w.clock, lambda: "Europe/Zurich")
         self.budget_ledger = BudgetLedger(self.usage, w.users, budget_calendar)
@@ -840,6 +872,20 @@ class Console:
                     w.teams,
                 ),
                 TeamRoutes(w.teams, w.users, self.memories, w.conversations),
+                GoalRoutes(
+                    self.goals,
+                    self.goal_book,
+                    self.goal_access,
+                    self.goal_owners,
+                    self.trigger_runs,
+                    w.users,
+                    w.conversations,
+                    aw.store,
+                    w.teams,
+                ),
+                ConversationGoalRoutes(
+                    w.conversations, self.goals, self.goal_book, self.goal_access
+                ),
                 EmbedSignInRoutes(
                     self.embed_access,
                     EmbedHandoffs(self.api_tokens, login, w.clock) if login else None,

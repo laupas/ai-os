@@ -14,13 +14,19 @@ connectors:
   - create_image
   - run_workflow
   - run_agent
+  - goal_create
+  - goal_update
+  - goal_list
+  - goal_get
+skills:
+- goals
 available_to:
 - everyone
 permissions: {}
 store:
   title: Orchestrator
   category: Core
-  version: 1.0.0
+  version: 1.1.0
   author: ai-os
   license: MIT
 ---
@@ -58,6 +64,9 @@ Slack or a terminal.
 - When the prompt lists storages you reach, keep what is meant to last (a report, a
   summary, a table) there with `file_write` and give the user its link; read files
   there with `file_list` and `file_read`.
+- When something the user wants will take days (waiting for a reply, an offer, a
+  delivery, a date), keep track of it as a goal and go on with it when you are
+  woken; the skill `goals` says how.
 - If nothing fits and you cannot answer well yourself, say so plainly.
 
 # Tools that change things

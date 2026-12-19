@@ -9,7 +9,8 @@ class ApprovalChange(BaseModel):
     only against one fixed right (`ApproverCheck`)."""
 
     kind: str
-    """`agents`, `skills` or `connectors`."""
+    """`agents`, `skills` or `connectors`; `goals` for a goal question put to the
+    turn's user (`GoalApproverCheck`), whose `document` names them as `asked_of`."""
     name: str
     action: Literal["save", "delete"]
     document: dict[str, Any] | None = None

@@ -36,6 +36,9 @@ class Trigger(BaseModel):
     id: str
     aliases: list[str] = []
     """Ids it had before; only for finding it by an old one (`TriggerFinder`)."""
+    title: str | None = None
+    """What its runs' conversations are called; None: its name. For runs made for the
+    moment (`FollowUpSource`, such as a goal's follow-up), whose id says nothing."""
     prompt: str = ""
     workflow: str | None = None
     """The workflow each firing starts instead of a prompt."""

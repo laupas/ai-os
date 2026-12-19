@@ -28,6 +28,7 @@ class TriggersContainer(containers.DeclarativeContainer):
     clock = providers.Dependency()
     triggers_config = providers.Dependency()  # a getter: aios.yaml as it is now
     icons = providers.Dependency()  # a getter: `icons` in aios.yaml as it is now
+    sources = providers.Dependency(default=[])  # `FollowUpSource`s: runs with no file
 
     timing = providers.Singleton(TriggerTiming)
     run_log = providers.Singleton(TriggerRunLog, runs=runs, clock=clock, ids=ids)
@@ -62,4 +63,5 @@ class TriggersContainer(containers.DeclarativeContainer):
         runner=runner,
         clock=clock,
         config=triggers_config,
+        sources=sources,
     )

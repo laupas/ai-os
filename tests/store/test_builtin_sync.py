@@ -134,7 +134,8 @@ def test_the_shipped_agents_are_the_fixed_ones_and_each_version_is_in_the_histor
     builtin = BuiltinSource(SHIPPED, StoreSourceReader())
     listing = builtin.listing()
     assert listing.problems == [] and listing.error is None
-    assert {i.id for i in listing.items} == set(AgentCatalog.FIXED)
+    assert {i.id for i in listing.items if i.kind is StoreKind.AGENT} == set(AgentCatalog.FIXED)
+    assert {i.id for i in listing.items if i.kind is StoreKind.SKILL} == {"goals"}
     history = builtin.history()
     for item in listing.items:
         # Changing a shipped agent means a new version, and that version in the
@@ -146,3 +147,13 @@ def test_the_shipped_agents_are_the_fixed_ones_and_each_version_is_in_the_histor
         ) == StoreDocuments.normal(item.kind, item.document), (
             f"{item.id} changed: give it a new version and add it to history.yaml"
         )
+
+
+async def test_the_goals_skill_comes_with_ai_os(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        await _sync(c, BuiltinSource(SHIPPED, StoreSourceReader())).run()
+
+        skill = c.skill_store.get("goals")
+        assert skill is not None and "goal_update" in skill.content
+        record = c.store_installer.installs.get(StoreRef(kind=StoreKind.SKILL, id="goals"))
+        assert record is not None and record.source == BuiltinSource.URL

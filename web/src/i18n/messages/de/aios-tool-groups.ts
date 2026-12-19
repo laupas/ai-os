@@ -8,6 +8,8 @@ export default {
   askHint: "Dem Benutzer eine Frage mit Auswahlmöglichkeiten stellen und auf die Antwort warten.",
   sendLabel: "Nachrichten senden",
   sendHint: "Personen auf einem Kanal schreiben oder einen Webhook aufrufen. Kann vorher eine Freigabe verlangen.",
+  goalsLabel: "Ziele",
+  goalsHint: "Ziele über mehrere Unterhaltungen verfolgen und Fortschritte festhalten. Anlegen oder Beenden bestätigt die Person selbst.",
   artifactsLabel: "Artefakte erstellen",
   artifactsHint: "Eine Datei, Seite oder Excel-Arbeitsmappe erstellen, die der Benutzer öffnen kann.",
   imagesLabel: "Bilder erstellen",

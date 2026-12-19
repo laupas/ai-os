@@ -21,6 +21,7 @@ class ConfigContainer(containers.DeclarativeContainer):
     permissions = providers.Callable(lambda live: lambda: live.current().permissions, live)
     files = providers.Callable(lambda live: lambda: live.current().files, live)
     triggers = providers.Callable(lambda live: lambda: live.current().triggers, live)
+    goals = providers.Callable(lambda live: lambda: live.current().goals, live)
     workflows = providers.Callable(lambda live: lambda: live.current().workflows, live)
     skill_proposals = providers.Callable(lambda live: lambda: live.current().skill_proposals, live)
     mail = providers.Callable(lambda live: lambda: live.current().mail, live)

@@ -16,6 +16,7 @@ from aios.entities.connectors.connector_token import ConnectorToken
 from aios.entities.conversations.conversation import Conversation
 from aios.entities.embeds.embed import Embed
 from aios.entities.git.git_remote import GitRemote
+from aios.entities.goals.goal import Goal
 from aios.entities.knowledge.knowledge_collection import KnowledgeCollection
 from aios.entities.mail.held_mail import HeldMail
 from aios.entities.mail.mail_approval_token import MailApprovalToken
@@ -86,6 +87,22 @@ class StorageContainer(containers.DeclarativeContainer):
                 "web-passwords": providers.Object(AuditPolicy()),
                 # Who granted how much more of which budget, and why: no secret.
                 "budget-extensions": providers.Object(AuditPolicy(show_values=True)),
+                # Who changed a goal's state, title, due date or owner, with values: no
+                # secret. Its log and follow-up times change by themselves.
+                "goals": providers.Object(
+                    AuditPolicy(
+                        show_values=True,
+                        ignored_fields=frozenset(
+                            {
+                                "log",
+                                "updated_at",
+                                "ended_at",
+                                "next_check_at",
+                                "overdue_noticed_at",
+                            }
+                        ),
+                    )
+                ),
                 "git-remotes": providers.Object(
                     AuditPolicy(ignored_fields=frozenset({"updated_at", "updated_by"}))
                 ),
@@ -325,6 +342,15 @@ class StorageContainer(containers.DeclarativeContainer):
         agent_access=AgentAccess.NONE,
     )
 
+    # Goals ai-os follows across days; audited. No agent reaches them but through the
+    # goal tools, which decide who may (`GoalAccess`).
+    goals_definition = providers.Singleton(
+        CollectionDefinition,
+        name="goals",
+        entity=Goal,
+        agent_access=AgentAccess.NONE,
+    )
+
     # One-off extensions of a budget, granted in the console; audited.
     budget_extensions_definition = providers.Singleton(
         CollectionDefinition,
@@ -449,6 +475,7 @@ class StorageContainer(containers.DeclarativeContainer):
     budget_extensions = providers.Singleton(
         Collection, definition=budget_extensions_definition, store=settings_store
     )
+    goals = providers.Singleton(Collection, definition=goals_definition, store=settings_store)
     budget_notices = providers.Singleton(
         Collection, definition=budget_notices_definition, store=document_store
     )
@@ -513,6 +540,7 @@ class StorageContainer(containers.DeclarativeContainer):
             workflows,
             workflow_runs,
             trigger_runs,
+            goals,
             budget_extensions,
             budget_notices,
             workflow_samples,

@@ -8,6 +8,7 @@ from aios.common.clock import Clock
 from aios.config.triggers_config import TriggersConfig
 from aios.entities.triggers.trigger import Trigger
 from aios.storage.collection import Collection
+from aios.triggers.follow_up_source import FollowUpSource
 from aios.triggers.trigger_runner import TriggerRunner
 from aios.triggers.trigger_timing import TriggerTiming
 
@@ -26,6 +27,11 @@ class TriggerLoop(BackgroundService):
 
     A trigger whose last run is still going (or still waiting for a slot) skips
     its slot instead of piling up runs behind it.
+
+    `sources` add runs that have no trigger file (a goal's follow-up): the same tick
+    starts them through the same runner, so they are recorded, budgeted and quiet
+    the same way, and there is no second scheduler. One still going is left until
+    it ended, and taken (`FollowUpSource.taken`) only then.
     """
 
     def __init__(
@@ -35,12 +41,14 @@ class TriggerLoop(BackgroundService):
         runner: TriggerRunner,
         clock: Clock,
         config: Callable[[], TriggersConfig],
+        sources: list[FollowUpSource] | None = None,
     ) -> None:
         self._triggers = triggers
         self._timing = timing
         self._runner = runner
         self._clock = clock
         self._config = config
+        self._sources = sources or []
         self._tasks: dict[str, asyncio.Task[None]] = {}
 
     async def run(self) -> None:
@@ -74,6 +82,20 @@ class TriggerLoop(BackgroundService):
                 )
                 continue
             self._start(trigger)
+        for source in self._sources:
+            await self._follow_up(source, now)
+
+    async def _follow_up(self, source: FollowUpSource, now) -> None:  # type: ignore[no-untyped-def]
+        try:
+            due = await source.due(now)
+        except Exception:
+            log.exception("follow-ups of %s failed", type(source).__name__)
+            return
+        for trigger in due:
+            if trigger.id in self._tasks:
+                continue
+            if await source.taken(trigger, now):
+                self._start(trigger, source)
 
     async def _mark_fired(self, trigger: Trigger, now) -> None:  # type: ignore[no-untyped-def]
         if trigger.once_at is not None:
@@ -81,8 +103,16 @@ class TriggerLoop(BackgroundService):
         else:
             await self._triggers.put(trigger.model_copy(update={"last_fired_at": now}))
 
-    def _start(self, trigger: Trigger) -> None:
+    def _start(self, trigger: Trigger, source: FollowUpSource | None = None) -> None:
         log.info("trigger %s firing", trigger.id)
-        task = asyncio.create_task(self._runner.run(trigger))
+        task = asyncio.create_task(self._run(trigger, source))
         self._tasks[trigger.id] = task
         task.add_done_callback(lambda _: self._tasks.pop(trigger.id, None))
+
+    async def _run(self, trigger: Trigger, source: FollowUpSource | None) -> None:
+        await self._runner.run(trigger)
+        if source is not None:
+            try:
+                await source.finished(trigger)
+            except Exception:
+                log.exception("trigger %s: after the run", trigger.id)

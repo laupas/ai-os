@@ -27,7 +27,9 @@ class MessageRecipients:
         members = sorted(
             self._users.filter(lambda u: team.id in u.team_ids), key=lambda u: u.name.casefold()
         )
-        return FoundRecipients(label=f"the team {team.name}", users=members, team=True)
+        return FoundRecipients(
+            label=f"the team {team.name}", users=members, team=True, team_id=team.id
+        )
 
     def _team(self, wanted: str) -> Team | None:
         if self._teams is None:

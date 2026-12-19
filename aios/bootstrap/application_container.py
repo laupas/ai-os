@@ -35,6 +35,7 @@ from aios.conversations.conversations_container import ConversationsContainer
 from aios.conversations.gateway_container import GatewayContainer
 from aios.conversations.thread_opener import ThreadOpener
 from aios.engine.engine_container import EngineContainer
+from aios.goals.goals_container import GoalsContainer
 from aios.imaging.imaging_container import ImagingContainer
 from aios.knowledge.docx_extractor import DocxExtractor
 from aios.knowledge.extractor_registry import ExtractorRegistry
@@ -260,6 +261,23 @@ class ApplicationContainer(containers.DeclarativeContainer):
     owner_notice = providers.Singleton(
         OwnerNotice, users=storage.users, channels=channels.directory
     )
+    goals = providers.Container(
+        GoalsContainer,
+        goals=storage.goals,
+        conversations=storage.conversations,
+        workflow_runs=storage.workflow_runs,
+        resolver=conversations.resolver,
+        users=storage.users,
+        teams=storage.teams,
+        authorizer=users.authorizer,
+        trigger_runs=storage.trigger_runs,
+        channels=channels.directory,
+        clock=common.clock,
+        ids=common.ids,
+        config=config.goals,
+        timezone=config.timezone,
+        public_url=app_config.provided.web.public_url,
+    )
     budgets = providers.Container(
         BudgetsContainer,
         config=config.budgets,
@@ -331,6 +349,12 @@ class ApplicationContainer(containers.DeclarativeContainer):
         storage_reader=storages.reader,
         storage_links=storage_links,
         artifact_store=conversations.artifacts,
+        goals=storage.goals,
+        goal_book=goals.book,
+        goal_access=goals.access,
+        goal_owners=goals.owners,
+        goal_text=goals.text,
+        goal_runs=goals.run_log,
     )
     connectors = providers.Container(
         ConnectorsContainer,
@@ -573,6 +597,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         storage_sync=storage_sync.sync,
         clock=common.clock,
         triggers_config=config.triggers,
+        sources=providers.List(goals.follow_ups),
     )
 
     # What the configuration repository holds, one file per document.
@@ -651,6 +676,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         approvals=storage.approvals,
         workflow_runs=storage.workflow_runs,
         trigger_runs=storage.trigger_runs,
+        goals=storage.goals,
         usage_log=usage.log,
         append_log=storage.append_log,
         audit_trail=storage.audit_trail,
@@ -736,6 +762,10 @@ class ApplicationContainer(containers.DeclarativeContainer):
         triggers_config=config.triggers,
         workflows=storage.workflows,
         workflow_runs=storage.workflow_runs,
+        goals=storage.goals,
+        goal_book=goals.book,
+        goal_access=goals.access,
+        goal_owners=goals.owners,
         trigger_runs=storage.trigger_runs,
         workflow_runner=workflows.runner,
         workflow_checker=workflows.checker,
@@ -829,7 +859,9 @@ class ApplicationContainer(containers.DeclarativeContainer):
     # The approval service is built long before the web console that knows who may
     # change an agent, and some of what that needs is built with the service: the
     # delegate hands over a getter, resolved the first time somebody answers.
-    approvals.checks.override(providers.Delegate(providers.List(web.agent_change_approver)))
+    approvals.checks.override(
+        providers.Delegate(providers.List(web.agent_change_approver, goals.approver_check))
+    )
     tools.config_change_check.override(providers.Delegate(web.agent_change_approver))
 
     # aios.yaml applied while ai-os runs. In the configuration repository only a

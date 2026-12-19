@@ -53,6 +53,12 @@ class Permission(StrEnum):
     VIEW_USAGE = "view_usage"
     """May see everyone's usage and costs on the Usage page, not only their own."""
 
+    VIEW_GOALS = "view_goals"
+    """May see every goal on the Goals page, not only their own and their teams'."""
+
+    MANAGE_GOALS = "manage_goals"
+    """May see, change and end every goal, not only their own and their teams'."""
+
     MANAGE_KNOWLEDGE = "manage_knowledge"
     """May create, change and delete knowledge collections that read only storages
     available to them. Folders on the server and the knowledge settings stay with
@@ -125,6 +131,13 @@ class Permission(StrEnum):
             Permission.VIEW_USAGE: (
                 "See everyone's usage and costs on the Usage page. Without it, only their own."
             ),
+            Permission.VIEW_GOALS: (
+                "See everyone's goals on the Goals page. Without it, only their own and "
+                "their teams'."
+            ),
+            Permission.MANAGE_GOALS: (
+                "See, change and end everyone's goals. Without it, only their own and their teams'."
+            ),
             Permission.MANAGE_KNOWLEDGE: (
                 "Create and change knowledge collections from storages they may read "
                 "themselves. Folders on the server and the knowledge settings need "
@@ -166,6 +179,8 @@ class Permission(StrEnum):
                     Permission.MANAGE_SHARED_MEMORIES,
                     Permission.VIEW_LOGS,
                     Permission.VIEW_USAGE,
+                    Permission.VIEW_GOALS,
+                    Permission.MANAGE_GOALS,
                     Permission.MANAGE_KNOWLEDGE,
                     Permission.MANAGE_TEAMS,
                     Permission.MANAGE_PEOPLE,

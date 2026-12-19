@@ -33,6 +33,11 @@ from aios.tools.file_delete_tool import FileDeleteTool
 from aios.tools.file_list_tool import FileListTool
 from aios.tools.file_read_tool import FileReadTool
 from aios.tools.file_write_tool import FileWriteTool
+from aios.tools.goal_approval_rule import GoalApprovalRule
+from aios.tools.goal_create_tool import GoalCreateTool
+from aios.tools.goal_get_tool import GoalGetTool
+from aios.tools.goal_list_tool import GoalListTool
+from aios.tools.goal_update_tool import GoalUpdateTool
 from aios.tools.knowledge_access_approval_rule import KnowledgeAccessApprovalRule
 from aios.tools.knowledge_search_tool import KnowledgeSearchTool
 from aios.tools.memory_stamp import MemoryStamp
@@ -114,6 +119,12 @@ class ToolsContainer(containers.DeclarativeContainer):
     storage_reader = providers.Dependency()
     storage_links = providers.Dependency()
     artifact_store = providers.Dependency()
+    goals = providers.Dependency()  # the collection
+    goal_book = providers.Dependency()
+    goal_access = providers.Dependency()
+    goal_owners = providers.Dependency()
+    goal_text = providers.Dependency()
+    goal_runs = providers.Dependency()  # `TriggerRunLog`: the follow-ups' records
 
     agent_catalog = providers.Singleton(AgentCatalog, agents=agents, audience=audience)
     guard = providers.Singleton(CollectionAccessGuard, registry=registry, permissions=permissions)
@@ -243,6 +254,22 @@ class ToolsContainer(containers.DeclarativeContainer):
     )
     file_delete = providers.Singleton(FileDeleteTool, access=storage_access, files=storage_files)
 
+    goal_create = providers.Singleton(
+        GoalCreateTool, book=goal_book, owners=goal_owners, agents=agents
+    )
+    goal_update = providers.Singleton(
+        GoalUpdateTool,
+        goals=goals,
+        book=goal_book,
+        access=goal_access,
+        text=goal_text,
+        agents=agents,
+    )
+    goal_list = providers.Singleton(GoalListTool, goals=goals, access=goal_access, text=goal_text)
+    goal_get = providers.Singleton(
+        GoalGetTool, goals=goals, access=goal_access, text=goal_text, runs=goal_runs
+    )
+
     server = providers.Singleton(
         AiosToolServer,
         tools=providers.List(
@@ -274,6 +301,10 @@ class ToolsContainer(containers.DeclarativeContainer):
             file_read,
             file_write,
             file_delete,
+            goal_create,
+            goal_update,
+            goal_list,
+            goal_get,
         ),
     )
 
@@ -294,6 +325,7 @@ class ToolsContainer(containers.DeclarativeContainer):
         providers.Singleton(SkillProposalRule, agents=agent_catalog, switch=skill_proposal_switch),
         providers.Singleton(KnowledgeAccessApprovalRule, access=knowledge_access),
         providers.Singleton(StorageAccessApprovalRule, access=storage_access),
+        providers.Singleton(GoalApprovalRule, owners=goal_owners, conversations=conversations),
         providers.Singleton(
             RunAgentApprovalRule,
             agents=agent_catalog,

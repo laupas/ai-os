@@ -33,6 +33,10 @@ channel (web, Slack, Teams) ──► Gateway ──► Engine (Claude Agent SDK
 - **Triggers** run stored prompts on cron times, once, or when a program calls
   the trigger's webhook, as a user, opening the conversation wherever that user
   can be reached.
+- **Goals** are objectives that take days ("find a plumber and book a date before
+  Friday"): a board in the console, a log linking the conversations, triggers and
+  workflow runs involved, and [follow-ups](#goals) that check by themselves once what
+  a goal waits for was expected.
 - **Memories** keep what a user asked to remember. Each belongs to one user, whose
   turns alone see it, to a [team](#teams), or is shared with every user; agents save
   shared and team ones only with approval. Shared and team preferences and the
@@ -317,6 +321,7 @@ cleanup:
   messages: 90         # single messages (and their artifacts, images) in chats that stay
   workflow_runs: 30    # finished workflow runs
   trigger_runs: 90     # the record of each trigger run (its conversation is the conversations' cleanup's)
+  goals: 180           # goals done or dropped, with their log; their conversations stay
   approvals: 30        # answered or expired questions
   transcripts: 90      # the agents' session files under CLAUDE_CONFIG_DIR/projects (only if that is set)
   usage: 400           # whole months of usage statistics
@@ -395,6 +400,8 @@ way to give rights: a group has permissions, and every member has them.
 | `manage_connectors` | adding and changing connectors, signing in their shared accounts, setting variables and secrets (a secret is never shown back; took over `manage_variables`) |
 | `view_logs` | reading the logs, the audit trail and Health |
 | `view_usage` | seeing everyone's usage and costs, not only one's own |
+| `view_goals` | seeing everyone's [goals](#goals), not only one's own and one's teams' |
+| `manage_goals` | seeing, changing and ending everyone's goals |
 | `manage_teams` | creating and changing teams and who is in them |
 | `manage_people` | adding and changing users and groups, short of powerful rights (was `manage_users`) |
 | `administer` | everything: every right above except `chat` and `trusted_recipient`, every user's triggers, memories and conversations, settings, store, webhooks, branches, restart |
@@ -937,6 +944,9 @@ where the collection or storage names the agents it is granted to; and
 | `config_list`, `config_get`, `config_put`, `config_delete` | read and change agents, skills and connectors | only the `ai-os-configurator`, and every change is asked of an administrator (a change to an agent also of whoever may make it on the Agents page) |
 | `propose_skill` | proposes a skill learned from a task, or a better version of one, with the agents that should get it ([Skills agents propose](#skills-agents-propose)) | never granted: the agent's **Proposes skills** setting; each proposal is asked of an administrator without holding up the turn |
 | `conversation_search` | the user's own earlier conversations and their teams' | none |
+| `goal_create` | keeps track of a [goal](#goals) from the conversation, which then belongs to it; for the user, a team, or someone else | always asked: of the turn's user for their own goal, their team's or a trusted recipient's; of an approver for anyone else, as a message to them would be; refused in a hidden run |
+| `goal_update` | records progress on a goal the user may change: a note, the state, next steps, what it waits for and when, with this conversation linked in its log | ending it (done, dropped) is asked of the turn's user; the rest none |
+| `goal_list`, `goal_get` | the goals the user may see, and one with its log and its follow-up checks | none |
 | `run_remote_agent` | hands a task to an agent that runs on a [runner](#runners) | the runner's placement and the agent's grants |
 | `run_workflow` | starts a [workflow](#workflows) as the user and waits for its result (up to ten minutes) | per workflow: ask, allow or deny |
 | `run_agent` | starts another agent in a new conversation of the user, in the background, like a trigger firing now (never the orchestrator or the configurator; a conversation started this way cannot start another) | ask, unless the calling agent's `permissions` set `mcp__aios__run_agent: allow` |
@@ -1149,7 +1159,9 @@ skill also the document it came as (`.aios-store/<kind>/<id>/base.yaml`). When a
 source offers a higher version, the item shows **Update**, which changes only the
 item itself. An agent or skill you changed keeps your changes: each field only one
 side changed takes that side, and a prompt or skill text both changed is merged line
-by line, as git merges. Where both changed the same lines (or the same setting
+by line, as git merges. Lists of names (tools, skills, connector tools, who it is
+available to) are merged as sets: what the new version adds or takes out is added
+or taken out, and your own additions and order stay. Where both changed the same lines (or the same setting
 differently), the update asks first and **Take the new version** drops your changes
 to those parts. A connector, a workflow, and an item installed before this record
 existed are replaced as a whole.
@@ -1918,6 +1930,69 @@ sending nothing.
   or webhook step really sends it, with the usual approvals; a question is not
   asked.
 
+## Goals
+
+A goal is an objective that takes more than one conversation: "find a plumber and
+book a date before Friday", "follow the insurance claim until it is paid", "renew
+the passport". ai-os keeps it, with what done means, an optional due date, its next
+steps, what it waits for, an agent responsible for it, and a log of what happened
+with links to the conversations, triggers and workflow runs involved.
+
+- **Board.** The **Goals** page shows them in columns by state: open, working,
+  waiting, done, dropped. Drag a card to another column to change its state;
+  filter by owner, team and agent. A goal's page has its log (with its follow-up
+  checks), its conversations, and its details to edit; every change is a line in
+  its log and in the audit trail (Settings → Security), with the old and new value.
+- **From a conversation.** An agent granted the goal tools (connector `aios`:
+  `goal_create`, `goal_update`, `goal_list`, `goal_get`) offers to keep track of
+  something ("shall I keep track of this?"). Making the goal is always confirmed:
+  the turn's user answers the question themselves, as does ending one. The
+  conversation then belongs to the goal and shows it in its header; any
+  conversation can be attached to a goal later (the target button in its header), by
+  a participant, to a goal they may change.
+- **Long tasks.** ai-os ships the skill **`goals`** (`builtin/skills/goals/`), which
+  teaches an agent to carry a task that takes days through a goal: make it, do the
+  first step, set what it waits for and when, and go on from there each time it is
+  woken, until what done means is reached. The orchestrator has the skill and the
+  four goal tools from the start; give them to any other agent together. Like
+  ai-os's own agents, the skill is installed on every start when missing and updated
+  with each version, keeping what was changed here.
+- **Follow-ups.** A waiting goal (`waiting_on`: who or what, and when it is
+  expected) is checked once that time passed, and every `goals.recheck_days` (2)
+  after as long as it keeps waiting. A check is a run of a [quiet
+  trigger](#only-reporting-when-something-needs-attention) made for the moment, never
+  a file in the configuration repository: the goal's agent (the orchestrator if none)
+  goes through it as a checklist, goes on with the goal as far as it can (with the
+  usual approvals), and calls `nothing_to_report` when nothing changed and nothing
+  needs the owner.
+  Then nothing is sent and only the run's record stays; otherwise its conversation
+  belongs to the goal and opens where the owner gets trigger runs. The same trigger
+  loop starts it, so it counts against [budgets](#budgets) like any trigger run
+  (skipped when its user's, their groups' or its agent's budget is used up; its usage
+  is recorded under `goal:<id>`), and each due check runs once, also across restarts.
+  Ending a goal (done, dropped) stops its follow-ups.
+- **Overdue.** When a goal's due date passed and it is not done or dropped, its
+  owner is told once, where they get trigger runs (each member, for a team's goal),
+  with a link to the goal: a plain message, no agent turn. Moving the due date lets
+  it be told again.
+- **Who.** A goal belongs to a user or a team. It is seen and changed by its owner,
+  its team's members and whoever made it; `view_goals` sees everyone's,
+  `manage_goals` changes everyone's (both come with `administer`). A goal for someone
+  else follows the rights of messaging them: free for people with
+  `trusted_recipient` (and one's own teams), otherwise an approver's yes (in the
+  console, only someone with `approve` or `manage_goals` makes it). A team's goal is
+  checked with the rights of whoever made it, shared with the team, and only while
+  they are in it.
+- **Kept** in the data dir (`goals/`), in every backup, out of every agent's reach
+  but through the goal tools. Done and dropped goals are deleted by the cleanup
+  (`cleanup.goals`), if it is set; their conversations stay. Renaming an agent
+  follows into the goals it is responsible for.
+
+```yaml
+goals:
+  recheck_days: 2   # days between follow-ups while a goal keeps waiting
+```
+
 ## Budgets
 
 Administrators set spending limits in `budgets` in aios.yaml, or on Settings →
@@ -2165,7 +2240,7 @@ removes the file. Nothing has to be encrypted again.
 **Settings → Backup** (administrators) downloads the data dir as one file, with the
 configuration repository and the storages wherever they are
 ([Where the data is](#where-the-data-is)): users and
-groups, conversations, memories, approvals, the configuration repository with its
+groups, conversations, memories, goals, approvals, the configuration repository with its
 history, the storages' files, variables, connector sign-ins and the Claude CLI's sign-ins. Left out are the
 logs, the browsers signed in to the console, decrypted copies of secrets, downloaded
 transcription and embedding models (download them again under Settings → Voice and
@@ -2497,7 +2572,7 @@ The supply chain is checked on GitHub:
 
 | To add | Do |
 |---|---|
-| an agent, skill or connector | in the console, or as a Store item in a source of your own; one of ai-os's own agents in `builtin/agents/`, with a new `store.version` and that version added to `builtin/history.yaml` |
+| an agent, skill or connector | in the console, or as a Store item in a source of your own; one of ai-os's own agents in `builtin/agents/`, or a skill that belongs to a feature in `builtin/skills/`, with a new `store.version` and that version added to `builtin/history.yaml` |
 | a tool | a class implementing `AiosTool` in `aios/tools/`, registered in `ToolsContainer`; approval logic as an `ApprovalRule` beside it |
 | a chat channel | a package `aios/channels/<name>/` with a `ChannelType` and its `MessageChannel`, one entry in `ChannelsContainer.types` |
 | a sender | a package `aios/messaging/<name>/` with a `ChannelType` and its `MessageSender`, one entry in `ChannelsContainer.types` |

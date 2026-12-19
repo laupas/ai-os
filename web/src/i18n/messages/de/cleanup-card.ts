@@ -10,6 +10,8 @@ export default {
   workflowRunsHint: "Beendete Läufe (fertig, fehlgeschlagen, abgebrochen), gezählt ab ihrem Ende. Laufende und wartende bleiben.",
   triggerRuns: "Trigger-Läufe",
   triggerRunsHint: "Der Eintrag jedes Trigger-Laufs (wann, wie er endete, was er brauchte), gezählt ab seinem Ende. Die Gespräche bleiben bis zu ihrer eigenen Bereinigung.",
+  goals: "Beendete Ziele",
+  goalsHint: "Erledigte oder fallen gelassene Ziele mit ihrem Protokoll, gezählt ab ihrem Ende. Ihre Unterhaltungen bleiben; offene, laufende und wartende Ziele bleiben ebenfalls.",
   approvals: "Fragen und Freigaben",
   approvalsHint: "Beantwortete oder abgelaufene. Offene bleiben.",
   transcripts: "Agenten-Transkripte",

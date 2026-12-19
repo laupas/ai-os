@@ -22,6 +22,7 @@ import {
   Store,
   Workflow,
   type LucideIcon,
+  Target,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { AccountBox } from "@/components/account-box";
@@ -69,6 +70,8 @@ export const NAV: NavEntry[] = [
   { id: "voice", label: "navVoice", icon: Mic, group: "Work", needs: "voice" },
   // Whoever may answer some approval: `approve`, or the right an agent's write needs.
   { id: "approvals", label: "navApprovals", icon: ShieldCheck, group: "Work", shows: (me) => !!me?.approves },
+  // Everyone follows their own goals and their teams'; view_goals and manage_goals everyone's.
+  { id: "goals", label: "navGoals", icon: Target, group: "Work", needs: "chat" },
   // Everyone keeps their own memories; shared and other people's need more.
   { id: "memories", label: "navMemories", icon: Brain, group: "Work", needs: "chat" },
   // Everyone sees the storages available to them; administrators make them.

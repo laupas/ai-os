@@ -32,6 +32,7 @@ import cronSchedule from "./cron-schedule";
 import duplicateButton from "./duplicate-button";
 import embedApp from "./embed-app";
 import gitPage from "./git-page";
+import goalsPage from "./goals-page";
 import healthPage from "./health-page";
 import historyButton from "./history-button";
 import installedVersion from "./installed-version";
@@ -132,6 +133,7 @@ export default {
   "duplicate-button": duplicateButton,
   "embed-app": embedApp,
   "git-page": gitPage,
+  "goals-page": goalsPage,
   "health-page": healthPage,
   "history-button": historyButton,
   "installed-version": installedVersion,
