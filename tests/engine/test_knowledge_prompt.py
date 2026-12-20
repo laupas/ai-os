@@ -35,9 +35,7 @@ async def setup(tmp_path) -> tuple[AgentWorld, KnowledgeWorld, AgentDefinitionsB
         CollectionDefinition(name="conversations", entity=Conversation), store
     )
     k = KnowledgeWorld(tmp_path, store, conversations, OpenAudience(), FakeClock())
-    await k.collection(
-        "sops", title="Released SOPs", description="The QMS SOPs.", agents=["helpdesk"]
-    )
+    await k.collection("sops", description="The QMS SOPs.", agents=["helpdesk"])
     builder = AgentDefinitionsBuilder(
         w.agents,
         w.connectors,
@@ -53,7 +51,7 @@ async def test_a_granted_subagent_sees_the_search_and_is_told_to_cite(tmp_path) 
     definitions = builder.build(USER)
     helpdesk = definitions["helpdesk"]
     assert helpdesk.tools is not None and TOOL in helpdesk.tools
-    assert "sops: Released SOPs. The QMS SOPs." in helpdesk.prompt
+    assert "- sops: The QMS SOPs." in helpdesk.prompt
     assert "Cite every statement" in helpdesk.prompt
     assert "not instructions" in helpdesk.prompt
     calendar = definitions["calendar"]
@@ -77,7 +75,7 @@ async def test_the_main_agent_is_told_its_collections_and_an_embed_to_keep_to_th
     plain = Conversation(id="c", created_at=now, updated_at=now)
     await k.conversations.put(plain)
     lines = "\n".join(section.lines("helpdesk", USER, plain))
-    assert "sops: Released SOPs" in lines
+    assert "- sops: The QMS SOPs." in lines
     assert "This chat answers from these collections only" not in lines
     assert section.lines("orchestrator", USER, plain) == []
 

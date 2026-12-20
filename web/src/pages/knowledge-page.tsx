@@ -146,8 +146,7 @@ function CollectionRow({
       </span>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium">{k.title}</span>
-          <code className="text-xs text-muted-foreground">{k.name}</code>
+          <span className="font-medium wrap-anywhere">{k.name}</span>
           <Badge variant={state === "ready" ? "success" : state === "failed" ? "destructive" : "secondary"}>
             {state === "indexing" ? <Loader2 className="size-3 animate-spin" /> : null}
             {t(STATES[state])}
@@ -214,7 +213,6 @@ function CollectionForm({ data, row, onDone }: { data: KnowledgeData; row: Knowl
   const t = useT(knowledgePageMessages);
   const c = useT(commonMessages);
   const [name, setName] = useState("");
-  const [title, setTitle] = useState(row?.title ?? "");
   const [description, setDescription] = useState(row?.description ?? "");
   const [enabled, setEnabled] = useState(row?.enabled ?? true);
   const [available, setAvailable] = useState<string[] | null>(row?.available_to ?? null);
@@ -257,7 +255,6 @@ function CollectionForm({ data, row, onDone }: { data: KnowledgeData; row: Knowl
         })),
     ];
     const body = {
-      title: title.trim(),
       description: description.trim(),
       enabled,
       available_to: available && available.length ? available : null,
@@ -287,7 +284,7 @@ function CollectionForm({ data, row, onDone }: { data: KnowledgeData; row: Knowl
     >
       <SheetHeader className="p-0">
         <SheetTitle className="flex items-center gap-2">
-          {row ? row.title : t("newCollection")}
+          {row ? row.name : t("newCollection")}
           {row ? <RenameButton kind="knowledge" name={row.name} size="icon" onRenamed={() => onDone()} /> : null}
         </SheetTitle>
         <SheetDescription>{t("formDescription")}</SheetDescription>
@@ -299,10 +296,6 @@ function CollectionForm({ data, row, onDone }: { data: KnowledgeData; row: Knowl
           <Hint>{t("nameHint")}</Hint>
         </Label>
       )}
-      <Label>
-        {t("titleLabel")}
-        <Input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="QMS SOPs" />
-      </Label>
       <Label>
         {c("description")}
         <Textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t("descriptionPlaceholder")} />
@@ -349,7 +342,7 @@ function CollectionForm({ data, row, onDone }: { data: KnowledgeData; row: Knowl
                 return (
                   <div key={st.id} className="space-y-2 px-3 py-1">
                     <CheckRow
-                      label={`${st.title} (${st.id})`}
+                      label={st.id}
                       checked={drafts.length > 0}
                       onChange={(on) =>
                         setStorages((all) => (on ? [...all, { storage: st.id, folder: "", include: "", link_base: "" }] : all.filter((d) => d.storage !== st.id)))
@@ -457,7 +450,7 @@ function SearchSheet({ row }: { row: KnowledgeRow }) {
   return (
     <div className="space-y-4 p-4 md:p-6">
       <SheetHeader className="p-0">
-        <SheetTitle>{t("searchTitle", { name: row.title })}</SheetTitle>
+        <SheetTitle>{t("searchTitle", { name: row.name })}</SheetTitle>
         <SheetDescription>{t("searchDescription")}</SheetDescription>
       </SheetHeader>
       <form

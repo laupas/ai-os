@@ -29,7 +29,6 @@ export default {
   formDescription: "Quels documents, qui peut les utiliser et quels agents peuvent y chercher.",
   namePlaceholder: "qms-sops",
   nameHint: "Minuscules, chiffres et tirets. Les agents désignent la collection par ce nom.",
-  titleLabel: "Titre",
   descriptionPlaceholder: "SOP, politiques et instructions de travail Arcondis en vigueur.",
   descriptionHint: "Les agents le lisent pour décider quand chercher dans la collection.",
   availableTo: "Qui peut l'utiliser",

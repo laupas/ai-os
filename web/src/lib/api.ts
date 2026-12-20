@@ -756,7 +756,6 @@ export interface KnowledgeStatus {
 /** A knowledge collection (`knowledge/<name>.yaml`) with its index's state. */
 export interface KnowledgeRow {
   name: string;
-  title: string;
   description: string;
   enabled: boolean;
   available_to: string[] | null;
@@ -773,7 +772,7 @@ export interface KnowledgeData {
   agents: string[];
   groups: AudienceGroup[];
   /** The storages a collection can read, with who may read each. */
-  storages: { id: string; title: string; available_to: string[] | null }[];
+  storages: { id: string; available_to: string[] | null }[];
   extensions: string[];
   embedding: { model: string; available: boolean };
   /** False for whoever does not administer: no folders on the server, no knowledge settings. */
@@ -787,7 +786,6 @@ export type StorageAccessLevel = "read" | "ask" | "write";
  * settings come only to administrators. */
 export interface StorageRow {
   name: string;
-  title: string;
   description: string;
   can_write: boolean;
   /** Bytes its files take, versions not counted. */

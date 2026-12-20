@@ -27,14 +27,14 @@ export function SaveToStorage({ artifact }: { artifact: ArtifactRef }) {
       <Button size="icon-sm" variant="ghost" title={t("saveToStorage")} onClick={() => setOpen(true)}>
         <FolderInput />
       </Button>
-      {open ? <SaveDialog artifact={artifact} storages={writable.map((s) => ({ name: s.name, title: s.title }))} onClose={() => setOpen(false)} /> : null}
+      {open ? <SaveDialog artifact={artifact} storages={writable.map((s) => s.name)} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }
 
-function SaveDialog({ artifact, storages, onClose }: { artifact: ArtifactRef; storages: { name: string; title: string }[]; onClose: () => void }) {
+function SaveDialog({ artifact, storages, onClose }: { artifact: ArtifactRef; storages: string[]; onClose: () => void }) {
   const t = useT(storagePageMessages);
-  const [storage, setStorage] = useState(storages[0].name);
+  const [storage, setStorage] = useState(storages[0]);
   const [folder, setFolder] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -70,8 +70,8 @@ function SaveDialog({ artifact, storages, onClose }: { artifact: ArtifactRef; st
             {t("storage")}
             <NativeSelect value={storage} onChange={(e) => setStorage(e.target.value)}>
               {storages.map((s) => (
-                <option key={s.name} value={s.name}>
-                  {s.title}
+                <option key={s} value={s}>
+                  {s}
                 </option>
               ))}
             </NativeSelect>

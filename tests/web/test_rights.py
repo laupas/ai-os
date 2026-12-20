@@ -147,7 +147,7 @@ async def test_view_usage_shows_everyone_s(tmp_path) -> None:
 async def test_a_knowledge_manager_uses_only_storages_they_may_read(tmp_path) -> None:
     async with Console(tmp_path) as c:
         await storage(c)
-        await storage(c, name="hr", title="HR", available_to=[])
+        await storage(c, name="hr", available_to=[])
         bob = c.headers(BOB, write=True)
         assert (await c.client.get("/api/knowledge", headers=bob)).status == 403
         await c.grant("member", Permission.MANAGE_KNOWLEDGE)

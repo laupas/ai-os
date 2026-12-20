@@ -9,7 +9,6 @@ class KnowledgeRequest(BaseModel):
     creating one."""
 
     name: str | None = None
-    title: str = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=2000)
     enabled: bool = True
     available_to: list[AudienceEntry] | None = None

@@ -14,7 +14,7 @@ class KnowledgeGuidance:
             "",
             "# Knowledge collections",
             "You can search these with knowledge_search:",
-            *(f"- {c.id}: {c.title}. {c.description}".rstrip() for c in collections),
+            *(f"- {c.id}: {c.description}".rstrip().removesuffix(":") for c in collections),
             "- Search before you answer a question one of them could cover; search again "
             "with other words if the first search finds nothing useful.",
             "- Answer from the passages found. Cite every statement you take from them: "

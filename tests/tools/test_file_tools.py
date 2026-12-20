@@ -11,7 +11,6 @@ async def world(tmp_path) -> StorageToolWorld:
     t = await StorageToolWorld(tmp_path).setup()
     await t.storages.storage(
         "reports",
-        title="Reports",
         description="What agents found",
         available_to=["everyone"],
         writers=["everyone"],
@@ -29,7 +28,7 @@ async def test_the_tools_offer_only_storages_the_user_may_read_and_that_grant_ag
     t = await world(tmp_path)
     bob = t.context(t.world.bob)
     assert t.write.input_schema_for(bob)["properties"]["storage"]["enum"] == ["reports"]
-    assert "reports: Reports. What agents found" in t.list.description_for(bob)
+    assert "- reports: What agents found" in t.list.description_for(bob)
     alice = t.context(t.world.alice)
     assert t.read.input_schema_for(alice)["properties"]["storage"]["enum"] == ["hr", "reports"]
     with pytest.raises(ToolError, match="not available"):

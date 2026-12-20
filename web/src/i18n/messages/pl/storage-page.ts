@@ -37,7 +37,6 @@ export default {
   noPreview: "Brak podglądu dla tego rodzaju pliku: pobierz go.",
   formDescription: "Kto może ją czytać i zmieniać oraz jak daleko sięga każdy agent.",
   nameHint: "Małe litery, cyfry i myślniki. Agenci wskazują przestrzeń na pliki tą nazwą.",
-  titleLabel: "Tytuł",
   descriptionPlaceholder: "Raporty i szkice zespołu jakości.",
   descriptionHint: "Agenci czytają to, by zdecydować, co tam przechowywać.",
   readers: "Kto może ją czytać",

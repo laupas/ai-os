@@ -64,8 +64,7 @@ export function StoragePage({ storage }: { storage?: string }) {
                 </span>
                 <span className="min-w-0 space-y-1">
                   <span className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium hover:underline">{s.title}</span>
-                    <code className="text-xs text-muted-foreground">{s.name}</code>
+                    <span className="font-medium wrap-anywhere hover:underline">{s.name}</span>
                     {s.sync ? (
                       <Badge variant="outline">{t("syncedFrom", { service: s.sync.service ?? s.sync.connector })}</Badge>
                     ) : s.can_write ? null : (

@@ -53,7 +53,6 @@ class StorageWorld:
 
     async def storage(self, name: str = "docs", **fields: object) -> Storage:
         defaults: dict[str, object] = {
-            "title": name.title(),
             "available_to": ["everyone"],
             "writers": ["everyone"],
         }

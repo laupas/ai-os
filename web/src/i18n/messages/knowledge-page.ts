@@ -29,7 +29,6 @@ export const knowledgePageMessages = defineMessages("knowledge-page", {
   formDescription: "Which documents, who may use them, and which agents may search them.",
   namePlaceholder: "qms-sops",
   nameHint: "Lower-case letters, digits and dashes. Agents name the collection by it.",
-  titleLabel: "Title",
   descriptionPlaceholder: "Released Arcondis SOPs, policies and working instructions.",
   descriptionHint: "Agents read this to decide when to search the collection.",
   availableTo: "Who may use it",

@@ -37,7 +37,6 @@ export default {
   noPreview: "Keine Vorschau für diese Art Datei: lade sie herunter.",
   formDescription: "Wer sie lesen und ändern darf und wie weit jeder Agent reicht.",
   nameHint: "Kleinbuchstaben, Ziffern und Bindestriche. Agenten nennen die Ablage damit.",
-  titleLabel: "Titel",
   descriptionPlaceholder: "Berichte und Entwürfe des Qualitätsteams.",
   descriptionHint: "Agenten lesen das, um zu entscheiden, was sie dort aufbewahren.",
   readers: "Wer sie lesen darf",

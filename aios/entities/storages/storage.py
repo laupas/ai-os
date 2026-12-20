@@ -22,7 +22,6 @@ class Storage(BaseModel):
     NAME: ClassVar[re.Pattern[str]] = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
 
     id: str
-    title: str
     description: str = ""
     """What belongs in it; agents read it to decide what to keep there."""
     available_to: list[AudienceEntry] | None = None

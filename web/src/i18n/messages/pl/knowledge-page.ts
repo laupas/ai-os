@@ -39,7 +39,6 @@ export default {
   formDescription: "Jakie dokumenty, kto może z nich korzystać i którzy agenci mogą w nich szukać.",
   namePlaceholder: "qms-sops",
   nameHint: "Małe litery, cyfry i myślniki. Agenci wskazują zbiór tą nazwą.",
-  titleLabel: "Tytuł",
   descriptionPlaceholder: "Zatwierdzone SOP, polityki i instrukcje robocze Arcondis.",
   descriptionHint: "Agenci czytają to, by zdecydować, kiedy szukać w zbiorze.",
   availableTo: "Kto może z niego korzystać",

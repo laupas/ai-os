@@ -91,7 +91,7 @@ class KnowledgeRoutes(WebRoutes):
                 ),
                 "storages": sorted(
                     (
-                        {"id": sp.id, "title": sp.title, "available_to": sp.available_to}
+                        {"id": sp.id, "available_to": sp.available_to}
                         for sp in self._storages.all()
                         if self._may_read(caller, sp)
                     ),

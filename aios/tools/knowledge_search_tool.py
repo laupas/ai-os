@@ -54,7 +54,7 @@ class KnowledgeSearchTool(AiosTool):
         usable = self._usable(context)
         if not usable:
             return "Search a knowledge collection. None is available."
-        lines = [f"- {c.id}: {c.title}. {c.description}".rstrip() for c in usable]
+        lines = [f"- {c.id}: {c.description}".rstrip().removesuffix(":") for c in usable]
         return (
             "Search a knowledge collection: documents indexed for you, by keywords and "
             "by meaning. Answers the best passages, each labelled with its document, "

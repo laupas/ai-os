@@ -29,7 +29,6 @@ export default {
   formDescription: "Quali documenti, chi può usarli e quali agenti possono cercarvi.",
   namePlaceholder: "qms-sops",
   nameHint: "Lettere minuscole, cifre e trattini. Gli agenti indicano la raccolta con questo nome.",
-  titleLabel: "Titolo",
   descriptionPlaceholder: "SOP, politiche e istruzioni di lavoro Arcondis rilasciate.",
   descriptionHint: "Gli agenti lo leggono per decidere quando cercare nella raccolta.",
   availableTo: "Chi può usarla",
