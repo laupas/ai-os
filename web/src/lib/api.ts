@@ -28,11 +28,14 @@ export type Permission =
   | "chat"
   | "voice"
   | "approve"
+  | "approve_own"
+  | "approve_team"
   | "trusted_recipient"
   | "mcp"
   | "manage_agents"
   | "manage_skills"
   | "manage_connectors"
+  | "manage_sync"
   | "manage_triggers"
   | "manage_workflows"
   | "manage_shared_memories"
@@ -45,12 +48,17 @@ export type Permission =
   | "manage_people"
   | "administer";
 
-/** Rights whose holder controls ai-os: a group with one is never filled automatically
- * (new users, a sign-in provider's groups). The server's `Permission.powerful`. */
-export const POWERFUL: Permission[] = ["administer", "manage_people", "manage_connectors"];
+/** Rights whose holder controls ai-os: they hold only while activated (rights on
+ * demand). The server's `Permission.powerful`. */
+export const POWERFUL: Permission[] = ["administer", "manage_people", "manage_connectors", "manage_sync"];
 
-export function isPowerful(permissions: Permission[]): boolean {
-  return permissions.some((p) => POWERFUL.includes(p));
+/** Rights only an administrator gives: the powerful ones, and those that show other
+ * people's questions. A group with one is never filled automatically (new users, a
+ * sign-in provider's groups). The server's `Permission.guarded`. */
+export const GUARDED: Permission[] = [...POWERFUL, "approve", "approve_team"];
+
+export function isGuarded(permissions: Permission[]): boolean {
+  return permissions.some((p) => GUARDED.includes(p));
 }
 
 export interface Me {
@@ -125,7 +133,102 @@ export interface ImageRef {
 export interface Conversation extends Omit<ConversationSummary, "preview" | "messages" | "last_at"> {
   messages: Message[];
   /** Approvals still waiting for an answer in this conversation. */
-  approvals: { id: string; question: string; options: string[]; preview: ApprovalPreview | null; voice_answerable: boolean }[];
+  approvals: ({ id: string; question: string; options: string[]; preview: ApprovalPreview | null; voice_answerable: boolean } & ApprovalChoices)[];
+}
+
+/** An "allow from now on" an approval offers. The label is the chat channels' (English). */
+export interface AllowOffer {
+  scope: AllowScope;
+  label: string;
+}
+
+export type AllowScope = "exact" | "pattern" | "tool";
+
+/** What an approval card offers besides its answers. */
+export interface ApprovalChoices {
+  /** A configuration change: never part of "approve all". */
+  configuration?: boolean;
+  /** Empty when the question cannot be allowed from now on (ai-os always asks it). */
+  allow?: AllowOffer[];
+  /** The arguments of its call, which a pattern may keep the same. */
+  arguments?: string[];
+  /** Its call's tool, as people read it, and the agent making it (null: a direct call). */
+  tool?: string | null;
+  agent?: string | null;
+}
+
+/** Sent with a Yes: allow calls like it from now on. `days`: 0 is no end. */
+export interface AllowRequest {
+  scope: AllowScope;
+  keys?: string[];
+  days?: number;
+  /** Whose calls it covers; the person asked for when left out. */
+  reach?: AllowReach;
+  team_id?: string;
+}
+
+export interface BatchOutcome {
+  approved: number;
+  /** Which it approved: only those are answered. */
+  approved_ids: string[];
+  left_for_review: number;
+  skipped: number;
+  text: string;
+}
+
+/** A standing rule ("allow from now on"), with whether it applies now. */
+export interface AllowRule {
+  id: string;
+  scope: AllowScope;
+  tool_name: string;
+  agent: string | null;
+  arguments: Record<string, unknown>;
+  author_id: string;
+  author_name: string;
+  /** Whose calls it covers: one person's, a team's, or everyone's. */
+  reach: AllowReach;
+  owner_id: string | null;
+  owner_name: string;
+  team_id: string | null;
+  team_name: string | null;
+  created_at: string;
+  expires_at: string | null;
+  description: string;
+  /** Why it does not apply now; null while it does. */
+  inactive: string | null;
+  removable: boolean;
+}
+
+export type AllowReach = "person" | "team" | "everyone";
+
+/** Whose calls a rule from an approval may cover, as far as the viewer may answer. */
+export interface ReachOption {
+  reach: AllowReach;
+  team_id?: string;
+  /** The person's or the team's name; empty for everyone. */
+  name: string;
+}
+
+/** Powerful rights switched on for a while (rights on demand). */
+export interface RightActivation {
+  id: string;
+  permissions: Permission[];
+  reason: string;
+  starts_at: string;
+  ends_at: string;
+}
+
+export interface ActivationState {
+  /** The powerful rights the caller's groups give them, to switch on. */
+  activatable: Permission[];
+  activation: RightActivation | null;
+}
+
+/** What a folder's address is read with, for the sync editors. */
+export interface SyncCheck {
+  service: string | null;
+  connectors: { name: string; signed_in: boolean | null }[];
+  problem: string | null;
 }
 
 /** What an approval is about, laid out: the question, short facts and the content. */
@@ -155,9 +258,14 @@ export interface ConversationEvent {
   preview: ApprovalPreview | null;
   /** A question an agent asked, which may be answered by speaking. */
   voice_answerable: boolean;
+  configuration?: boolean;
+  allow?: AllowOffer[];
+  arguments?: string[];
+  tool?: string | null;
+  agent?: string | null;
 }
 
-export interface Approval {
+export interface Approval extends ApprovalChoices {
   id: string;
   conversation_id: string;
   channel: string;
@@ -165,6 +273,12 @@ export interface Approval {
   options: string[];
   preview: ApprovalPreview | null;
   created_at: string;
+  /** The person it is asked for; null: only an administrator answers it. */
+  requester?: { id: string; name: string } | null;
+  /** How the caller comes to answer it: their own, their team's, or anyone's. */
+  reach?: "mine" | "team" | "all" | null;
+  /** Whose calls the caller may let a rule from it cover. */
+  reaches?: ReachOption[];
 }
 
 export interface Trigger {
@@ -545,8 +659,15 @@ export interface Settings {
   teams: TeamDoc[];
   permissions: Permission[];
   permission_descriptions?: Record<string, string>;
-  /** The rights each right brings with it (administer: every managing right). */
+  /** The rights each right brings with it (administer: every managing right;
+   * approve: approve_own and approve_team). */
   permission_implied?: Record<string, string[]>;
+  /** Rights that bring every `<name>_…` right, e.g. approve. */
+  permission_families?: Record<string, string[]>;
+  /** Rights held only while activated. */
+  permission_powerful?: Permission[];
+  /** Rights only an administrator gives. */
+  permission_guarded?: Permission[];
   restart_needed?: boolean;
   in_repository?: boolean;
 }

@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime
 
 from aios.channels.message_chunker import MessageChunker
@@ -218,3 +219,61 @@ async def test_slack_down_at_start_is_waited_out_not_fatal() -> None:
 
     channel._client.auth_test = auth_test  # type: ignore[method-assign]
     assert await channel._bot_user_id() == "UBOT" and answers == []
+
+
+def test_allow_from_now_on_buttons_follow_what_the_approval_offers() -> None:
+    from aios.entities.approvals.allow_scope import AllowScope
+    from aios.entities.approvals.approval_call import ApprovalCall
+
+    approval = Approval(
+        id="a1",
+        conversation_id="c",
+        binding=ChannelBinding(channel="slack", address="C1", thread="1.0"),
+        question="Send?",
+        options=["Yes", "No"],
+        requester_id="bob",
+        call=ApprovalCall(tool_name="mcp__mail__send", tool_input={"to": "ann"}, agent="mail"),
+        created_at=datetime.now(UTC),
+    )
+    blocks = SlackBlocks()
+    buttons = blocks.approval(approval)[1]["elements"]
+    assert [b["text"]["text"] for b in buttons] == [
+        "Yes",
+        "No",
+        "Always allow this exact call",
+        "Always allow for ann",
+        "Always allow mail send for mail",
+    ]
+    assert len({b["action_id"] for b in buttons}) == len(buttons)
+    assert [blocks.read_allow(b["value"]) for b in buttons] == [
+        None,
+        None,
+        AllowScope.EXACT,
+        AllowScope.PATTERN,
+        AllowScope.TOOL,
+    ]
+    assert blocks.read_approval_value(buttons[4]["value"]) == ("a1", "Yes")
+    plain = approval.model_copy(update={"call": None})
+    assert len(blocks.approval(plain)[1]["elements"]) == 2
+
+
+def test_a_batch_offers_approve_all_and_review_each() -> None:
+    from aios.channels.slack.slack_blocks import BATCH_ACTION, REVIEW_ACTION
+    from aios.entities.approvals.approval_batch import ApprovalBatch
+
+    approval = Approval(
+        id="a1",
+        conversation_id="c",
+        binding=ChannelBinding(channel="slack", address="C1", thread="1.0"),
+        question="Send?",
+        options=["Yes", "No"],
+        created_at=datetime.now(UTC),
+    )
+    batch = ApprovalBatch(id="b1", approval_ids=["a1", "a2"], created_at=datetime.now(UTC))
+    blocks = SlackBlocks()
+    shown = blocks.batch(batch, [approval, approval.model_copy(update={"id": "a2"})])
+    approve, review = shown[1]["elements"]
+    assert (approve["action_id"], review["action_id"]) == (BATCH_ACTION, REVIEW_ACTION)
+    assert approve["text"]["text"] == "Approve all (2)"
+    assert blocks.read_batch(approve["value"]) == "b1"
+    assert blocks.read_batch(json.dumps({"approval_id": "a1", "answer": "Yes"})) is None

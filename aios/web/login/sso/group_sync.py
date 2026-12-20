@@ -12,7 +12,7 @@ class GroupSync:
     names is added when the provider sent its value and taken away when it did not.
     Groups the map does not name (given by hand in the console) are never touched.
 
-    A group with a powerful right (`Permission.powerful`) is never filled from a token,
+    A group with a guarded right (`Permission.guarded`) is never filled from a token,
     or whoever controls the provider's groups would control ai-os."""
 
     def __init__(self, users: Collection[User], groups: Collection[Group]) -> None:
@@ -24,7 +24,7 @@ class GroupSync:
         group = self._groups.get(group_id)
         if group is None:
             return f"there is no group {group_id}"
-        if any(p.powerful for p in group.permissions):
+        if any(p.guarded for p in group.permissions):
             return f"group {group_id} administers ai-os; it is never filled from a sign-in"
         return None
 

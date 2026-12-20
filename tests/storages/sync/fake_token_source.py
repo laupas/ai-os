@@ -18,6 +18,9 @@ class FakeTokenSource:
     def usable(self, providers: list[SyncProvider]) -> list[str]:
         return ["google-drive", "sharepoint"]
 
+    def candidates(self, provider: SyncProvider) -> list[str]:
+        return ["sharepoint"] if provider.label == "SharePoint" else ["google-drive"]
+
     async def token(
         self, connector: str, user: User, provider: SyncProvider, renew: bool = False
     ) -> str:

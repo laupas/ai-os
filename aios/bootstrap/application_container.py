@@ -66,6 +66,7 @@ from aios.triggers.triggers_migration import TriggersMigration
 from aios.updates.updates_container import UpdatesContainer
 from aios.usage.usage_container import UsageContainer
 from aios.users.access_lists_migration import AccessListsMigration
+from aios.users.approval_rights_migration import ApprovalRightsMigration
 from aios.users.groups_migration import GroupsMigration
 from aios.users.permission_names_migration import PermissionNamesMigration
 from aios.users.users_container import UsersContainer
@@ -92,6 +93,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
     users = providers.Container(
         UsersContainer,
         users=storage.users,
+        activations=storage.right_activations,
+        clock=common.clock,
         groups=storage.groups,
         owner=app_config.provided.owner,
         ids=common.ids,
@@ -245,6 +248,10 @@ class ApplicationContainer(containers.DeclarativeContainer):
         observers=providers.List(channels.web_hub),
         listeners=providers.List(skill_proposals.applier),
         agents=storage.agents,
+        allow_rule_store=storage.allow_rules,
+        batches=storage.approval_batches,
+        audit_trail=storage.audit_trail,
+        commit=storage.config_store.provided.batch,
     )
     conversations = providers.Container(
         ConversationsContainer,
@@ -355,6 +362,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         goal_owners=goals.owners,
         goal_text=goals.text,
         goal_runs=goals.run_log,
+        allow_rules=approvals.allow_rules,
+        allow_rule_uses=approvals.allow_rule_uses,
     )
     connectors = providers.Container(
         ConnectorsContainer,
@@ -371,6 +380,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
             lambda s: s.data_dir / "connector-tools.json", config.settings
         ),
         tool_approvals=approvals.permissions,
+        allow_rules=approvals.allow_rules,
+        allow_rule_uses=approvals.allow_rule_uses,
         token_files=providers.Singleton(
             ConnectorTokenFiles,
             directory=providers.Callable(
@@ -385,7 +396,6 @@ class ApplicationContainer(containers.DeclarativeContainer):
         paths=storage_paths,
         connectors=connectors.catalog,
         connector_authorizer=connectors.authorizer,
-        authorizer=users.authorizer,
         clock=common.clock,
     )
     agents = providers.Container(
@@ -412,6 +422,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         ),
         grant_rules=providers.List(agents.grant_rule, connectors.approval_rule),
         extra_rules=tools.approval_rules,
+        allow_rules=approvals.allow_rules,
+        allow_rule_uses=approvals.allow_rule_uses,
     )
     tokens = providers.Container(
         TokensContainer,
@@ -601,6 +613,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
     )
 
     # What the configuration repository holds, one file per document.
+    # Every collection kept in the configuration repository: reloaded after an outside
+    # commit, a branch switch or a restore (a test keeps the list whole).
     config_collections = providers.List(
         storage.agents,
         storage.skills,
@@ -615,6 +629,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         storage.runners,
         storage.knowledge,
         storage.storages,
+        storage.mail_routes,
+        storage.allow_rules,
     )
     config_repo = providers.Container(
         ConfigRepoContainer,
@@ -755,6 +771,10 @@ class ApplicationContainer(containers.DeclarativeContainer):
         resolver=conversations.resolver,
         recorder=conversations.recorder,
         approval_service=approvals.service,
+        allow_rules=approvals.allow_rules,
+        allow_rule_writer=approvals.allow_rule_writer,
+        right_activations=storage.right_activations,
+        current_activations=users.right_activations,
         collection_registry=storage.registry,
         trigger_timing=triggers.timing,
         trigger_runner=triggers.runner,
@@ -860,9 +880,15 @@ class ApplicationContainer(containers.DeclarativeContainer):
     # change an agent, and some of what that needs is built with the service: the
     # delegate hands over a getter, resolved the first time somebody answers.
     approvals.checks.override(
-        providers.Delegate(providers.List(web.agent_change_approver, goals.approver_check))
+        providers.Delegate(
+            providers.Callable(
+                lambda approvers, goal: [*approvers, goal],
+                web.change_approvers,
+                goals.approver_check,
+            )
+        )
     )
-    tools.config_change_check.override(providers.Delegate(web.agent_change_approver))
+    tools.config_change_check.override(providers.Delegate(web.config_change_checks))
 
     # aios.yaml applied while ai-os runs. In the configuration repository only a
     # commit counts, as for the rest of the configuration.
@@ -941,6 +967,9 @@ class ApplicationContainer(containers.DeclarativeContainer):
             ),
             providers.Singleton(
                 PermissionNamesMigration, store=storage.config_store, groups=storage.groups
+            ),
+            providers.Singleton(
+                ApprovalRightsMigration, store=storage.config_store, groups=storage.groups
             ),
             # After GroupsMigration, which still reads `collection_access`.
             providers.Singleton(

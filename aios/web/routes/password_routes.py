@@ -76,8 +76,8 @@ class PasswordRoutes(WebRoutes):
         if user is None:
             raise web.HTTPNotFound(text="no such user")
         # Setting someone's password is signing in as them: never further than the
-        # caller reaches, so a powerful right's holder is an administrator's to reset.
-        powerful = [p for p in Permission if p.powerful and self._authorizer.has(user, p)]
+        # caller reaches, so a guarded right's holder is an administrator's to reset.
+        powerful = [p for p in Permission if p.guarded and self._authorizer.has_eligible(user, p)]
         if powerful and not caller.can(Permission.ADMINISTER):
             raise web.HTTPForbidden(
                 text=f"only an administrator sets the password of someone who may {powerful[0]}"

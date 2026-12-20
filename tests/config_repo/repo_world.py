@@ -31,6 +31,7 @@ class RepoWorld:
                 "triggers": YamlLayout("triggers"),
                 "roles": YamlLayout("roles"),
                 "groups": YamlLayout("groups"),
+                "approval-rules": YamlLayout("approval-rules"),
             },
             self.legacy,
             {"triggers": ["last_fired_at"]},

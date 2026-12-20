@@ -4,7 +4,10 @@ from dependency_injector import containers, providers
 
 from aios.agents.data_reach import DataReach
 from aios.approvals.approver_rights import ApproverRights
+from aios.approvals.config_change_checks import ConfigChangeChecks
+from aios.approvals.connector_change_approver import ConnectorChangeApprover
 from aios.approvals.rule_based_approval_policy import RuleBasedApprovalPolicy
+from aios.approvals.trigger_write_approver import TriggerWriteApprover
 from aios.audit.audit_feed import AuditFeed
 from aios.audit.config_history import ConfigHistory
 from aios.common.build_version import BuildVersion
@@ -21,12 +24,15 @@ from aios.tools.ai_image_mark import AiImageMark
 from aios.tools.message_routes import MessageRoutes
 from aios.tools.storage_write_content import StorageWriteContent
 from aios.triggers.trigger_webhook_tokens import TriggerWebhookTokens
+from aios.users.activation_notifier import ActivationNotifier
 from aios.users.group_limits import GroupLimits
+from aios.users.team_guard import TeamGuard
 from aios.web.agent_change_approver import AgentChangeApprover
 from aios.web.agent_edit_scope import AgentEditScope
 from aios.web.aios_yaml_file import AiosYamlFile
 from aios.web.api_docs.openapi_builder import OpenApiBuilder
 from aios.web.approval_file_reader import ApprovalFileReader
+from aios.web.approval_json import ApprovalJson
 from aios.web.audio_transcription import AudioTranscription
 from aios.web.audit_middleware import AuditMiddleware
 from aios.web.client_address import ClientAddress
@@ -63,8 +69,10 @@ from aios.web.mcp.mcp_tools import McpTools
 from aios.web.public_address import PublicAddress
 from aios.web.rate.rate_limiter import RateLimiter
 from aios.web.restart_request import RestartRequest
+from aios.web.routes.activation_routes import ActivationRoutes
 from aios.web.routes.agent_routes import AgentRoutes
 from aios.web.routes.aios_update_routes import AiosUpdateRoutes
+from aios.web.routes.allow_rule_routes import AllowRuleRoutes
 from aios.web.routes.api_docs_routes import ApiDocsRoutes
 from aios.web.routes.appearance_routes import AppearanceRoutes
 from aios.web.routes.approval_routes import ApprovalRoutes
@@ -130,6 +138,7 @@ from aios.web.routes.webhook_routes import WebhookRoutes
 from aios.web.routes.workflow_routes import WorkflowRoutes
 from aios.web.security_headers import SecurityHeaders
 from aios.web.settings_variables import SettingsVariables
+from aios.web.skill_change_approver import SkillChangeApprover
 from aios.web.web_auth import WebAuth
 from aios.web.web_identity_factory import WebIdentityFactory
 from aios.web.web_server import STATIC_DIR, WebServer
@@ -169,6 +178,10 @@ class WebContainer(containers.DeclarativeContainer):
     resolver = providers.Dependency()
     recorder = providers.Dependency()
     approval_service = providers.Dependency()
+    allow_rules = providers.Dependency()  # `AllowRules`
+    allow_rule_writer = providers.Dependency()
+    right_activations = providers.Dependency()  # the `right-activations` collection
+    current_activations = providers.Dependency()  # `RightActivations`
     collection_registry = providers.Dependency()
     trigger_timing = providers.Dependency()
     trigger_runner = providers.Dependency()
@@ -374,6 +387,9 @@ class WebContainer(containers.DeclarativeContainer):
     )
     audio_transcription = providers.Singleton(AudioTranscription, transcriber=transcriber)
     approval_files = providers.Singleton(ApprovalFileReader, files=conversation_files)
+    approval_json = providers.Singleton(
+        ApprovalJson, users=users, judge=approval_service.provided.judge, teams=teams
+    )
     conversation_chat = providers.Singleton(
         ConversationChat,
         users=users,
@@ -445,6 +461,19 @@ class WebContainer(containers.DeclarativeContainer):
     # service, which is built before this container (`ApplicationContainer`).
     agent_change_approver = providers.Singleton(
         AgentChangeApprover, agents=agents, scope=agent_edit_scope, authorizer=authorizer
+    )
+    # Who could make a change themselves may approve an agent making it.
+    change_approvers = providers.List(
+        agent_change_approver,
+        providers.Singleton(
+            SkillChangeApprover, agents=agents, scope=agent_edit_scope, authorizer=authorizer
+        ),
+        providers.Singleton(ConnectorChangeApprover, authorizer=authorizer),
+        providers.Singleton(TriggerWriteApprover, authorizer=authorizer, triggers=triggers),
+    )
+    team_guard = providers.Singleton(TeamGuard, users=users, authorizer=authorizer)
+    config_change_checks = providers.Singleton(
+        ConfigChangeChecks, authorizer=authorizer, approvers=change_approvers
     )
     routes = providers.List(
         providers.Singleton(
@@ -629,6 +658,7 @@ class WebContainer(containers.DeclarativeContainer):
             users=users,
             memories=memories,
             conversations=conversations,
+            guard=team_guard,
         ),
         providers.Singleton(
             EmbedSignInRoutes,
@@ -674,6 +704,7 @@ class WebContainer(containers.DeclarativeContainer):
             approvals=approvals,
             service=approval_service,
             files=approval_files,
+            shown=approval_json,
         ),
         providers.Singleton(VoiceRoutes, transcription=audio_transcription),
         providers.Singleton(
@@ -697,6 +728,23 @@ class WebContainer(containers.DeclarativeContainer):
             preview=consolidation_preview,
         ),
         providers.Singleton(MemoryAutoApplyRoutes, users=users),
+        providers.Singleton(
+            AllowRuleRoutes, rules=allow_rules, writer=allow_rule_writer, users=users, teams=teams
+        ),
+        providers.Singleton(
+            ActivationRoutes,
+            activations=right_activations,
+            current=current_activations,
+            authorizer=authorizer,
+            notifier=providers.Singleton(
+                ActivationNotifier,
+                users=users,
+                authorizer=authorizer,
+                threads=providers.Singleton(ThreadOpener, channels=channels),
+            ),
+            clock=clock,
+            ids=ids,
+        ),
         providers.Singleton(
             TriggerRoutes,
             triggers=triggers,
@@ -831,6 +879,7 @@ class WebContainer(containers.DeclarativeContainer):
             sessions=sessions,
             teams=teams,
             tokens=api_tokens,
+            team_guard=team_guard,
         ),
         providers.Singleton(
             SettingsSectionRoutes, config=aios_yaml, collections=collection_overrides
@@ -924,6 +973,8 @@ class WebContainer(containers.DeclarativeContainer):
             sync_state=storage_sync.state,
             sync_providers=storage_sync.providers_,
             sync_tokens=storage_sync.tokens,
+            sign_ins=connector_tokens,
+            users=users,
             running=storage_sync.sync,
         ),
         providers.Singleton(

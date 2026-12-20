@@ -2,6 +2,7 @@ from aios.entities.users.group import Group
 from aios.entities.users.permission import Permission
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
+from aios.users.permission_families import PermissionFamilies
 
 ALL = "*"
 
@@ -29,7 +30,11 @@ class McpOffer:
 
     @staticmethod
     def _grants_mcp(group: Group) -> bool:
-        return any(p is Permission.MCP or Permission.MCP in p.implied for p in group.permissions)
+        """As a token has it: not through a powerful right, which a token never holds."""
+        return any(
+            not p.powerful and Permission.MCP in PermissionFamilies.expand({p})
+            for p in group.permissions
+        )
 
     def offers(self, user: User, connector: str, tool: str) -> bool:
         tools = self.of(user).get(connector, set())

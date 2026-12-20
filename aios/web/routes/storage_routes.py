@@ -6,12 +6,14 @@ from urllib.parse import quote
 from aiohttp import web
 
 from aios.agents.agent_catalog import AgentCatalog
+from aios.connectors.connector_tokens import ConnectorTokens
 from aios.entities.knowledge.knowledge_collection import KnowledgeCollection
 from aios.entities.storages.storage import Storage
 from aios.entities.triggers.trigger import Trigger
 from aios.entities.triggers.trigger_run_start import TriggerRunStart
 from aios.entities.users.group import Group
 from aios.entities.users.permission import Permission
+from aios.entities.users.user import User
 from aios.storage.collection import Collection
 from aios.storages.readable_artifacts import ReadableArtifacts
 from aios.storages.storage_access import StorageAccess
@@ -70,7 +72,11 @@ class StorageRoutes(WebRoutes):
         sync_providers: SyncProviders | None = None,
         sync_tokens: ConnectorTokenSource | None = None,
         running: StorageSync | None = None,
+        sign_ins: ConnectorTokens | None = None,
+        users: Collection[User] | None = None,
     ) -> None:
+        self._sign_ins = sign_ins
+        self._users = users
         self._triggers = triggers
         self._runner = runner
         self._sync_state = sync_state
@@ -103,6 +109,7 @@ class StorageRoutes(WebRoutes):
         app.router.add_post("/api/storages/{name}/restore", self._restore)
         app.router.add_post("/api/storages/{name}/from-artifact", self._from_artifact)
         app.router.add_post("/api/storages/{name}/sync", self._sync_now)
+        app.router.add_get("/api/storages/sync-check", self._sync_check)
 
     async def _list(self, request: web.Request) -> web.Response:
         """The storages available to the caller, with whether they may change each;
@@ -286,7 +293,7 @@ class StorageRoutes(WebRoutes):
 
     async def _sync_now(self, request: web.Request) -> web.Response:
         """Mirrors the storage's folder now, through the trigger that syncs it."""
-        caller = WebAuth.caller(request, Permission.ADMINISTER)
+        caller = WebAuth.caller_any(request, Permission.ADMINISTER, Permission.MANAGE_SYNC)
         storage = self._readable(request, caller)
         if storage.sync is None:
             raise web.HTTPBadRequest(text=f"the storage {storage.id} mirrors no folder")
@@ -301,6 +308,42 @@ class StorageRoutes(WebRoutes):
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         return web.json_response({"ok": True, "trigger": syncing[0].id}, status=202)
+
+    async def _sync_check(self, request: web.Request) -> web.Response:
+        """What a folder's address is read with: its service, the connectors that
+        can read it (the one, or the choice), and whether a person is signed in to
+        each, for the storage and sync trigger editors."""
+        WebAuth.caller_any(request, Permission.ADMINISTER, Permission.MANAGE_SYNC)
+        url = request.query.get("url", "")
+        provider = self._sync_providers.for_url(url) if self._sync_providers else None
+        if provider is None:
+            return web.json_response(
+                {
+                    "service": None,
+                    "connectors": [],
+                    "problem": "the address is neither SharePoint, OneDrive nor Google Drive",
+                }
+            )
+        names = self._sync_tokens.candidates(provider) if self._sync_tokens else []
+        user_id = request.query.get("user_id")
+        user = self._users.get(user_id) if self._users is not None and user_id else None
+        return web.json_response(
+            {
+                "service": provider.label,
+                "connectors": [
+                    {"name": n, "signed_in": self._signed_in(n, user) if user else None}
+                    for n in names
+                ],
+                "problem": None
+                if names
+                else f"no connector reads {provider.label} files: give one a sign-in with a "
+                "scope that reads them",
+            }
+        )
+
+    def _signed_in(self, connector: str, user: User) -> bool:
+        token = self._sign_ins.of_user(connector, user.id) if self._sign_ins else None
+        return token is not None and not (self._sign_ins and self._sign_ins.expired(token))
 
     def _syncing(self, storage: str) -> list[Trigger]:
         if self._triggers is None:

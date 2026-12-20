@@ -11,8 +11,13 @@ class DefaultGroups:
 
     def all(self) -> list[Group]:
         return [
+            # Every right; the powerful ones hold only while activated.
             Group(id=self.OWNER, name="Administrators", permissions=set(Permission)),
-            Group(id=self.MEMBER, name="Members", permissions={Permission.CHAT}),
+            Group(
+                id=self.MEMBER,
+                name="Members",
+                permissions={Permission.CHAT, Permission.APPROVE_OWN},
+            ),
             Group(
                 id="trusted_contact",
                 name="Trusted contacts",

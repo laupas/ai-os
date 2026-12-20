@@ -1,15 +1,18 @@
 from collections.abc import Callable
 from typing import Any
 
+from aios.approvals.allow_offer import AllowOffer
 from aios.channels.teams.teams_emoji import TeamsEmoji
 from aios.config.icons_config import IconsConfig
 from aios.entities.approvals.approval import Approval
+from aios.entities.approvals.approval_batch import ApprovalBatch
 from aios.entities.approvals.approval_preview import ApprovalPreview
 from aios.entities.approvals.preview_format import PreviewFormat
 from aios.entities.approvals.preview_section import PreviewSection
 
 ACTION = "aios"
 APPROVAL = "approval"
+BATCH = "batch"
 STOP = "stop"
 _MAX_SHOWN = 12000  # Teams refuses cards over about 28 KB
 _CODE = {PreviewFormat.JSON, PreviewFormat.YAML, PreviewFormat.CODE, PreviewFormat.DIFF}
@@ -43,12 +46,46 @@ class TeamsCards:
             }
             for index, option in enumerate(approval.options)
         ]
+        title = approval.preview.title if approval.preview else approval.question
+        actions += [
+            {
+                "type": "Action.Submit",
+                "title": AllowOffer.label(approval, scope),
+                "data": {
+                    ACTION: APPROVAL,
+                    "approval_id": approval.id,
+                    "answer": "Yes",
+                    "allow": scope.value,
+                    "label": AllowOffer.label(approval, scope),
+                    "question": title,
+                },
+            }
+            for scope in AllowOffer.buttons(approval)
+        ]
         body = (
             self._preview(approval.preview)
             if approval.preview
             else [self._text(self._icon("approval") + approval.question)]
         )
         return self._card(body, actions)
+
+    def batch(self, batch: ApprovalBatch, approvals: list[Approval]) -> dict[str, Any]:
+        """Several approvals waiting here as one "approve all"; each is shown above."""
+        question = f"{len(approvals)} approvals waiting here"
+        lines = "\n".join(f"- {a.question.splitlines()[0][:200]}" for a in approvals)
+        data = {ACTION: BATCH, "batch_id": batch.id, "question": question}
+        return self._card(
+            [self._text(self._icon("approval") + f"**{question}**"), self._text(lines)],
+            [
+                {
+                    "type": "Action.Submit",
+                    "title": f"Approve all ({len(approvals)})",
+                    "data": data,
+                    "style": "positive",
+                },
+                {"type": "Action.Submit", "title": "Review each", "data": {**data, "review": True}},
+            ],
+        )
 
     def answered(self, question: str, answer: str, by: str) -> dict[str, Any]:
         return self._card([self._text(question), self._text(f"→ **{answer}** ({by})")], [])
@@ -118,7 +155,7 @@ class TeamsCards:
     @staticmethod
     def read_action(value: Any) -> dict[str, Any] | None:
         """The data of an ai-os button, or None for anything else."""
-        if isinstance(value, dict) and value.get(ACTION) in {APPROVAL, STOP}:
+        if isinstance(value, dict) and value.get(ACTION) in {APPROVAL, BATCH, STOP}:
             return value
         return None
 

@@ -86,6 +86,10 @@ export default {
   checklist: "Liste de contrôle",
   tabSync: "Synchroniser un espace de stockage",
   syncStorage: "Espace de stockage",
-  syncHint: "Chaque passage reflète le dossier SharePoint ou Google Drive de l'espace de stockage avec la connexion propre de cet utilisateur au connecteur de l'espace de stockage ; aucun agent ne tourne et rien n'est envoyé. Seuls les administrateurs créent un tel déclencheur, et seulement pour un administrateur.",
+  syncHint:
+    "Chaque exécution reflète le dossier SharePoint ou Google Drive du stockage avec la propre connexion de cette personne au connecteur qui le lit ; aucun agent ne s'exécute et rien n'est envoyé. Qui peut configurer les synchronisations (manage_sync) choisit la personne, qui est prévenue.",
+  syncSignedIn: "{connector} : connecté.",
+  syncNotSignedIn:
+    "{connector} : pas connecté : chaque exécution échoue jusqu'à ce que la personne se connecte sur la page Connecteurs.",
   syncsStorage: "Reflète le dossier de l'espace de stockage {storage}",
 } satisfies Translation<typeof triggersPageMessages>;

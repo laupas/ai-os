@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowLeft, Bot, CalendarClock, ChevronDown, Eraser, MessageSquarePlus, Sparkles, Target, Trash2, UsersRound } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ApproveAllBar } from "@/components/approve-all-bar";
 import { ListView } from "@/components/list-view";
 import { ErrorBox, Loading } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
@@ -9,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { CheckRow } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { api, type ChatAgent, type ConversationSummary } from "@/lib/api";
+import { api, type Approval, type ChatAgent, type ConversationSummary } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { go, href } from "@/lib/router";
 import { AI_NOTICE, AiNotice } from "@/components/ai-notice";
@@ -296,6 +297,18 @@ function Thread({ id }: { id: string }) {
   const t = useT(chatPageMessages);
   const { data: me } = useMe();
   const live = useLiveConversation(id);
+  // "Approve all" covers only what the caller may answer and has not answered yet:
+  // the approvals the console lists to them (as the menu's badge does).
+  const { data: mine } = useQuery({
+    queryKey: ["approvals"],
+    queryFn: () => api<{ approvals: Approval[] }>("GET", "/api/approvals"),
+    enabled: !!me?.approves,
+  });
+  const [batched, setBatched] = useState<Record<string, string>>({});
+  const [tapped, setTapped] = useState<Set<string>>(new Set());
+  const answerable = new Set((mine?.approvals ?? []).map((a) => a.id));
+  const together = live.approvals.filter((a) => answerable.has(a.id) && !batched[a.id] && !tapped.has(a.id));
+  const settle = (approvalId: string) => setTapped((s) => new Set(s).add(approvalId));
   const voice = useVoiceAvailable();
   const imageSource = useCallback(
     async (imageId: string) => `/api/conversations/${encodeURIComponent(id)}/images/${encodeURIComponent(imageId)}`,
@@ -389,14 +402,20 @@ function Thread({ id }: { id: string }) {
               {live.approvals
                 .filter((a) => a.after === i + 1)
                 .map((a) => (
-                  <AskCard key={a.id} id={a.id} question={a.question} options={a.options} preview={a.preview} />
+                  <AskCard key={a.id} id={a.id} question={a.question} options={a.options} preview={a.preview} choices={a} answered={batched[a.id]} onAnswered={() => settle(a.id)} />
                 ))}
             </div>
           ))}
+          <ApproveAllBar
+            approvals={together}
+            onDone={(outcome) =>
+              setBatched((b) => ({ ...b, ...Object.fromEntries(outcome.approved_ids.map((id) => [id, "Yes"])) }))
+            }
+          />
           {live.approvals
             .filter((a) => a.after > live.messages.length || a.after === 0)
             .map((a) => (
-              <AskCard key={a.id} id={a.id} question={a.question} options={a.options} preview={a.preview} />
+              <AskCard key={a.id} id={a.id} question={a.question} options={a.options} preview={a.preview} choices={a} answered={batched[a.id]} onAnswered={() => settle(a.id)} />
             ))}
           {live.steps.length ? <ActivityCard steps={live.steps} running={live.running} onStop={stop} /> : null}
           {live.streamed.trim() ? <StreamingView text={live.streamed} /> : null}

@@ -8,7 +8,9 @@ from aios.config_repo.git_document_store import GitDocumentStore
 from aios.config_repo.git_repository import GitRepository
 from aios.config_repo.yaml_layout import YamlLayout
 from aios.entities.agents.agent import Agent
+from aios.entities.approvals.allow_rule import AllowRule
 from aios.entities.approvals.approval import Approval
+from aios.entities.approvals.approval_batch import ApprovalBatch
 from aios.entities.budgets.budget_extension import BudgetExtension
 from aios.entities.budgets.budget_notice import BudgetNotice
 from aios.entities.connectors.connector import Connector
@@ -36,6 +38,7 @@ from aios.entities.triggers.trigger_run import TriggerRun
 from aios.entities.users.appearance import Appearance
 from aios.entities.users.group import Group
 from aios.entities.users.permission import Permission
+from aios.entities.users.right_activation import RightActivation
 from aios.entities.users.role import Role
 from aios.entities.users.team import Team
 from aios.entities.users.user import User
@@ -103,6 +106,8 @@ class StorageContainer(containers.DeclarativeContainer):
                         ),
                     )
                 ),
+                # Who switched on which powerful rights, until when and why: no secret.
+                "right-activations": providers.Object(AuditPolicy(show_values=True)),
                 "git-remotes": providers.Object(
                     AuditPolicy(ignored_fields=frozenset({"updated_at", "updated_by"}))
                 ),
@@ -146,7 +151,10 @@ class StorageContainer(containers.DeclarativeContainer):
             runners=providers.Singleton(YamlLayout, "runners"),
             knowledge=providers.Singleton(YamlLayout, "knowledge"),
             storages=providers.Singleton(YamlLayout, "storages"),
-            **{"mail-routes": providers.Singleton(YamlLayout, "mail-routes")},
+            **{
+                "mail-routes": providers.Singleton(YamlLayout, "mail-routes"),
+                "approval-rules": providers.Singleton(YamlLayout, "approval-rules"),
+            },
         ),
         state=document_store,
         runtime_fields={
@@ -350,6 +358,28 @@ class StorageContainer(containers.DeclarativeContainer):
         entity=Goal,
         agent_access=AgentAccess.NONE,
     )
+    # "Allow from now on": a question an approver lifted for calls like it. No agent
+    # reads or writes them: an agent that could would allow itself anything.
+    allow_rules_definition = providers.Singleton(
+        CollectionDefinition,
+        name="approval-rules",
+        entity=AllowRule,
+        agent_access=AgentAccess.NONE,
+    )
+    # Which approvals were offered together as one "approve all".
+    approval_batches_definition = providers.Singleton(
+        CollectionDefinition,
+        name="approval-batches",
+        entity=ApprovalBatch,
+        agent_access=AgentAccess.NONE,
+    )
+    # Powerful rights switched on for a while (like PIM); audited, never an agent's.
+    right_activations_definition = providers.Singleton(
+        CollectionDefinition,
+        name="right-activations",
+        entity=RightActivation,
+        agent_access=AgentAccess.NONE,
+    )
 
     # One-off extensions of a budget, granted in the console; audited.
     budget_extensions_definition = providers.Singleton(
@@ -512,6 +542,15 @@ class StorageContainer(containers.DeclarativeContainer):
     skill_proposals = providers.Singleton(
         Collection, definition=skill_proposals_definition, store=document_store
     )
+    allow_rules = providers.Singleton(
+        Collection, definition=allow_rules_definition, store=config_store
+    )
+    approval_batches = providers.Singleton(
+        Collection, definition=approval_batches_definition, store=document_store
+    )
+    right_activations = providers.Singleton(
+        Collection, definition=right_activations_definition, store=settings_store
+    )
     runners = providers.Singleton(Collection, definition=runners_definition, store=config_store)
     remote_sessions = providers.Singleton(
         Collection, definition=remote_sessions_definition, store=document_store
@@ -558,5 +597,8 @@ class StorageContainer(containers.DeclarativeContainer):
             held_mails,
             mail_approval_tokens,
             skill_proposals,
+            allow_rules,
+            approval_batches,
+            right_activations,
         ),
     )

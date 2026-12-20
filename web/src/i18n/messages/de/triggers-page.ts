@@ -86,6 +86,10 @@ export default {
   checklist: "Checkliste",
   tabSync: "Ablage synchronisieren",
   syncStorage: "Ablage",
-  syncHint: "Jeder Lauf spiegelt den SharePoint- oder Google-Drive-Ordner der Ablage mit der eigenen Anmeldung dieser Person beim Connector der Ablage; kein Agent läuft und nichts wird gesendet. Nur Administratoren legen einen solchen Trigger an, und nur für einen Administrator.",
+  syncHint:
+    "Jeder Lauf spiegelt den SharePoint- oder Google-Drive-Ordner des Speichers mit der eigenen Anmeldung dieser Person bei dem Konnektor, der ihn liest; kein Agent läuft und nichts wird gesendet. Wer Syncs einrichten darf (manage_sync), wählt die Person, und sie wird benachrichtigt.",
+  syncSignedIn: "{connector}: angemeldet.",
+  syncNotSignedIn:
+    "{connector}: nicht angemeldet: Jeder Lauf scheitert, bis sich die Person auf der Seite Konnektoren anmeldet.",
   syncsStorage: "Spiegelt den Ordner der Ablage {storage}",
 } satisfies Translation<typeof triggersPageMessages>;

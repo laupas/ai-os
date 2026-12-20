@@ -13,6 +13,7 @@ from aios.entities.conversations.conversation import Conversation
 from aios.entities.conversations.image_ref import ImageRef
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
+from aios.web.approval_json import ApprovalJson
 
 KEEPALIVE_SECONDS = 15
 PREVIEW_CHARS = 120
@@ -104,6 +105,7 @@ class ConversationChat:
                     "options": a.options,
                     "preview": a.preview.model_dump(mode="json") if a.preview else None,
                     "voice_answerable": a.voice_answerable,
+                    **ApprovalJson.choices(a),
                 }
                 for a in sorted(self.pending(conversation.id), key=lambda a: a.created_at)
             ],

@@ -2,15 +2,20 @@ import json
 from collections.abc import Callable
 from typing import Any
 
+from aios.approvals.allow_offer import AllowOffer
 from aios.channels.slack.markdown_to_mrkdwn import MarkdownToMrkdwn
 from aios.config.icons_config import IconsConfig
+from aios.entities.approvals.allow_scope import AllowScope
 from aios.entities.approvals.approval import Approval
+from aios.entities.approvals.approval_batch import ApprovalBatch
 from aios.entities.approvals.approval_preview import ApprovalPreview
 from aios.entities.approvals.preview_format import PreviewFormat
 from aios.entities.approvals.preview_section import PreviewSection
 from aios.entities.conversations.channel_binding import ChannelBinding
 
 APPROVAL_ACTION_PREFIX = "aios_approval_"
+BATCH_ACTION = f"{APPROVAL_ACTION_PREFIX}batch"
+REVIEW_ACTION = f"{APPROVAL_ACTION_PREFIX}review"
 STOP_ACTION = "aios_stop"
 _MAX_SECTION = 2900  # Slack rejects section text over 3000 characters
 _MAX_FIELD = 1900  # and a field over 2000
@@ -40,12 +45,56 @@ class SlackBlocks:
             }
             for index, option in enumerate(approval.options)
         ]
+        buttons += [
+            {
+                "type": "button",
+                "action_id": f"{APPROVAL_ACTION_PREFIX}{len(approval.options) + index}",
+                "text": {"type": "plain_text", "text": AllowOffer.label(approval, scope)},
+                "value": json.dumps(
+                    {"approval_id": approval.id, "answer": "Yes", "allow": scope.value}
+                ),
+            }
+            for index, scope in enumerate(AllowOffer.buttons(approval))
+        ]
         shown = (
             self._preview(approval.preview)
             if approval.preview
             else [self._section(self._icons().mark("approval") + approval.question)]
         )
         return [*shown, {"type": "actions", "elements": buttons}]
+
+    def batch(self, batch: ApprovalBatch, approvals: list[Approval]) -> list[dict[str, Any]]:
+        """Several approvals waiting here, as one "approve all": each is still shown
+        above, to review one by one."""
+        lines = "\n".join(f"• {self._escape(a.question.splitlines()[0])[:200]}" for a in approvals)
+        value = json.dumps({"batch_id": batch.id})
+        return [
+            self._section(
+                f"{self._icons().mark('approval')}*{len(approvals)} approvals waiting here*"
+                f"\n{lines}"
+            ),
+            {
+                "type": "actions",
+                "elements": [
+                    {
+                        "type": "button",
+                        "action_id": BATCH_ACTION,
+                        "text": {"type": "plain_text", "text": f"Approve all ({len(approvals)})"},
+                        "value": value,
+                        "style": "primary",
+                    },
+                    {
+                        "type": "button",
+                        "action_id": REVIEW_ACTION,
+                        "text": {"type": "plain_text", "text": "Review each"},
+                        "value": value,
+                    },
+                ],
+            },
+        ]
+
+    def note(self, text: str) -> list[dict[str, Any]]:
+        return [self._section(text)]
 
     def answered(self, question: str, answer: str, user_id: str) -> list[dict[str, Any]]:
         return [self._section(f"{question}\n→ *{answer}* (<@{user_id}>)")]
@@ -139,6 +188,17 @@ class SlackBlocks:
     def read_approval_value(value: str) -> tuple[str, str]:
         data = json.loads(value)
         return str(data["approval_id"]), str(data["answer"])
+
+    @staticmethod
+    def read_allow(value: str) -> AllowScope | None:
+        """The "allow from now on" a button carries, if it carries one."""
+        scope = json.loads(value).get("allow")
+        return AllowScope(scope) if scope in {s.value for s in AllowScope} else None
+
+    @staticmethod
+    def read_batch(value: str) -> str | None:
+        batch_id = json.loads(value).get("batch_id")
+        return str(batch_id) if batch_id else None
 
     @staticmethod
     def binding_of(channel_id: str, message: dict[str, Any]) -> ChannelBinding:

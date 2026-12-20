@@ -2,6 +2,7 @@ from dependency_injector import containers, providers
 
 from aios.agents.agent_catalog import AgentCatalog
 from aios.agents.skill_catalog import SkillCatalog
+from aios.approvals.liftable_rule import LiftableRule
 from aios.config.ai_notice_config import AiNoticeConfig
 from aios.skill_proposals.open_skill_proposals import OpenSkillProposals
 from aios.skill_proposals.skill_proposal_rule import SkillProposalRule
@@ -125,6 +126,10 @@ class ToolsContainer(containers.DeclarativeContainer):
     goal_owners = providers.Dependency()
     goal_text = providers.Dependency()
     goal_runs = providers.Dependency()  # `TriggerRunLog`: the follow-ups' records
+    # The standing rules ("allow from now on"): they may skip the question before an
+    # agent or a workflow starts, whose category has an `allow` of its own.
+    allow_rules = providers.Dependency(default=providers.Object(None))
+    allow_rule_uses = providers.Dependency(default=providers.Object(None))
 
     agent_catalog = providers.Singleton(AgentCatalog, agents=agents, audience=audience)
     guard = providers.Singleton(CollectionAccessGuard, registry=registry, permissions=permissions)
@@ -320,16 +325,28 @@ class ToolsContainer(containers.DeclarativeContainer):
         providers.Singleton(
             ConfigChangeApprovalRule, editor=config_editor, check=config_change_check
         ),
-        providers.Singleton(RunWorkflowApprovalRule, workflows=workflows, audience=audience),
+        providers.Singleton(
+            LiftableRule.around,
+            rule=providers.Singleton(
+                RunWorkflowApprovalRule, workflows=workflows, audience=audience
+            ),
+            rules=allow_rules,
+            uses=allow_rule_uses,
+        ),
         providers.Singleton(QuietRunApprovalRule, conversations=conversations),
         providers.Singleton(SkillProposalRule, agents=agent_catalog, switch=skill_proposal_switch),
         providers.Singleton(KnowledgeAccessApprovalRule, access=knowledge_access),
         providers.Singleton(StorageAccessApprovalRule, access=storage_access),
         providers.Singleton(GoalApprovalRule, owners=goal_owners, conversations=conversations),
         providers.Singleton(
-            RunAgentApprovalRule,
-            agents=agent_catalog,
-            conversations=conversations,
-            permissions=permissions,
+            LiftableRule.around,
+            rule=providers.Singleton(
+                RunAgentApprovalRule,
+                agents=agent_catalog,
+                conversations=conversations,
+                permissions=permissions,
+            ),
+            rules=allow_rules,
+            uses=allow_rule_uses,
         ),
     )

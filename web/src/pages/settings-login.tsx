@@ -11,7 +11,7 @@ import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/inpu
 import { useT } from "@/i18n/i18n";
 import { commonMessages } from "@/i18n/messages/common";
 import { settingsLoginMessages, type SettingsLoginKey } from "@/i18n/messages/settings-login";
-import { api, isPowerful, type Settings } from "@/lib/api";
+import { api, isGuarded, type Settings } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 type Mode = "cloudflare" | "jwt" | "header" | "pick" | "password" | "code" | "sso" | "dev";
@@ -420,7 +420,7 @@ function NewPeople({ value, set, hint, withDomains }: { value: Record<string, un
   const t = useT(settingsLoginMessages);
   // Groups such a user may go into: those that chat and hold no powerful right (the server checks it again).
   const { data: settings } = useQuery({ queryKey: ["settings"], queryFn: () => api<Settings>("GET", "/api/settings") });
-  const groups = (settings?.groups ?? []).filter((g) => g.permissions.includes("chat") && !isPowerful(g.permissions));
+  const groups = (settings?.groups ?? []).filter((g) => g.permissions.includes("chat") && !isGuarded(g.permissions));
   const on = value.create_users === true;
   return (
     <div className="space-y-2 rounded-lg bg-muted/40 p-3">
@@ -473,7 +473,7 @@ function GroupMap({
   const c = useT(commonMessages);
   const { data: settings } = useQuery({ queryKey: ["settings"], queryFn: () => api<Settings>("GET", "/api/settings") });
   // Groups with a powerful right are never filled from a token (the server refuses them too).
-  const groups = (settings?.groups ?? []).filter((g) => !isPowerful(g.permissions));
+  const groups = (settings?.groups ?? []).filter((g) => !isGuarded(g.permissions));
   const teams = settings?.teams ?? [];
   const map: [string, string][] = [
     ...Object.entries((p.group_map as Record<string, string> | undefined) ?? {}).map(([v, g]): [string, string] => [v, `group:${g}`]),

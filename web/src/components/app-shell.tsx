@@ -28,6 +28,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { AccountBox } from "@/components/account-box";
 import { CommandPalette, shortcut } from "@/components/command-palette";
 import { RestartBanner } from "@/components/restart-banner";
+import { ActivationBanner } from "@/components/rights-activation";
 import { SecurityBanner } from "@/components/security-banner";
 import { UncommittedBanner } from "@/components/uncommitted-banner";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -366,6 +367,7 @@ export function AppShell({ current, hideTabBar, children }: { current: string; h
       {/* On a phone the page starts below the status bar; with the tab bar below it,
           the page needs no room for the home indicator (`--safe-bottom`). */}
       <div className="flex min-w-0 flex-1 flex-col overflow-clip pt-[env(safe-area-inset-top)] md:pt-0">
+        <ActivationBanner />
         <RestartBanner />
         <SecurityBanner />
         <UncommittedBanner />

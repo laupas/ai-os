@@ -17,6 +17,8 @@ from aios.entities.users.team import Team
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
 from aios.tokens.api_tokens import ApiTokens
+from aios.users.permission_families import PermissionFamilies
+from aios.users.team_guard import TeamGuard
 from aios.web.aios_yaml_file import AiosYamlFile
 from aios.web.config_insert_request import ConfigInsertRequest
 from aios.web.login.web_sessions import WebSessions
@@ -36,12 +38,13 @@ class SettingsRoutes(WebRoutes):
     """aios.yaml, users and groups, and the restart that applies what needs one.
 
     Administrators only, except users and groups: `manage_people` manages those too,
-    short of anything powerful (`Permission.powerful`): a group that grants such a
+    short of anything guarded (`Permission.guarded`): a group that grants such a
     right, and a user in one, stay with administrators. Who is in a team changes
-    only with `manage_teams`. Every save is validated against the same model ai-os reads
-    it with, so a typo is refused here rather than found at the next start. Users
-    and groups take effect at once, and so does aios.yaml within seconds, except
-    the sections read only at startup (`LiveAppConfig`). With a configuration
+    only with `manage_teams`, and in a team whose questions somebody answers
+    (`TeamGuard`) only by an administrator. Every save is validated against the
+    same model ai-os reads it with, so a typo is refused here rather than found at
+    the next start. Users and groups take effect at once, and so does aios.yaml
+    within seconds, except the sections read only at startup (`LiveAppConfig`). With a configuration
     repository, aios.yaml lives there and every save is a commit; a branch switch
     can change it too, so "restart needed" compares the file with what this
     process started from, whoever changed it.
@@ -58,7 +61,9 @@ class SettingsRoutes(WebRoutes):
         sessions: WebSessions | None = None,
         teams: Collection[Team] | None = None,
         tokens: ApiTokens | None = None,
+        team_guard: TeamGuard | None = None,
     ) -> None:
+        self._team_guard = team_guard
         self._teams = teams
         self._tokens = tokens
         self._sessions = sessions
@@ -104,9 +109,18 @@ class SettingsRoutes(WebRoutes):
                 else [],
                 "permissions": [p.value for p in Permission],
                 "permission_descriptions": {p.value: p.description for p in Permission},
+                # What each right brings: `implied`, and a family's members.
                 "permission_implied": {
-                    p.value: sorted(i.value for i in p.implied) for p in Permission if p.implied
+                    p.value: sorted(i.value for i in PermissionFamilies.expand({p}) - {p})
+                    for p in Permission
+                    if PermissionFamilies.expand({p}) - {p}
                 },
+                "permission_families": {
+                    f.value: sorted(m.value for m in members)
+                    for f, members in PermissionFamilies.all().items()
+                },
+                "permission_powerful": sorted(p.value for p in Permission if p.powerful),
+                "permission_guarded": sorted(p.value for p in Permission if p.guarded),
             }
         )
 
@@ -231,35 +245,40 @@ class SettingsRoutes(WebRoutes):
 
     def _may_change_user(self, caller: WebCaller, before: User | None, after: User | None) -> None:
         """Refuses what the caller's rights do not cover: who is in a team needs
-        `manage_teams`, and a user in a group with a powerful right, before or
-        after, needs an administrator."""
+        `manage_teams` (and an administrator, in a guarded team), and a user in a
+        group with a guarded right, before or after, needs an administrator."""
         teams_before = set(before.team_ids) if before else set()
         teams_after = set(after.team_ids) if after else teams_before
         if teams_before != teams_after and not caller.can(Permission.MANAGE_TEAMS):
             raise web.HTTPForbidden(text="who is in a team needs the manage_teams permission")
         if caller.can(Permission.ADMINISTER):
             return
+        if teams_before != teams_after and self._team_guard is not None:
+            changed = [u for u in (before, after) if u is not None][:1]
+            refused = self._team_guard.refusal(teams_before ^ teams_after, changed)
+            if refused is not None:
+                raise web.HTTPForbidden(text=refused)
         for user in (before, after):
-            powerful = [g.name for g in self._powerful_groups() if user and g.id in user.group_ids]
-            if powerful:
+            guarded = [g.name for g in self._guarded_groups() if user and g.id in user.group_ids]
+            if guarded:
                 raise web.HTTPForbidden(
-                    text=f"{user.name} is or would be in {', '.join(powerful)}, which grants a "
-                    "powerful right: that needs an administrator"
+                    text=f"{user.name} is or would be in {', '.join(guarded)}, which grants a "
+                    "guarded right: that needs an administrator"
                 )
 
     def _may_change_group(self, caller: WebCaller, *versions: Group) -> None:
-        """Refuses a group that grants a powerful right, before or after the
+        """Refuses a group that grants a guarded right, before or after the
         change, to anyone but an administrator."""
         if caller.can(Permission.ADMINISTER):
             return
         for group in versions:
-            if any(p.powerful for p in group.permissions):
+            if any(p.guarded for p in group.permissions):
                 raise web.HTTPForbidden(
-                    text=f"{group.name} grants a powerful right: that needs an administrator"
+                    text=f"{group.name} grants a guarded right: that needs an administrator"
                 )
 
-    def _powerful_groups(self) -> list[Group]:
-        return [g for g in self._groups.all() if any(p.powerful for p in g.permissions)]
+    def _guarded_groups(self) -> list[Group]:
+        return [g for g in self._groups.all() if any(p.guarded for p in g.permissions)]
 
     def _keep_an_administrator(
         self, users: dict[str, User] | None = None, groups: dict[str, Group] | None = None

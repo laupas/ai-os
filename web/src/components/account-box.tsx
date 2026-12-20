@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Hint, Input, Label } from "@/components/ui/input";
 import { SessionsList } from "@/components/sessions-list";
 import { OwnTokens } from "@/components/own-tokens";
+import { ActivateRightsButton } from "@/components/rights-activation";
 import { useAiosUpdates } from "@/components/aios-updates-card";
 import { useT } from "@/i18n/i18n";
 import { accountBoxMessages } from "@/i18n/messages/account-box";
@@ -45,6 +46,7 @@ export function AccountBox({ me }: { me: Me }) {
           </a>
         </Button>
       </div>
+      <ActivateRightsButton />
       {login?.mode ? (
         <div className="flex flex-wrap gap-1">
           {login.mode === "password" ? (

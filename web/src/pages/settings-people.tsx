@@ -13,7 +13,7 @@ import { Card } from "@/components/ui/card";
 import { CheckRow } from "@/components/ui/checkbox";
 import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { api, POWERFUL, type ChannelAccount, type GroupDoc, type PasswordState, type Permission, type Settings, type TeamDoc, type User } from "@/lib/api";
+import { api, GUARDED, POWERFUL, type ChannelAccount, type GroupDoc, type PasswordState, type Permission, type Settings, type TeamDoc, type User } from "@/lib/api";
 import { useT } from "@/i18n/i18n";
 import { LANGUAGES } from "@/i18n/languages";
 import { commonMessages } from "@/i18n/messages/common";
@@ -41,12 +41,14 @@ function useRefresh() {
 
 
 /** The rights in the order a group editor reads them; one unknown here lands under administration. */
-const RIGHT_SECTIONS: [ "rightsUse" | "rightsMessages" | "rightsBuild" | "rightsRun" | "rightsAdmin", Permission[]][] = [
+const RIGHT_SECTIONS: [ "rightsUse" | "rightsMessages" | "rightsBuild" | "rightsRun" | "rightsAdmin" | "rightsProperties", Permission[]][] = [
   ["rightsUse", ["chat", "voice", "mcp"]],
-  ["rightsMessages", ["approve", "trusted_recipient"]],
+  ["rightsMessages", ["approve", "approve_own", "approve_team"]],
   ["rightsBuild", ["manage_agents", "manage_skills", "manage_workflows", "manage_triggers", "manage_shared_memories", "manage_knowledge"]],
-  ["rightsRun", ["manage_connectors", "view_logs", "view_usage", "view_goals", "manage_goals"]],
+  ["rightsRun", ["manage_connectors", "manage_sync", "view_logs", "view_usage", "view_goals", "manage_goals"]],
   ["rightsAdmin", ["manage_teams", "manage_people", "administer"]],
+  // How ai-os treats someone, not something they do.
+  ["rightsProperties", ["trusted_recipient"]],
 ];
 const SECTIONED = new Set<Permission>(RIGHT_SECTIONS.flatMap(([, rights]) => rights));
 
@@ -118,14 +120,51 @@ export function UsersPanel({ data }: { data: Settings }) {
       </ListView>
       <Sheet open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
         <SheetContent side="right" className="gap-0 p-0 sm:max-w-xl">
-          {editing !== null ? <UserForm user={editing === "new" ? null : editing} groups={data.groups} teams={data.teams} onDone={() => setEditing(null)} /> : null}
+          {editing !== null ? <UserForm user={editing === "new" ? null : editing} groups={data.groups} teams={data.teams} settings={data} onDone={() => setEditing(null)} /> : null}
         </SheetContent>
       </Sheet>
     </div>
   );
 }
 
-function UserForm({ user: u, groups, teams, onDone }: { user: User | null; groups: GroupDoc[]; teams: TeamDoc[]; onDone: () => void }) {
+/** Every right the chosen groups give, where it comes from (a group, or another
+ * right that brings it), and whether it holds always or only while switched on. */
+function EffectiveRights({ groups, settings }: { groups: GroupDoc[]; settings: Settings }) {
+  const t = useT(settingsPeopleMessages);
+  const origin = new Map<string, string>();
+  for (const g of groups) {
+    for (const p of g.permissions) {
+      if (!origin.has(p)) origin.set(p, g.name);
+      for (const brought of settings.permission_implied?.[p] ?? []) {
+        if (!origin.has(brought)) origin.set(brought, t("via", { right: p, group: g.name }));
+      }
+    }
+  }
+  if (!origin.size) return null;
+  const powerful = settings.permission_powerful ?? POWERFUL;
+  // What a powerful right brings holds only while it is switched on, unless a group gives it too.
+  const onDemand = (p: string) =>
+    powerful.includes(p as Permission) ||
+    !groups.some((g) =>
+      g.permissions.some((q) => !powerful.includes(q) && (q === p || (settings.permission_implied?.[q] ?? []).includes(p))),
+    );
+  return (
+    <div className="mt-2 rounded-lg border p-2 text-xs">
+      <div className="mb-1 font-medium">{t("effectiveRights")}</div>
+      <ul className="space-y-0.5">
+        {[...origin.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([p, from]) => (
+          <li key={p} className="flex flex-wrap items-center gap-1.5">
+            <code>{p}</code>
+            <span className="text-muted-foreground">· {from}</span>
+            {onDemand(p) ? <Badge variant="outline">{t("onDemand")}</Badge> : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function UserForm({ user: u, groups, teams, settings, onDone }: { user: User | null; groups: GroupDoc[]; teams: TeamDoc[]; settings: Settings; onDone: () => void }) {
   const t = useT(settingsPeopleMessages);
   const c = useT(commonMessages);
   const refresh = useRefresh();
@@ -245,6 +284,7 @@ function UserForm({ user: u, groups, teams, onDone }: { user: User | null; group
             />
           ))}
           <Hint>{t("groupsHint")}</Hint>
+          <EffectiveRights groups={groups.filter((g) => groupIds.has(g.id))} settings={settings} />
         </div>
         {teams.length ? (
           <div>
@@ -551,15 +591,25 @@ function GroupForm({ group: g, data, onDone }: { group: GroupDoc | null; data: S
                 {shown.map((p) => {
                   // A right another chosen right already brings: shown ticked, and not to be chosen on its own.
                   const by = [...permissions].find((q) => data.permission_implied?.[q]?.includes(p));
+                  const powerful = (data.permission_powerful ?? POWERFUL).includes(p);
+                  const guarded = (data.permission_guarded ?? GUARDED).includes(p);
+                  // A family's members (approve_own, approve_team) sit under it.
+                  const member = Object.entries(data.permission_families ?? {}).some(([, members]) => members.includes(p));
                   return (
-                    <CheckRow
-                      key={p}
-                      label={<code>{p}</code>}
-                      hint={by ? `${data.permission_descriptions?.[p] ?? ""} ${t("impliedBy", { name: by })}` : data.permission_descriptions?.[p]}
-                      checked={Boolean(by) || permissions.has(p)}
-                      disabled={Boolean(by) || (!admin && POWERFUL.includes(p))}
-                      onChange={(on) => setPermissions(toggle(permissions, p, on))}
-                    />
+                    <div key={p} className={member ? "ml-6" : undefined}>
+                      <CheckRow
+                        label={
+                          <span className="inline-flex items-center gap-1.5">
+                            <code>{p}</code>
+                            {powerful ? <Badge variant="outline">{t("onDemand")}</Badge> : null}
+                          </span>
+                        }
+                        hint={by ? `${data.permission_descriptions?.[p] ?? ""} ${t("impliedBy", { name: by })}` : data.permission_descriptions?.[p]}
+                        checked={Boolean(by) || permissions.has(p)}
+                        disabled={Boolean(by) || (!admin && guarded)}
+                        onChange={(on) => setPermissions(toggle(permissions, p, on))}
+                      />
+                    </div>
                   );
                 })}
               </div>

@@ -8,7 +8,6 @@ from aios.entities.storages.storage import Storage
 from aios.entities.storages.sync_result import SyncResult
 from aios.entities.storages.sync_state import SyncState
 from aios.entities.storages.synced_file import SyncedFile
-from aios.entities.users.permission import Permission
 from aios.entities.users.user import User
 from aios.knowledge.glob_pattern import GlobPattern
 from aios.storage.collection import Collection
@@ -24,7 +23,6 @@ from aios.storages.sync.sync_provider import SyncProvider
 from aios.storages.sync.sync_providers import SyncProviders
 from aios.storages.sync.sync_state_file import SyncStateFile
 from aios.storages.sync.token_rejected import TokenRejected
-from aios.users.authorizer import Authorizer
 
 log = logging.getLogger(__name__)
 
@@ -51,7 +49,6 @@ class StorageSync:
         providers: SyncProviders,
         tokens: ConnectorTokenSource,
         state: SyncStateFile,
-        authorizer: Authorizer,
         clock: Clock,
     ) -> None:
         self._storages = storages
@@ -59,7 +56,6 @@ class StorageSync:
         self._providers = providers
         self._tokens = tokens
         self._state = state
-        self._authorizer = authorizer
         self._clock = clock
         self._running: set[str] = set()
 
@@ -89,8 +85,6 @@ class StorageSync:
         storage = self._storages.get(name)
         if storage is None or storage.sync is None:
             raise StorageSyncError(f"the storage {name} mirrors no folder")
-        if not self._authorizer.has(user, Permission.ADMINISTER):
-            raise StorageSyncError(f"a sync runs only as an administrator, not as {user.name}")
         source = storage.sync
         provider = self._providers.for_url(source.url)
         if provider is None:

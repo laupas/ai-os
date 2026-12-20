@@ -23,8 +23,13 @@ class ConnectorTokenSource:
             return f"there is no connector called {connector}"
         oauth = self._connectors.oauth_of(connector)
         host = urlsplit(oauth.token_endpoint).netloc.lower() if oauth else ""
-        if host not in provider.token_hosts:
+        if oauth is None or host not in provider.token_hosts:
             return f"the connector {connector} does not sign in with {provider.label}'s own sign-in"
+        if not provider.reads_with(list(oauth.scopes)):
+            return (
+                f"the connector {connector} asks for no access to {provider.label} files: "
+                "add a scope that reads them to its sign-in"
+            )
         return None
 
     def usable(self, providers: list[SyncProvider]) -> list[str]:
@@ -34,6 +39,11 @@ class ConnectorTokenSource:
             for c in self._connectors.all()
             if any(self.problem(c.id, p) is None for p in providers)
         )
+
+    def candidates(self, provider: SyncProvider) -> list[str]:
+        """The connectors that can read this provider's folders: the one a pasted
+        folder is read with, or the choice when there are several."""
+        return sorted(c.id for c in self._connectors.all() if self.problem(c.id, provider) is None)
 
     async def token(
         self, connector: str, user: User, provider: SyncProvider, renew: bool = False

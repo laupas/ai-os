@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Bot, ChevronRight, Plus } from "lucide-react";
+import { AllowRulesList } from "@/components/allow-rules-list";
 import { RenameButton } from "@/components/rename-button";
 import { Fragment, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -27,6 +28,7 @@ import { goSaved, href } from "@/lib/router";
 import { can, useMe } from "@/lib/use-me";
 import { cn } from "@/lib/utils";
 import { tr, useT } from "@/i18n/i18n";
+import { approvalRulesMessages } from "@/i18n/messages/approval-rules";
 import { agentsPageMessages } from "@/i18n/messages/agents-page";
 import { commonMessages } from "@/i18n/messages/common";
 
@@ -143,6 +145,7 @@ export function AgentsPage({ name }: { name?: string }) {
 type Grant = { on: boolean; all: boolean; tools: string[]; text: string };
 
 function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; onReload: () => void }) {
+  const rules = useT(approvalRulesMessages);
   const t = useT(agentsPageMessages);
   const common = useT(commonMessages);
   const queryClient = useQueryClient();
@@ -621,6 +624,13 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
           </SaveBar>
         )}
       </form>
+      {isNew ? null : (
+        <AllowRulesList
+          filter={`agent=${encodeURIComponent(a.name)}`}
+          description={rules("agentRulesDescription")}
+          hideWhenEmpty
+        />
+      )}
     </Page>
   );
 }

@@ -8,8 +8,10 @@ from slack_bolt.adapter.socket_mode.async_handler import AsyncSocketModeHandler
 from slack_bolt.async_app import AsyncApp
 from slack_sdk.web.async_client import AsyncWebClient
 
+from aios.approvals.allow_request import AllowRequest
 from aios.approvals.approval_answer_handler import ApprovalAnswerHandler
 from aios.approvals.approval_presenter import ApprovalPresenter
+from aios.approvals.batch_presenter import BatchPresenter
 from aios.channels.authored_sender import AuthoredSender
 from aios.channels.image_downloader import ImageDownloader
 from aios.channels.message_channel import MessageChannel
@@ -17,7 +19,12 @@ from aios.channels.message_chunker import MessageChunker
 from aios.channels.phrase import Phrase
 from aios.channels.phrases import Phrases
 from aios.channels.slack.markdown_to_mrkdwn import MarkdownToMrkdwn
-from aios.channels.slack.slack_blocks import APPROVAL_ACTION_PREFIX, STOP_ACTION, SlackBlocks
+from aios.channels.slack.slack_blocks import (
+    APPROVAL_ACTION_PREFIX,
+    REVIEW_ACTION,
+    STOP_ACTION,
+    SlackBlocks,
+)
 from aios.channels.slack.slack_event_reader import SlackEventReader
 from aios.channels.slack.slack_status_tracker import SlackStatusTracker
 from aios.channels.slack.slack_voice_notes import SlackVoiceNotes
@@ -28,6 +35,7 @@ from aios.conversations.inbound_handler import InboundHandler
 from aios.conversations.inbound_message import InboundMessage
 from aios.conversations.link_artifact_presenter import LinkArtifactPresenter
 from aios.entities.approvals.approval import Approval
+from aios.entities.approvals.approval_batch import ApprovalBatch
 from aios.entities.artifacts.artifact import Artifact
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.users.channel_account import ChannelAccount
@@ -44,6 +52,7 @@ class SlackChannel(
     MessageChannel,
     ProgressReporter,
     ApprovalPresenter,
+    BatchPresenter,
     ThreadStarter,
     AuthoredSender,
     ArtifactPresenter,
@@ -207,6 +216,15 @@ class SlackChannel(
             blocks=self._blocks.approval(approval),
         )
 
+    async def present_batch(self, batch: ApprovalBatch, approvals: list[Approval]) -> None:
+        assert batch.binding is not None
+        await self._client.chat_postMessage(
+            channel=batch.binding.address,
+            thread_ts=batch.binding.thread,
+            text=f"{len(approvals)} approvals waiting here",
+            blocks=self._blocks.batch(batch, approvals),
+        )
+
     async def show_artifact(
         self, binding: ChannelBinding, artifact: Artifact, link: str | None
     ) -> None:
@@ -256,11 +274,18 @@ class SlackChannel(
     async def _answer(
         self, answers: ApprovalAnswerHandler, body: dict[str, Any], action: dict[str, Any]
     ) -> None:
-        approval_id, answer = self._blocks.read_approval_value(action["value"])
         user_id, channel_id = body["user"]["id"], body["channel"]["id"]
-        accepted = await answers.answer(
-            approval_id, answer, ChannelAccount(channel="slack", address=user_id)
-        )
+        sender = ChannelAccount(channel="slack", address=user_id)
+        batch_id = self._blocks.read_batch(action["value"])
+        if batch_id is not None:
+            await self._answer_batch(answers, body, action, batch_id, sender)
+            return
+        approval_id, answer = self._blocks.read_approval_value(action["value"])
+        scope = self._blocks.read_allow(action["value"])
+        allow = AllowRequest(scope=scope) if scope is not None else None
+        accepted = await answers.answer(approval_id, answer, sender, allow=allow)
+        if accepted and allow is not None:
+            answer = str((action.get("text") or {}).get("text") or answer)
         if accepted:
             question = body["message"].get("text", "")
             shown = body["message"].get("blocks") or []
@@ -276,6 +301,29 @@ class SlackChannel(
             await self._client.chat_postEphemeral(
                 channel=channel_id, user=user_id, text=CANNOT_ANSWER
             )
+
+    async def _answer_batch(
+        self,
+        answers: ApprovalAnswerHandler,
+        body: dict[str, Any],
+        action: dict[str, Any],
+        batch_id: str,
+        sender: ChannelAccount,
+    ) -> None:
+        channel_id, ts = body["channel"]["id"], body["message"]["ts"]
+        if action.get("action_id") == REVIEW_ACTION:
+            text = "Review them one by one above."
+        else:
+            outcome = await answers.approve_all(batch_id, sender)
+            if outcome is None:
+                await self._client.chat_postEphemeral(
+                    channel=channel_id, user=sender.address, text=CANNOT_ANSWER
+                )
+                return
+            text = f"→ *{outcome.text()}* (<@{sender.address}>)"
+        await self._client.chat_update(
+            channel=channel_id, ts=ts, text=text, blocks=self._blocks.note(text)
+        )
 
     def _spawn(self, coroutine: Any) -> None:
         task = asyncio.create_task(coroutine)

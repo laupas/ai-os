@@ -95,9 +95,11 @@ class _Approvals:
     def __init__(self, answer: str | None) -> None:
         self.answer = answer
         self.asked: list[str] = []
+        self.calls: list[object] = []
 
     async def request(self, conversation_id: str, binding: ChannelBinding, question: str, *a, **k):  # type: ignore[no-untyped-def]
         self.asked.append(question)
+        self.calls.append(k.get("call"))
         return self.answer
 
 
@@ -116,6 +118,7 @@ async def _tools(
     readers: dict[str, list[str]],
     senders: dict[str, list[str]] | None = None,
     answer: str | None = "Yes",
+    ask: ApprovalRule | None = None,
 ) -> tuple[McpConnectorTools, _Opener, _Approvals, _Conversation, AuditTrail]:
     groups = Collection(CollectionDefinition(name="groups", entity=Group), InMemoryDocumentStore())
     mcp = {Permission.CHAT, Permission.MCP}
@@ -128,7 +131,7 @@ async def _tools(
     conversation = _Conversation()
     trail = AuditTrail(InMemoryAppendLog(), FakeClock())
     policy = RuleBasedApprovalPolicy(
-        [McpConnectorRule(offer, catalog, None), _AskForSend()]  # type: ignore[arg-type]
+        [McpConnectorRule(offer, catalog, None), ask or _AskForSend()]  # type: ignore[arg-type]
     )
     tools = McpConnectorTools(
         offer,
@@ -219,5 +222,40 @@ async def test_a_group_without_the_mcp_right_offers_nothing() -> None:
     admins = Group(
         id="senders", name="S", permissions={Permission.ADMINISTER}, mcp_tools={"mail": ["*"]}
     )
-    await groups.put(admins)  # administer brings the mcp right
+    await groups.put(admins)  # a token never holds administer, nor what only it brings
+    assert McpOffer(groups).of(BOB) == {}
+    await groups.put(
+        admins.model_copy(update={"permissions": {Permission.ADMINISTER, Permission.MCP}})
+    )
     assert McpOffer(groups).of(BOB) == {"mail": {"*"}}
+
+
+async def test_a_standing_rule_decides_a_direct_call_as_it_does_an_agents() -> None:
+    """The MCP server's direct calls go through the same `LiftableRule`: asked with
+    the call (so it may be allowed from now on), then not asked once a rule covers
+    it. Direct calls have no agent, so the rule is for direct calls only."""
+    from aios.approvals.liftable_rule import LiftableRule
+    from aios.entities.approvals.allow_rule import AllowRule
+    from aios.entities.approvals.allow_scope import AllowScope
+    from tests.fakes.world import World
+
+    w = await World().setup()
+    ask = LiftableRule(_AskForSend(), w.allow_rules, w.allow_rule_uses)
+    tools, opener, approvals, _, _ = await _tools({"mail": ["*"]}, ask=ask)
+    await tools.call(CALLER, "mail__send", {"to": "a"}, _nothing)
+    [call] = approvals.calls
+    assert call is not None and call.tool_name == "mcp__mail__send" and call.agent is None
+    await w.allow_rule_store.put(
+        AllowRule(
+            id="r1",
+            scope=AllowScope.TOOL,
+            tool_name="mcp__mail__send",
+            agent=None,
+            author_id="alice",
+            owner_id=CALLER.user.id,
+            created_at=w.clock.now(),
+        )
+    )
+    result = await tools.call(CALLER, "mail__send", {"to": "b"}, _nothing)
+    assert not result.is_error and len(approvals.asked) == 1
+    assert opener.calls[-1] == ("mail", "send", {"to": "b"})
