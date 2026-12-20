@@ -96,7 +96,9 @@ async def test_a_throttled_call_waits_and_a_refused_token_is_renewed_once(tmp_pa
         assert result.added == 5 and s.tokens.renewals == 1
 
 
-async def test_without_a_sign_in_or_as_a_non_administrator_nothing_is_touched(tmp_path) -> None:
+async def test_without_a_sign_in_nothing_is_touched_and_with_anyones_it_runs(tmp_path) -> None:
+    """The run checks no right: whoever set up the sync (`manage_sync`) chose whose
+    sign-in it reads with."""
     async with SyncWorld(tmp_path) as s:
         library(s)
         s.storages.put("qms", "kept.txt", "x")
@@ -105,8 +107,9 @@ async def test_without_a_sign_in_or_as_a_non_administrator_nothing_is_touched(tm
             await s.sync.run("qms", s.world.alice)
         assert s.storages.files.file_paths("qms") == {"kept.txt"}
         assert "no working sign-in" in (s.state.read("qms").error or "")
-        with pytest.raises(StorageSyncError, match="only as an administrator"):
-            await s.sync.run("qms", s.world.bob)
+        s.tokens.signed_in = {"bob"}
+        result = await s.sync.run("qms", s.world.bob)
+        assert result.added == 5
 
 
 async def test_a_next_page_on_another_host_is_refused(tmp_path) -> None:

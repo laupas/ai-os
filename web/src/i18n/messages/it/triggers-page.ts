@@ -86,6 +86,10 @@ export default {
   checklist: "Checklist",
   tabSync: "Sincronizza uno spazio di archiviazione",
   syncStorage: "Spazio di archiviazione",
-  syncHint: "Ogni esecuzione rispecchia la cartella SharePoint o Google Drive dello spazio di archiviazione con l'accesso di questo utente al connettore dello spazio di archiviazione; nessun agente lavora e nulla viene inviato. Solo gli amministratori creano un trigger simile, e solo per un amministratore.",
+  syncHint:
+    "Ogni esecuzione rispecchia la cartella SharePoint o Google Drive dello storage con l'accesso di questa persona al connettore che la legge; nessun agente viene eseguito e nulla viene inviato. Chi può configurare le sincronizzazioni (manage_sync) sceglie la persona, che viene avvisata.",
+  syncSignedIn: "{connector}: accesso effettuato.",
+  syncNotSignedIn:
+    "{connector}: accesso non effettuato: ogni esecuzione fallisce finché la persona non accede nella pagina Connettori.",
   syncsStorage: "Rispecchia la cartella dello spazio di archiviazione {storage}",
 } satisfies Translation<typeof triggersPageMessages>;

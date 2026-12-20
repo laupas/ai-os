@@ -45,6 +45,12 @@ class DriveSyncProvider(SyncProvider):
     def token_hosts(self) -> tuple[str, ...]:
         return ("oauth2.googleapis.com", "accounts.google.com")
 
+    PREFIXES = ("https://www.googleapis.com/auth/",)
+
+    @property
+    def scope_sets(self) -> tuple[frozenset[str], ...]:
+        return (frozenset({"drive.readonly"}), frozenset({"drive"}))
+
     def matches(self, url: str) -> bool:
         parts = urlsplit(url)
         return parts.netloc.lower() == "drive.google.com" and bool(FOLDER_ID.search(parts.path))

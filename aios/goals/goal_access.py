@@ -19,8 +19,9 @@ class GoalAccess:
         self._authorizer = authorizer
 
     def acting(self, user: User) -> ActingUser:
-        """`user` with the rights of their groups, for a turn's tool call."""
-        return ActingUser(user=user, permissions=self._authorizer.permissions_of(user))
+        """`user` with their standing rights, for a turn's tool call: an agent never
+        acts with a powerful right its user switched on (`Authorizer.standing_of`)."""
+        return ActingUser(user=user, permissions=self._authorizer.standing_of(user))
 
     def sees(self, actor: ActingUser, goal: Goal) -> bool:
         return (

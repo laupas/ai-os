@@ -86,6 +86,10 @@ export const triggersPageMessages = defineMessages("triggers-page", {
   checklist: "Checklist",
   tabSync: "Sync a storage",
   syncStorage: "Storage",
-  syncHint: "Each run mirrors the storage's SharePoint or Google Drive folder with this user's own sign-in to the storage's connector; no agent runs and nothing is sent. Only administrators make such a trigger, and only for an administrator.",
+  syncHint:
+    "Each run mirrors the storage's SharePoint or Google Drive folder with this person's own sign-in to the connector that reads it; no agent runs and nothing is sent. Whoever may set up syncs (manage_sync) chooses the person, who is told.",
+  syncSignedIn: "{connector}: signed in.",
+  syncNotSignedIn:
+    "{connector}: not signed in: every run fails until they sign in on the Connectors page.",
   syncsStorage: "Mirrors the folder of the storage {storage}",
 });

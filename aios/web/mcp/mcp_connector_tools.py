@@ -130,6 +130,8 @@ class McpConnectorTools:
                     if decision.preview
                     else None,
                     change=decision.change,
+                    call=decision.call,
+                    requester_id=caller.user.id,
                 )
             )
             await McpWait.until(asking, keepalive, float("inf"))  # it times out by itself

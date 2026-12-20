@@ -389,8 +389,10 @@ way to give rights: a group has permissions, and every member has them.
 | `chat` | talking to ai-os on a channel and in the web console; keeping one's own memories there |
 | `voice` | talking to ai-os by voice: the console's Voice page and voice notes on Slack and Teams (each is transcribed, which costs) |
 | `mcp` | using ai-os from an MCP client with a token of one's own |
-| `approve` | answering approval requests |
-| `trusted_recipient` | being sent a message without an approval first (was `receive_unapproved`) |
+| `approve` | the family of the two below: answering the tool questions of one's own conversations and of one's teams |
+| `approve_own` | answering the tool questions asked for oneself: in one's own chats, trigger runs, workflow runs and MCP calls (members have it) |
+| `approve_team` | answering the tool questions of everyone who shares a team with one, one's own included |
+| `trusted_recipient` | being sent a message without an approval first (was `receive_unapproved`); says how ai-os treats someone, so the group editor shows it under Properties |
 | `manage_agents` | creating and changing agents, within limits (below) |
 | `manage_skills` | creating and changing skills |
 | `manage_workflows` | creating and changing workflows, for one's own groups and teams or everyone |
@@ -398,16 +400,41 @@ way to give rights: a group has permissions, and every member has them.
 | `manage_shared_memories` | writing memories shared with every user |
 | `manage_knowledge` | creating and changing knowledge collections from storages one may read |
 | `manage_connectors` | adding and changing connectors, signing in their shared accounts, setting variables and secrets (a secret is never shown back; took over `manage_variables`) |
+| `manage_sync` | making a storage mirror a SharePoint, OneDrive or Drive folder and making its sync trigger, with anyone's sign-in (see [Storages](#storages)) |
 | `view_logs` | reading the logs, the audit trail and Health |
 | `view_usage` | seeing everyone's usage and costs, not only one's own |
 | `view_goals` | seeing everyone's [goals](#goals), not only one's own and one's teams' |
 | `manage_goals` | seeing, changing and ending everyone's goals |
 | `manage_teams` | creating and changing teams and who is in them |
-| `manage_people` | adding and changing users and groups, short of powerful rights (was `manage_users`) |
-| `administer` | everything: every right above except `chat` and `trusted_recipient`, every user's triggers, memories and conversations, settings, store, webhooks, branches, restart |
+| `manage_people` | adding and changing users and groups, short of guarded rights (was `manage_users`) |
+| `administer` | everything: every right above except `chat` and `trusted_recipient`, every user's triggers, memories and conversations, every approval, settings, store, webhooks, branches, restart |
+
+**Rights on demand.** The **powerful** rights (`administer`, `manage_people`,
+`manage_connectors`, `manage_sync`) hold only while their holder has switched them
+on, like Azure PIM: under one's name, **Switch on rights…** asks which, for one,
+four or eight hours, and why. A banner shows what is on and until when, and ends it
+early. Everyone else who could switch on the same rights is told, with the reason,
+and each activation is in the audit trail (`right-activations`). Nobody holds them
+by default, not even the owner. They hold for what the person does themselves: the
+console, and an approval they answer on any channel. Never for their agents,
+triggers, workflows or tokens, which act with the other rights only. What was set
+up while they were on lives on: an agent or connector made available to
+administrators stays available to them, a standing rule an administrator made
+keeps applying, and a sync keeps running. At least one person must stay in a group
+with `administer`, so somebody can always switch it on.
+
+**Families.** A right brings every right named `<it>_…` when it is listed as a
+family (`PermissionFamilies`): today only `approve`, which brings `approve_own`
+and `approve_team`. A new right whose name merely starts with another's brings
+nothing; a test keeps that deliberate. The group editor shows a family's members
+indented below it, ticked and greyed while it is chosen.
+
+**Guarded** rights are given only by an administrator: the powerful ones, and
+`approve` and `approve_team`, which show other people's questions. A group with one
+is never filled automatically (new users, the provider's groups).
 
 `administer` brings every right in the list except `chat` and
-`trusted_recipient`, which say how ai-os treats someone rather than what they
+`trusted_recipient` (and only while it is on), which say how ai-os treats someone rather than what they
 control. The others can be given on their own, so a group can, say, build agents without adding
 connectors. A few are less separate than they look:
 
@@ -421,19 +448,25 @@ connectors. A few are less separate than they look:
   "always ask" or "never" counts as loosening it.
   The same limits decide when they may approve the configurator changing or
   deleting an agent in chat: whoever could make exactly that change on the Agents
-  page may approve it, without `administer` or `approve`. Every other configuration
-  change still waits for an administrator.
+  page may approve it, without `administer` or `approve`. The same holds for every
+  change an agent asks for: a skill by whoever could change it on the Skills page
+  (`manage_skills`, and every agent using it theirs to change), a connector by
+  whoever may manage connectors, a trigger by its owner with `manage_triggers` (a
+  sync trigger with `manage_sync`). Everything else waits for an administrator.
 - **`manage_triggers`** without `administer` covers only triggers that run for
   oneself: a run acts with its user's rights.
 - **`manage_connectors`** is as good as `administer`: a connector can run a program
-  on the server and reads secrets. Like `administer` and `manage_people`, a group
-  with it is never filled automatically (new users, the provider's groups).
+  on the server and reads secrets. It is powerful, so it holds only while on.
 - **`manage_people`** edits users and groups under Settings, but never a group
-  that grants a powerful right (`administer`, `manage_people`,
-  `manage_connectors`) nor anyone in one: that, and approving an agent's change to
-  them, stays with administrators. Who is in a team needs `manage_teams`.
+  that grants a guarded right (`administer`, `manage_people`, `manage_connectors`,
+  `manage_sync`, `approve`, `approve_team`) nor anyone in one: that, and approving
+  an agent's change to them, stays with administrators. Who is in a team needs
+  `manage_teams`.
 - **`manage_teams`** gives no rights, but a team's members see the memories and
-  conversations shared with it, so whoever holds it can open those to anyone.
+  conversations shared with it, so whoever holds it can open those to anyone. Who
+  is in a team where somebody answers the team's questions (`approve_team`), and
+  the teams of whoever does, change only by an administrator: otherwise joining a
+  team would show its questions.
 - **`manage_knowledge`** without `administer` sees and makes only collections that
   read storages available to them; folders on the server and the knowledge
   settings stay with administrators.
@@ -445,8 +478,14 @@ read; at the first start of 2.52.0 the groups are written back with the new ones
 and a group that held `manage_variables` without `manage_connectors` is named in
 the log, since it now manages connectors too.
 
-Default groups (created on the first start): `owner` (Administrators: everything),
-`member` (Members: may chat; where new people go), `trusted_contact` (Trusted
+At the first start of 2.57.0, once, in one commit: `member` gets `approve_own`, and a
+group with `administer` gets written out the rights that came only with it, apart
+from the powerful ones, so its members keep using them without switching anything
+on. Take away what they should not hold.
+
+Default groups (created on the first start): `owner` (Administrators: everything,
+the powerful rights on demand), `member` (Members: may chat and answer their own
+tool questions; where new people go), `trusted_contact` (Trusted
 contacts: may be messaged without approval). Edit them, or add your own, under
 Settings → Groups, where you also pick the members. Groups live in the
 configuration repository (`groups/<id>.yaml`); who is in one is kept on each user
@@ -886,6 +925,63 @@ the host and restart.
   `aios:artifact/…`, such as a post's picture) is shown in the console to whoever
   may answer. A change to an agent, skill, connector or a document of a collection
   shows what changes, like a commit in the git view, beside the whole document.
+- **Who answers.** A tool question (a tool set to `ask`, starting an agent or a
+  workflow, a message to someone outside, `ask_human`) is asked **for** someone:
+  who chats, the trigger's owner in a trigger run, whoever a workflow runs for, the
+  token's owner over MCP. It is shown where that conversation is, and answered by:
+  - that person, with `approve_own` (members have it): a deliberate yes before an
+    agent acts;
+  - anyone who shares a team with them now, with `approve_team`;
+  - an administrator, while `administer` is on.
+
+  A visitor's chat, and a question asked for nobody, is an administrator's. A change
+  to ai-os (an agent, a skill, a connector, a trigger an agent writes) is answered
+  by whoever could make that very change themselves (see
+  [Who may use what](#who-may-use-what)), or an administrator. The Approvals page
+  shows each person what they may answer under **Mine**, **My teams** and
+  **Everyone's**, each with whom it was asked for; the audit trail records each
+  answer, and for whom when it was someone else's question.
+- **Allow from now on.** Next to Yes and No, an approval may offer to stop asking
+  for calls like it. Whoever answers picks how far: this exact call (same tool,
+  same arguments), the same values for some arguments (the same recipient, say),
+  or the tool for this agent; and for whom: the person it was asked for (always on
+  a chat button), a team of the approver's with `approve_team`, or, for an
+  administrator, any team or everyone. The console asks for how long (a day to 90
+  days, or no end); a button on Slack, Teams or Telegram lasts `approval.rule_days`
+  (30).
+  The rule is one commit in the [configuration repository](#the-configuration-repository)
+  (`approval-rules/`), authored by the approver. It keeps the arguments as digests,
+  never their values (a message's text, a token), since the repository keeps its
+  history; lists show others only which arguments it keeps. It is listed under Settings →
+  Permissions, on the agent's page and on the Approvals page of its author and of
+  the people it covers, where its author, the person it covers, a member of the
+  team it covers or an administrator removes it (a rule for everyone only its
+  author or an administrator).
+  - It is offered only for the questions an `allow` could skip (a tool set to
+    `ask`, a code connector's own question, Bash on a runner) and for starting an
+    agent or a workflow, whose own settings have an `allow`. Never for what ai-os
+    always asks: configuration changes, messages to people without
+    `trusted_recipient`, data writes and webhooks set to ask, knowledge and storage
+    questions, skill proposals.
+  - It is checked by the approval policy itself, on every call, against its author
+    as they are then: it skips a question only while they could answer that very
+    question for that person, by the rights they hold (an administrator's rule
+    outlives their activation, not their group). A rule whose author loses the right (a group change) or is removed
+    stops applying, and says why in its list; it applies again if the right comes
+    back. Never in an anonymous visitor's chat. Every question it skips is in the
+    audit trail.
+  - Agent turns, triggers' runs, workflow steps and the MCP server's direct calls
+    decide alike. A direct call (MCP client, workflow step) has no agent, so a rule
+    made for one covers direct calls only.
+- **Approve all.** When a second approval waits at the same place (a Slack
+  thread, a Teams chat, a Telegram chat) a message lists them with **Approve all**
+  and **Review each**; the console's chat and Approvals page do the same for what
+  the viewer may answer. Each approval is still answered, checked and audited on
+  its own, and one the clicker may not answer is skipped. Only tool questions are
+  part of it: a configuration change, a skill proposal, an agent's own question
+  (`ask_human`, a workflow's approve step) and an agent's write to users, groups or
+  shared memories are each reviewed by themselves. Mail and text answers stay one
+  approval per answer.
 - On Teams, a personal or group chat is one conversation until `/new`; in a team,
   each post that mentions the bot is a thread. Quoting an earlier message goes back
   to its conversation.
@@ -978,6 +1074,10 @@ tool denied there). "No approval" skips only the questions that are configured; 
 ones ai-os always asks (configuration changes, messages to people who need one, data
 and webhooks set to ask) still come. "Always ask" never replaces those: what ai-os
 refuses stays refused, and its own questions go to their own approvers.
+
+An approver's [allow from now on](#conversations) is narrower than "no approval": it
+covers only the calls it names, only while its author may still approve them, and
+never the questions ai-os always asks. The agent's page lists its rules.
 
 A conversation can skip the orchestrator: a new web chat has a **Talk to** picker,
 and a trigger an **Agent** field.
@@ -1592,12 +1692,17 @@ cron: ["0 * * * *"]
    (Entra, `Files.ReadWrite.All` and `Sites.ReadWrite.All`, the same app registration
    as Outlook; the sync only reads), or `google-drive` (Google's own sign-in with
    `drive.readonly`). A connector signing in with an MCP server's own OAuth cannot be
-   used: its token is not for Graph or Drive. The administrator whose sign-in the sync
-   uses signs in on the Connectors page, as for their own turns.
-2. **The storage** gets **Mirror a folder** in its editor: the connector and the folder's
-   address as you open it in the browser.
-3. **A trigger** of the kind **Sync a storage** names the storage, the user and the
-   schedule. **Sync now** on the storage's page runs it at once.
+   used: its token is not for Graph or Drive. Nor can one whose `scopes` do not read
+   files (Gmail, Calendar, Outlook mail): Drive needs `drive.readonly` or `drive`,
+   SharePoint and OneDrive `Files.Read(.All)`, `Sites.Read.All` or their write
+   versions. The person whose sign-in the sync uses signs in on the Connectors page,
+   as for their own turns.
+2. **The storage** gets **Mirror a folder** in its editor: the folder's address as you
+   open it in the browser. ai-os tells the service from it and picks the connector that
+   reads it; only when several could does the editor ask which.
+3. **A trigger** of the kind **Sync a storage** names the storage, the person whose
+   sign-in it reads with, and the schedule; the editor says whether that person is
+   signed in. **Sync now** on the storage's page runs it at once.
 
 What to know:
 
@@ -1613,8 +1718,11 @@ What to know:
 - **Whose rights**: the storage shows what the trigger's user may see in that folder,
   and nothing outside the folder. SharePoint's own permissions are **not** copied:
   everyone the storage is available to reads everything the sync brought, so mirror
-  released documents, not an HR folder. That is why only an administrator makes a
-  sync trigger, and only with an administrator's sign-in.
+  released documents, not an HR folder. That is why only someone who may set up
+  syncs (`manage_sync`, a powerful right, on only while switched on) makes or
+  changes a sync trigger. They choose whose sign-in it reads with and carry the
+  responsibility for that choice; the person is told when someone else chose them.
+  The run itself checks no right.
 - **Links**: each file remembers where its original is; a knowledge passage from it
   links to the document in SharePoint or Drive, and the file's page in the console
   has **Open the original**.
@@ -1735,7 +1843,8 @@ A trigger can also start a [workflow](#workflows) instead of a prompt, or **sync
 storage** (`sync: <storage>`): mirror that storage's SharePoint or Google Drive folder with
 its user's own sign-in to the storage's connector, with no agent and no message (see
 [Mirroring SharePoint or Google Drive](#mirroring-sharepoint-or-google-drive)). Only
-administrators make a sync trigger, and only for an administrator.
+whoever may set up syncs (`manage_sync`) makes a sync trigger, for whomever they
+choose, who is told.
 
 ### A trigger's runs
 
@@ -2180,6 +2289,7 @@ triggers, groups, webhooks, code connectors) is one git repository at `<data>/co
 | `embeds/<name>.yaml` | an embedded chat |
 | `webhooks/<name>.yaml` | a webhook destination (`${VAR}` for secrets) |
 | `mail-routes/<name>.yaml` | where received mail goes, by address and subject ([Mail](#mail)) |
+| `approval-rules/<id>.yaml` | an approver's "allow from now on" ([Conversations](#conversations)); made and removed by answering and on the lists, each a commit by that person |
 | `code/<name>/` | a code connector: `connector.yaml`, `server.py` |
 
 - Every save in the console is a commit, under the name of whoever saved it. Each
@@ -2289,12 +2399,23 @@ dir), sign in as the owner, and restore there.
   Bash, since the process environment holds secrets.
 - The file tools reach only `files.read_roots` / `files.write_roots`.
 - Who may chat, approve or be messaged is decided from users and groups in code, never
-  by a prompt. Agents cannot read or change agents, skills, connectors, webhook
+  by a prompt. The powerful rights (`administer`, `manage_people`,
+  `manage_connectors`, `manage_sync`) hold only while their holder switched them on,
+  with a reason that is audited and told to the others who could; never for an
+  agent, a trigger, a workflow or a token. A tool question is answered by the
+  person it is asked for, their team's approvers or an administrator, and who is in
+  a team with an approver changes only by an administrator. Agents cannot read or change agents, skills, connectors, webhook
   destinations, variables or sign-ins; only the configurator changes the first
   three, and only with an administrator's yes. Other agents may only propose a
   skill, which an administrator approves before anything is written.
 - Each agent may use only what it was granted (`AgentGrantRule`), checked before
   any approval is asked.
+- An approver's "allow from now on" never allows by itself: the approval policy
+  checks it on every call against its author's rights at that moment, and it never
+  covers a question ai-os always asks, nor anyone beyond the person, team or
+  everyone it names, as far as its author may answer. No agent can read or write
+  the rules.
+  "Approve all" answers each approval on its own, never a configuration change.
 - Secrets are environment variables or encrypted variables, under a key that never
   lives in the data dir (see [Secrets key](#secrets-key)); nothing secret is written
   to the configuration repository. Tokens (a trigger's webhook, a runner, an

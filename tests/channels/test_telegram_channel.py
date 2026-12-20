@@ -1,7 +1,6 @@
 import asyncio
 from typing import Any
 
-from aios.approvals.approval_answer_handler import ApprovalAnswerHandler
 from aios.channels.message_chunker import MessageChunker
 from aios.channels.telegram.markdown_to_telegram_html import MarkdownToTelegramHtml
 from aios.channels.telegram.telegram_channel import CANNOT_ANSWER, TelegramChannel
@@ -16,6 +15,7 @@ from aios.entities.users.channel_account import ChannelAccount
 from aios.entities.users.permission import Permission
 from aios.progress.progress_event import ProgressEvent
 from aios.users.voice_gate import VoiceGate
+from tests.fakes.fake_answers import FakeAnswers
 from tests.fakes.fake_telegram_api import FakeTelegramApi
 from tests.fakes.fake_transcriber import FakeTranscriber
 from tests.fakes.world import World
@@ -35,16 +35,6 @@ class FakeInbound(InboundHandler):
 
     def is_known(self, binding: ChannelBinding) -> bool:
         return False
-
-
-class FakeAnswers(ApprovalAnswerHandler):
-    def __init__(self, accept: bool = True) -> None:
-        self.accept = accept
-        self.answers: list[tuple[str, str, ChannelAccount]] = []
-
-    async def answer(self, approval_id: str, answer: str, sender: ChannelAccount) -> bool:
-        self.answers.append((approval_id, answer, sender))
-        return self.accept
 
 
 class FakeDownload:
@@ -316,3 +306,70 @@ async def test_the_token_never_reaches_a_log_line() -> None:
     assert api.redact("https://api.telegram.org/bot123:SECRET/getMe") == (
         "https://api.telegram.org/bot<token>/getMe"
     )
+
+
+async def test_allow_from_now_on_answers_yes_with_its_scope() -> None:
+    from aios.entities.approvals.allow_scope import AllowScope
+    from aios.entities.approvals.approval_call import ApprovalCall
+
+    channel, api = await _channel()
+    answers = FakeAnswers()
+    task = await _run(channel, FakeInbound(), answers)
+    approval = _approval().model_copy(
+        update={
+            "requester_id": "bob",
+            "call": ApprovalCall(tool_name="mcp__mail__send", tool_input={}, agent="mail"),
+        }
+    )
+    await channel.present(approval)
+    keyboard = api.sent()[-1]["reply_markup"]["inline_keyboard"]
+    api.deliver(
+        callback_query={
+            "id": "q1",
+            "from": {"id": 7},
+            "data": keyboard[-1][0]["callback_data"],
+            "message": {
+                "message_id": 1001,
+                "chat": {"id": 7},
+                "text": "Send it?",
+                "reply_markup": {"inline_keyboard": keyboard},
+            },
+        }
+    )
+    await _settle(channel)
+    assert answers.answers == [("b" * 16, "Yes", ChannelAccount(channel="telegram", address="7"))]
+    allow = answers.allowed[0]
+    assert allow is not None and allow.scope is AllowScope.TOOL
+    assert api.sent("editMessageText")[-1]["text"] == (
+        "Send it?\n→ <b>Always allow mail send for mail</b>"
+    )
+    task.cancel()
+
+
+async def test_approve_all_answers_the_batch_and_says_what_it_did() -> None:
+    from aios.entities.approvals.approval_batch import ApprovalBatch
+
+    channel, api = await _channel()
+    answers = FakeAnswers()
+    task = await _run(channel, FakeInbound(), answers)
+    approval = _approval()
+    batch = ApprovalBatch(
+        id="c" * 16,
+        binding=approval.binding,
+        approval_ids=["x", "y"],
+        created_at=approval.created_at,
+    )
+    await channel.present_batch(batch, [approval, approval])
+    keyboard = api.sent()[-1]["reply_markup"]["inline_keyboard"]
+    api.deliver(
+        callback_query={
+            "id": "q3",
+            "from": {"id": 7},
+            "data": keyboard[0][0]["callback_data"],
+            "message": {"message_id": 1002, "chat": {"id": 7}, "text": "2 approvals waiting"},
+        }
+    )
+    await _settle(channel)
+    assert answers.batches == [("c" * 16, ChannelAccount(channel="telegram", address="7"))]
+    assert api.sent("editMessageText")[-1]["text"].endswith("→ <b>Approved 2</b>")
+    task.cancel()

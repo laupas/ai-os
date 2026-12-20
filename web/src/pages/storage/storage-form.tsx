@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { AudiencePicker } from "@/components/audience-picker";
 import { RenameButton } from "@/components/rename-button";
@@ -9,7 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { useT } from "@/i18n/i18n";
 import { commonMessages } from "@/i18n/messages/common";
 import { storagePageMessages } from "@/i18n/messages/storage-page";
-import { api, type StorageAccessLevel, type StorageRow, type StoragesData } from "@/lib/api";
+import { api, type StorageAccessLevel, type StorageRow, type StoragesData, type SyncCheck } from "@/lib/api";
 import { href } from "@/lib/router";
 import { storageApi } from "./storage-paths";
 
@@ -32,6 +33,17 @@ export function StorageForm({ data, row, onDone }: { data: StoragesData; row: St
   const [connector, setConnector] = useState(row?.sync?.connector ?? connectors[0] ?? "");
   const [url, setUrl] = useState(row?.sync?.url ?? "");
   const [include, setInclude] = useState((row?.sync?.include ?? []).filter((p) => p !== "**/*").join("\n"));
+  // The folder's address says its service; the connectors that read it come from there.
+  const address = url.trim();
+  const { data: check } = useQuery({
+    queryKey: ["sync-check", address],
+    queryFn: () => api<SyncCheck>("GET", `/api/storages/sync-check?url=${encodeURIComponent(address)}`),
+    enabled: mirror && address.startsWith("https://"),
+  });
+  const candidates = check?.connectors.map((x) => x.name) ?? [];
+  useEffect(() => {
+    if (candidates.length && !candidates.includes(connector)) setConnector(candidates[0]);
+  }, [candidates, connector]);
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
@@ -135,20 +147,26 @@ export function StorageForm({ data, row, onDone }: { data: StoragesData; row: St
         {mirror ? (
           <>
             <Label>
-              {t("mirrorConnector")}
-              <NativeSelect value={connector} onChange={(e) => setConnector(e.target.value)}>
-                {[...new Set([...connectors, connector])].filter(Boolean).map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Label>
-            <Label>
               {t("mirrorUrl")}
               <Input required className="font-mono text-xs" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://contoso.sharepoint.com/sites/QMS/Shared%20Documents/Released" />
               <Hint>{t("mirrorUrlHint")}</Hint>
             </Label>
+            {check?.problem ? <Hint className="block text-destructive">{check.problem}</Hint> : null}
+            {candidates.length === 1 ? (
+              <Hint className="block">{t("mirrorReadsWith", { service: check?.service ?? "", name: candidates[0] })}</Hint>
+            ) : null}
+            {candidates.length > 1 ? (
+              <Label>
+                {t("mirrorConnector")}
+                <NativeSelect value={connector} onChange={(e) => setConnector(e.target.value)}>
+                  {candidates.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Label>
+            ) : null}
             <Label>
               {t("mirrorInclude")}
               <Textarea rows={2} className="font-mono text-xs md:text-xs" value={include} onChange={(e) => setInclude(e.target.value)} placeholder={"**/*.pdf\n**/*.docx"} />

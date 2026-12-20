@@ -167,6 +167,59 @@ files together. The console and every backup show it.
 - Without `administer`, an agent's permissions only tighten (a tool to `ask` or
   `deny`, a collection to no more than the global setting), and tool settings change
   only on connectors the caller may grant (`AgentEditScope`).
+- Rights come from `Authorizer` in three ways; pick deliberately:
+  - `permissions_of` / `has`: **active** now, the powerful rights (`Permission.powerful`:
+    administer, manage_people, manage_connectors, manage_sync) only while activated
+    (`RightActivations`, `right-activations`). For what a person does: the console
+    (`WebAuth`), answering an approval on any channel (`ApproverJudge`).
+  - `eligible_of` / `has_eligible`: everything their groups give. For what was set up
+    and lives on: audiences (`PermissionAudience`), a standing rule's author, the
+    configurator's "could you approve this" (`ConfigChangeChecks`), who still could
+    administer.
+  - `standing_of` / `token_rights`: never a powerful right. Tokens, and so MCP's offer.
+  Agents, triggers and workflows never get an activated right. Families
+  (`PermissionFamilies`, prefix `<right>_`) are listed on purpose; a test refuses an
+  unlisted one.
+- Who may answer an approval is decided only by `ApproverJudge`. A tool question
+  (`approve`) by its requester (`Approval.requester_id`) with `approve_own`, anyone
+  sharing a team with them now with `approve_team`, or an active administrator;
+  without a requester only an administrator. Any other right by holding it, or an
+  `ApproverCheck`: a `ChangeApprover` per kind of change lets whoever could make that
+  change themselves approve it (agents, skills, connectors, `data:triggers`). Answers,
+  standing rules and "approve all" all go through it; never add a second check
+  beside it. Every caller of `ApprovalService.request` passes the requester it
+  already has; a visitor is never one.
+- Who is in a team with an `approve_team` holder, and that holder's teams, change
+  only with administer (`TeamGuard`); `guarded` rights (powerful, approve,
+  approve_team) only by an administrator.
+- A standing rule ("allow from now on", `AllowRule` in `approval-rules/`) is
+  checked inside the policy by `LiftableRule`, which wraps only the configurable
+  questions (`ToolApprovalRule`, `CodeConnectorApprovalRule`, `HostAccessRule`)
+  and the kept rules whose category has an `allow` of its own (`RunAgentApprovalRule`,
+  `RunWorkflowApprovalRule`, inside their `KeptRule`). It returns None, never ALLOW,
+  so the rules after it still decide. Wrap nothing else: the questions ai-os always
+  asks must never be skipped or offered. The wrapped singletons are shared by the
+  main, MCP and workflow policies; keep it so.
+- `AllowRules.covering` first checks the call's user is within the rule's reach
+  (`AllowRule.covers`: person, team, everyone), then re-judges the rule's author
+  against the very question for that person on every call
+  (`ApproverJudge.may_approve`, eligible rights), so a rule reaches no further than
+  its author could answer and stops when they lose the right, the team or are
+  removed. Never in a visitor's chat. Removing one only asks again, so the person or
+  team members it covers may remove it too; one for everyone only its author or an
+  administrator. A rule is made only from the approval's own `call` (set by
+  `LiftableRule`), never from what a request says (`AllowRuleWriter.refusal`).
+  `approval-rules`, `approval-batches` and `right-activations` stay `AgentAccess.NONE`.
+- "Approve all" answers each approval through `ApprovalService.answer`, so each is
+  judged and audited on its own, and takes only plain tool questions (`Batchable`):
+  never a configuration change, a skill proposal, an agent's own question or one
+  asked with another right.
+- A standing rule keeps digests of the arguments, never values
+  (`ArgumentDigest`): the configuration repository keeps its history. Lists show
+  others only the argument names. A question asked because something failed (a
+  code connector's check) is `liftable=False`: no rule skips it.
+- Every answer is in the audit trail (`ApprovalAudit`) as its answerer, wherever they
+  answered (`AsAuthor`); a standing rule's commit is authored the same way.
 
 ### Configuration
 
@@ -472,12 +525,16 @@ files together. The console and every backup show it.
 
 ### Storage sync (`aios/storages/sync/`)
 
-- A sync reads with one user's own connector sign-in into a storage others read, so it
-  runs only as an administrator (`StorageSync`, checked on every run) and only an
-  administrator makes or changes a sync trigger (`TriggerRoutes._check_sync`). Keep
-  both.
-- Only a connector that signs in with the service itself qualifies
-  (`ConnectorTokenSource.problem`: its `oauth.token_endpoint` host is the provider's).
+- A sync reads with one user's own connector sign-in into a storage others read, so
+  only `manage_sync` (powerful: only while activated) makes or changes a sync trigger,
+  choosing whose sign-in (`TriggerRoutes._check_sync`, `_may_touch`), and that person
+  is told when someone else chose them (`_tell_sync_user`). The run checks no right
+  (`StorageSync`): the choice was made when it was set up.
+- Only a connector that signs in with the service itself and does not ask only for
+  scopes that cannot read its files qualifies (`ConnectorTokenSource.problem`: the
+  `oauth.token_endpoint` host is the provider's, `SyncProvider.reads_with` the
+  `scopes`; one naming no scopes is taken at its word, its service decides). The editors take the connector from the folder's address
+  (`/api/storages/sync-check`), never from a list of every connector.
 - The token goes only to the provider's own host (`ProviderHttp`, pinned to the base
   it was made with); next-page links elsewhere are refused, and a redirect (Graph's
   signed download address) is followed without the token. Keep it that way.

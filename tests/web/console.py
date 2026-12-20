@@ -6,8 +6,11 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from aios.agents.data_reach import DataReach
 from aios.agents.skill_catalog import SkillCatalog
+from aios.approvals.config_change_checks import ConfigChangeChecks
+from aios.approvals.connector_change_approver import ConnectorChangeApprover
 from aios.approvals.file_root_guard import FileRootGuard
 from aios.approvals.permission_settings import PermissionSettings
+from aios.approvals.trigger_write_approver import TriggerWriteApprover
 from aios.audit.audit_policy import AuditPolicy
 from aios.audit.audit_trail import AuditTrail
 from aios.audit.audited_document_store import AuditedDocumentStore
@@ -162,8 +165,10 @@ from aios.updates.aios_update_state_file import AiosUpdateStateFile
 from aios.updates.aios_update_watch import AiosUpdateWatch
 from aios.usage.usage_log import UsageLog
 from aios.usage.usage_statistics import UsageStatistics
+from aios.users.activation_notifier import ActivationNotifier
 from aios.users.group_limits import GroupLimits
 from aios.users.permission_audience import PermissionAudience
+from aios.users.team_guard import TeamGuard
 from aios.users.voice_gate import VoiceGate
 from aios.variables.encrypted_fields import EncryptedFields
 from aios.variables.secret_box import SecretBox
@@ -178,6 +183,7 @@ from aios.web.agent_edit_scope import AgentEditScope
 from aios.web.aios_yaml_file import AiosYamlFile
 from aios.web.api_docs.openapi_builder import OpenApiBuilder
 from aios.web.approval_file_reader import ApprovalFileReader
+from aios.web.approval_json import ApprovalJson
 from aios.web.audio_transcription import MAX_AUDIO_BYTES, AudioTranscription
 from aios.web.client_address import ClientAddress
 from aios.web.conversation_chat import ConversationChat
@@ -207,8 +213,10 @@ from aios.web.login.web_sessions import WebSessions
 from aios.web.mcp.mcp_tools import McpTools
 from aios.web.rate.rate_limiter import RateLimiter
 from aios.web.restart_request import RestartRequest
+from aios.web.routes.activation_routes import ActivationRoutes
 from aios.web.routes.agent_routes import AgentRoutes
 from aios.web.routes.aios_update_routes import AiosUpdateRoutes
+from aios.web.routes.allow_rule_routes import AllowRuleRoutes
 from aios.web.routes.api_docs_routes import ApiDocsRoutes
 from aios.web.routes.appearance_routes import AppearanceRoutes
 from aios.web.routes.approval_routes import ApprovalRoutes
@@ -262,6 +270,7 @@ from aios.web.routes.web_auth_settings_routes import WebAuthSettingsRoutes
 from aios.web.routes.webhook_routes import WebhookRoutes
 from aios.web.routes.workflow_routes import WorkflowRoutes
 from aios.web.settings_variables import SettingsVariables
+from aios.web.skill_change_approver import SkillChangeApprover
 from aios.web.web_auth import WebAuth
 from aios.web.web_identity import WebIdentity
 from aios.web.web_identity_factory import WebIdentityFactory
@@ -784,7 +793,6 @@ class Console:
             self.sync_providers,
             self.sync_tokens,  # type: ignore[arg-type]
             self.sync_state,
-            w.authorizer,
             w.clock,
         )
         self.trigger_runner = TriggerRunner(
@@ -798,7 +806,15 @@ class Console:
             self.permissions,
             self.data_registry,
         )
-        w.approver_checks.append(AgentChangeApprover(aw.agents, agent_scope, w.authorizer))
+        w.approver_checks.extend(
+            [
+                AgentChangeApprover(aw.agents, agent_scope, w.authorizer),
+                SkillChangeApprover(aw.agents, agent_scope, w.authorizer),
+                ConnectorChangeApprover(w.authorizer),
+                TriggerWriteApprover(w.authorizer, self.triggers),
+            ]
+        )
+        self.config_checks = ConfigChangeChecks(w.authorizer, w.approver_checks)  # type: ignore[arg-type]
         server = WebServer(
             WebAuth(
                 identity,
@@ -871,7 +887,13 @@ class Console:
                     self.audience,
                     w.teams,
                 ),
-                TeamRoutes(w.teams, w.users, self.memories, w.conversations),
+                TeamRoutes(
+                    w.teams,
+                    w.users,
+                    self.memories,
+                    w.conversations,
+                    TeamGuard(w.users, w.authorizer),
+                ),
                 GoalRoutes(
                     self.goals,
                     self.goal_book,
@@ -946,6 +968,7 @@ class Console:
                     self.sync_providers,
                     self.sync_tokens,  # type: ignore[arg-type]
                     self.storage_sync,
+                    users=w.users,
                 ),
                 KnowledgeSettingsRoutes(
                     self.variables,
@@ -1025,6 +1048,7 @@ class Console:
                     self.sessions,
                     w.teams,
                     tokens=self.api_tokens,
+                    team_guard=TeamGuard(w.users, w.authorizer),
                 ),
                 SettingsSectionRoutes(
                     AiosYamlFile(self.config_file, live=self.live_config), self.collection_overrides
@@ -1086,7 +1110,21 @@ class Console:
                     w.teams,
                 ),
                 self.voice,
-                ApprovalRoutes(w.approvals, w.approval_service, self.approval_files),
+                ApprovalRoutes(
+                    w.approvals,
+                    w.approval_service,
+                    self.approval_files,
+                    ApprovalJson(w.users, w.judge, w.teams),
+                ),
+                AllowRuleRoutes(w.allow_rules, w.allow_rule_writer, w.users, w.teams),
+                ActivationRoutes(
+                    w.right_activations,
+                    w.activations,
+                    w.authorizer,
+                    ActivationNotifier(w.users, w.authorizer, ThreadOpener(w.channels)),
+                    w.clock,
+                    w.ids,
+                ),
                 StoreRoutes(
                     self.store_sources,
                     self.store_installer,

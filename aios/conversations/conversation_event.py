@@ -23,3 +23,13 @@ class ConversationEvent(BaseModel):
     options: list[str] = []
     preview: ApprovalPreview | None = None
     voice_answerable: bool = False
+    configuration: bool = False
+    """An approval of a configuration change: never part of an "approve all"."""
+    allow: list[dict[str, str]] = []
+    """The "allow from now on" an approval offers: `scope` and `label` each."""
+    arguments: list[str] = []
+    """The arguments of its call, which an "allow from now on" pattern may keep."""
+    tool: str | None = None
+    """The tool of its call, as people read it, for "allow from now on"."""
+    agent: str | None = None
+    """The agent making its call; None for a direct call."""

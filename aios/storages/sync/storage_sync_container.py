@@ -18,7 +18,6 @@ class StorageSyncContainer(containers.DeclarativeContainer):
     paths = providers.Dependency()  # `StoragePaths`
     connectors = providers.Dependency()  # `ConnectorCatalog`
     connector_authorizer = providers.Dependency()
-    authorizer = providers.Dependency()
     clock = providers.Dependency()
 
     providers_ = providers.Singleton(
@@ -38,6 +37,5 @@ class StorageSyncContainer(containers.DeclarativeContainer):
         providers=providers_,
         tokens=tokens,
         state=state,
-        authorizer=authorizer,
         clock=clock,
     )

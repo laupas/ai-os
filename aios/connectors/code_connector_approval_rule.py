@@ -67,7 +67,8 @@ class CodeConnectorApprovalRule(ApprovalRule):
                 log.warning("preflight of %s %s failed: %s", name, tool, exc)
                 failed = PreviewField(label="Its own check failed", value=str(exc))
                 preview.fields.append(failed)
-                return PolicyDecision.ask_about(preview)
+                # Asked because its own check failed: never skipped by a standing rule.
+                return PolicyDecision.ask_about(preview).model_copy(update={"liftable": False})
             if "deny" in answer:
                 return PolicyDecision.deny(str(answer["deny"]))
             return self._asked(answer, preview) if asked else None

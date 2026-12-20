@@ -8,6 +8,7 @@ from aios.approvals.permission_settings import PermissionSettings
 from aios.approvals.policy_decision import PolicyDecision
 from aios.approvals.tool_call import ToolCall
 from aios.entities.agents.data_access import DataAccess
+from aios.entities.approvals.approval_change import ApprovalChange
 from aios.entities.approvals.approval_preview import ApprovalPreview
 from aios.entities.approvals.preview_field import PreviewField
 from aios.entities.users.permission import Permission
@@ -30,8 +31,12 @@ class DataAccessApprovalRule(ApprovalRule):
     collection (`data:<collection>`), and asks before a write when they say `ask`,
     when the collection's definition says writes need approval, or when the write
     creates, changes or deletes a document shared with others. A change to a group
-    granting a powerful right, or to a user in one, is for an administrator to
-    approve, not for whoever may write users and groups (`manage_people`)."""
+    granting a guarded right, or to a user in one, is for an administrator to
+    approve, not for whoever may write users and groups (`manage_people`). A write
+    to a collection in `CHECKED` carries the change, for whoever could make that very
+    write themselves (`TriggerWriteApprover`)."""
+
+    CHECKED = frozenset({"triggers"})
 
     def __init__(self, registry: CollectionRegistry, permissions: PermissionSettings) -> None:
         self._registry = registry
@@ -69,24 +74,37 @@ class DataAccessApprovalRule(ApprovalRule):
         change, sections = DocumentDiff.change(old, new)
         label = "Name" if DocumentNames.named(definition) else "Id"
         fields = [PreviewField(label=label, value=str(id_))] if id_ else []
+        preview = ApprovalPreview(
+            title=f"Allow ai-os to {action} this in {name}?",
+            fields=[*fields, change],
+            sections=sections,
+        )
+        if name in self.CHECKED:
+            # Whoever could write this very document may approve it (`ApproverCheck`).
+            return PolicyDecision.ask_about(
+                preview,
+                Permission.ADMINISTER,
+                ApprovalChange(
+                    kind=f"data:{name}",
+                    name=str(id_ or ""),
+                    action="delete" if action == "delete" else "save",
+                    document=new,
+                ),
+            )
         return PolicyDecision.ask_about(
-            ApprovalPreview(
-                title=f"Allow ai-os to {action} this in {name}?",
-                fields=[*fields, change],
-                sections=sections,
-            ),
+            preview,
             Permission.ADMINISTER
-            if self._touches_powerful(name, old, new)
+            if self._touches_guarded(name, old, new)
             else definition.write_permission,
         )
 
-    def _touches_powerful(
+    def _touches_guarded(
         self, name: str, old: dict[str, Any] | None, new: dict[str, Any] | None
     ) -> bool:
-        """Whether the group, before or after, grants a powerful right, or the user,
+        """Whether the group, before or after, grants a guarded right, or the user,
         before or after, is in a group that does."""
         if name == "groups":
-            return any(self._powerful(d.get("permissions")) for d in (old, new) if d)
+            return any(self._guarded(d.get("permissions")) for d in (old, new) if d)
         if name != "users":
             return False
         groups = self._registry.get("groups")
@@ -95,15 +113,15 @@ class DataAccessApprovalRule(ApprovalRule):
         for document in (old, new):
             for group_id in (document or {}).get("group_ids") or []:
                 group = groups.get(str(group_id))
-                if group is not None and self._powerful(group.model_dump().get("permissions")):
+                if group is not None and self._guarded(group.model_dump().get("permissions")):
                     return True
         return False
 
     @staticmethod
-    def _powerful(permissions: object) -> bool:
+    def _guarded(permissions: object) -> bool:
         for value in permissions if isinstance(permissions, (list, set, tuple)) else []:
             try:
-                if Permission(str(value)).powerful:
+                if Permission(str(value)).guarded:
                     return True
             except ValueError:
                 continue

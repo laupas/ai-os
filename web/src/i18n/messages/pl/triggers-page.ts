@@ -86,6 +86,10 @@ export default {
   checklist: "Lista kontrolna",
   tabSync: "Synchronizuj przestrzeń na pliki",
   syncStorage: "Przestrzeń na pliki",
-  syncHint: "Każde uruchomienie odbija folder SharePoint lub Google Drive przestrzeni na pliki z własnym logowaniem tego użytkownika do konektora przestrzeni na pliki; żaden agent nie działa i nic nie jest wysyłane. Tylko administratorzy tworzą taki wyzwalacz i tylko dla administratora.",
+  syncHint:
+    "Każde uruchomienie odzwierciedla folder SharePoint lub Google Drive magazynu własnym logowaniem tej osoby do konektora, który go czyta; żaden agent nie działa i nic nie jest wysyłane. Kto może konfigurować synchronizacje (manage_sync), wybiera osobę, która dostaje powiadomienie.",
+  syncSignedIn: "{connector}: zalogowano.",
+  syncNotSignedIn:
+    "{connector}: niezalogowano: każde uruchomienie się nie powiedzie, dopóki osoba nie zaloguje się na stronie Konektory.",
   syncsStorage: "Odbija folder przestrzeni na pliki {storage}",
 } satisfies Translation<typeof triggersPageMessages>;

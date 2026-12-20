@@ -13,7 +13,17 @@ class Permission(StrEnum):
     transcription, which costs)."""
 
     APPROVE = "approve"
-    """May answer approval requests."""
+    """May answer the tool questions of their own conversations and of everyone who
+    shares a team with them: the family of `approve_own` and `approve_team`
+    (`PermissionFamilies`)."""
+
+    APPROVE_OWN = "approve_own"
+    """May answer the tool questions asked for themselves: in their own chats,
+    trigger runs, workflow runs and MCP calls."""
+
+    APPROVE_TEAM = "approve_team"
+    """May answer the tool questions asked for anyone who shares a team with them,
+    their own included."""
 
     TRUSTED_RECIPIENT = "trusted_recipient"
     """May be sent a message without asking for approval first. Says how ai-os
@@ -46,6 +56,11 @@ class Permission(StrEnum):
     MCP = "mcp"
     """May make MCP tokens and use ai-os from an MCP client (`/mcp`): ask it, and
     call the connector tools `mcp.connectors` offers, as themselves."""
+
+    MANAGE_SYNC = "manage_sync"
+    """May make a storage mirror a SharePoint, OneDrive or Drive folder and make the
+    trigger that syncs it, choosing whose sign-in it reads with: so they can bring
+    anyone's files into a shared storage."""
 
     VIEW_LOGS = "view_logs"
     """May read the logs, the audit trail and the health page."""
@@ -95,9 +110,16 @@ class Permission(StrEnum):
                 "with a token they make themselves."
             ),
             Permission.APPROVE: (
-                "Answer the approvals ai-os asks for, from anyone's conversation: a tool "
-                "call or an agent's question waiting for a yes. Without anyone holding "
-                "it, those wait."
+                "Answer the tool questions of their own conversations and of their "
+                "teams: brings both rights below. An administrator answers everyone's."
+            ),
+            Permission.APPROVE_OWN: (
+                "Answer the tool questions asked for themselves, in their own chats, "
+                "trigger runs and MCP calls: a deliberate yes before an agent acts."
+            ),
+            Permission.APPROVE_TEAM: (
+                "Answer the tool questions of everyone who shares a team with them, "
+                "their own included. They see what those questions show."
             ),
             Permission.TRUSTED_RECIPIENT: (
                 "ai-os may send this person a message on its own (a reminder, a "
@@ -127,6 +149,11 @@ class Permission(StrEnum):
                 "connector runs programs on the server and reads secrets: as powerful "
                 "as administer."
             ),
+            Permission.MANAGE_SYNC: (
+                "Make a storage mirror a SharePoint, OneDrive or Drive folder and make "
+                "its sync trigger, with anyone's sign-in: they bring that person's "
+                "files into a shared storage. The person is told."
+            ),
             Permission.VIEW_LOGS: "Read the Logs, Audit and Health pages.",
             Permission.VIEW_USAGE: (
                 "See everyone's usage and costs on the Usage page. Without it, only their own."
@@ -150,13 +177,14 @@ class Permission(StrEnum):
             ),
             Permission.MANAGE_PEOPLE: (
                 "Add, change and remove users and groups in Settings, and approve an "
-                "agent's change to them. Never touches a powerful right (administer, "
-                "manage_people, manage_connectors) or anyone holding one: that needs "
-                "administer."
+                "agent's change to them. Never touches a guarded right (administer, "
+                "manage_people, manage_connectors, manage_sync, approve, approve_team) "
+                "or anyone holding one: that needs administer."
             ),
             Permission.ADMINISTER: (
                 "Settings, the store, restart, and every user's triggers, memories and "
-                "conversations. Brings the rights shown ticked with it."
+                "conversations, and every approval. Brings the rights shown ticked with "
+                "it. Like every powerful right, it holds only while activated."
             ),
         }[self]
 
@@ -174,6 +202,7 @@ class Permission(StrEnum):
                     Permission.MANAGE_AGENTS,
                     Permission.MANAGE_SKILLS,
                     Permission.MANAGE_CONNECTORS,
+                    Permission.MANAGE_SYNC,
                     Permission.MANAGE_TRIGGERS,
                     Permission.MANAGE_WORKFLOWS,
                     Permission.MANAGE_SHARED_MEMORIES,
@@ -190,19 +219,35 @@ class Permission(StrEnum):
 
     @property
     def powerful(self) -> bool:
-        """Whether whoever holds it controls ai-os, so that a group with it is never
-        filled automatically (new users, a sign-in provider's groups)."""
-        return self in {
-            Permission.ADMINISTER,
-            Permission.MANAGE_PEOPLE,
-            Permission.MANAGE_CONNECTORS,
-        }
+        """Whether whoever holds it controls ai-os. A group's powerful rights hold
+        only while its member has activated them (`RightActivations`), never for an
+        agent, a trigger or a token; and a group with one is never filled
+        automatically (new users, a sign-in provider's groups)."""
+        return self in POWERFUL
+
+    @property
+    def guarded(self) -> bool:
+        """Whether only an administrator gives it: the powerful rights, and those that
+        show other people's questions (`approve`, `approve_team`). `manage_people`
+        neither grants one nor changes anyone holding one."""
+        return self in POWERFUL or self in {Permission.APPROVE, Permission.APPROVE_TEAM}
 
     @classmethod
     def _missing_(cls, value: object) -> "Permission | None":
         """Older names, as stored groups and older consoles still say them
         (`PermissionNamesMigration` rewrites the groups)."""
         return RENAMED.get(value) if isinstance(value, str) else None
+
+
+POWERFUL: frozenset[Permission] = frozenset(
+    {
+        Permission.ADMINISTER,
+        Permission.MANAGE_PEOPLE,
+        Permission.MANAGE_CONNECTORS,
+        Permission.MANAGE_SYNC,
+    }
+)
+"""The rights that control ai-os, held only while activated."""
 
 
 RENAMED: dict[str, Permission] = {

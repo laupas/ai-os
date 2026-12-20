@@ -4,8 +4,10 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+from aios.approvals.allow_request import AllowRequest
 from aios.approvals.approval_answer_handler import ApprovalAnswerHandler
 from aios.approvals.approval_presenter import ApprovalPresenter
+from aios.approvals.batch_presenter import BatchPresenter
 from aios.channels.authored_sender import AuthoredSender
 from aios.channels.message_channel import MessageChannel
 from aios.channels.message_chunker import MessageChunker
@@ -26,7 +28,9 @@ from aios.conversations.artifact_presenter import ArtifactPresenter
 from aios.conversations.inbound_handler import InboundHandler
 from aios.conversations.inbound_message import InboundMessage
 from aios.conversations.link_artifact_presenter import LinkArtifactPresenter
+from aios.entities.approvals.allow_scope import AllowScope
 from aios.entities.approvals.approval import Approval
+from aios.entities.approvals.approval_batch import ApprovalBatch
 from aios.entities.artifacts.artifact import Artifact
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.users.channel_account import ChannelAccount
@@ -50,6 +54,7 @@ class TelegramChannel(
     MessageChannel,
     ProgressReporter,
     ApprovalPresenter,
+    BatchPresenter,
     ThreadStarter,
     AuthoredSender,
     ArtifactPresenter,
@@ -214,7 +219,16 @@ class TelegramChannel(
         )
         message = query.get("message") or {}
         chat = str((message.get("chat") or {}).get("id"))
-        read = TelegramKeyboards.read(str(query.get("data") or ""))
+        data = str(query.get("data") or "")
+        allow = TelegramKeyboards.read_allow(data)
+        if allow is not None:
+            await self._on_allow(query, message, chat, sender, answers, *allow)
+            return
+        batch = TelegramKeyboards.read_batch(data)
+        if batch is not None:
+            await self._on_batch(query, message, chat, sender, answers, *batch)
+            return
+        read = TelegramKeyboards.read(data)
         if read is None:
             await self._api.answer_callback_query(str(query["id"]))
             return
@@ -239,6 +253,54 @@ class TelegramChannel(
             )
         else:
             await self._api.answer_callback_query(str(query["id"]), CANNOT_ANSWER)
+
+    async def _on_allow(
+        self,
+        query: dict[str, Any],
+        message: dict[str, Any],
+        chat: str,
+        sender: ChannelAccount,
+        answers: ApprovalAnswerHandler,
+        approval_id: str,
+        scope: AllowScope,
+    ) -> None:
+        data = str(query.get("data") or "")
+        rows = (message.get("reply_markup") or {}).get("inline_keyboard", [])
+        label = next((b[0]["text"] for b in rows if b and b[0].get("callback_data") == data), "")
+        allow = AllowRequest(scope=scope)
+        if await answers.answer(approval_id, "Yes", sender, allow=allow):
+            await self._api.answer_callback_query(str(query["id"]))
+            question = html.escape(str(message.get("text") or ""))
+            shown = html.escape(label or "Yes, from now on")
+            await self._api.edit_message_text(
+                chat, int(message["message_id"]), f"{question}\n→ <b>{shown}</b>", []
+            )
+        else:
+            await self._api.answer_callback_query(str(query["id"]), CANNOT_ANSWER)
+
+    async def _on_batch(
+        self,
+        query: dict[str, Any],
+        message: dict[str, Any],
+        chat: str,
+        sender: ChannelAccount,
+        answers: ApprovalAnswerHandler,
+        batch_id: str,
+        approve: bool,
+    ) -> None:
+        if approve:
+            outcome = await answers.approve_all(batch_id, sender)
+            if outcome is None:
+                await self._api.answer_callback_query(str(query["id"]), CANNOT_ANSWER)
+                return
+            said = outcome.text()
+        else:
+            said = "Review them one by one above."
+        await self._api.answer_callback_query(str(query["id"]))
+        question = html.escape(str(message.get("text") or ""))
+        await self._api.edit_message_text(
+            chat, int(message["message_id"]), f"{question}\n→ <b>{html.escape(said)}</b>", []
+        )
 
     async def send(self, binding: ChannelBinding, text: str) -> None:
         for chunk in self._chunker.split(text):
@@ -287,6 +349,15 @@ class TelegramChannel(
 
     async def present(self, approval: Approval) -> None:
         await self._post(approval.binding, approval.question, TelegramKeyboards.approval(approval))
+
+    async def present_batch(self, batch: ApprovalBatch, approvals: list[Approval]) -> None:
+        assert batch.binding is not None
+        lines = "\n".join(f"• {a.question.splitlines()[0][:200]}" for a in approvals)
+        await self._post(
+            batch.binding,
+            f"{len(approvals)} approvals waiting here\n{lines}",
+            TelegramKeyboards.batch(batch, len(approvals)),
+        )
 
     async def show_artifact(
         self, binding: ChannelBinding, artifact: Artifact, link: str | None

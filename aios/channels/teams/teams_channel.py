@@ -3,6 +3,7 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+from aios.approvals.allow_request import AllowRequest
 from aios.approvals.approval_answer_handler import ApprovalAnswerHandler
 from aios.approvals.approval_presenter import ApprovalPresenter
 from aios.channels.authored_sender import AuthoredSender
@@ -13,7 +14,7 @@ from aios.channels.phrase import Phrase
 from aios.channels.phrases import Phrases
 from aios.channels.teams.teams_activity_reader import TeamsActivityReader
 from aios.channels.teams.teams_bot import TeamsBot
-from aios.channels.teams.teams_cards import STOP, TeamsCards
+from aios.channels.teams.teams_cards import BATCH, STOP, TeamsCards
 from aios.channels.teams.teams_emoji import TeamsEmoji
 from aios.channels.teams.teams_status_tracker import TeamsStatusTracker
 from aios.channels.teams.teams_threads import TeamsThreads
@@ -22,8 +23,11 @@ from aios.channels.thread_starter import ThreadStarter
 from aios.config.icons_config import IconsConfig
 from aios.conversations.inbound_handler import InboundHandler
 from aios.conversations.inbound_message import InboundMessage
+from aios.entities.approvals.allow_scope import AllowScope
 from aios.entities.approvals.approval import Approval
+from aios.entities.approvals.approval_batch import ApprovalBatch
 from aios.entities.conversations.channel_binding import ChannelBinding
+from aios.entities.users.channel_account import ChannelAccount
 from aios.entities.users.user import User
 from aios.progress.progress_event import ProgressEvent
 from aios.progress.progress_reporter import ProgressReporter
@@ -155,6 +159,18 @@ class TeamsChannel(
         )
         self._threads.remember(card_id, binding)
 
+    async def present_batch(self, batch: ApprovalBatch, approvals: list[Approval]) -> None:
+        binding = batch.binding
+        assert binding is not None
+        card_id = await self._bot.send_card(
+            self._service_url_for(binding.address),
+            TeamsThreads.conversation_id(binding),
+            self._cards.batch(batch, approvals),
+            f"{len(approvals)} approvals waiting here",
+            self._threads.reply_chain(binding),
+        )
+        self._threads.remember(card_id, binding)
+
     async def _dispatch(
         self,
         inbound: InboundHandler,
@@ -196,8 +212,21 @@ class TeamsChannel(
         if action["aios"] == STOP:
             await inbound.cancel(binding, sender)
             return
+        if action["aios"] == BATCH:
+            await self._on_batch(answers, activity, action, sender, binding)
+            return
         answer = str(action.get("answer", ""))
-        accepted = await answers.answer(str(action.get("approval_id", "")), answer, sender)
+        scope = action.get("allow")
+        allow = (
+            AllowRequest(scope=AllowScope(scope))
+            if scope in {s.value for s in AllowScope}
+            else None
+        )
+        accepted = await answers.answer(
+            str(action.get("approval_id", "")), answer, sender, allow=allow
+        )
+        if allow is not None:
+            answer = str(action.get("label") or f"{answer}, from now on")
         card_id = activity.get("replyToId")
         if not accepted:
             await self.send(binding, CANNOT_ANSWER)
@@ -209,6 +238,33 @@ class TeamsChannel(
                 str(card_id),
                 self._cards.answered(str(action.get("question", "")), answer, by),
                 answer,
+            )
+
+    async def _on_batch(
+        self,
+        answers: ApprovalAnswerHandler,
+        activity: dict[str, Any],
+        action: dict[str, Any],
+        sender: ChannelAccount,
+        binding: ChannelBinding,
+    ) -> None:
+        if action.get("review"):
+            said = "Review them one by one above."
+        else:
+            outcome = await answers.approve_all(str(action.get("batch_id", "")), sender)
+            if outcome is None:
+                await self.send(binding, CANNOT_ANSWER)
+                return
+            said = outcome.text()
+        card_id = activity.get("replyToId")
+        if card_id:
+            by = str((activity.get("from") or {}).get("name") or "someone")
+            await self._bot.update_card(
+                self._service_url_for(binding.address),
+                TeamsThreads.conversation_id(binding),
+                str(card_id),
+                self._cards.answered(str(action.get("question", "")), said, by),
+                said,
             )
 
     async def _receive(self, inbound: InboundHandler, message: InboundMessage) -> None:

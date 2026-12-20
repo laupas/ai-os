@@ -81,6 +81,13 @@ class ProviderHttp:
                 wait = 5.0
             log.info("sync: %s throttled, waiting %.0f s", self._short(url), wait)
             return min(max(wait, 1.0), MAX_WAIT)
+        if response.status == 403:
+            text = (await response.text())[:300]
+            raise StorageSyncError(
+                f"{self._short(url)} refused access (403): the sign-in may not have granted "
+                f"access to these files, or the folder is not shared with its account; sign "
+                f"in to the connector again and allow file access. {text}"
+            )
         if response.status >= 300:
             text = (await response.text())[:300]
             raise StorageSyncError(f"{self._short(url)} answered {response.status}: {text}")

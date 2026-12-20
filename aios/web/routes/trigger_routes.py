@@ -1,4 +1,5 @@
 import asyncio
+import logging
 
 from aiohttp import web
 from pydantic import ValidationError
@@ -12,6 +13,7 @@ from aios.entities.triggers.trigger import Trigger
 from aios.entities.triggers.trigger_run_start import TriggerRunStart
 from aios.entities.users.permission import Permission
 from aios.entities.users.reach import WEB
+from aios.entities.users.reach_kind import ReachKind
 from aios.entities.users.user import User
 from aios.entities.workflows.workflow import Workflow
 from aios.storage.collection import Collection
@@ -30,6 +32,8 @@ from aios.web.web_auth import WebAuth
 from aios.web.web_caller import WebCaller
 from aios.web.web_routes import WebRoutes
 from aios.workflows.run_factory import RunFactory
+
+log = logging.getLogger(__name__)
 
 
 class TriggerRoutes(WebRoutes):
@@ -55,8 +59,9 @@ class TriggerRoutes(WebRoutes):
     changes it. The console sees it as `name`; inside ai-os it is the trigger's id.
 
     A trigger that syncs a storage reads with its user's sign-in into a storage others
-    read, so only an administrator makes or changes one, and only for an
-    administrator.
+    read, so only who may set up syncs (`manage_sync`, a powerful right held only
+    while activated) makes or changes one, for whomever they choose; that person is
+    told when someone else chose them. The run itself checks no right.
     """
 
     def __init__(
@@ -102,11 +107,12 @@ class TriggerRoutes(WebRoutes):
         app.router.add_delete("/api/triggers/{name}", self._delete)
 
     async def _list(self, request: web.Request) -> web.Response:
-        caller = WebAuth.caller(request, Permission.MANAGE_TRIGGERS)
+        caller = WebAuth.caller_any(request, Permission.MANAGE_TRIGGERS, Permission.MANAGE_SYNC)
         admin = caller.can(Permission.ADMINISTER)
+        syncs = caller.can(Permission.MANAGE_SYNC)
         now = self._clock.now()
         rows = []
-        mine = [t for t in self._triggers.all() if self._may_touch(caller, t.user_id)]
+        mine = [t for t in self._triggers.all() if self._may_touch(caller, t)]
         for trigger in sorted(mine, key=lambda s: s.id):
             upcoming = self._timing.next_after(trigger, now) if trigger.enabled else None
             last = self._runs.of(trigger.id, 1) if self._runs else []
@@ -128,7 +134,7 @@ class TriggerRoutes(WebRoutes):
                         "team_ids": u.team_ids,
                         "channels": self._chat_channels(u),
                     }
-                    for u in (self._users.all() if admin else [caller.user])
+                    for u in (self._users.all() if admin or syncs else [caller.user])
                 ],
                 "agents": [
                     a.name
@@ -136,11 +142,11 @@ class TriggerRoutes(WebRoutes):
                     if admin or self._audience.includes(caller.user, a.available_to)
                 ],
                 "storages": [
-                    {"id": sp.id, "title": sp.title}
+                    {"id": sp.id, "title": sp.title, "url": sp.sync.url if sp.sync else None}
                     for sp in sorted(
                         self._storages.all() if self._storages else [], key=lambda x: x.id
                     )
-                    if admin and sp.sync is not None
+                    if syncs and sp.sync is not None
                 ],
                 "workflows": [
                     {"id": w.id, "inputs": w.inputs}
@@ -154,7 +160,7 @@ class TriggerRoutes(WebRoutes):
 
     async def _preview(self, request: web.Request) -> web.Response:
         """When a schedule being edited would run next, in its own time zone."""
-        WebAuth.caller(request, Permission.MANAGE_TRIGGERS)
+        WebAuth.caller_any(request, Permission.MANAGE_TRIGGERS, Permission.MANAGE_SYNC)
         body = await RequestBody.parse(request, TriggerPreviewRequest)
         try:
             times = self._timing.upcoming(body.cron, body.timezone, self._clock.now(), 5)
@@ -163,25 +169,26 @@ class TriggerRoutes(WebRoutes):
         return web.json_response({"next": [t.isoformat() for t in times]})
 
     async def _create(self, request: web.Request) -> web.Response:
-        caller = WebAuth.caller(request, Permission.MANAGE_TRIGGERS)
+        caller = WebAuth.caller_any(request, Permission.MANAGE_TRIGGERS, Permission.MANAGE_SYNC)
         body = await RequestBody.parse(request, TriggerRequest)
-        self._check_user(caller, body.user_id)
+        self._check_user(caller, body)
         self._check_sync(caller, body, None)
         name = self._new_name(body)
         trigger = self._build({**self._fields(body), "id": name, "created_at": self._clock.now()})
         if self._triggers.get(name) is not None:  # after the rest is checked
             raise web.HTTPConflict(text=f"there is a trigger called {name} already")
         await self._triggers.put(trigger)
+        await self._tell_sync_user(caller, trigger, None)
         token = (
             await self._webhook_tokens.issue(trigger, caller.user.id) if trigger.webhook else None
         )
         return web.json_response({"name": trigger.id, "token": token}, status=201)
 
     async def _save(self, request: web.Request) -> web.Response:
-        caller = WebAuth.caller(request, Permission.MANAGE_TRIGGERS)
+        caller = WebAuth.caller_any(request, Permission.MANAGE_TRIGGERS, Permission.MANAGE_SYNC)
         current = self._get(request, caller)
         body = await RequestBody.parse(request, TriggerRequest)
-        self._check_user(caller, body.user_id)
+        self._check_user(caller, body)
         self._check_sync(caller, body, current)
         fields = self._fields(body)
         if body.once_at is not None:
@@ -190,6 +197,7 @@ class TriggerRoutes(WebRoutes):
             fields["last_fired_at"] = self._clock.now()
         trigger = self._build({**current.model_dump(), **fields})
         await self._triggers.put(trigger)
+        await self._tell_sync_user(caller, trigger, current)
         token = None
         if not trigger.webhook:
             await self._webhook_tokens.forget(trigger)
@@ -217,7 +225,7 @@ class TriggerRoutes(WebRoutes):
         return body.model_dump(exclude={"name"})
 
     async def _renew_token(self, request: web.Request) -> web.Response:
-        caller = WebAuth.caller(request, Permission.MANAGE_TRIGGERS)
+        caller = WebAuth.caller_any(request, Permission.MANAGE_TRIGGERS, Permission.MANAGE_SYNC)
         trigger = self._get(request, caller)
         if not trigger.webhook:
             trigger = trigger.model_copy(update={"webhook": True})
@@ -246,24 +254,17 @@ class TriggerRoutes(WebRoutes):
     def _check_sync(self, caller: WebCaller, body: TriggerRequest, current: Trigger | None) -> None:
         if not body.sync and (current is None or current.sync is None):
             return
-        if not caller.can(Permission.ADMINISTER):
+        if not caller.can(Permission.MANAGE_SYNC):
             raise web.HTTPForbidden(
-                text="only administrators make or change a trigger that syncs a storage"
+                text="only who may set up syncs (manage_sync) makes or changes a sync trigger"
             )
         if not body.sync:
             return
         storage = self._storages.get(body.sync) if self._storages else None
         if storage is None or storage.sync is None:
             raise web.HTTPBadRequest(text=f"the storage {body.sync} mirrors no folder")
-        user = self._users.get(body.user_id)
-        if (
-            user is None
-            or self._authorizer is None
-            or not self._authorizer.has(user, Permission.ADMINISTER)
-        ):
-            raise web.HTTPBadRequest(
-                text="a sync runs only as an administrator, whose sign-in it uses"
-            )
+        if self._users.get(body.user_id) is None:
+            raise web.HTTPBadRequest(text="no such user")
 
     def _build(self, data: dict[str, object]) -> Trigger:
         user = self._users.get(str(data["user_id"]))
@@ -328,14 +329,14 @@ class TriggerRoutes(WebRoutes):
             raise web.HTTPBadRequest(text=f"the inputs do not fit {name}: {'; '.join(problems)}")
 
     async def _update(self, request: web.Request) -> web.Response:
-        caller = WebAuth.caller(request, Permission.MANAGE_TRIGGERS)
+        caller = WebAuth.caller_any(request, Permission.MANAGE_TRIGGERS, Permission.MANAGE_SYNC)
         trigger = self._get(request, caller)
         body = await RequestBody.parse(request, TriggerUpdate)
         await self._triggers.put(trigger.model_copy(update={"enabled": body.enabled}))
         return web.json_response({"ok": True})
 
     async def _run(self, request: web.Request) -> web.Response:
-        caller = WebAuth.caller(request, Permission.MANAGE_TRIGGERS)
+        caller = WebAuth.caller_any(request, Permission.MANAGE_TRIGGERS, Permission.MANAGE_SYNC)
         task = asyncio.create_task(
             self._runner.run(self._get(request, caller), started_by=TriggerRunStart.CONSOLE)
         )
@@ -345,7 +346,7 @@ class TriggerRoutes(WebRoutes):
 
     async def _history(self, request: web.Request) -> web.Response:
         """A trigger's runs, the latest first (`limit`, at most 200)."""
-        caller = WebAuth.caller(request, Permission.MANAGE_TRIGGERS)
+        caller = WebAuth.caller_any(request, Permission.MANAGE_TRIGGERS, Permission.MANAGE_SYNC)
         trigger = self._get(request, caller)
         try:
             limit = max(1, min(int(request.query.get("limit", "50")), 200))
@@ -355,7 +356,7 @@ class TriggerRoutes(WebRoutes):
         return web.json_response({"runs": [r.model_dump(mode="json") for r in runs]})
 
     async def _delete(self, request: web.Request) -> web.Response:
-        caller = WebAuth.caller(request, Permission.MANAGE_TRIGGERS)
+        caller = WebAuth.caller_any(request, Permission.MANAGE_TRIGGERS, Permission.MANAGE_SYNC)
         trigger = self._get(request, caller)
         await self._triggers.delete(trigger.id)
         await self._webhook_tokens.forget(trigger)
@@ -363,17 +364,55 @@ class TriggerRoutes(WebRoutes):
 
     def _get(self, request: web.Request, caller: WebCaller) -> Trigger:
         trigger = self._triggers.get(request.match_info["name"])
-        if trigger is None or not self._may_touch(caller, trigger.user_id):
+        if trigger is None or not self._may_touch(caller, trigger):
             raise web.HTTPNotFound(text="no such trigger")
         return trigger
 
     @staticmethod
-    def _may_touch(caller: WebCaller, user_id: str) -> bool:
-        """A run acts with its user's rights: only administrators write anyone else's."""
-        return user_id == caller.user.id or caller.can(Permission.ADMINISTER)
+    def _may_touch(caller: WebCaller, trigger: Trigger) -> bool:
+        """A run acts with its user's rights: only administrators write anyone else's,
+        and whoever sets up syncs (`manage_sync`) a sync trigger, whoever it runs for."""
+        if trigger.sync is not None:
+            return caller.can(Permission.MANAGE_SYNC)
+        if not caller.can(Permission.MANAGE_TRIGGERS):
+            return False
+        return trigger.user_id == caller.user.id or caller.can(Permission.ADMINISTER)
 
-    def _check_user(self, caller: WebCaller, user_id: str) -> None:
-        if not self._may_touch(caller, user_id):
+    def _check_user(self, caller: WebCaller, body: TriggerRequest) -> None:
+        if body.sync:
+            return  # `_check_sync`: whoever sets up syncs chooses whose sign-in it reads with
+        if not caller.can(Permission.MANAGE_TRIGGERS):
+            raise web.HTTPForbidden(text="needs the manage_triggers permission")
+        if body.user_id != caller.user.id and not caller.can(Permission.ADMINISTER):
             raise web.HTTPForbidden(
                 text="only an administrator makes a trigger run for someone else"
             )
+
+    async def _tell_sync_user(
+        self, caller: WebCaller, trigger: Trigger, before: Trigger | None
+    ) -> None:
+        """Tells whoever a sync now reads with, when someone else chose them: their
+        files go into a shared storage."""
+        if trigger.sync is None or trigger.user_id == caller.user.id:
+            return
+        if before is not None and before.sync == trigger.sync and before.user_id == trigger.user_id:
+            return
+        user = self._users.get(trigger.user_id)
+        storage = self._storages.get(trigger.sync) if self._storages else None
+        if user is None or self._threads is None:
+            return
+        source = storage.sync if storage is not None else None
+        where = (
+            f"{source.url} into the storage {storage.title or storage.id}"
+            if storage is not None and source is not None
+            else f"into the storage {trigger.sync}"
+        )
+        text = (
+            f"{caller.user.name} set up a sync that reads with your sign-in to "
+            f"{source.connector if source else 'a connector'}: {where}. Ask them, or an "
+            "administrator, if that is not what you want."
+        )
+        try:
+            await self._threads.open(user, text, kind=ReachKind.SYSTEM)
+        except Exception:
+            log.exception("could not tell %s of a sync with their sign-in", user.id)

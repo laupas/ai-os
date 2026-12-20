@@ -8,9 +8,11 @@ from aios.entities.users.permission import Permission
 from aios.entities.users.team import Team
 from aios.entities.users.user import User
 from aios.storage.collection import Collection
+from aios.users.team_guard import TeamGuard
 from aios.web.request_body import RequestBody
 from aios.web.team_request import TeamRequest
 from aios.web.web_auth import WebAuth
+from aios.web.web_caller import WebCaller
 from aios.web.web_routes import WebRoutes
 
 TEAM_ID = re.compile(r"^[a-z][a-z0-9_-]{0,40}$")
@@ -22,7 +24,9 @@ class TeamRoutes(WebRoutes):
 
     Everyone signed in reads the teams they are in (what they can share with and
     make things available to); `manage_teams` reads all of them and is the only
-    right that makes, changes or deletes a team or changes who is in it. Membership is
+    right that makes, changes or deletes a team or changes who is in it; in a team
+    where somebody answers its questions (`approve_team`), only an administrator
+    changes who is in it (`TeamGuard`). Membership is
     kept on each user (`team_ids`), so saving a team's members writes those users.
     A team is deleted only once no memory is shared with it; conversations shared
     with it are unshared, so a later team of the same id does not inherit them."""
@@ -33,7 +37,9 @@ class TeamRoutes(WebRoutes):
         users: Collection[User],
         memories: Collection[Memory],
         conversations: Collection[Conversation],
+        guard: TeamGuard | None = None,
     ) -> None:
+        self._guard = guard
         self._teams = teams
         self._users = users
         self._memories = memories
@@ -53,7 +59,7 @@ class TeamRoutes(WebRoutes):
         return web.json_response({"teams": [self._row(t) for t in teams]})
 
     async def _create(self, request: web.Request) -> web.Response:
-        WebAuth.caller(request, Permission.MANAGE_TEAMS)
+        caller = WebAuth.caller(request, Permission.MANAGE_TEAMS)
         body = await RequestBody.parse(request, TeamRequest)
         team_id = body.id or TEAM_ID_CHARS.sub("_", body.name.strip().lower()).strip("_")
         if not TEAM_ID.match(team_id):
@@ -61,6 +67,7 @@ class TeamRoutes(WebRoutes):
         if self._teams.get(team_id) is not None:
             raise web.HTTPConflict(text=f"there is already a team {team_id}")
         self._check_members(body.member_ids)
+        self._check_guard(caller, team_id, body.member_ids)
         team = await self._teams.put(
             Team(id=team_id, name=body.name.strip(), description=body.description)
         )
@@ -68,10 +75,11 @@ class TeamRoutes(WebRoutes):
         return web.json_response(self._row(team), status=201)
 
     async def _save(self, request: web.Request) -> web.Response:
-        WebAuth.caller(request, Permission.MANAGE_TEAMS)
+        caller = WebAuth.caller(request, Permission.MANAGE_TEAMS)
         team = self._team(request)
         body = await RequestBody.parse(request, TeamRequest)
         self._check_members(body.member_ids)
+        self._check_guard(caller, team.id, body.member_ids)
         team = await self._teams.put(
             team.model_copy(update={"name": body.name.strip(), "description": body.description})
         )
@@ -79,8 +87,9 @@ class TeamRoutes(WebRoutes):
         return web.json_response(self._row(team))
 
     async def _delete(self, request: web.Request) -> web.Response:
-        WebAuth.caller(request, Permission.MANAGE_TEAMS)
+        caller = WebAuth.caller(request, Permission.MANAGE_TEAMS)
         team = self._team(request)
+        self._check_guard(caller, team.id, [])
         shared = self._memories.filter(lambda m: m.team_id == team.id)
         if shared:
             raise web.HTTPConflict(
@@ -102,6 +111,19 @@ class TeamRoutes(WebRoutes):
         if team is None:
             raise web.HTTPNotFound(text="no such team")
         return team
+
+    def _check_guard(self, caller: WebCaller, team_id: str, member_ids: list[str]) -> None:
+        """Who is in a team with somebody answering its questions changes only by an
+        administrator (`TeamGuard`)."""
+        if self._guard is None or caller.can(Permission.ADMINISTER):
+            return
+        wanted = set(member_ids)
+        changed = [u for u in self._users.all() if (team_id in u.team_ids) != (u.id in wanted)]
+        if not changed:
+            return
+        refused = self._guard.refusal({team_id}, changed)
+        if refused is not None:
+            raise web.HTTPForbidden(text=refused)
 
     def _check_members(self, member_ids: list[str]) -> None:
         unknown = [u for u in member_ids if self._users.get(u) is None]

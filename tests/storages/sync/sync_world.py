@@ -40,7 +40,6 @@ class SyncWorld:
             SyncProviders([GraphSyncProvider(self.graph.base), DriveSyncProvider(self.drive.base)]),
             self.tokens,  # type: ignore[arg-type]
             self.state,
-            self.world.authorizer,
             self.world.clock,
         )
         await self.storages.storage(

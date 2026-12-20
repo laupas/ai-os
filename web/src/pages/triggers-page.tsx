@@ -16,7 +16,7 @@ import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/inpu
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { api, type Trigger, type UserRef } from "@/lib/api";
+import { api, type SyncCheck, type Trigger, type UserRef } from "@/lib/api";
 import { describeCron } from "@/lib/cron-schedule";
 import { RenameButton } from "@/components/rename-button";
 import { useConfirm } from "@/lib/confirm";
@@ -301,6 +301,25 @@ export function TriggersPage() {
   );
 }
 
+/** Whether the person a sync reads with is signed in to the connector that reads
+ * its folder: without it, every run fails. */
+function SyncSignIn({ url, userId }: { url: string | null; userId: string }) {
+  const t = useT(triggersPageMessages);
+  const { data } = useQuery({
+    queryKey: ["sync-check", url, userId],
+    queryFn: () =>
+      api<SyncCheck>("GET", `/api/storages/sync-check?url=${encodeURIComponent(url ?? "")}&user_id=${encodeURIComponent(userId)}`),
+    enabled: Boolean(url && userId),
+  });
+  const found = data?.connectors[0];
+  if (!found) return null;
+  return (
+    <Hint className={found.signed_in ? "block" : "block text-destructive"}>
+      {found.signed_in ? t("syncSignedIn", { connector: found.name }) : t("syncNotSignedIn", { connector: found.name })}
+    </Hint>
+  );
+}
+
 function TriggerForm({
   trigger: s,
   users,
@@ -313,7 +332,7 @@ function TriggerForm({
   users: UserRef[];
   agents: string[];
   workflows: { id: string; inputs: Record<string, any> }[];
-  storages: { id: string; title: string }[];
+  storages: { id: string; title: string; url?: string | null }[];
   onDone: (made?: Revealed) => void;
 }) {
   const t = useT(triggersPageMessages);
@@ -420,6 +439,7 @@ function TriggerForm({
               ))}
             </NativeSelect>
             <Hint>{t("syncHint")}</Hint>
+            <SyncSignIn url={storages.find((x) => x.id === form.sync)?.url ?? null} userId={form.user_id} />
           </Label>
         ) : form.does === "workflow" ? (
           <>

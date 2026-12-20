@@ -127,3 +127,35 @@ def test_markdown_becomes_escaped_telegram_html() -> None:
     )
     assert convert("```py\nif a < b: **x**\n```") == "<pre>if a &lt; b: **x**\n</pre>"
     assert convert("snake_case_name stays") == "snake_case_name stays"
+
+
+def test_allow_and_batch_buttons_round_trip_within_telegrams_limit() -> None:
+    from aios.entities.approvals.allow_scope import AllowScope
+    from aios.entities.approvals.approval_batch import ApprovalBatch
+    from aios.entities.approvals.approval_call import ApprovalCall
+
+    approval = Approval(
+        id="a" * 16,
+        conversation_id="c",
+        binding=ChannelBinding(channel="telegram", address="7", thread="chat"),
+        question="Go?",
+        options=["Yes", "No"],
+        requester_id="bob",
+        call=ApprovalCall(tool_name="mcp__mail__send", tool_input={"to": "ann"}, agent="mail"),
+        created_at=FakeClock().now(),
+    )
+    keyboard = TelegramKeyboards.approval(approval)
+    datas = [row[0]["callback_data"] for row in keyboard]
+    assert all(len(d.encode()) <= 64 for d in datas)
+    assert [TelegramKeyboards.read_allow(d) for d in datas[2:]] == [
+        ("a" * 16, AllowScope.EXACT),
+        ("a" * 16, AllowScope.PATTERN),
+        ("a" * 16, AllowScope.TOOL),
+    ]
+    assert TelegramKeyboards.read_allow(datas[0]) is None
+    batch = ApprovalBatch(id="b" * 16, approval_ids=[], created_at=FakeClock().now())
+    rows = TelegramKeyboards.batch(batch, 3)
+    assert rows[0][0]["text"] == "Approve all (3)"
+    assert TelegramKeyboards.read_batch(rows[0][0]["callback_data"]) == ("b" * 16, True)
+    assert TelegramKeyboards.read_batch(rows[1][0]["callback_data"]) == ("b" * 16, False)
+    assert TelegramKeyboards.read_batch(datas[0]) is None

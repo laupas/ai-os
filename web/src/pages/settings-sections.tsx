@@ -3,6 +3,7 @@ import { BookOpen, CheckCircle2, Download, Loader2, PlugZap, Plus, RefreshCw, Sa
 import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { AI_NOTICE } from "@/components/ai-notice";
+import { AllowRulesList } from "@/components/allow-rules-list";
 import { IconsCard } from "@/components/icons-card";
 import { ErrorBox, Loading } from "@/components/page";
 import { SettingsFields, type Schema, type Values } from "@/components/schema-form";
@@ -13,6 +14,7 @@ import { CheckRow } from "@/components/ui/checkbox";
 import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
 import { locale, tr, useT } from "@/i18n/i18n";
 import { isLanguage, LANGUAGES, nativeName, SOURCE } from "@/i18n/languages";
+import { approvalRulesMessages } from "@/i18n/messages/approval-rules";
 import { commonMessages } from "@/i18n/messages/common";
 import { settingsSectionsMessages } from "@/i18n/messages/settings-sections";
 import { Switch } from "@/components/ui/switch";
@@ -566,6 +568,7 @@ function ServerTurnsFields({ section, onDone }: { section: Section; onDone: () =
 // ─── Approvals ──────────────────────────────────────────────────────────────
 
 export function PermissionsPanel() {
+  const rules = useT(approvalRulesMessages);
   const agents = useQuery({ queryKey: ["agents"], queryFn: () => api<AgentsData>("GET", "/api/agents") });
   const sections = useSections();
   // Every tool name ai-os knows: a connector's are known once it has run, here or in a turn.
@@ -589,6 +592,7 @@ export function PermissionsPanel() {
         known={known}
         connectors={connectors}
       />
+      <AllowRulesList filter="" description={rules("rulesDescription")} />
     </div>
   );
 }
@@ -675,6 +679,7 @@ function PermissionsForm({
   const current = permissionsOf(permissions);
   const initial = {
     timeout: raw.timeout_seconds as number | undefined,
+    ruleDays: raw.rule_days as number | undefined,
     tools: { ...toolSettings(raw), ...current.tools } as Record<string, ToolApproval>,
     // By collection name; `*` for all of them.
     data: Object.fromEntries(Object.entries(current.data).map(([k, v]) => [k.slice(5), v])) as Record<string, string>,
@@ -682,13 +687,17 @@ function PermissionsForm({
   const [values, setValues] = useState(initial);
   const save = useSave();
   const t = useT(settingsSectionsMessages);
+  const rules = useT(approvalRulesMessages);
   const schema = approval.schema.$ref ? approval.schema.$defs[String(approval.schema.$ref).split("/").pop()!] : approval.schema;
   const migrated = "always" in raw || "deny" in raw || "tools" in raw;
   const dirty = migrated || JSON.stringify(values) !== JSON.stringify(initial);
   const body = () => ({
     permissions: orNull({ ...values.tools, ...Object.fromEntries(Object.entries(values.data).map(([k, v]) => [`data:${k}`, v])) }),
-    // `approval` keeps only the timeout.
-    approval: values.timeout !== undefined ? { timeout_seconds: values.timeout } : null,
+    // `approval` keeps only the timeout and how long a chat's "allow from now on" lasts.
+    approval: orNull({
+      ...(values.timeout !== undefined ? { timeout_seconds: values.timeout } : {}),
+      ...(values.ruleDays !== undefined ? { rule_days: values.ruleDays } : {}),
+    }),
   });
   return (
     <SectionCard
@@ -708,6 +717,21 @@ function PermissionsForm({
         unit="hours"
         onChange={(timeout) => setValues((v) => ({ ...v, timeout }))}
       />
+      <label className="flex flex-col gap-1 text-sm">
+        {rules("ruleDays")}
+        <Input
+          type="number"
+          min={0}
+          max={365}
+          className="w-28"
+          placeholder={String(schema.properties.rule_days?.default ?? 30)}
+          value={values.ruleDays ?? ""}
+          onChange={(e) =>
+            setValues((v) => ({ ...v, ruleDays: e.target.value === "" ? undefined : Number(e.target.value) }))
+          }
+        />
+        <Hint>{rules("ruleDaysHint")}</Hint>
+      </label>
     </SectionCard>
   );
 }

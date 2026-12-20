@@ -40,5 +40,6 @@ class AskHumanTool(AiosTool):
             str(args["question"]),
             [str(o) for o in args["options"]],
             voice_answerable=True,
+            requester_id=context.user.id,
         )
         return f"The user answered: {answer}" if answer else "The user did not answer in time."

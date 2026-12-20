@@ -1,7 +1,6 @@
 import asyncio
 from typing import Any
 
-from aios.approvals.approval_answer_handler import ApprovalAnswerHandler
 from aios.channels.message_chunker import MessageChunker
 from aios.channels.phrase import Phrase
 from aios.channels.phrases import Phrases
@@ -24,6 +23,7 @@ from aios.entities.users.language import Language
 from aios.entities.users.permission import Permission
 from aios.progress.progress_event import ProgressEvent
 from aios.users.voice_gate import VoiceGate
+from tests.fakes.fake_answers import FakeAnswers
 from tests.fakes.world import World
 
 SERVICE = "https://smba.trafficmanager.net/emea/"
@@ -87,16 +87,6 @@ class FakeInbound(InboundHandler):
 
     def is_known(self, binding: ChannelBinding) -> bool:
         return False
-
-
-class FakeAnswers(ApprovalAnswerHandler):
-    def __init__(self, accept: bool = True) -> None:
-        self.accept = accept
-        self.answers: list[tuple[str, str, ChannelAccount]] = []
-
-    async def answer(self, approval_id: str, answer: str, sender: ChannelAccount) -> bool:
-        self.answers.append((approval_id, answer, sender))
-        return self.accept
 
 
 class NoTranscriber:
@@ -389,4 +379,29 @@ async def test_with_the_voice_permission_a_voice_note_is_listened_to() -> None:
     await _deliver(channel, bot, _voice_note())
     # Let through: here transcription is not set up, so it says it could not listen.
     assert [t[2] for t in bot.texts] == [NO_VOICE]
+    task.cancel()
+
+
+async def test_allow_from_now_on_and_approve_all_buttons() -> None:
+    from aios.entities.approvals.allow_scope import AllowScope
+
+    bot, answers = FakeBot(), FakeAnswers()
+    channel = _channel(bot)
+    task = await _started(channel, bot, answers=answers)
+    value = {
+        "aios": "approval",
+        "approval_id": "ap1",
+        "answer": "Yes",
+        "allow": "tool",
+        "label": "Always allow mail send for mail",
+        "question": "Send?",
+    }
+    await _deliver(channel, bot, _activity(value=value, replyToId="card1"))
+    allow = answers.allowed[0]
+    assert allow is not None and allow.scope is AllowScope.TOOL
+    assert "Always allow mail send for mail" in str(bot.updates[0][3])
+    batch = {"aios": "batch", "batch_id": "b1", "question": "2 approvals waiting here"}
+    await _deliver(channel, bot, _activity(id="m9", value=batch, replyToId="card2"))
+    assert answers.batches == [("b1", ChannelAccount(channel="teams", address="user-oid"))]
+    assert "Approved 2" in str(bot.updates[1][3])
     task.cancel()

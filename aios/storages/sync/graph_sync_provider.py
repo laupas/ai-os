@@ -31,6 +31,22 @@ class GraphSyncProvider(SyncProvider):
     def token_hosts(self) -> tuple[str, ...]:
         return ("login.microsoftonline.com",)
 
+    PREFIXES = ("https://graph.microsoft.com/",)
+
+    @property
+    def scope_sets(self) -> tuple[frozenset[str], ...]:
+        return tuple(
+            frozenset({s})
+            for s in (
+                "files.read.all",
+                "files.readwrite.all",
+                "sites.read.all",
+                "sites.readwrite.all",
+                "files.read",
+                "files.readwrite",
+            )
+        )
+
     def matches(self, url: str) -> bool:
         host = urlsplit(url).netloc.lower()
         return host.endswith(".sharepoint.com") or host in ("onedrive.live.com", "1drv.ms")

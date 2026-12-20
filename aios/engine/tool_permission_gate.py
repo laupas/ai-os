@@ -111,6 +111,8 @@ class ToolPermissionGate:
                     decision.approver_permission,
                     preview=decision.preview,
                     change=decision.change,
+                    call=decision.call,
+                    requester_id=context.user.id,
                 )
             if answer == YES:
                 return await allow(tool_name, tool_input, agent)

@@ -2,10 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, ChevronDown, Download, ExternalLink, FileText, ImageIcon, Loader2, ShieldQuestion, Square, Wrench } from "lucide-react";
 import { createContext, useContext, useState } from "react";
 import { toast } from "sonner";
+import { AllowFromNowOn } from "@/components/allow-from-now-on";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { api, type ApprovalPreview, type ArtifactRef, type ImageRef, type Message } from "@/lib/api";
+import { api, type AllowRequest, type ApprovalChoices, type ApprovalPreview, type ArtifactRef, type ImageRef, type Message, type ReachOption } from "@/lib/api";
 import { useT } from "@/i18n/i18n";
+import { approvalRulesMessages } from "@/i18n/messages/approval-rules";
 import { chatMessageViewsMessages } from "@/i18n/messages/chat-message-views";
 import { commonMessages } from "@/i18n/messages/common";
 import { cn, when } from "@/lib/utils";
@@ -222,7 +224,10 @@ export function AskCard({
   context,
   answered: answeredElsewhere,
   onAnswered,
-  send = (option) => api("POST", `/api/approvals/${encodeURIComponent(id)}`, { answer: option }),
+  send,
+  choices,
+  askedFor,
+  reaches,
 }: {
   id: string;
   question: string;
@@ -233,17 +238,37 @@ export function AskCard({
   /** An answer given another way, by voice for instance. */
   answered?: string | null;
   onAnswered?: (option: string) => void;
-  /** Sends the answer; the console's approvals API unless an embedded chat has its own. */
+  /** Sends the answer; the console's approvals API unless an embedded chat has its own
+   * (which offers no "allow from now on"). */
   send?: (option: string) => Promise<unknown>;
+  /** "Allow from now on" and the like, where the approval offers them. */
+  choices?: ApprovalChoices;
+  /** The person it was asked for, when that is not the viewer. */
+  askedFor?: string | null;
+  /** Whose calls the viewer may let "allow from now on" cover. */
+  reaches?: ReachOption[];
 }) {
   const t = useT(chatMessageViewsMessages);
+  const rules = useT(approvalRulesMessages);
   const [tapped, setAnswered] = useState<string | null>(null);
   const answered = answeredElsewhere ?? tapped;
+  const post = (body: { answer: string; allow?: AllowRequest }) =>
+    api("POST", `/api/approvals/${encodeURIComponent(id)}`, body);
   const answer = async (option: string) => {
     try {
-      await send(option);
+      await (send ? send(option) : post({ answer: option }));
       setAnswered(option);
       onAnswered?.(option);
+    } catch (error) {
+      toast.error((error as Error).message);
+    }
+  };
+  const allow = async (request: AllowRequest) => {
+    try {
+      const made = await post({ answer: "Yes", allow: request });
+      // Yes was given either way; "allowed from now on" only once the rule was made.
+      setAnswered((made as { rule_id?: string | null }).rule_id ? rules("allowed") : "Yes");
+      onAnswered?.("Yes");
     } catch (error) {
       toast.error((error as Error).message);
     }
@@ -252,17 +277,23 @@ export function AskCard({
     <div className="min-w-0 rounded-xl border border-warning/60 bg-warning/5 p-3">
       <div className="mb-1 flex items-center gap-2 text-xs font-medium text-muted-foreground">
         <ShieldQuestion className="size-4" /> {t.rich("asks", { context: context ?? null })}
+        {askedFor ? <span className="font-normal">· {rules("askedFor", { name: askedFor })}</span> : null}
       </div>
       {preview ? <ApprovalPreviewView id={id} preview={preview} /> : <Markdown text={question} />}
       <div className="mt-3 flex flex-wrap gap-2">
         {answered ? (
           <span className="text-sm text-muted-foreground">→ {answered}</span>
         ) : (
-          options.map((option, i) => (
-            <Button key={option} size="sm" variant={i === 0 ? "default" : "outline"} onClick={() => answer(option)}>
-              {option}
-            </Button>
-          ))
+          <>
+            {options.map((option, i) => (
+              <Button key={option} size="sm" variant={i === 0 ? "default" : "outline"} onClick={() => answer(option)}>
+                {option}
+              </Button>
+            ))}
+            {!send && choices?.allow?.length && options.includes("Yes") ? (
+              <AllowFromNowOn id={id} choices={choices} reaches={reaches} onAllow={allow} />
+            ) : null}
+          </>
         )}
       </div>
     </div>

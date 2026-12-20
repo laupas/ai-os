@@ -1,11 +1,11 @@
 import asyncio
 
+from aios.approvals.config_change_checks import ConfigChangeChecks
 from aios.entities.agents.agent import Agent
 from aios.entities.approvals.approval_change import ApprovalChange
 from aios.entities.connectors.connector import Connector
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.users.permission import Permission
-from aios.web.agent_change_approver import AgentChangeApprover
 from tests.web.console import ALICE, BOB, Console
 
 HELPER = {
@@ -134,8 +134,9 @@ async def test_without_manage_agents_or_for_other_kinds_nothing_changes(tmp_path
         skill_asking.cancel()
 
 
-def _approver(c: Console) -> AgentChangeApprover:
-    return next(a for a in c.world.approver_checks if isinstance(a, AgentChangeApprover))
+def _approver(c: Console) -> ConfigChangeChecks:
+    """What the configurator asks before it asks anyone: could whoever asked approve it?"""
+    return c.config_checks
 
 
 async def test_the_configurator_learns_why_only_an_administrator_may_approve(tmp_path) -> None:

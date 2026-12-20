@@ -43,7 +43,12 @@ class ApproveStepRunner(StepRunner):
         conversation_id, binding = await self._conversation.reach(session)
         await session.waiting(key)
         answer = await self._approvals.request(
-            conversation_id, binding, question, options, voice_answerable=True
+            conversation_id,
+            binding,
+            question,
+            options,
+            voice_answerable=True,
+            requester_id=session.user.id,
         )
         await session.resumed(key)
         if answer is None:

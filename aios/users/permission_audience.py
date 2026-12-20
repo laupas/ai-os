@@ -17,7 +17,9 @@ class PermissionAudience(Audience):
     def includes(self, user: User | None, available_to: list[str] | None) -> bool:
         if user is None:
             return False
-        if self._authorizer.has(user, Permission.ADMINISTER):
+        # Whoever may administer, activated or not: an audience says who may use
+        # something, not who controls ai-os.
+        if self._authorizer.has_eligible(user, Permission.ADMINISTER):
             return True
         entries = set(available_to or [])
         return (

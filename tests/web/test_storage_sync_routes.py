@@ -1,7 +1,9 @@
 import asyncio
 
+from aios.conversations.thread_opener import ThreadOpener
 from aios.entities.storages.storage_sync_source import StorageSyncSource
 from aios.entities.triggers.trigger_run_outcome import TriggerRunOutcome
+from aios.entities.users.permission import Permission
 from tests.web.console import ALICE, BOB, Console
 
 SHAREPOINT = "https://contoso.sharepoint.com/sites/QMS/Shared%20Documents/Current"
@@ -40,25 +42,54 @@ async def test_a_storage_mirrors_a_folder_only_through_a_connector_that_can_read
         assert upload.status == 403
 
 
-async def test_only_administrators_make_a_sync_trigger_and_only_for_an_administrator(
-    tmp_path,
+async def test_only_who_sets_up_syncs_makes_a_sync_trigger_for_anyone_who_is_told(
+    tmp_path, monkeypatch
 ) -> None:
+    told: list[tuple[str, str]] = []
+
+    async def opened(self, user, title, channels=None, *, kind=None, skip=None):  # type: ignore[no-untyped-def]
+        told.append((user.id, title))
+        return []
+
+    monkeypatch.setattr(ThreadOpener, "open", opened)
     async with Console(tmp_path) as c:
         admin = c.headers(ALICE, write=True)
         await c.client.post("/api/storages", json=STORAGE, headers=admin)
         await c.client.post(
             "/api/storages", json={**STORAGE, "name": "plain", "sync": None}, headers=admin
         )
-        assert (
-            await c.client.post("/api/triggers", json={**TRIGGER, "user_id": "bob"}, headers=admin)
-        ).status == 400
+        bobs = {**TRIGGER, "name": "sync-bob", "user_id": "bob"}
+        await c.grant("member", Permission.MANAGE_TRIGGERS)
+        refused = await c.client.post(
+            "/api/triggers", json=bobs, headers=c.headers(BOB, write=True)
+        )
+        assert refused.status == 403  # manage_triggers is not enough
+        made_for_bob = await c.client.post("/api/triggers", json=bobs, headers=admin)
+        assert made_for_bob.status == 201, await made_for_bob.text()
+        [(whom, text)] = told
+        assert whom == "bob" and "Alice set up a sync that reads with your sign-in" in text
+        await c.grant("member", Permission.MANAGE_SYNC)
+        own = await c.client.post(
+            "/api/triggers",
+            json={**TRIGGER, "name": "sync-own", "user_id": "alice"},
+            headers=c.headers(BOB, write=True),
+        )
+        assert own.status == 201, await own.text()  # for anyone, with manage_sync
         assert (
             await c.client.post("/api/triggers", json={**TRIGGER, "sync": "plain"}, headers=admin)
         ).status == 400
         made = await c.client.post("/api/triggers", json=TRIGGER, headers=admin)
         assert made.status == 201, await made.text()
         listed = await (await c.client.get("/api/triggers", headers=c.headers(ALICE))).json()
-        assert listed["storages"] == [{"id": "qms", "title": "QMS"}]
+        assert listed["storages"] == [{"id": "qms", "title": "QMS", "url": SHAREPOINT}]
+        checked = await c.client.get(
+            "/api/storages/sync-check",
+            params={"url": SHAREPOINT, "user_id": "bob"},
+            headers=c.headers(ALICE),
+        )
+        found = await checked.json()
+        assert found["service"] == "SharePoint" and found["problem"] is None
+        assert [x["name"] for x in found["connectors"]] == ["sharepoint"]
         stored = c.triggers.get("sync-qms")
         assert stored is not None and stored.sync == "qms" and stored.agent is None
         # The storage it syncs is not deleted under it.

@@ -1,8 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
-import { api, type ApprovalPreview, type Conversation, type ConversationEvent, type Message } from "@/lib/api";
+import { api, type ApprovalChoices, type ApprovalPreview, type Conversation, type ConversationEvent, type Message } from "@/lib/api";
 
-export interface LiveApproval {
+export interface LiveApproval extends ApprovalChoices {
   id: string;
   question: string;
   options: string[];
@@ -112,11 +112,11 @@ export function useLiveConversation(id: string, source: LiveSource = consoleSour
       } else if (event.kind === "done") {
         setState((s) => ({ ...s, running: false }));
       } else if (event.kind === "approval" && event.approval_id) {
-        const { approval_id, text, options, preview } = event;
+        const { approval_id, text, options, preview, configuration, allow, arguments: args, tool, agent } = event;
         setState((s) =>
           s.approvals.some((a) => a.id === approval_id)
             ? s
-            : { ...s, approvals: [...s.approvals, { id: approval_id, question: text, options, preview, after: s.messages.length }] },
+            : { ...s, approvals: [...s.approvals, { id: approval_id, question: text, options, preview, configuration, allow, arguments: args, tool, agent, after: s.messages.length }] },
         );
       }
     };

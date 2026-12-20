@@ -35,11 +35,18 @@ def _rights() -> ApproverRights:
     )
 
 
-def test_approve_administer_manage_agents_and_the_write_rights_of_writable_collections() -> None:
+def test_the_approve_family_the_change_rights_and_the_write_rights_of_writable_collections() -> (
+    None
+):
     assert _rights().permissions() == {
         Permission.APPROVE,
+        Permission.APPROVE_OWN,
+        Permission.APPROVE_TEAM,
         Permission.ADMINISTER,
         Permission.MANAGE_AGENTS,
+        Permission.MANAGE_SKILLS,
+        Permission.MANAGE_CONNECTORS,
+        Permission.MANAGE_TRIGGERS,
         Permission.MANAGE_SHARED_MEMORIES,
     }
 

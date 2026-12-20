@@ -1,5 +1,6 @@
 from dependency_injector import containers, providers
 
+from aios.approvals.liftable_rule import LiftableRule
 from aios.connectors.code_connector_approval_rule import CodeConnectorApprovalRule
 from aios.connectors.code_connector_library import CodeConnectorLibrary
 from aios.connectors.code_connector_sign_in import CodeConnectorSignIn
@@ -30,6 +31,9 @@ class ConnectorsContainer(containers.DeclarativeContainer):
     tools_file = providers.Dependency(default=None)
     tool_approvals = providers.Dependency()
     token_files = providers.Dependency(default=None)
+    # The standing rules ("allow from now on") that may skip a code connector's question.
+    allow_rules = providers.Dependency(default=providers.Object(None))
+    allow_rule_uses = providers.Dependency(default=providers.Object(None))
 
     code = providers.Singleton(
         CodeConnectors,
@@ -53,7 +57,12 @@ class ConnectorsContainer(containers.DeclarativeContainer):
         code=code,
     )
     approval_rule = providers.Singleton(
-        CodeConnectorApprovalRule, catalog=catalog, code=code, approvals=tool_approvals
+        LiftableRule.around,
+        rule=providers.Singleton(
+            CodeConnectorApprovalRule, catalog=catalog, code=code, approvals=tool_approvals
+        ),
+        rules=allow_rules,
+        uses=allow_rule_uses,
     )
 
     board = providers.Singleton(ConnectorStatusBoard, clock=clock, tools_file=tools_file)
