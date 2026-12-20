@@ -22,7 +22,6 @@ class KnowledgeCollection(BaseModel):
     NAME: ClassVar[re.Pattern[str]] = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
 
     id: str
-    title: str
     description: str = ""
     """What is in it; agents read it to decide when to search it."""
     enabled: bool = True

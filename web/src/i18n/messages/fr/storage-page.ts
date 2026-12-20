@@ -37,7 +37,6 @@ export default {
   noPreview: "Pas d'aperçu pour ce type de fichier : téléchargez-le.",
   formDescription: "Qui peut le lire et le modifier, et jusqu'où va chaque agent.",
   nameHint: "Minuscules, chiffres et tirets. Les agents désignent l'espace de stockage par ce nom.",
-  titleLabel: "Titre",
   descriptionPlaceholder: "Rapports et brouillons de l'équipe qualité.",
   descriptionHint: "Les agents le lisent pour décider quoi y conserver.",
   readers: "Qui peut le lire",

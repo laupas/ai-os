@@ -7,13 +7,12 @@ from tests.web.console import ALICE, BOB, Console
 
 COLLECTION = {
     "name": "sops",
-    "title": "Released SOPs",
     "description": "The QMS SOPs.",
     "agents": ["messenger"],
     "available_to": ["everyone"],
     "sources": [{"type": "storage", "storage": "sops"}],
 }
-STORAGE = {"name": "sops", "title": "SOPs", "available_to": ["everyone"], "writers": []}
+STORAGE = {"name": "sops", "available_to": ["everyone"], "writers": []}
 SITE = "https://intranet.example.com"
 
 

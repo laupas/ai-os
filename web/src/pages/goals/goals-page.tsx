@@ -72,7 +72,7 @@ function GoalBoard() {
           {t("showEnded")}
         </label>
       </div>
-      <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-5 md:overflow-visible md:px-0">
+      <div className="flex flex-col gap-3 md:grid md:grid-cols-5">
         {GOAL_STATES.map((state) => (
           <Column key={state} state={state} goals={shown.filter((g) => g.state === state)} ended={ENDED.includes(state) && !showEnded} onDrop={move} />
         ))}
@@ -94,7 +94,7 @@ function Column({ state, goals, ended, onDrop }: { state: GoalState; goals: Goal
   return (
     <section
       aria-label={t(STATE_TEXT[state])}
-      className={cn("flex min-w-64 snap-start flex-col gap-2 rounded-xl bg-muted/50 p-2 md:min-w-0", over && "ring-2 ring-primary/50")}
+      className={cn("flex min-w-0 flex-col gap-2 rounded-xl bg-muted/50 p-2", over && "ring-2 ring-primary/50")}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
         e.preventDefault();

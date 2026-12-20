@@ -38,7 +38,7 @@ class StorageToolBase(AiosTool):
         usable = self.usable(context)
         if not usable:
             return f"{self.description} No storage is available."
-        lines = [f"- {s.id}: {s.title}. {s.description}".rstrip() for s in usable]
+        lines = [f"- {s.id}: {s.description}".rstrip().removesuffix(":") for s in usable]
         return f"{self.description} {STORAGE_GUIDANCE} Storages:\n" + "\n".join(lines)
 
     def input_schema_for(self, context: ToolContext) -> dict[str, Any]:

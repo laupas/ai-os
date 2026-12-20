@@ -330,13 +330,13 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
 
   return (
     <Page className="max-w-3xl">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button variant="ghost" size="icon" asChild>
           <a href={href("agents")} aria-label={common("back")}>
             <ArrowLeft />
           </a>
         </Button>
-        <h1 className="text-xl font-semibold">{isNew ? t("newAgent") : a.name}</h1>
+        <h1 className="min-w-0 text-xl font-semibold wrap-anywhere">{isNew ? t("newAgent") : a.name}</h1>
         {!isNew && !a.fixed ? <RenameButton kind="agent" name={a.name} size="icon" onRenamed={(name) => goSaved("agents", name)} /> : null}
         <AgentBadges a={a} />
         {isNew ? null : (
@@ -787,11 +787,11 @@ function ConnectorSettings({ name, settings, locked }: { name: string; settings:
           ),
         })}
       </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
         {Object.entries(settings).map(([k, v]) => (
           <Fragment key={k}>
             <dt className="text-muted-foreground">{k.replace(/_/g, " ")}</dt>
-            <dd className="font-mono">
+            <dd className="font-mono wrap-anywhere">
               {typeof v === "object" ? JSON.stringify(v) : String(v)}
               {locked.includes(k) ? <span className="ml-2 font-sans text-muted-foreground">{t("locked")}</span> : null}
             </dd>

@@ -37,7 +37,7 @@ interface TriggersData {
   /** Workflows a trigger can start, with their inputs' schema. */
   workflows?: { id: string; inputs: Record<string, any> }[];
   /** Storages a trigger can sync (administrators only). */
-  storages?: { id: string; title: string }[];
+  storages?: { id: string }[];
 }
 
 // A datetime-local input holds local time without a zone; the API wants one.
@@ -332,7 +332,7 @@ function TriggerForm({
   users: UserRef[];
   agents: string[];
   workflows: { id: string; inputs: Record<string, any> }[];
-  storages: { id: string; title: string; url?: string | null }[];
+  storages: { id: string; url?: string | null }[];
   onDone: (made?: Revealed) => void;
 }) {
   const t = useT(triggersPageMessages);
@@ -434,7 +434,7 @@ function TriggerForm({
             <NativeSelect value={form.sync} onChange={(e) => set({ sync: e.target.value })}>
               {[...new Set([...storages.map((x) => x.id), form.sync])].filter(Boolean).map((id) => (
                 <option key={id} value={id}>
-                  {storages.find((x) => x.id === id)?.title ?? id} ({id})
+                  {id}
                 </option>
               ))}
             </NativeSelect>

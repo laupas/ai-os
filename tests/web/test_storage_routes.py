@@ -7,7 +7,6 @@ from tests.web.console import ALICE, BOB, Console
 
 STORAGE = {
     "name": "team",
-    "title": "Team files",
     "description": "What the team keeps.",
     "available_to": ["everyone"],
     "writers": [],

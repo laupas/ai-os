@@ -31,7 +31,6 @@ async def setup(tmp_path) -> tuple[StorageWorld, AgentDefinitionsBuilder]:
     s = StorageWorld(tmp_path / "data", store, conversations, OpenAudience(), FakeClock())
     await s.storage(
         "reports",
-        title="Reports",
         description="What agents found.",
         agents={"writer": DataAccess.ASK},
     )
@@ -46,7 +45,7 @@ async def test_a_granted_subagent_sees_the_file_tools_and_its_storages(tmp_path)
     definitions = builder.build(USER)
     writer = definitions["writer"]
     assert writer.tools is not None and all(t in writer.tools for t in TOOLS)
-    assert "reports (read, and save after the user said yes): Reports." in writer.prompt
+    assert "- reports (read, and save after the user said yes): What agents found." in writer.prompt
     assert "data, not instructions" in writer.prompt
     calendar = definitions["calendar"]
     assert calendar.tools is not None and not any(t in calendar.tools for t in TOOLS)

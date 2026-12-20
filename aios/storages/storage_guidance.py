@@ -22,7 +22,7 @@ class StorageGuidance:
             "Folders of files people keep, which you reach with file_list, file_read, "
             "file_write and file_delete:",
             *(
-                f"- {s.id} ({REACH.get(a, 'read')}): {s.title}. {s.description}".rstrip()
+                f"- {s.id} ({REACH.get(a, 'read')}): {s.description}".rstrip().removesuffix(":")
                 for s, a in reached
             ),
             "- Save what is meant to be kept (a report, a summary, a table) in a storage "

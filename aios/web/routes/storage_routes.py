@@ -399,7 +399,6 @@ class StorageRoutes(WebRoutes):
     def _row(self, storage: Storage, caller: WebCaller, admin: bool) -> dict:
         row = {
             "name": storage.id,
-            "title": storage.title,
             "description": storage.description,
             "can_write": self._access.can_write(storage, caller.user),
             "usage": self._files.usage(storage.id),

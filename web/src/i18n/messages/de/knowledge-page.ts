@@ -29,7 +29,6 @@ export default {
   formDescription: "Welche Dokumente, wer sie nutzen darf und welche Agenten darin suchen dürfen.",
   namePlaceholder: "qms-sops",
   nameHint: "Kleinbuchstaben, Ziffern und Bindestriche. Agenten nennen die Sammlung damit.",
-  titleLabel: "Titel",
   descriptionPlaceholder: "Freigegebene Arcondis SOPs, Richtlinien und Arbeitsanweisungen.",
   descriptionHint: "Agenten lesen das, um zu entscheiden, wann sie in der Sammlung suchen.",
   availableTo: "Wer sie nutzen darf",

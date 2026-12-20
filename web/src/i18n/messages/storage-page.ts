@@ -38,7 +38,6 @@ export const storagePageMessages = defineMessages("storage-page", {
   noPreview: "No preview for this kind of file: download it.",
   formDescription: "Who may read and change it, and how far each agent reaches.",
   nameHint: "Lower-case letters, digits and dashes. Agents name the storage by it.",
-  titleLabel: "Title",
   descriptionPlaceholder: "Reports and drafts of the quality team.",
   descriptionHint: "Agents read this to decide what to keep there.",
   readers: "Who may read it",

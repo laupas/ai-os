@@ -142,7 +142,7 @@ class TriggerRoutes(WebRoutes):
                     if admin or self._audience.includes(caller.user, a.available_to)
                 ],
                 "storages": [
-                    {"id": sp.id, "title": sp.title, "url": sp.sync.url if sp.sync else None}
+                    {"id": sp.id, "url": sp.sync.url if sp.sync else None}
                     for sp in sorted(
                         self._storages.all() if self._storages else [], key=lambda x: x.id
                     )
@@ -403,7 +403,7 @@ class TriggerRoutes(WebRoutes):
             return
         source = storage.sync if storage is not None else None
         where = (
-            f"{source.url} into the storage {storage.title or storage.id}"
+            f"{source.url} into the storage {storage.id}"
             if storage is not None and source is not None
             else f"into the storage {trigger.sync}"
         )

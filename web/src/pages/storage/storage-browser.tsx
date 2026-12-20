@@ -119,7 +119,7 @@ export function StorageBrowser({
   return (
     <Page>
       <PageHeader
-        title={storage.title}
+        title={storage.name}
         description={storage.description}
         actions={
           storage.sync ? (

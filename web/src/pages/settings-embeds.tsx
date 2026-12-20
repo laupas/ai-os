@@ -23,7 +23,7 @@ type Listing = {
   own_login: boolean;
   agents: string[];
   /** Knowledge collections, with the agents granted each. */
-  knowledge: { name: string; title: string; agents: string[]; enabled: boolean }[];
+  knowledge: { name: string; agents: string[]; enabled: boolean }[];
   groups: AudienceGroup[];
   users: { id: string; name: string }[];
   embeds: EmbeddedChat[];
@@ -301,7 +301,7 @@ function EmbedForm({ embed: e, listing, onDone }: { embed: EmbeddedChat | null; 
                 key={k.name}
                 label={
                   <span>
-                    {k.title} <code className="text-xs text-muted-foreground">{k.name}</code>
+                    {k.name}
                   </span>
                 }
                 checked={knowledge.includes(k.name)}

@@ -91,7 +91,6 @@ class KnowledgeWorld:
 
     async def collection(self, name: str = "sops", **fields: object) -> KnowledgeCollection:
         defaults: dict[str, object] = {
-            "title": "SOPs",
             "agents": ["helpdesk"],
             "available_to": ["everyone"],
             "sources": [StorageSource(storage=name)],

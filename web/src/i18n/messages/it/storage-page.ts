@@ -37,7 +37,6 @@ export default {
   noPreview: "Nessuna anteprima per questo tipo di file: scaricalo.",
   formDescription: "Chi può leggerlo e modificarlo, e fin dove arriva ogni agente.",
   nameHint: "Lettere minuscole, cifre e trattini. Gli agenti indicano lo spazio di archiviazione con questo nome.",
-  titleLabel: "Titolo",
   descriptionPlaceholder: "Rapporti e bozze del team qualità.",
   descriptionHint: "Gli agenti lo leggono per decidere cosa conservarvi.",
   readers: "Chi può leggerlo",

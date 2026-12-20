@@ -39,19 +39,19 @@ export function InstalledVersion({ kind, id }: { kind: StoreKind; id: string }) 
       <Badge
         variant="outline"
         title={t("notLinked", { url, kind: t(KIND[kind]), id })}
-        className="gap-1 border-dashed font-normal text-muted-foreground"
+        className="max-w-full gap-1 border-dashed font-normal text-muted-foreground"
       >
         <Store className="size-3" />
-        {t("alsoIn", { where: [from, row.offered ? v(row.offered) : null].filter(Boolean).join(" · ") })}
+        <span className="truncate">{t("alsoIn", { where: [from, row.offered ? v(row.offered) : null].filter(Boolean).join(" · ") })}</span>
       </Badge>
     );
   const title = `${t("fromStore", { url })}${row.copy_of ? t("template", { name: row.copy_of }) : ""}${t("installed", { when: row.installed_at ? when(row.installed_at) : "", by: row.installed_by })}`;
   const parts = [from, row.version ? v(row.version) : null, row.copy_of && row.copy_of !== id ? t("copyOf", { name: row.copy_of }) : null];
   return (
     <>
-      <Badge variant="outline" title={title} className="gap-1 font-normal">
+      <Badge variant="outline" title={title} className="max-w-full gap-1 font-normal">
         <Store className="size-3" />
-        {parts.filter(Boolean).join(" · ")}
+        <span className="truncate">{parts.filter(Boolean).join(" · ")}</span>
       </Badge>
       {row.latest ? (
         <Badge variant="warning" title={t("newer")}>

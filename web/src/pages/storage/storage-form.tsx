@@ -22,7 +22,6 @@ export function StorageForm({ data, row, onDone }: { data: StoragesData; row: St
   const t = useT(storagePageMessages);
   const c = useT(commonMessages);
   const [name, setName] = useState("");
-  const [title, setTitle] = useState(row?.title ?? "");
   const [description, setDescription] = useState(row?.description ?? "");
   const [readers, setReaders] = useState<string[] | null>(row?.available_to ?? null);
   const [writers, setWriters] = useState<string[] | null>(row?.writers ?? null);
@@ -49,7 +48,6 @@ export function StorageForm({ data, row, onDone }: { data: StoragesData; row: St
   const save = async () => {
     const granted = Object.fromEntries(Object.entries(agents).filter(([, level]) => level !== "none")) as Record<string, StorageAccessLevel>;
     const body = {
-      title: title.trim(),
       description: description.trim(),
       available_to: readers && readers.length ? readers : null,
       writers: writers && writers.length ? writers : null,
@@ -88,7 +86,7 @@ export function StorageForm({ data, row, onDone }: { data: StoragesData; row: St
     >
       <SheetHeader className="p-0">
         <SheetTitle className="flex items-center gap-2">
-          {row ? row.title : t("newStorage")}
+          {row ? row.name : t("newStorage")}
           {row ? <RenameButton kind="storage" name={row.name} size="icon" onRenamed={() => onDone()} /> : null}
         </SheetTitle>
         <SheetDescription>{t("formDescription")}</SheetDescription>
@@ -100,10 +98,6 @@ export function StorageForm({ data, row, onDone }: { data: StoragesData; row: St
           <Hint>{t("nameHint")}</Hint>
         </Label>
       )}
-      <Label>
-        {t("titleLabel")}
-        <Input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Quality" />
-      </Label>
       <Label>
         {c("description")}
         <Textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t("descriptionPlaceholder")} />

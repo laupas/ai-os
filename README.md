@@ -1621,7 +1621,6 @@ finds the storages available to them on the **Storage** page; administrators mak
 there. Each is one file, `storages/<name>.yaml`, in the configuration repository:
 
 ```yaml
-title: Quality
 description: Reports and drafts of the quality team   # agents read this
 available_to: [group:quality]    # who may read it; none: administrators only
 writers: [team:qms]              # who of them may also upload, change and delete
@@ -1674,7 +1673,6 @@ names whose sign-in it uses and when it runs.
 
 ```yaml
 # storages/qms.yaml
-title: QMS (released)
 available_to: [everyone]
 agents: {qms-helpdesk: read}
 sync:
@@ -1745,7 +1743,6 @@ one file, `knowledge/<name>.yaml`, in the configuration repository, and applies 
 once:
 
 ```yaml
-title: QMS SOPs
 description: Released SOPs, policies and working instructions   # agents read this
 available_to: [group:qms-helpdesk]   # who agents search it for; none: administrators only
 agents: [qms-helpdesk]               # the agents that may search it

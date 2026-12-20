@@ -143,8 +143,7 @@ class EmbedSettingsRoutes(WebRoutes):
         if self._knowledge is None:
             return []
         return [
-            {"name": c.id, "title": c.title, "agents": c.agents, "enabled": c.enabled}
-            for c in self._knowledge.all()
+            {"name": c.id, "agents": c.agents, "enabled": c.enabled} for c in self._knowledge.all()
         ]
 
     @staticmethod

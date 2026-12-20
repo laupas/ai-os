@@ -9,7 +9,6 @@ from tests.web.console import ALICE, BOB, Console
 SHAREPOINT = "https://contoso.sharepoint.com/sites/QMS/Shared%20Documents/Current"
 STORAGE = {
     "name": "qms",
-    "title": "QMS",
     "available_to": ["everyone"],
     "writers": ["everyone"],
     "sync": {"connector": "sharepoint", "url": SHAREPOINT},
@@ -81,7 +80,7 @@ async def test_only_who_sets_up_syncs_makes_a_sync_trigger_for_anyone_who_is_tol
         made = await c.client.post("/api/triggers", json=TRIGGER, headers=admin)
         assert made.status == 201, await made.text()
         listed = await (await c.client.get("/api/triggers", headers=c.headers(ALICE))).json()
-        assert listed["storages"] == [{"id": "qms", "title": "QMS", "url": SHAREPOINT}]
+        assert listed["storages"] == [{"id": "qms", "url": SHAREPOINT}]
         checked = await c.client.get(
             "/api/storages/sync-check",
             params={"url": SHAREPOINT, "user_id": "bob"},

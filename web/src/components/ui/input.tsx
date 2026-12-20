@@ -21,5 +21,5 @@ export function Label({ className, ...props }: React.ComponentProps<"label">) {
 }
 
 export function Hint({ className, ...props }: React.ComponentProps<"span">) {
-  return <span className={cn("text-xs font-normal text-muted-foreground", className)} {...props} />;
+  return <span className={cn("text-xs font-normal text-muted-foreground wrap-anywhere", className)} {...props} />;
 }
