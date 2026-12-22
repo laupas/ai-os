@@ -327,8 +327,9 @@ files together. The console and every backup show it.
   team its user is in (`TriggerRunner`), since it speaks with that user's rights.
 - A right that manages something must not reach further than its holder. Without
   `administer`:
-  - `manage_agents` goes through `AgentEditScope`: no fixed agents, no built-in or
-    ai-os tools, only connectors available to the caller, only their own groups,
+  - `manage_agents` goes through `AgentEditScope`: no fixed agents, no built-in
+    tools, of ai-os's own tools those the console ticks (`aios_tools`) one by one,
+    only connectors available to the caller, only their own groups,
     their own teams or `everyone`. An agent is changed or deleted only if it is
     available to the caller and they could have made it themselves (`may_change`),
     and a skill only if every agent using it is. Widening an agent's audience checks

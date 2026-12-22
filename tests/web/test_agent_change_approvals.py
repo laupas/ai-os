@@ -154,15 +154,16 @@ async def test_the_configurator_learns_why_only_an_administrator_may_approve(tmp
 
 
 async def test_an_agent_an_administrator_gave_more_is_theirs_to_change(tmp_path) -> None:
-    """Untouched lines count too: the agent holds a tool of ai-os's own connector."""
+    """Untouched lines count too: the agent holds an ai-os tool that only an
+    administrator grants (`run_remote_agent` goes with delegation)."""
     async with Console(tmp_path) as c:
         await _manager(c)
-        granted = {"weather": None, "aios": ["ask_human"]}
+        granted = {"weather": None, "aios": ["run_remote_agent"]}
         await c.agent_world.agents.save(Agent.model_validate({**HELPER, "connectors": granted}))
         bob = c.world.users.get("bob")
         assert bob is not None
         reason = _approver(c).why_administrator(bob, _save(connectors=granted, prompt="More."))
-        assert reason is not None and "aios" in reason
+        assert reason is not None and "run_remote_agent" in reason
 
 
 async def test_without_manage_agents_the_reason_is_the_right(tmp_path) -> None:

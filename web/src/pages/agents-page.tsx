@@ -469,6 +469,8 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
                   />
                   {g.on ? (
                     <div className="mt-2 space-y-2 pl-6">
+                      {/* ai-os's own tools: an agent manager grants them one by one. */}
+                      {c.name === "aios" && !admin && !g.all ? null : (
                       <ToolCell approval={g.all ? pick(`mcp__${c.name}__*`) : null}>
                         <div className="flex gap-4 text-sm">
                           <label className="flex items-center gap-2">
@@ -479,6 +481,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
                           </label>
                         </div>
                       </ToolCell>
+                      )}
                       {!g.all ? (
                         tools.length && c.name === "aios" ? (
                           <AiosToolGroups

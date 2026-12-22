@@ -127,9 +127,9 @@ class Permission(StrEnum):
                 "Otherwise every such message needs an approval."
             ),
             Permission.MANAGE_AGENTS: (
-                "Create and change agents (not the fixed ones). An agent gets only "
-                "connectors they may use themselves and is shared only with their own "
-                "groups or everyone."
+                "Create and change agents (not the fixed ones). An agent gets "
+                "connectors they may use themselves and ai-os's own tools, and is "
+                "shared only with their own groups or everyone."
             ),
             Permission.MANAGE_SKILLS: "Create, change and delete skills.",
             Permission.MANAGE_WORKFLOWS: (
