@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from aios.config.login_missing import LoginMissing
 from aios.config.web_auth_config import WebAuthConfig
@@ -41,6 +41,18 @@ class WebConfig(BaseModel):
     dev_email: str | None = None
     """Only for running locally: treat every request as this address. Never set it
     on a deployed instance."""
+
+    @model_validator(mode="after")
+    def _passkeys_need_an_address(self) -> "WebConfig":
+        if self.auth is not None and "passkey" in self.auth.own_logins():
+            if not self.public_url or not self.public_url.startswith(
+                ("https://", "http://localhost")
+            ):
+                raise ValueError(
+                    "web.auth passkey needs web.public_url, an https address (or "
+                    "http://localhost): each passkey is bound to that host"
+                )
+        return self
 
     def effective_auth(self) -> WebAuthConfig:
         """`auth`, or what the older keys mean; `LoginMissing` when nothing is set."""

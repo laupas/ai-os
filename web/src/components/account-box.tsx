@@ -8,6 +8,7 @@ import { Hint, Input, Label } from "@/components/ui/input";
 import { SessionsList } from "@/components/sessions-list";
 import { OwnTokens } from "@/components/own-tokens";
 import { OwnAuthenticator } from "@/components/own-authenticator";
+import { OwnPasskeys } from "@/components/own-passkeys";
 import { ActivateRightsButton } from "@/components/rights-activation";
 import { useAiosUpdates } from "@/components/aios-updates-card";
 import { useT } from "@/i18n/i18n";
@@ -30,6 +31,7 @@ export function AccountBox({ me }: { me: Me }) {
   const hasPassword = Boolean(login?.logins?.some((l) => l.mode === "password"));
   // An authenticator app counts where any login asks for a second step after its first.
   const hasApp = Boolean(login?.logins?.some((l) => l.second_factor && l.second_factor !== "none"));
+  const hasPasskey = Boolean(login?.logins?.some((l) => l.mode === "passkey"));
   const signOut = async () => {
     await api("POST", "/api/logout");
     await queryClient.resetQueries();
@@ -53,9 +55,9 @@ export function AccountBox({ me }: { me: Me }) {
       <ActivateRightsButton />
       {login?.mode ? (
         <div className="flex flex-wrap gap-1">
-          {hasPassword || hasApp ? (
+          {hasPassword || hasApp || hasPasskey ? (
             <Button size="sm" variant="ghost" onClick={() => setChanging(true)}>
-              <KeyRound /> {hasPassword ? t("password") : t("totpTitle")}
+              <KeyRound /> {t("signInSettings")}
             </Button>
           ) : null}
           <Button size="sm" variant="ghost" onClick={() => setBrowsers(true)}>
@@ -90,8 +92,9 @@ export function AccountBox({ me }: { me: Me }) {
         <DialogContent className="max-h-[90dvh] overflow-y-auto">
           {changing ? (
             <>
-              {hasPassword ? <OwnPasswordForm onDone={() => setChanging(false)} /> : <DialogTitle>{t("totpTitle")}</DialogTitle>}
+              {hasPassword ? <OwnPasswordForm onDone={() => setChanging(false)} /> : <DialogTitle>{t("signInSettings")}</DialogTitle>}
               {hasApp ? <OwnAuthenticator /> : null}
+              {hasPasskey ? <OwnPasskeys /> : null}
             </>
           ) : null}
         </DialogContent>

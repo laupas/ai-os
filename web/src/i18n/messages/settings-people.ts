@@ -99,4 +99,9 @@ export const settingsPeopleMessages = defineMessages("settings-people", {
   removeAppTitle: "Remove {name}'s authenticator app?",
   removeAppBody: "For a lost phone. On their next password sign-in they get a code on their chat, or set up a new app right there.",
   appRemoved: "Authenticator app removed.",
+  passkeysSet: "Passkeys added",
+  removePasskeys: "Remove the passkeys",
+  removePasskeysTitle: "Remove all of {name}'s passkeys?",
+  removePasskeysBody: "For a lost or handed-on device. They sign in another way and add new ones.",
+  passkeysRemoved: "Passkeys removed.",
 });

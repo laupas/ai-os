@@ -138,7 +138,7 @@ async def test_passwords_are_set_by_user_managers_and_by_each_user_for_themselve
         ok = await c.client.put("/api/passwords/bob", json={"password": "set by alice"}, headers=a)
         assert ok.status == 200
         listed = await (await c.client.get("/api/passwords", headers=a)).json()
-        assert listed == {"mine": False, "users": ["bob"], "totp_users": []}
+        assert listed == {"mine": False, "users": ["bob"], "totp_users": [], "passkey_users": []}
         assert (await (await c.client.get("/api/passwords", headers=b)).json())["users"] is None
         other = await c.client.put("/api/passwords/alice", json={"password": "x" * 9}, headers=b)
         assert other.status == 403

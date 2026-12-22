@@ -621,6 +621,7 @@ for example: the login page shows each, and people use whichever they have.
 | `password` | a small installation without a proxy (behind https), or a fallback beside single sign-on | a name (web address, name or alias) and a password set per user under Settings → Users, then a second step (below) |
 | `code` | the same, without passwords | a one-time code ai-os sends to the user's Slack, Teams, Signal or mail account |
 | `sso` | Microsoft 365, Google, or any OpenID Connect provider, without a proxy | the provider's signed ID token, fetched by ai-os itself (see below) |
+| `passkey` | signing in without a password: Touch ID, Windows Hello, a phone, a password manager | a passkey the user added under their name in the menu (WebAuthn, verified with biometrics or a PIN); needs `web.public_url` |
 
 The rest stand alone, as `mode`, and are **never combined** with `logins`: a proxy
 decides alone, and `pick` proves nothing.
@@ -635,6 +636,17 @@ decides alone, and `pick` proves nothing.
 
 `mode: password`, `code` or `sso` (the older form) still works and means that login
 first.
+
+**Passkeys**: anyone signed in adds one under their name in the menu (**Sign-in**),
+one per device, named, with when it was added and last used; ai-os tells them on
+their chat when one is added. Only the public key is kept (`<data>/web-passkeys`).
+The login page then offers **Sign in with a passkey**: the browser lets one pick
+and confirm it, with no name to type, and no second step follows (the device and
+its fingerprint or PIN are two factors already). Passkeys belong to the host in
+`web.public_url` and stop working if it changes. Someone gets a passkey only after
+signing in another way first, so offer `passkey` beside another login. Removing a
+passkey signs out the browsers passkeys signed in; whoever may set someone's
+password removes their passkeys too (Settings → Users).
 
 **The password's second step** (`password.second_factor`):
 

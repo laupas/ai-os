@@ -42,6 +42,7 @@ from aios.entities.users.right_activation import RightActivation
 from aios.entities.users.role import Role
 from aios.entities.users.team import Team
 from aios.entities.users.user import User
+from aios.entities.users.web_passkey import WebPasskey
 from aios.entities.users.web_password import WebPassword
 from aios.entities.users.web_session import WebSession
 from aios.entities.users.web_totp import WebTotp
@@ -91,6 +92,12 @@ class StorageContainer(containers.DeclarativeContainer):
                 "web-passwords": providers.Object(AuditPolicy()),
                 # Field names only: who set up or removed whose app, never the secret.
                 "web-totps": providers.Object(AuditPolicy(ignored_fields=frozenset({"last_step"}))),
+                # Who added or removed which passkey; using one is no change worth a line.
+                "web-passkeys": providers.Object(
+                    AuditPolicy(
+                        ignored_fields=frozenset({"sign_count", "last_used_at", "backed_up"})
+                    )
+                ),
                 # Who granted how much more of which budget, and why: no secret.
                 "budget-extensions": providers.Object(AuditPolicy(show_values=True)),
                 # Who changed a goal's state, title, due date or owner, with values: no
@@ -290,6 +297,13 @@ class StorageContainer(containers.DeclarativeContainer):
         CollectionDefinition,
         name="web-totps",
         entity=WebTotp,
+        agent_access=AgentAccess.NONE,
+    )
+    # Passkeys: only their public keys.
+    web_passkeys_definition = providers.Singleton(
+        CollectionDefinition,
+        name="web-passkeys",
+        entity=WebPasskey,
         agent_access=AgentAccess.NONE,
     )
     # Signed-in browsers: only token hashes, in the data dir. Not in the audit
@@ -538,6 +552,9 @@ class StorageContainer(containers.DeclarativeContainer):
     web_totps = providers.Singleton(
         Collection, definition=web_totps_definition, store=settings_store
     )
+    web_passkeys = providers.Singleton(
+        Collection, definition=web_passkeys_definition, store=settings_store
+    )
     web_sessions = providers.Singleton(
         Collection, definition=web_sessions_definition, store=document_store
     )
@@ -602,6 +619,7 @@ class StorageContainer(containers.DeclarativeContainer):
             git_remotes,
             web_passwords,
             web_totps,
+            web_passkeys,
             web_sessions,
             api_tokens,
             appearances,

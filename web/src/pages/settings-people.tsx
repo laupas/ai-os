@@ -363,6 +363,7 @@ function PasswordSection({ user, isMe }: { user: User; isMe: boolean }) {
   const [busy, setBusy] = useState(false);
   const has = isMe ? data?.mine : data?.users?.includes(user.id);
   const hasApp = data?.totp_users?.includes(user.id);
+  const hasPasskeys = data?.passkey_users?.includes(user.id);
   const path = `/api/passwords/${encodeURIComponent(user.id)}`;
   const run = async (action: () => Promise<unknown>, done: string) => {
     setBusy(true);
@@ -381,6 +382,11 @@ function PasswordSection({ user, isMe }: { user: User; isMe: boolean }) {
     if (!(await confirm({ title: t("removePasswordTitle", { name: user.name }), body: t("removePasswordBody"), action: c("remove"), destructive: true })))
       return;
     await run(() => api("DELETE", path), t("passwordRemoved"));
+  };
+  const removePasskeys = async () => {
+    if (!(await confirm({ title: t("removePasskeysTitle", { name: user.name }), body: t("removePasskeysBody"), action: c("remove"), destructive: true })))
+      return;
+    await run(() => api("DELETE", `${path}/passkeys`), t("passkeysRemoved"));
   };
   const removeApp = async () => {
     if (!(await confirm({ title: t("removeAppTitle", { name: user.name }), body: t("removeAppBody"), action: c("remove"), destructive: true })))
@@ -414,6 +420,16 @@ function PasswordSection({ user, isMe }: { user: User; isMe: boolean }) {
         </div>
       )}
       <Hint>{t("passwordHint")}</Hint>
+      {hasPasskeys ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <Badge variant="secondary">{t("passkeysSet")}</Badge>
+          {isMe ? null : (
+            <Button type="button" variant="ghost" size="sm" className="text-destructive" disabled={busy} onClick={() => void removePasskeys()}>
+              {t("removePasskeys")}
+            </Button>
+          )}
+        </div>
+      ) : null}
       {hasApp ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <Badge variant="secondary">{t("appSet")}</Badge>

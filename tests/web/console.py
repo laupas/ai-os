@@ -93,6 +93,7 @@ from aios.entities.triggers.trigger_run import TriggerRun
 from aios.entities.users.appearance import Appearance
 from aios.entities.users.channel_account import ChannelAccount
 from aios.entities.users.permission import Permission
+from aios.entities.users.web_passkey import WebPasskey
 from aios.entities.users.web_password import WebPassword
 from aios.entities.users.web_session import WebSession
 from aios.entities.users.web_totp import WebTotp
@@ -199,6 +200,7 @@ from aios.web.login.console_users import ConsoleUsers
 from aios.web.login.login_throttle import LoginThrottle
 from aios.web.login.new_user_maker import NewUserMaker
 from aios.web.login.new_user_policy import NewUserPolicy
+from aios.web.login.passkey_login import PasskeyLogin
 from aios.web.login.password_hasher import PasswordHasher
 from aios.web.login.password_login import PasswordLogin
 from aios.web.login.pick_login import PickLogin
@@ -211,6 +213,7 @@ from aios.web.login.sso.oidc_client import OidcClient
 from aios.web.login.sso.sso_attempts import SsoAttempts
 from aios.web.login.sso.sso_login import SsoLogin
 from aios.web.login.sso.team_sync import TeamSync
+from aios.web.login.web_passkeys import WebPasskeys
 from aios.web.login.web_passwords import WebPasswords
 from aios.web.login.web_sessions import WebSessions
 from aios.web.login.web_totps import WebTotps
@@ -252,6 +255,7 @@ from aios.web.routes.mcp_routes import McpRoutes
 from aios.web.routes.memory_auto_apply_routes import MemoryAutoApplyRoutes
 from aios.web.routes.memory_consolidation_routes import MemoryConsolidationRoutes
 from aios.web.routes.memory_routes import MemoryRoutes
+from aios.web.routes.passkey_routes import PasskeyRoutes
 from aios.web.routes.password_routes import PasswordRoutes
 from aios.web.routes.reach_routes import ReachRoutes
 from aios.web.routes.security_routes import SecurityRoutes
@@ -309,6 +313,8 @@ from tests.storages.sync.fake_token_source import FakeTokenSource
 from tests.web.fake_claude_sign_in_check import FakeClaudeSignInCheck
 
 EXAMPLES = Path(__file__).parents[2] / "examples" / "code-connectors"
+PUBLIC_URL = "https://ai-os.example.com"
+"""Where the console is reached, as passkeys are bound to it."""
 ALICE = "alice@example.com"
 BOB = "bob@example.com"
 
@@ -756,6 +762,10 @@ class Console:
         messenger = CodeMessenger(
             channels, SenderDirectory({"signal": lambda: self.signal}, ["signal"])
         )
+        self.passkeys = WebPasskeys(
+            Collection(CollectionDefinition(name="web-passkeys", entity=WebPasskey), w.store),
+            w.clock,
+        )
         second = SecondStep(
             self.totps,
             SecondStepTickets(w.clock),
@@ -783,6 +793,7 @@ class Console:
                     team_sync=TeamSync(w.users, w.teams),
                     second=second,
                 ),
+                PasskeyLogin(console_users, self.passkeys, PUBLIC_URL),
             ],
         )
         login = self.identities.login_for(self.auth)
@@ -799,7 +810,11 @@ class Console:
         knowledge_settings = KnowledgeSettings(self.variable_resolver)
         knowledge_models = EmbeddingModels(self.tmp_path / "data" / "models" / "knowledge")
         knowledge_local = LocalEmbedder(knowledge_settings, knowledge_models)
-        identity = self.identities.create(WebConfig(auth=self.auth)) if login else HeaderIdentity()
+        identity = (
+            self.identities.create(WebConfig(auth=self.auth, public_url=PUBLIC_URL))
+            if login
+            else HeaderIdentity()
+        )
         self.sync_tokens = FakeTokenSource()
         self.sync_tokens.signed_in = set()  # a sync started here fails at once, offline
         self.sync_state = SyncStateFile(self.knowledge.storages.paths)
@@ -868,8 +883,11 @@ class Console:
                         wait_seconds=self.mcp_wait_seconds,
                     )
                 ),
-                PasswordRoutes(self.passwords, w.users, w.authorizer, self.sessions, self.totps),
+                PasswordRoutes(
+                    self.passwords, w.users, w.authorizer, self.sessions, self.totps, self.passkeys
+                ),
                 TotpRoutes(self.totps, self.password_throttle),
+                PasskeyRoutes(self.passkeys, PUBLIC_URL, messenger),
                 AppearanceRoutes(
                     Collection(CollectionDefinition(name="appearances", entity=Appearance), w.store)
                 ),

@@ -34,4 +34,7 @@ export default {
   recoveryShown: "Aplikacja jest skonfigurowana. Przechowuj te kody odzyskiwania w bezpiecznym miejscu, np. w menedżerze haseł: każdy loguje cię raz bez aplikacji. Są pokazywane tylko teraz.",
   copy: "Kopiuj kody",
   savedThem: "Zapisane, dalej",
+  passkey: "Kluczem dostępu na tym urządzeniu, telefonie lub w menedżerze haseł.",
+  passkeySignIn: "Zaloguj się kluczem dostępu",
+  passkeyUnsupported: "Ta przeglądarka nie obsługuje kluczy dostępu.",
 } satisfies Translation<typeof loginPageMessages>;

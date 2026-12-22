@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCircle2, ChevronRight, Cloud, MessageSquareLock, KeyRound, Loader2, LockKeyhole, Network, PlugZap, Plus, Save, ShieldCheck, Trash2, Users, XCircle } from "lucide-react";
+import { Check, CheckCircle2, ChevronRight, Cloud, Fingerprint, MessageSquareLock, KeyRound, Loader2, LockKeyhole, Network, PlugZap, Plus, Save, ShieldCheck, Trash2, Users, XCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ErrorBox, Loading } from "@/components/page";
@@ -14,7 +14,7 @@ import { settingsLoginMessages, type SettingsLoginKey } from "@/i18n/messages/se
 import { api, isGuarded, type Settings } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-type Mode = "cloudflare" | "jwt" | "header" | "pick" | "password" | "code" | "sso" | "dev";
+type Mode = "cloudflare" | "jwt" | "header" | "pick" | "password" | "code" | "sso" | "passkey" | "dev";
 
 const PROXIES: Mode[] = ["cloudflare", "jwt", "header"];
 
@@ -88,6 +88,14 @@ const MODES: { mode: Exclude<Mode, "dev">; title: SettingsLoginKey; body: Settin
     warning: "modeSsoWarning",
   },
   {
+    mode: "passkey",
+    title: "modePasskeyTitle",
+    body: "modePasskeyBody",
+    icon: Fingerprint,
+    fields: [SESSION_DAYS, IDLE],
+    warning: "modePasskeyWarning",
+  },
+  {
     mode: "cloudflare",
     title: "modeCloudflareTitle",
     body: "modeCloudflareBody",
@@ -146,7 +154,7 @@ export function LoginPanel() {
 }
 
 /** The console's own logins that can be offered side by side; the rest stand alone. */
-const OWN: Mode[] = ["password", "code", "sso"];
+const OWN: Mode[] = ["password", "code", "sso", "passkey"];
 type SecondFactor = "totp_or_chat" | "totp" | "none";
 const SECOND_FACTORS: { value: SecondFactor; label: SettingsLoginKey }[] = [
   { value: "totp_or_chat", label: "secondFactorTotpOrChat" },

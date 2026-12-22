@@ -7,7 +7,7 @@ from aios.config.sso_provider import SsoProvider
 from aios.config.sso_settings import SsoSettings
 
 PROXIES = ("cloudflare", "jwt", "header")
-OWN = ("password", "code", "sso")
+OWN = ("password", "code", "sso", "passkey")
 """The console's own logins that may be offered side by side."""
 ALONE = (*PROXIES, "pick", "dev")
 """What is never combined: a proxy decides alone, and `pick` and `dev` prove nothing."""
@@ -33,9 +33,12 @@ class WebAuthConfig(BaseModel):
       chat account (Slack, Teams, Signal, mail);
     - `sso`: a login page with a button per provider in `providers` (Microsoft
       365, Google, any OpenID Connect provider); ai-os does the sign-in itself;
+    - `passkey` (only in `logins`): a passkey the user added under their name in
+      the console (Touch ID, Windows Hello, a phone, a password manager). Needs
+      `web.public_url`, which the passkeys are bound to;
     - `dev`: every request is `dev_email`. Only on your own machine.
 
-    `password`, `code` and `sso` can be offered together: `logins` lists them (with
+    `password`, `code`, `sso` and `passkey` can be offered together: `logins` lists them (with
     `mode`, if set, as the first). The others stand alone. `pick`, `password`,
     `code` and `sso` keep the browser signed in with a cookie for `session_days`.
     """
@@ -45,7 +48,7 @@ class WebAuthConfig(BaseModel):
     mode: (
         Literal["cloudflare", "jwt", "header", "pick", "password", "code", "sso", "dev"] | None
     ) = None
-    logins: list[Literal["password", "code", "sso"]] = []
+    logins: list[Literal["password", "code", "sso", "passkey"]] = []
     """The console's own logins offered side by side, in this order; `mode`, when it
     is one of them, comes first. Not with a proxy, `pick` or `dev`."""
     password: PasswordSettings = PasswordSettings()

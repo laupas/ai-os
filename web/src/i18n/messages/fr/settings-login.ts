@@ -114,4 +114,7 @@ export default {
   ssoSecondFactor: "Après la connexion chez le fournisseur",
   ssoSecondFactorNone: "Rien de plus : la connexion chez le fournisseur suffit",
   ssoSecondFactorHint: "L'authentification multifacteur du fournisseur s'applique de toute façon. Ne demandez un code ici aussi que si le fournisseur n'en a pas.",
+  modePasskeyTitle: "Clé d'accès",
+  modePasskeyBody: "Touch ID, Windows Hello, un téléphone ou un gestionnaire de mots de passe : pas de mot de passe, rien à hameçonner. Chacun ajoute la sienne sous son nom dans le menu.",
+  modePasskeyWarning: "On n'obtient une clé d'accès qu'après s'être connecté autrement une première fois : proposez donc une autre façon à côté. Les clés d'accès sont liées à l'adresse de la console : définissez-la ci-dessous ; si elle change, elles ne fonctionnent plus.",
 } satisfies Translation<typeof settingsLoginMessages>;

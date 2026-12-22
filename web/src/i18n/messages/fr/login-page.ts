@@ -34,4 +34,7 @@ export default {
   recoveryShown: "Votre application est configurée. Gardez ces codes de récupération en lieu sûr, par exemple dans votre gestionnaire de mots de passe : chacun vous connecte une fois sans l'application. Ils ne sont affichés que maintenant.",
   copy: "Copier les codes",
   savedThem: "Je les ai enregistrés, continuer",
+  passkey: "Avec une clé d'accès sur cet appareil, votre téléphone ou votre gestionnaire de mots de passe.",
+  passkeySignIn: "Se connecter avec une clé d'accès",
+  passkeyUnsupported: "Ce navigateur ne peut pas utiliser de clés d'accès.",
 } satisfies Translation<typeof loginPageMessages>;

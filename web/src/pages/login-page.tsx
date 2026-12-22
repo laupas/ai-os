@@ -1,11 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Copy, KeyRound, Loader2, LogIn, MessageSquareLock, ShieldCheck, Sparkles, User as UserIcon } from "lucide-react";
+import { Copy, Fingerprint, KeyRound, Loader2, LogIn, MessageSquareLock, ShieldCheck, Sparkles, User as UserIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { api, type LoginInfo, type LoginOption, type TotpSetup } from "@/lib/api";
 import { rememberRoute } from "@/lib/router";
+import { answerWithPasskey, passkeysSupported } from "@/lib/webauthn";
 import { useT } from "@/i18n/i18n";
 import { loginPageMessages } from "@/i18n/messages/login-page";
 
@@ -21,6 +22,33 @@ function takeLoginError(): string | null {
   return message;
 }
 
+/** A passkey: the browser lets one pick and confirm it (Touch ID, Windows Hello, a phone). No name to type. */
+function PasskeyLogin({ onError }: { onError: (e: string | null) => void }) {
+  const t = useT(loginPageMessages);
+  const signedIn = useSignedIn();
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    onError(null);
+    try {
+      const step = await post({ mode: "passkey" });
+      const credential = await answerWithPasskey(step.options ?? {});
+      await api("POST", "/api/login", { mode: "passkey", ticket: step.ticket, credential });
+      await signedIn();
+    } catch (e) {
+      // Cancelling the browser's dialog is no error worth showing.
+      if ((e as Error).name !== "NotAllowedError") onError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  if (!passkeysSupported()) return <p className="text-sm text-muted-foreground">{t("passkeyUnsupported")}</p>;
+  return (
+    <Button variant="outline" className="w-full" disabled={busy} onClick={() => void go()}>
+      {busy ? <Loader2 className="animate-spin" /> : <Fingerprint />} {t("passkeySignIn")}
+    </Button>
+  );
+}
+
 type Answer = {
   ok: boolean;
   pending?: boolean;
@@ -30,6 +58,7 @@ type Answer = {
   sent?: boolean;
   enroll?: TotpSetup;
   recovery_codes?: string[];
+  options?: Record<string, unknown>;
 };
 
 /** The ticket of a single sign-on's second step, from `?login_step=`; read once and taken off the address. */
@@ -82,6 +111,8 @@ export function LoginScreen({ info }: { info: LoginInfo }) {
                 <PickLogin option={option} onError={setError} />
               ) : option.mode === "sso" ? (
                 <SsoLogin option={option} />
+              ) : option.mode === "passkey" ? (
+                <PasskeyLogin onError={setError} />
               ) : option.mode === "code" ? (
                 <CodeLogin mode={only ? undefined : "code"} onError={setError} />
               ) : (

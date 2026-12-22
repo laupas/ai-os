@@ -38,6 +38,9 @@ web:
     # code: no password, a one-time code sent to the user's Slack, Teams, Signal or
     # mail account.
 
+    # passkey: Touch ID, Windows Hello, a phone or a password manager, added by
+    # each user under their name in the menu. Needs public_url above (https).
+
     # sso (in `logins`): single sign-on, done by ai-os itself, a button per
     # provider. Register <public_url>/api/login/sso/callback as redirect address
     # with each; the client secret is a Variable (Settings → Variables), named here,

@@ -114,4 +114,7 @@ export default {
   ssoSecondFactor: "Nach der Anmeldung beim Anbieter",
   ssoSecondFactorNone: "Nichts mehr: die Anmeldung beim Anbieter genügt",
   ssoSecondFactorHint: "Die Mehrfaktor-Anmeldung des Anbieters gilt so oder so. Verlange hier nur dann zusätzlich einen Code, wenn der Anbieter keine hat.",
+  modePasskeyTitle: "Passkey",
+  modePasskeyBody: "Touch ID, Windows Hello, ein Handy oder ein Passwort-Manager: kein Passwort, nichts zum Abfischen. Alle fügen ihren unter ihrem Namen im Menü hinzu.",
+  modePasskeyWarning: "Einen Passkey bekommt man erst, nachdem man sich einmal anders angemeldet hat, biete also eine zweite Art daneben an. Passkeys gehören fest zur Adresse der Konsole: Setze sie unten, und ändert sie sich, funktionieren sie nicht mehr.",
 } satisfies Translation<typeof settingsLoginMessages>;
