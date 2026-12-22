@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCircle2, Cloud, MessageSquareLock, KeyRound, Loader2, LockKeyhole, Network, PlugZap, Plus, Save, ShieldCheck, Trash2, Users, XCircle } from "lucide-react";
+import { Check, CheckCircle2, ChevronRight, Cloud, MessageSquareLock, KeyRound, Loader2, LockKeyhole, Network, PlugZap, Plus, Save, ShieldCheck, Trash2, Users, XCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ErrorBox, Loading } from "@/components/page";
@@ -519,6 +519,9 @@ function ProvidersEditor({ providers, seen, onChange, callback }: { providers: P
   const t = useT(settingsLoginMessages);
   const c = useT(commonMessages);
   const update = (i: number, key: string, value: unknown) => onChange(providers.map((p, j) => (j === i ? { ...p, [key]: value } : p)));
+  // Providers already set up start folded; a new one opens, to be filled in.
+  const [open, setOpen] = useState<boolean[]>(() => providers.map(() => false));
+  const toggle = (i: number) => setOpen((o) => providers.map((_, j) => (j === i ? !(o[j] ?? true) : (o[j] ?? true))));
   return (
     <div className="space-y-3">
       <div className="rounded-lg bg-muted/60 p-3 text-sm">
@@ -527,48 +530,73 @@ function ProvidersEditor({ providers, seen, onChange, callback }: { providers: P
       </div>
       {providers.map((p, i) => {
         const kind = PROVIDER_KINDS.find((k) => k.kind === p.kind) ?? PROVIDER_KINDS[2];
+        const expanded = open[i] ?? true;
+        const summary = [p.label, p.tenant, p.issuer, ...((p.domains as string[] | undefined) ?? [])].filter((x) => typeof x === "string" && x.trim()).join(" · ");
         return (
-          <div key={i} className="space-y-3 rounded-lg border p-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-medium">{kind.title}</span>
-              <Button variant="ghost" size="sm" onClick={() => onChange(providers.filter((_, j) => j !== i))}>
+          <div key={i} className="rounded-lg border">
+            <div className="flex items-center gap-2 p-2 pl-3">
+              <button type="button" aria-expanded={expanded} onClick={() => toggle(i)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                <ChevronRight className={cn("size-4 shrink-0 transition-transform", expanded && "rotate-90")} />
+                <span className="text-sm font-medium">{kind.title}</span>
+                {summary ? <span className="truncate text-xs text-muted-foreground">{summary}</span> : null}
+              </button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  onChange(providers.filter((_, j) => j !== i));
+                  setOpen((o) => o.filter((_, j) => j !== i));
+                }}
+              >
                 <Trash2 /> {c("remove")}
               </Button>
             </div>
-            {[...PROVIDER_FIELDS[p.kind], ...COMMON_FIELDS].map((f) => (
-              <Label key={f.key}>
-                {t(f.label)}
-                {f.lines ? (
-                  <Textarea
-                    rows={2}
-                    className="font-mono text-xs md:text-xs"
-                    placeholder={f.placeholderKey ? t(f.placeholderKey) : f.placeholder}
-                    value={((p[f.key] as string[] | undefined) ?? []).join("\n")}
-                    onChange={(e) => update(i, f.key, e.target.value.split("\n").map((l) => l.trim()).filter(Boolean))}
-                  />
-                ) : (
-                  <Input className="font-mono" placeholder={f.placeholderKey ? t(f.placeholderKey) : f.placeholder} value={String(p[f.key] ?? "")} onChange={(e) => update(i, f.key, e.target.value)} />
-                )}
-                {f.hint ? <Hint>{t(f.hint)}</Hint> : null}
-              </Label>
-            ))}
-            <GroupMap
-              provider={p}
-              seen={seen[String(p.id ?? p.kind)] ?? []}
-              set={(key, value) => update(i, key, value)}
-              patch={(values) => onChange(providers.map((x, j) => (j === i ? { ...x, ...values } : x)))}
-            />
-            <NewPeople
-              value={p}
-              set={(key, value) => update(i, key, value)}
-              hint={t("providerNewPeopleHint")}
-            />
+            {expanded ? (
+              <div className="space-y-3 border-t p-3">
+                {[...PROVIDER_FIELDS[p.kind], ...COMMON_FIELDS].map((f) => (
+                  <Label key={f.key}>
+                    {t(f.label)}
+                    {f.lines ? (
+                      <Textarea
+                        rows={2}
+                        className="font-mono text-xs md:text-xs"
+                        placeholder={f.placeholderKey ? t(f.placeholderKey) : f.placeholder}
+                        value={((p[f.key] as string[] | undefined) ?? []).join("\n")}
+                        onChange={(e) => update(i, f.key, e.target.value.split("\n").map((l) => l.trim()).filter(Boolean))}
+                      />
+                    ) : (
+                      <Input className="font-mono" placeholder={f.placeholderKey ? t(f.placeholderKey) : f.placeholder} value={String(p[f.key] ?? "")} onChange={(e) => update(i, f.key, e.target.value)} />
+                    )}
+                    {f.hint ? <Hint>{t(f.hint)}</Hint> : null}
+                  </Label>
+                ))}
+                <GroupMap
+                  provider={p}
+                  seen={seen[String(p.id ?? p.kind)] ?? []}
+                  set={(key, value) => update(i, key, value)}
+                  patch={(values) => onChange(providers.map((x, j) => (j === i ? { ...x, ...values } : x)))}
+                />
+                <NewPeople
+                  value={p}
+                  set={(key, value) => update(i, key, value)}
+                  hint={t("providerNewPeopleHint")}
+                />
+              </div>
+            ) : null}
           </div>
         );
       })}
       <div className="flex flex-wrap gap-2">
         {PROVIDER_KINDS.map((k) => (
-          <Button key={k.kind} variant="outline" size="sm" onClick={() => onChange([...providers, { kind: k.kind, client_secret_variable: k.secret }])}>
+          <Button
+            key={k.kind}
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setOpen((o) => [...providers.map((_, j) => o[j] ?? true), true]);
+              onChange([...providers, { kind: k.kind, client_secret_variable: k.secret }]);
+            }}
+          >
             <Plus /> {k.title}
           </Button>
         ))}
