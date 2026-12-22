@@ -172,6 +172,7 @@ function NavList({ current, onPick, rail }: { current: string; onPick?: () => vo
               onClick={onPick}
               title={label}
               aria-label={rail ? label : undefined}
+              aria-current={current === id ? "page" : undefined}
               className={cn(
                 "relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground md:py-2",
                 rail && "justify-center px-0 xl:justify-start xl:px-3",

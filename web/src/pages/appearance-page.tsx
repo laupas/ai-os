@@ -4,7 +4,7 @@ import { ChannelChoice } from "@/components/channel-choice";
 import { Switch } from "@/components/ui/switch";
 import { Check, Monitor, Moon, Sun } from "lucide-react";
 import type { ReactNode } from "react";
-import { Page, PageHeader } from "@/components/page";
+import { ErrorBox, Page, PageHeader } from "@/components/page";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useT } from "@/i18n/i18n";
 import { isLanguage, LANGUAGES, nativeName, SOURCE } from "@/i18n/languages";
@@ -163,13 +163,13 @@ type ReachChoice = Pick<Reach, "runs" | "questions" | "system" | "messages">;
 function ReachCard() {
   const t = useT(appearancePageMessages);
   const queryClient = useQueryClient();
-  const { data } = useQuery({ queryKey: ["me", "reach"], queryFn: () => api<Reach>("GET", "/api/me/reach") });
+  const { data, error } = useQuery({ queryKey: ["me", "reach"], queryFn: () => api<Reach>("GET", "/api/me/reach") });
   const save = useMutation({
     mutationFn: (next: ReachChoice) => api<Reach>("PUT", "/api/me/reach", next),
     onSuccess: (saved) => queryClient.setQueryData(["me", "reach"], saved),
     onError: (e) => toast.error(e.message),
   });
-  if (!data) return null;
+  if (!data) return error ? <ErrorBox error={error} /> : null;
   const current: ReachChoice = { runs: data.runs, questions: data.questions, system: data.system, messages: data.messages };
   const labels = { every: t("reachEvery"), chosen: t("reachChoose"), none: t("reachConsoleOnly") };
   const kinds = [
@@ -270,7 +270,7 @@ function Preview() {
 function MemoryAutoApplyCard() {
   const t = useT(memoryConsolidationMessages);
   const queryClient = useQueryClient();
-  const { data } = useQuery({
+  const { data, error } = useQuery({
     queryKey: ["me", "memory-consolidation"],
     queryFn: () => api<{ auto_apply: boolean }>("GET", "/api/me/memory-consolidation"),
   });
@@ -279,7 +279,7 @@ function MemoryAutoApplyCard() {
     onSuccess: (saved) => queryClient.setQueryData(["me", "memory-consolidation"], saved),
     onError: (e) => toast.error(e.message),
   });
-  if (!data) return null;
+  if (!data) return error ? <ErrorBox error={error} /> : null;
   return (
     <Card>
       <CardHeader>

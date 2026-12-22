@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw, Trash2, X } from "lucide-react";
+import { Loader2, RefreshCw, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Empty, ErrorBox, Loading, Page, PageHeader } from "@/components/page";
@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { NativeSelect } from "@/components/ui/input";
 import { BudgetList } from "@/components/budget-list";
+import { CollapsibleCard } from "@/components/collapsible-card";
 import { api, type BudgetsData, type UsageReport, type UsageTotals, type UserUsage } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { can, useMe } from "@/lib/use-me";
@@ -111,7 +112,6 @@ export function UsagePage() {
             >
               <RefreshCw className={cn(isFetching && "animate-spin")} />
             </Button>
-            {admin ? <DeleteButton /> : null}
           </>
         }
       />
@@ -146,6 +146,7 @@ export function UsagePage() {
                     key={m}
                     type="button"
                     onClick={() => setMetric(m)}
+                    aria-pressed={metric === m}
                     className={cn("rounded-md px-2.5 py-1 text-xs font-medium text-muted-foreground", metric === m && "bg-accent text-foreground")}
                   >
                     {t(METRICS[m])}
@@ -168,6 +169,7 @@ export function UsagePage() {
           </div>
           <TriggerList report={data} only={person?.user_id} />
           <WorkflowUsageList report={data} only={person?.user_id} />
+          {admin ? <DeleteCard /> : null}
         </>
       ) : null}
     </Page>
@@ -304,10 +306,19 @@ function UserTable({
           {users.map((u) => (
             <tr key={u.user_id} onClick={() => onChoose(u.user_id)} className={cn("cursor-pointer hover:bg-accent/50", chosen === u.user_id && "bg-accent")}>
               <td className="px-3 py-2">
-                <span className="flex items-center gap-2 font-medium">
+                {/* The row takes the click; the button makes it reachable by keyboard. */}
+                <button
+                  type="button"
+                  className="flex items-center gap-2 rounded text-left font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  aria-pressed={chosen === u.user_id}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onChoose(u.user_id);
+                  }}
+                >
                   <span className="size-2.5 shrink-0 rounded-full" style={{ background: colors.get(u.user_id) }} />
                   {u.name}
-                </span>
+                </button>
               </td>
               <td className={cell}>{dollars(u.totals.cost_usd)}</td>
               <td className={cell}>{compact.format(tokensOf(u.totals))}</td>
@@ -431,8 +442,9 @@ function WorkflowUsageList({ report, only }: { report: UsageReport; only?: strin
 
 const DELETE_OPTIONS = { "12": "older12", "6": "older6", "3": "older3", all: "all" } as const;
 
-/** For administrators: deletes recorded usage by whole months, or all of it. */
-function DeleteButton() {
+/** For administrators, folded away below the figures: deletes recorded usage by
+ * whole months, or all of it. */
+function DeleteCard() {
   const t = useT(usagePageMessages);
   const c = useT(commonMessages);
   const confirm = useConfirm();
@@ -461,7 +473,8 @@ function DeleteButton() {
     if (ok) remove.mutate(before);
   };
   return (
-    <div className="flex items-center gap-1">
+    <CollapsibleCard storageKey="usage-delete" title={t("deleteUsage")}>
+    <div className="flex flex-wrap items-center gap-2">
       <NativeSelect aria-label={t("whatToDelete")} value={choice} onChange={(e) => setChoice(e.target.value as keyof typeof DELETE_OPTIONS)} className="w-auto">
         {Object.entries(DELETE_OPTIONS).map(([value, label]) => (
           <option key={value} value={value}>
@@ -469,9 +482,10 @@ function DeleteButton() {
           </option>
         ))}
       </NativeSelect>
-      <Button variant="outline" size="icon" onClick={run} disabled={remove.isPending} aria-label={t("deleteUsage")}>
-        <Trash2 />
+      <Button variant="outline" className="text-destructive" onClick={run} disabled={remove.isPending}>
+        {remove.isPending ? <Loader2 className="animate-spin" /> : <Trash2 />} {c("delete")}
       </Button>
     </div>
+    </CollapsibleCard>
   );
 }

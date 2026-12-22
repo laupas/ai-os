@@ -38,6 +38,7 @@ export default {
   kindsTrigger: "trigger",
   kindsWorkflow: "workflow",
   updateAll: "Aggiorna tutto: {kinds} ({count})",
+  updatesN: "Aggiornamenti ({count})",
   updateAllTitle: "Aggiornare tutto: {kinds} ({count})?",
   allBody: "Porta {ids} alla versione più recente offerta dalle loro fonti, uno dopo l'altro.",
   allMerges: "Agenti e skill mantengono ciò che è stato cambiato qui ovunque la nuova versione non lo tocchi; uno cambiato qui nello stesso punto della nuova versione viene escluso, da aggiornare da solo.",

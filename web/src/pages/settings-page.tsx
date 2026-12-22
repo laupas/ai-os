@@ -78,8 +78,13 @@ export function SettingsPage({ tab }: { tab?: string }) {
   const confirm = useConfirm();
   const t = useT(settingsPageMessages);
   const { data: me } = useMe();
-  if (isLoading) return <Loading />;
-  if (error || !data) return <ErrorBox error={error} />;
+  if (isLoading || error || !data)
+    return (
+      <Page className="max-w-6xl">
+        <PageHeader title={t("title")} />
+        {isLoading ? <Loading /> : <ErrorBox error={error} />}
+      </Page>
+    );
   const restart = async () => {
     if (!(await confirm({ title: t("restartTitle"), body: t("restartBody"), action: t("restartAction") })))
       return;

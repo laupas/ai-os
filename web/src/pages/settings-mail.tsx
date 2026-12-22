@@ -61,7 +61,7 @@ export function HeldMails() {
             <Button size="sm" variant="outline" title={t("releaseHint")} onClick={() => release(h)}>
               <Send /> {t("release")}
             </Button>
-            <Button size="icon-sm" variant="ghost" title={c("delete")} onClick={() => remove(h)}>
+            <Button size="icon-sm" variant="ghost" title={c("delete")} aria-label={c("delete")} onClick={() => remove(h)}>
               <Trash2 />
             </Button>
           </div>

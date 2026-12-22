@@ -4,7 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { CollapsibleCard } from "@/components/collapsible-card";
 import { ListView } from "@/components/list-view";
-import { StoreUpdateAllButton } from "@/components/store-update-all-button";
+import { StoreUpdateAllMenu } from "@/components/store-update-all-button";
 import { StoreUpdatesCard } from "@/components/store-updates-card";
 import { ErrorBox, Loading, Page, PageHeader } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
@@ -111,9 +111,7 @@ export function StorePage() {
         description={t("description")}
         actions={
           <>
-            {(Object.keys(KINDS) as StoreKind[]).map((kind) => (
-              <StoreUpdateAllButton key={kind} kind={kind} />
-            ))}
+            <StoreUpdateAllMenu />
             <Button variant="outline" onClick={() => refresh.mutate()} disabled={refresh.isPending}>
               <RefreshCw className={refresh.isPending ? "animate-spin" : undefined} /> {common("refresh")}
             </Button>
@@ -134,7 +132,7 @@ export function StorePage() {
               {
                 label: t("facetKinds"),
                 value: (i) => KINDS[i.kind].plural,
-                options: ["Agents", "Connectors", "Skills", "Triggers"],
+                options: Object.values(KINDS).map((k) => k.plural),
                 optionLabel: (v) => (PLURAL_LABEL[v] ? t(PLURAL_LABEL[v]) : v),
               },
               { label: t("facetCategories"), value: (i) => i.category },

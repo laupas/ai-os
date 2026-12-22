@@ -38,6 +38,7 @@ export default {
   kindsTrigger: "wyzwalacze",
   kindsWorkflow: "workflowy",
   updateAll: "Zaktualizuj wszystkie {kinds} ({count})",
+  updatesN: "Aktualizacje ({count})",
   updateAllTitle: "Zaktualizować wszystkie {kinds} ({count})?",
   allBody: "To po kolei aktualizuje {ids} do nowszej wersji oferowanej przez ich źródła.",
   allMerges: "Agenci i skille zachowują to, co tutaj zmieniono, wszędzie tam, gdzie nowa wersja tego nie zmienia; ten zmieniony tutaj w tym samym miejscu co nowa wersja jest pomijany, do zaktualizowania osobno.",
