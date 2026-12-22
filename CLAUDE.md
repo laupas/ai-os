@@ -367,6 +367,8 @@ files together. The console and every backup show it.
   (owner, team members, maker; `view_goals`, `manage_goals`), for the console and the
   goal tools alike, and whom a new goal may belong to only by `GoalOwnerCheck`, which
   follows the rights of messaging them (`MessageRecipients`, `trusted_recipient`).
+  In the console a goal that would be asked is given unasked only with `manage_goals`,
+  or with `approve` to people sharing a team with the caller (`GoalRoutes._may_decide`).
   `goals` stays `AgentAccess.NONE`, so no data tool goes around either. Making a goal
   and ending one from a turn are asked (`GoalApprovalRule`); the turn's user may
   answer only questions naming them in `ApprovalChange.document["asked_of"]`, set by

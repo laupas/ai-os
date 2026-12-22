@@ -14,6 +14,7 @@ from aios.goals.goal_book import GoalBook
 from aios.goals.goal_change import GoalChange
 from aios.goals.goal_draft import GoalDraft
 from aios.goals.goal_owner_check import GoalOwnerCheck
+from aios.goals.goal_owner_decision import GoalOwnerDecision
 from aios.goals.goal_owner_verdict import GoalOwnerVerdict
 from aios.storage.collection import Collection
 from aios.triggers.trigger_run_log import TriggerRunLog
@@ -32,9 +33,9 @@ class GoalRoutes(WebRoutes):
     they made; `view_goals` sees everyone's and `manage_goals` changes everyone's
     (`GoalAccess`). A goal for somebody else follows the rights of messaging them
     (`GoalOwnerCheck`): free for people who may be messaged unasked, and otherwise
-    only for someone who could approve that message (`approve`) or `manage_goals`,
-    since nobody else would be asked here. Every change goes through `GoalBook`,
-    with a log line, and into the audit trail.
+    only for `manage_goals`, or for an approver (`approve`) when everyone it reaches
+    shares a team with them, since nobody else would be asked here. Every change
+    goes through `GoalBook`, with a log line, and into the audit trail.
     """
 
     def __init__(
@@ -125,9 +126,7 @@ class GoalRoutes(WebRoutes):
         owner = self._owners.decide(caller.user, body.owner)
         if owner.verdict is GoalOwnerVerdict.REFUSED:
             raise web.HTTPBadRequest(text=owner.reason)
-        if owner.verdict is GoalOwnerVerdict.ASK and not (
-            caller.can(Permission.APPROVE) or caller.can(Permission.MANAGE_GOALS)
-        ):
+        if owner.verdict is GoalOwnerVerdict.ASK and not self._may_decide(caller, owner):
             raise web.HTTPForbidden(
                 text=f"a goal for {owner.label} needs an approver, as a message to them would"
             )
@@ -166,6 +165,22 @@ class GoalRoutes(WebRoutes):
         if not self._access.changes(caller, goal):
             raise web.HTTPForbidden(text="only its owner, its team or manage_goals change it")
         return goal
+
+    def _may_decide(self, caller: WebCaller, owner: GoalOwnerDecision) -> bool:
+        """Whether the caller may give a goal that would be asked (`ASK`) without
+        anyone being asked: `manage_goals` for anyone, `approve` only when every
+        person it reaches shares a team with them, as `approve` answers only its
+        teams' questions. Nobody else would be asked here."""
+        if caller.can(Permission.MANAGE_GOALS):
+            return True
+        if not caller.can(Permission.APPROVE):
+            return False
+        if owner.owner_user_id is not None:
+            reached = [u for u in [self._users.get(owner.owner_user_id)] if u is not None]
+        else:
+            reached = self._users.filter(lambda u: owner.owner_team_id in u.team_ids)
+        mine = set(caller.user.team_ids)
+        return all(u.id == caller.user.id or mine & set(u.team_ids) for u in reached)
 
     def _check_agent(self, agent: str | None) -> None:
         if agent and self._agents.get(agent) is None:

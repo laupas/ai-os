@@ -216,3 +216,36 @@ async def test_the_owner_picker_names_nobody_outside_the_callers_teams(tmp_path)
         assert {"user:carol", "user:dave", "team:hr"} <= await _owner_keys(c, ALICE)
         await c.grant("member", Permission.MANAGE_GOALS)
         assert {"user:carol", "team:hr"} <= await _owner_keys(c, BOB)
+
+
+async def test_an_approver_gives_goals_only_to_people_they_share_a_team_with(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        await _carol(c)
+        await c.world.teams.put(Team(id="home", name="Home"))
+        await c.world.teams.put(Team(id="hr", name="HR"))
+        bob = c.world.users.get("bob")
+        assert bob is not None
+        await c.world.users.put(bob.model_copy(update={"team_ids": ["home"]}))
+        dave = User(id="dave", name="Dave", team_ids=["home", "hr"], group_ids=["member"])
+        await c.world.users.put(dave)
+        carol = c.world.users.get("carol")
+        assert carol is not None
+        await c.world.users.put(carol.model_copy(update={"team_ids": ["hr"]}))
+        await c.grant("member", Permission.APPROVE)
+
+        async def give(owner: str) -> int:
+            response = await c.client.post(
+                "/api/goals",
+                json={"title": "x", "owner": owner},
+                headers=c.headers(BOB, write=True),
+            )
+            return response.status
+
+        # A teammate: Bob could answer their questions, so he may.
+        assert await give("user:dave") == 201
+        # Carol and the team HR (Carol is in it) are outside Bob's teams: refused.
+        assert await give("user:carol") == 403
+        assert await give("team:hr") == 403
+        # manage_goals gives goals to anyone.
+        await c.grant("member", Permission.MANAGE_GOALS)
+        assert await give("user:carol") == 201
