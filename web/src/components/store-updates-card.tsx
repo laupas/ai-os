@@ -4,12 +4,13 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { CollapsibleCard } from "@/components/collapsible-card";
 import { CheckRow } from "@/components/ui/checkbox";
 import { Hint, Input, Label, NativeSelect } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { locale, tr, useT } from "@/i18n/i18n";
 import { commonMessages } from "@/i18n/messages/common";
+import { saveBarMessages } from "@/i18n/messages/save-bar";
 import { storeUpdatesCardMessages } from "@/i18n/messages/store-updates-card";
 import { api, type SettingsSections, type StoreUpdateOutcome, type StoreUpdatesSettings, type StoreUpdatesStatus } from "@/lib/api";
 import { useUnsaved } from "@/lib/router";
@@ -75,6 +76,7 @@ export function StoreUpdatesCard() {
 function Form({ saved, status }: { saved: StoreUpdatesSettings; status: StoreUpdatesStatus }) {
   const t = useT(storeUpdatesCardMessages);
   const common = useT(commonMessages);
+  const saveBar = useT(saveBarMessages);
   const queryClient = useQueryClient();
   const [enabled, setEnabled] = useState(saved.enabled ?? false);
   const [schedule, setSchedule] = useState(() => parseSchedule(saved.cron ?? DEFAULT_CRON));
@@ -111,22 +113,27 @@ function Form({ saved, status }: { saved: StoreUpdatesSettings; status: StoreUpd
     },
     onError: (e) => toast.error(e.message),
   });
+  const available = status.last ? Object.keys(status.last.available).length : 0;
+  const failed = status.last ? Object.keys(status.last.failed).length + Object.keys(status.last.source_errors).length : 0;
   return (
-    <Card className="space-y-4 p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex-1">
-          <div className="font-medium">{t("title")}</div>
-          <p className="text-sm text-muted-foreground">
-            {t("description")}
-          </p>
-        </div>
+    <CollapsibleCard
+      storageKey="store-updates"
+      title={t("title")}
+      summary={
+        <>
+          {status.enabled && status.next_run_at ? <Badge variant="secondary">{t("next", { when: when(status.next_run_at) })}</Badge> : <Badge variant="outline">{t("notScheduled")}</Badge>}
+          {available ? <Badge variant="warning">{t("nAvailable", { count: available })}</Badge> : null}
+          {failed ? <Badge variant="destructive">{t("nFailed", { count: failed })}</Badge> : null}
+          {dirty ? <Badge variant="warning">{saveBar("unsaved")}</Badge> : null}
+        </>
+      }
+      actions={
         <Button size="sm" variant="outline" onClick={() => check.mutate()} disabled={check.isPending}>
           {check.isPending ? <Loader2 className="animate-spin" /> : <RefreshCw />} {t("checkNow")}
         </Button>
-        <Button size="sm" onClick={() => save.mutate()} disabled={!dirty || cron.length === 0 || save.isPending}>
-          <Save /> {common("save")}
-        </Button>
-      </div>
+      }
+    >
+      <p className="text-sm text-muted-foreground">{t("description")}</p>
 
       <label className="flex items-center gap-2 text-sm">
         <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={t("onSchedule")} /> {t("onSchedule")}
@@ -151,14 +158,17 @@ function Form({ saved, status }: { saved: StoreUpdatesSettings; status: StoreUpd
         />
       ) : null}
 
+      <div className="flex justify-end">
+        <Button size="sm" onClick={() => save.mutate()} disabled={!dirty || cron.length === 0 || save.isPending}>
+          <Save /> {common("save")}
+        </Button>
+      </div>
+
       <div className="space-y-1 border-t pt-3 text-sm">
-        <div className="flex flex-wrap gap-2">
-          {status.enabled && status.next_run_at ? <Badge variant="secondary">{t("next", { when: when(status.next_run_at) })}</Badge> : <Badge variant="outline">{t("notScheduled")}</Badge>}
-          {status.last ? <Badge variant="outline">{t("lastChecked", { when: when(status.last.checked_at) })}</Badge> : null}
-        </div>
+        {status.last ? <Badge variant="outline">{t("lastChecked", { when: when(status.last.checked_at) })}</Badge> : null}
         {status.last ? <LastRun outcome={status.last} /> : null}
       </div>
-    </Card>
+    </CollapsibleCard>
   );
 }
 

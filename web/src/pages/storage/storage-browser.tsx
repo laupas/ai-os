@@ -241,10 +241,10 @@ export function StorageBrowser({
                 )}
                 {storage.can_write ? (
                   <>
-                    <Button size="icon-sm" variant="ghost" title={t("move")} onClick={() => setDialog({ kind: "move", entry })}>
+                    <Button size="icon-sm" variant="ghost" title={t("move")} aria-label={t("move")} onClick={() => setDialog({ kind: "move", entry })}>
                       <MoveRight />
                     </Button>
-                    <Button size="icon-sm" variant="ghost" className="text-destructive" title={c("delete")} onClick={() => void remove(entry)}>
+                    <Button size="icon-sm" variant="ghost" className="text-destructive" title={c("delete")} aria-label={c("delete")} onClick={() => void remove(entry)}>
                       <Trash2 />
                     </Button>
                   </>

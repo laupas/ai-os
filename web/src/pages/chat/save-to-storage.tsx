@@ -24,7 +24,7 @@ export function SaveToStorage({ artifact }: { artifact: ArtifactRef }) {
   if (!writable.length) return null;
   return (
     <>
-      <Button size="icon-sm" variant="ghost" title={t("saveToStorage")} onClick={() => setOpen(true)}>
+      <Button size="icon-sm" variant="ghost" title={t("saveToStorage")} aria-label={t("saveToStorage")} onClick={() => setOpen(true)}>
         <FolderInput />
       </Button>
       {open ? <SaveDialog artifact={artifact} storages={writable.map((s) => s.name)} onClose={() => setOpen(false)} /> : null}

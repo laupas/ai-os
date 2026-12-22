@@ -38,6 +38,18 @@ export default {
   sourceAdded: "Dodano źródło.",
   sourceRemoved: "Usunięto źródło. To, co z niego zainstalowano, zostaje.",
   sources: "Źródła",
+  nSources: {
+    one: "{count} źródło",
+    few: "{count} źródła",
+    many: "{count} źródeł",
+    other: "{count} źródła",
+  },
+  nFetchFailed: {
+    one: "{count} nieudane",
+    few: "{count} nieudane",
+    many: "{count} nieudanych",
+    other: "{count} nieudanego",
+  },
   addSource: "Dodaj źródło",
   noSources: "Brak źródeł. Dodaj repozytorium git z szablonami.",
   notFetchedYet: "Jeszcze niepobrane",

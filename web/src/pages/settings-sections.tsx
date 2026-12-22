@@ -6,6 +6,7 @@ import { AI_NOTICE } from "@/components/ai-notice";
 import { AllowRulesList } from "@/components/allow-rules-list";
 import { IconsCard } from "@/components/icons-card";
 import { ErrorBox, Loading } from "@/components/page";
+import { useConfirm } from "@/lib/confirm";
 import { SettingsFields, type Schema, type Values } from "@/components/schema-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -865,7 +866,7 @@ const PROVIDERS: Record<VoiceState["provider"], string> = {
 
 export function VoicePanel() {
   const queryClient = useQueryClient();
-  const { data } = useQuery({
+  const { data, error } = useQuery({
     queryKey: ["settings-voice"],
     queryFn: () => api<VoiceState>("GET", "/api/settings/voice"),
     refetchInterval: (q) => (q.state.data?.models.some((m) => m.state === "downloading") ? 2000 : false),
@@ -875,7 +876,8 @@ export function VoicePanel() {
   const [busy, setBusy] = useState(false);
   const t = useT(settingsSectionsMessages);
   const tc = useT(commonMessages);
-  if (!data) return null;
+  const ask = useConfirm();
+  if (!data) return error ? <ErrorBox error={error} /> : <Loading />;
   const field = (name: string) => data.fields.find((f) => f.variable === name)!;
   const saved = (name: string) => (field(name).secret ? "" : (field(name).value ?? ""));
   const current = (name: string) => draft[name] ?? saved(name);
@@ -916,7 +918,7 @@ export function VoicePanel() {
     }
   };
   const remove = async (name: string) => {
-    if (!confirm(t("deleteModel", { name }))) return;
+    if (!(await ask({ title: t("deleteModel", { name }), action: tc("delete"), destructive: true }))) return;
     try {
       replace(await api<VoiceState>("DELETE", `/api/settings/voice/models/${name}`));
     } catch (e) {
@@ -1118,7 +1120,7 @@ function KnowledgeScheduleCard({ section }: { section: Section }) {
  * another model makes every collection index again by itself. */
 function KnowledgeEmbeddingCard() {
   const queryClient = useQueryClient();
-  const { data } = useQuery({
+  const { data, error } = useQuery({
     queryKey: ["settings-knowledge"],
     queryFn: () => api<KnowledgeSettingsState>("GET", "/api/settings/knowledge"),
     refetchInterval: (q) => (q.state.data?.models.some((m) => m.state === "downloading") ? 2000 : false),
@@ -1128,7 +1130,8 @@ function KnowledgeEmbeddingCard() {
   const [busy, setBusy] = useState(false);
   const t = useT(settingsSectionsMessages);
   const tc = useT(commonMessages);
-  if (!data) return null;
+  const ask = useConfirm();
+  if (!data) return error ? <ErrorBox error={error} /> : <Loading />;
   const field = (name: string) => data.fields.find((f) => f.variable === name)!;
   const saved = (name: string) => (field(name).secret ? "" : (field(name).value ?? ""));
   const current = (name: string) => draft[name] ?? saved(name);
@@ -1241,7 +1244,7 @@ function KnowledgeEmbeddingCard() {
                 {m.state === "downloading" ? (
                   <Loader2 className="size-4 animate-spin text-muted-foreground" />
                 ) : m.state === "ready" ? (
-                  <Button size="sm" variant="outline" onClick={() => confirm(t("deleteModel", { name: m.name })) && void call("DELETE", `/api/settings/knowledge/models/${m.name}`)}>
+                  <Button size="sm" variant="outline" onClick={async () => (await ask({ title: t("deleteModel", { name: m.name }), action: tc("delete"), destructive: true })) && void call("DELETE", `/api/settings/knowledge/models/${m.name}`)}>
                     <Trash2 /> {tc("delete")}
                   </Button>
                 ) : (
@@ -1330,7 +1333,7 @@ const GEMINI_IMAGE_MODELS = ["gemini-nano-banana-3", "gemini-3.1-flash-lite-imag
 /** Settings → Images: who draws the pictures of create_image. The keys are Voice's. */
 export function ImagesPanel() {
   const queryClient = useQueryClient();
-  const { data } = useQuery({
+  const { data, error } = useQuery({
     queryKey: ["settings-images"],
     queryFn: () => api<ImagesState>("GET", "/api/settings/images"),
     refetchInterval: (q) => (q.state.data?.models.some((m) => m.state === "downloading") ? 2000 : false),
@@ -1340,7 +1343,8 @@ export function ImagesPanel() {
   const [busy, setBusy] = useState(false);
   const t = useT(settingsSectionsMessages);
   const tc = useT(commonMessages);
-  if (!data) return null;
+  const ask = useConfirm();
+  if (!data) return error ? <ErrorBox error={error} /> : <Loading />;
   const field = (name: string) => data.fields.find((f) => f.variable === name)!;
   const saved = (name: string) => (field(name).secret ? "" : (field(name).value ?? ""));
   const current = (name: string) => draft[name] ?? saved(name);
@@ -1358,7 +1362,7 @@ export function ImagesPanel() {
     }
   };
   const remove = async (name: string) => {
-    if (!confirm(t("deleteModel", { name }))) return;
+    if (!(await ask({ title: t("deleteModel", { name }), action: tc("delete"), destructive: true }))) return;
     try {
       replace(await api<ImagesState>("DELETE", `/api/settings/images/models/${name}`));
     } catch (e) {

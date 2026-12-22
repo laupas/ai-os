@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Download, Loader2 } from "lucide-react";
+import { ChevronDown, Download, Loader2 } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { useInstalledVersions } from "@/components/installed-version";
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,15 @@ import { storeUpdateButtonMessages } from "@/i18n/messages/store-update-button";
 import { api, ApiError, type StoreKind } from "@/lib/api";
 import { useConfirm } from "@/lib/confirm";
 import { can, useMe } from "@/lib/use-me";
+import { cn } from "@/lib/utils";
+
+type Installed = ReturnType<typeof useInstalledVersions>["data"];
+
+/** The installed items of one kind whose source has a newer version. */
+const pending = (data: Installed, kind: StoreKind) =>
+  Object.entries(data ?? {})
+    .filter(([key, row]) => key.startsWith(`${kind}:`) && row.linked !== false && row.latest)
+    .map(([key, row]) => ({ id: key.slice(kind.length + 1), ...row }));
 
 type Text = keyof (typeof storeUpdateButtonMessages)["en"];
 
@@ -38,15 +48,13 @@ interface Outcome {
  * copies too, to that version, one after the other. An agent or skill changed here
  * where the new version changes it too is left out, never overwritten. For
  * administrators; nothing when no update is waiting. */
-export function StoreUpdateAllButton({ kind }: { kind: StoreKind }) {
+export function StoreUpdateAllButton({ kind, className, variant }: { kind: StoreKind; className?: string; variant?: "default" | "ghost" }) {
   const t = useT(storeUpdateButtonMessages);
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const { data: me } = useMe();
   const { data } = useInstalledVersions();
-  const rows = Object.entries(data ?? {})
-    .filter(([key, row]) => key.startsWith(`${kind}:`) && row.linked !== false && row.latest)
-    .map(([key, row]) => ({ id: key.slice(kind.length + 1), ...row }));
+  const rows = pending(data, kind);
   const run = useMutation({
     mutationFn: async (): Promise<Outcome> => {
       const outcome: Outcome = { updated: [], conflicts: [], failed: [] };
@@ -86,8 +94,39 @@ export function StoreUpdateAllButton({ kind }: { kind: StoreKind }) {
       run.mutate();
   };
   return (
-    <Button onClick={() => void ask()} disabled={run.isPending}>
+    <Button variant={variant} className={className} onClick={() => void ask()} disabled={run.isPending}>
       {run.isPending ? <Loader2 className="animate-spin" /> : <Download />} {t("updateAll", { kinds, count: rows.length })}
     </Button>
+  );
+}
+
+/** One button for all waiting updates: the kind's own button when only one kind has
+ * any, else a menu with one per kind. The menu's buttons stay mounted while it is
+ * closed, so a run started from it keeps its progress. */
+export function StoreUpdateAllMenu() {
+  const t = useT(storeUpdateButtonMessages);
+  const { data: me } = useMe();
+  const { data } = useInstalledVersions();
+  const [open, setOpen] = useState(false);
+  const kinds = (Object.keys(KINDS) as StoreKind[]).filter((k) => pending(data, k).length);
+  if (!kinds.length || !can(me, "administer")) return null;
+  if (kinds.length === 1) return <StoreUpdateAllButton kind={kinds[0]} />;
+  const total = kinds.reduce((n, k) => n + pending(data, k).length, 0);
+  return (
+    <div className="relative">
+      <Button aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Download /> {t("updatesN", { count: total })} <ChevronDown className={cn("transition-transform", open && "rotate-180")} />
+      </Button>
+      {open ? <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} /> : null}
+      <div
+        role="menu"
+        className={cn("absolute right-0 z-50 mt-1 flex w-max min-w-full flex-col rounded-md border bg-popover p-1 text-popover-foreground shadow-lg", !open && "hidden")}
+        onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
+      >
+        {kinds.map((k) => (
+          <StoreUpdateAllButton key={k} kind={k} variant="ghost" className="justify-start" />
+        ))}
+      </div>
+    </div>
   );
 }

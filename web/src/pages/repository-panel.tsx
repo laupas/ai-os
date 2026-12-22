@@ -86,9 +86,9 @@ function LocalBadge({ commit, unpushed }: { commit: string; unpushed: Set<string
 function RemoteBar({ branch }: { branch: string }) {
   const t = useT(repositoryPanelMessages);
   const queryClient = useQueryClient();
-  const { data } = useRemoteStatus(branch);
+  const { data, error } = useRemoteStatus(branch);
   const [busy, setBusy] = useState<string | null>(null);
-  if (!data) return null;
+  if (!data) return error ? <p className="text-xs text-destructive">{error.message}</p> : null;
   if (!data.configured)
     return <p className="text-xs text-muted-foreground">{t("noRemote")}</p>;
   const unpushed = data.unpushed?.length ?? 0;

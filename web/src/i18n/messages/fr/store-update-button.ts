@@ -38,6 +38,7 @@ export default {
   kindsTrigger: "déclencheurs",
   kindsWorkflow: "workflows",
   updateAll: "Mettre à jour tous les {kinds} ({count})",
+  updatesN: "Mises à jour ({count})",
   updateAllTitle: "Mettre à jour tous les {kinds} ({count}) ?",
   allBody: "Cela met {ids} à la version plus récente que leurs sources proposent, l'un après l'autre.",
   allMerges: "Les agents et skills gardent ce qui a été modifié ici partout où la nouvelle version n'y touche pas ; celui modifié ici au même endroit que la nouvelle version est laissé de côté, à mettre à jour seul.",

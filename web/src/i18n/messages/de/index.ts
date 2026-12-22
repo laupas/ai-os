@@ -20,6 +20,7 @@ import chatImageFiles from "./chat-image-files";
 import chatMessageViews from "./chat-message-views";
 import chatPage from "./chat-page";
 import cleanupCard from "./cleanup-card";
+import collapsibleCard from "./collapsible-card";
 import memoryConsolidation from "./memory-consolidation";
 import iconsCard from "./icons-card";
 import commandPalette from "./command-palette";
@@ -122,6 +123,7 @@ export default {
   "chat-message-views": chatMessageViews,
   "chat-page": chatPage,
   "cleanup-card": cleanupCard,
+  "collapsible-card": collapsibleCard,
   "memory-consolidation": memoryConsolidation,
   "icons-card": iconsCard,
   "command-palette": commandPalette,

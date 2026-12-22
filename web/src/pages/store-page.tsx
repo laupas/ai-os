@@ -2,8 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Bot, CalendarClock, Code2, Copy, Download, ExternalLink, GitBranch, Plug, Plus, RefreshCw, Sparkles, Trash2, Workflow, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { CollapsibleCard } from "@/components/collapsible-card";
 import { ListView } from "@/components/list-view";
-import { StoreUpdateAllButton } from "@/components/store-update-all-button";
+import { StoreUpdateAllMenu } from "@/components/store-update-all-button";
 import { StoreUpdatesCard } from "@/components/store-updates-card";
 import { ErrorBox, Loading, Page, PageHeader } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
@@ -110,9 +111,7 @@ export function StorePage() {
         description={t("description")}
         actions={
           <>
-            {(Object.keys(KINDS) as StoreKind[]).map((kind) => (
-              <StoreUpdateAllButton key={kind} kind={kind} />
-            ))}
+            <StoreUpdateAllMenu />
             <Button variant="outline" onClick={() => refresh.mutate()} disabled={refresh.isPending}>
               <RefreshCw className={refresh.isPending ? "animate-spin" : undefined} /> {common("refresh")}
             </Button>
@@ -133,7 +132,7 @@ export function StorePage() {
               {
                 label: t("facetKinds"),
                 value: (i) => KINDS[i.kind].plural,
-                options: ["Agents", "Connectors", "Skills", "Triggers"],
+                options: Object.values(KINDS).map((k) => k.plural),
                 optionLabel: (v) => (PLURAL_LABEL[v] ? t(PLURAL_LABEL[v]) : v),
               },
               { label: t("facetCategories"), value: (i) => i.category },
@@ -196,16 +195,27 @@ function SourcesCard({ sources }: { sources: StoreSource[] }) {
     },
     onError: (e) => toast.error(e.message),
   });
+  const failed = sources.filter((s) => s.error).length;
   return (
-    <Card className="space-y-3 p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex-1 font-medium">{t("sources")}</div>
-        {!adding ? (
+    <CollapsibleCard
+      storageKey="store-sources"
+      defaultOpen={sources.length === 0}
+      forceOpen={adding}
+      title={t("sources")}
+      summary={
+        <>
+          <Badge variant="secondary">{t("nSources", { count: sources.length })}</Badge>
+          {failed ? <Badge variant="destructive">{t("nFetchFailed", { count: failed })}</Badge> : null}
+        </>
+      }
+      actions={
+        !adding ? (
           <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
             <Plus /> {t("addSource")}
           </Button>
-        ) : null}
-      </div>
+        ) : null
+      }
+    >
       {sources.length === 0 ? <p className="text-sm text-muted-foreground">{t("noSources")}</p> : null}
       <div className="divide-y">
         {sources.map((s) => (
@@ -282,7 +292,7 @@ function SourcesCard({ sources }: { sources: StoreSource[] }) {
           </div>
         </form>
       ) : null}
-    </Card>
+    </CollapsibleCard>
   );
 }
 

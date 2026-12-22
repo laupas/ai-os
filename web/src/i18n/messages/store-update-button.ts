@@ -38,6 +38,7 @@ export const storeUpdateButtonMessages = defineMessages("store-update-button", {
   kindsTrigger: "triggers",
   kindsWorkflow: "workflows",
   updateAll: "Update all {kinds} ({count})",
+  updatesN: "Updates ({count})",
   updateAllTitle: "Update all {kinds} ({count})?",
   allBody: "This brings {ids} to the newer version their sources offer, one after the other.",
   allMerges: "Agents and skills keep what was changed here wherever the new version leaves it alone; one changed where the new version changes it too is left out, to be updated on its own.",
