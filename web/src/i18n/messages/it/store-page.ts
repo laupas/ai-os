@@ -36,6 +36,14 @@ export default {
   sourceAdded: "Fonte aggiunta.",
   sourceRemoved: "Fonte rimossa. Ciò che ne è stato installato resta.",
   sources: "Fonti",
+  nSources: {
+    one: "{count} fonte",
+    other: "{count} fonti",
+  },
+  nFetchFailed: {
+    one: "{count} non riuscita",
+    other: "{count} non riuscite",
+  },
   addSource: "Aggiungi fonte",
   noSources: "Nessuna fonte. Aggiungi un repository git con dei modelli.",
   notFetchedYet: "Non ancora recuperata",

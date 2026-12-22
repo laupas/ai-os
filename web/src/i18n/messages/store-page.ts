@@ -36,6 +36,14 @@ export const storePageMessages = defineMessages("store-page", {
   sourceAdded: "Source added.",
   sourceRemoved: "Source removed. What was installed from it stays.",
   sources: "Sources",
+  nSources: {
+    one: "{count} source",
+    other: "{count} sources",
+  },
+  nFetchFailed: {
+    one: "{count} failed",
+    other: "{count} failed",
+  },
   addSource: "Add source",
   noSources: "No sources. Add a git repository with templates.",
   notFetchedYet: "Not fetched yet",
