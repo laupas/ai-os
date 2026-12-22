@@ -51,8 +51,9 @@ from aios.web.login.new_user_policy import NewUserPolicy
 from aios.web.login.owner_password_seed import OwnerPasswordSeed
 from aios.web.login.password_hasher import PasswordHasher
 from aios.web.login.password_login import PasswordLogin
-from aios.web.login.password_tickets import PasswordTickets
 from aios.web.login.pick_login import PickLogin
+from aios.web.login.second_step import SecondStep
+from aios.web.login.second_step_tickets import SecondStepTickets
 from aios.web.login.sign_in_codes import SignInCodes
 from aios.web.login.sso.group_sync import GroupSync
 from aios.web.login.sso.group_values_seen import GroupValuesSeen
@@ -321,6 +322,14 @@ class WebContainer(containers.DeclarativeContainer):
     code_messenger = providers.Singleton(CodeMessenger, channels=channels, senders=senders)
     # Wrong passwords and wrong second-step codes count together, wherever given.
     password_throttle = providers.Singleton(LoginThrottle, clock=clock)
+    second_step = providers.Singleton(
+        SecondStep,
+        totps=totps,
+        tickets=providers.Singleton(SecondStepTickets, clock=clock),
+        codes=providers.Singleton(SignInCodes, clock=clock),
+        messenger=code_messenger,
+        throttle=password_throttle,
+    )
     client_address = providers.Singleton(
         ClientAddress, trusted_proxies=app_config.provided.web.trusted_proxies
     )
@@ -343,10 +352,7 @@ class WebContainer(containers.DeclarativeContainer):
             users=console_users,
             passwords=passwords,
             throttle=password_throttle,
-            totps=totps,
-            tickets=providers.Singleton(PasswordTickets, clock=clock),
-            codes=providers.Singleton(SignInCodes, clock=clock),
-            messenger=code_messenger,
+            second=second_step,
         ),
         providers.Singleton(
             ChatCodeLogin,
@@ -365,6 +371,7 @@ class WebContainer(containers.DeclarativeContainer):
             sync=group_sync,
             seen=group_values_seen,
             team_sync=providers.Singleton(TeamSync, users=users, teams=teams),
+            second=second_step,
         ),
     )
     identities = providers.Singleton(

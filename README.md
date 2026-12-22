@@ -644,6 +644,10 @@ first.
 - `totp`: only the app's;
 - `none`: the password alone.
 
+Single sign-on can ask for the same step after the provider's sign-in
+(`sso.second_factor`: `none` by default, or `totp_or_chat` / `totp`), where the
+provider has no multi-factor sign-in of its own.
+
 Someone with no app, and no chat to reach (or with `totp`), sets the app up right
 after the password: the page shows a QR code, takes a first code, and shows ten
 **recovery codes** once, each good for one sign-in without the app. Under one's name

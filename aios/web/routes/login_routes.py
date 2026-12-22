@@ -29,7 +29,9 @@ class LoginRoutes(WebRoutes):
     A `RedirectLogin` (single sign-on) also gets `/api/login/sso/start/<provider>`,
     which sends the browser to the provider, and the callback it comes back to. The
     `state` is also kept in a cookie of this browser, so a sign-in started in one
-    browser cannot be finished in another (login CSRF)."""
+    browser cannot be finished in another (login CSRF). When the single sign-on
+    asks for a second step, the callback sends the browser back to the login page
+    with the step's ticket (`login_step`), which the page finishes like a password's."""
 
     def __init__(
         self,
@@ -120,6 +122,11 @@ class LoginRoutes(WebRoutes):
             return self._back("this sign-in was started in another browser; start again")
         try:
             user = await login.finish(state, params.get("code", ""))
+        except LoginPending as exc:
+            # A second step is due: the login page takes it up with the ticket.
+            response = web.HTTPFound(f"/?login_step={quote(str(exc.data.get('ticket', '')))}")
+            response.del_cookie(STATE_COOKIE, path=SSO)
+            raise response from exc
         except LoginRefused as exc:
             log.warning("web: refused a single sign-on: %s", exc)
             return self._back(str(exc))

@@ -4,6 +4,7 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
 
 from aios.config.password_settings import PasswordSettings
 from aios.config.sso_provider import SsoProvider
+from aios.config.sso_settings import SsoSettings
 
 PROXIES = ("cloudflare", "jwt", "header")
 OWN = ("password", "code", "sso")
@@ -49,6 +50,8 @@ class WebAuthConfig(BaseModel):
     is one of them, comes first. Not with a proxy, `pick` or `dev`."""
     password: PasswordSettings = PasswordSettings()
     """password: the second step after the password."""
+    sso: SsoSettings = SsoSettings()
+    """sso: an optional second step after the provider's sign-in."""
     team_domain: str | None = None
     """cloudflare: e.g. `example.cloudflareaccess.com`."""
     audience: str | None = None

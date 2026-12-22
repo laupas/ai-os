@@ -5,6 +5,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 from aios.config.sso_provider import SsoProvider
+from aios.config.sso_settings import SsoSettings
 from aios.config.web_auth_config import WebAuthConfig
 from aios.entities.users.user import User
 from aios.variables.variable_resolver import VariableResolver
@@ -13,6 +14,7 @@ from aios.web.login.login_refused import LoginRefused
 from aios.web.login.login_request import LoginRequest
 from aios.web.login.new_user_maker import NewUserMaker
 from aios.web.login.redirect_login import RedirectLogin
+from aios.web.login.second_step import SecondStep
 from aios.web.login.sso.group_sync import GroupSync
 from aios.web.login.sso.group_values_seen import GroupValuesSeen
 from aios.web.login.sso.oidc_client import OidcClient
@@ -49,8 +51,12 @@ class SsoLogin(RedirectLogin):
         seen: GroupValuesSeen,
         providers: list[SsoProvider] | None = None,
         team_sync: TeamSync | None = None,
+        second: SecondStep | None = None,
+        settings: SsoSettings | None = None,
     ) -> None:
         self._team_sync = team_sync
+        self._second = second
+        self._settings = settings or SsoSettings()
         self._users = users
         self._attempts = attempts
         self._client = client
@@ -71,16 +77,22 @@ class SsoLogin(RedirectLogin):
             self._seen,
             auth.providers,
             self._team_sync,
+            self._second,
+            auth.sso,
         )
 
     def page(self) -> dict[str, Any]:
         return {
+            "second_factor": self._settings.second_factor,
             "providers": [
                 {"id": p.key, "kind": p.kind, "label": p.name} for p in self._providers.values()
-            ]
+            ],
         }
 
     async def sign_in(self, request: LoginRequest) -> User:
+        """Only the second step, after the provider's sign-in came back."""
+        if request.ticket and self._second is not None:
+            return await self._second.finish(request, self.mode, self._users.get)
         raise LoginRefused("sign in with one of the buttons")
 
     async def start(self, provider: str, redirect_uri: str) -> tuple[str, str]:
@@ -133,6 +145,9 @@ class SsoLogin(RedirectLogin):
         if user is None:
             log.warning("sso: %s signed in at %s, but is no console user", email, p.name)
             raise LoginRefused(f"{email} is not a web account of anyone on this ai-os")
+        factor = self._settings.second_factor
+        if factor != "none" and self._second is not None:
+            raise self._second.ask(user, self.mode, factor)
         return user
 
     def refusal(self, user: User) -> str | None:

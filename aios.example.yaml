@@ -42,6 +42,8 @@ web:
     # provider. Register <public_url>/api/login/sso/callback as redirect address
     # with each; the client secret is a Variable (Settings → Variables), named here,
     # never written here.
+    # sso:
+    #   second_factor: none           # or totp_or_chat / totp: a code after the provider too
     # providers:
     #   - kind: microsoft                 # Microsoft 365 / Entra ID
     #     tenant: example.com             # your tenant id or domain; consumers for personal accounts

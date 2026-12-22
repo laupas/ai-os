@@ -27,6 +27,9 @@ export function AccountBox({ me }: { me: Me }) {
   const [changing, setChanging] = useState(false);
   const [browsers, setBrowsers] = useState(false);
   const { data: updates } = useAiosUpdates(can(me, "administer"));
+  const hasPassword = Boolean(login?.logins?.some((l) => l.mode === "password"));
+  // An authenticator app counts where any login asks for a second step after its first.
+  const hasApp = Boolean(login?.logins?.some((l) => l.second_factor && l.second_factor !== "none"));
   const signOut = async () => {
     await api("POST", "/api/logout");
     await queryClient.resetQueries();
@@ -50,9 +53,9 @@ export function AccountBox({ me }: { me: Me }) {
       <ActivateRightsButton />
       {login?.mode ? (
         <div className="flex flex-wrap gap-1">
-          {login.logins?.some((l) => l.mode === "password") ? (
+          {hasPassword || hasApp ? (
             <Button size="sm" variant="ghost" onClick={() => setChanging(true)}>
-              <KeyRound /> {t("password")}
+              <KeyRound /> {hasPassword ? t("password") : t("totpTitle")}
             </Button>
           ) : null}
           <Button size="sm" variant="ghost" onClick={() => setBrowsers(true)}>
@@ -87,8 +90,8 @@ export function AccountBox({ me }: { me: Me }) {
         <DialogContent className="max-h-[90dvh] overflow-y-auto">
           {changing ? (
             <>
-              <OwnPasswordForm onDone={() => setChanging(false)} />
-              <OwnAuthenticator />
+              {hasPassword ? <OwnPasswordForm onDone={() => setChanging(false)} /> : <DialogTitle>{t("totpTitle")}</DialogTitle>}
+              {hasApp ? <OwnAuthenticator /> : null}
             </>
           ) : null}
         </DialogContent>

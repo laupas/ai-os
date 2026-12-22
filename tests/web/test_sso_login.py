@@ -4,6 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from aios.config.sso_provider import SsoProvider
+from aios.config.sso_settings import SsoSettings
 from aios.config.web_auth_config import WebAuthConfig
 from aios.entities.users.group import Group
 from aios.entities.users.team import Team
@@ -68,6 +69,7 @@ async def test_the_login_page_offers_a_button_per_provider(tmp_path) -> None:
             "logins": [
                 {
                     "mode": "sso",
+                    "second_factor": "none",
                     "providers": [{"id": "oidc", "kind": "oidc", "label": "single sign-on"}],
                 }
             ],
@@ -379,3 +381,35 @@ def test_microsoft_vouches_only_for_a_verified_or_own_tenant_address() -> None:
     with pytest.raises(LoginRefused):
         SsoLogin._email(p, guest)
     assert SsoLogin._email(p, {**guest, "xms_edov": "true"}) == "boss@example.com"
+
+
+async def test_an_optional_second_step_follows_the_providers_sign_in(tmp_path) -> None:
+    async with FakeOidcProvider() as idp:
+        auth = _auth(idp.issuer).model_copy(
+            update={"sso": SsoSettings(second_factor="totp_or_chat")}
+        )
+        async with Console(tmp_path, auth=auth) as c:
+            page = await (await c.client.get("/api/login")).json()
+            assert page["logins"][0]["second_factor"] == "totp_or_chat"
+            idp.claims = {"email": BOB, "email_verified": True}
+            location = await _sign_in(c, idp)
+            ticket = parse_qs(urlsplit(location).query)["login_step"][0]
+            assert await _me(c) == 403  # not signed in yet
+            step = {"mode": "sso", "ticket": ticket}
+            status = await c.client.post("/api/login", json={**step, "method": "status"}, headers=W)
+            assert status.status == 202 and (await status.json())["methods"] == ["chat"]
+            # A password's ticket route does not take it.
+            other = {"mode": "password", "ticket": ticket, "method": "chat"}
+            assert (await c.client.post("/api/login", json=other, headers=W)).status == 401
+            await c.client.post("/api/login", json={**step, "method": "chat"}, headers=W)
+            code = c.signal.sent[-1][1].split(": ")[1].split()[0]
+            done = await c.client.post(
+                "/api/login", json={**step, "method": "chat", "code": code}, headers=W
+            )
+            assert done.status == 200 and await _me(c) == 200
+
+
+async def test_without_a_second_factor_sso_signs_in_at_once(tmp_path) -> None:
+    async with FakeOidcProvider() as idp, Console(tmp_path, auth=_auth(idp.issuer)) as c:
+        idp.claims = {"email": BOB, "email_verified": True}
+        assert await _sign_in(c, idp) == "/"

@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Copy, KeyRound, Loader2, LogIn, MessageSquareLock, ShieldCheck, Sparkles, User as UserIcon } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
@@ -32,6 +32,18 @@ type Answer = {
   recovery_codes?: string[];
 };
 
+/** The ticket of a single sign-on's second step, from `?login_step=`; read once and taken off the address. */
+function takeLoginStep(): string | null {
+  const params = new URLSearchParams(window.location.search);
+  const ticket = params.get("login_step");
+  if (ticket) {
+    params.delete("login_step");
+    const rest = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
+  }
+  return ticket;
+}
+
 /** Sends one step of a sign-in; a 202 comes back as `pending`. */
 function post(body: Record<string, string>) {
   return api<Answer>("POST", "/api/login", body);
@@ -41,6 +53,8 @@ function post(body: Record<string, string>) {
 export function LoginScreen({ info }: { info: LoginInfo }) {
   const t = useT(loginPageMessages);
   const [error, setError] = useState<string | null>(takeLoginError);
+  const [ssoStep, setSsoStep] = useState<string | null>(takeLoginStep);
+  const endSsoStep = useCallback(() => setSsoStep(null), []);
   const logins = info.logins ?? [];
   const only = logins.length === 1 ? logins[0].mode : null;
   return (
@@ -56,7 +70,8 @@ export function LoginScreen({ info }: { info: LoginInfo }) {
           <CardDescription>{only ? t(only) : t("several")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          {logins.map((option, i) => (
+          {ssoStep ? <SsoSecondStep ticket={ssoStep} onError={setError} onRestart={endSsoStep} /> : null}
+          {ssoStep ? null : logins.map((option, i) => (
             <div key={option.mode} className="space-y-3">
               {i > 0 ? (
                 <div className="flex items-center gap-3 text-xs text-muted-foreground">
@@ -257,6 +272,21 @@ function PasswordLogin({ mode, onError }: { mode?: string; onError: (e: string |
       </Button>
     </form>
   );
+}
+
+/** After the provider's sign-in came back asking for a second step: what it asks, then the same step as a password's. */
+function SsoSecondStep({ ticket, onError, onRestart }: { ticket: string; onError: (e: string | null) => void; onRestart: () => void }) {
+  const [first, setFirst] = useState<Answer | null>(null);
+  useEffect(() => {
+    post({ mode: "sso", ticket, method: "status" })
+      .then(setFirst)
+      .catch((e: Error) => {
+        onError(e.message);
+        onRestart();
+      });
+  }, [ticket, onError, onRestart]);
+  if (!first) return <Loader2 className="mx-auto animate-spin" />;
+  return <SecondStep mode="sso" first={first} onError={onError} onRestart={onRestart} />;
 }
 
 type Method = "totp" | "chat" | "recovery" | "enroll";

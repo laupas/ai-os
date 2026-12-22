@@ -409,8 +409,11 @@ files together. The console and every backup show it.
   `code`, `sso`) combine in `logins` (`ConsoleLogins`); `pick`, `dev` and the proxies
   never do. A session or embed token counts only while its own login is still
   offered and its stamp holds (`ConsoleLogins.holds`).
-- The password login's second step (`PasswordLogin`, `password.second_factor`,
-  default `totp_or_chat`) passes only with a code checked here: the app's
+- The second step after a password (`password.second_factor`, default
+  `totp_or_chat`) or, optionally, a single sign-on (`sso.second_factor`, default
+  `none`; the callback hands the ticket to the login page) is `SecondStep`, one
+  for both, and a ticket finishes only for the login it came from. It passes only
+  with a code checked here: the app's
   (`WebTotps`, secret encrypted with the secrets key, each step once), a recovery code
   (hashed, used up) or a chat code (`SignInCodes`). A right password alone never
   clears the throttle while a second step is due; wrong codes count with wrong

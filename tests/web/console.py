@@ -201,8 +201,9 @@ from aios.web.login.new_user_maker import NewUserMaker
 from aios.web.login.new_user_policy import NewUserPolicy
 from aios.web.login.password_hasher import PasswordHasher
 from aios.web.login.password_login import PasswordLogin
-from aios.web.login.password_tickets import PasswordTickets
 from aios.web.login.pick_login import PickLogin
+from aios.web.login.second_step import SecondStep
+from aios.web.login.second_step_tickets import SecondStepTickets
 from aios.web.login.sign_in_codes import SignInCodes
 from aios.web.login.sso.group_sync import GroupSync
 from aios.web.login.sso.group_values_seen import GroupValuesSeen
@@ -755,20 +756,19 @@ class Console:
         messenger = CodeMessenger(
             channels, SenderDirectory({"signal": lambda: self.signal}, ["signal"])
         )
+        second = SecondStep(
+            self.totps,
+            SecondStepTickets(w.clock),
+            SignInCodes(w.clock),
+            messenger,
+            self.password_throttle,
+        )
         self.identities = WebIdentityFactory(
             self.sessions,
             console_users,
             [
                 PickLogin(console_users),
-                PasswordLogin(
-                    console_users,
-                    self.passwords,
-                    self.password_throttle,
-                    self.totps,
-                    PasswordTickets(w.clock),
-                    SignInCodes(w.clock),
-                    messenger,
-                ),
+                PasswordLogin(console_users, self.passwords, self.password_throttle, second),
                 ChatCodeLogin(
                     console_users, SignInCodes(w.clock), messenger, LoginThrottle(w.clock)
                 ),
@@ -781,6 +781,7 @@ class Console:
                     GroupSync(w.users, w.groups),
                     self.group_values_seen,
                     team_sync=TeamSync(w.users, w.teams),
+                    second=second,
                 ),
             ],
         )
