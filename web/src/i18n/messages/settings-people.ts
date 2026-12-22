@@ -94,4 +94,9 @@ export const settingsPeopleMessages = defineMessages("settings-people", {
   searchPlaceholder: "Search by name or address",
   nobodyMatches: "Nobody matches.",
   takeMembersOut: "Take the members out first",
+  appSet: "Authenticator app set up",
+  removeApp: "Remove the app",
+  removeAppTitle: "Remove {name}'s authenticator app?",
+  removeAppBody: "For a lost phone. On their next password sign-in they get a code on their chat, or set up a new app right there.",
+  appRemoved: "Authenticator app removed.",
 });

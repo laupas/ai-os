@@ -48,3 +48,13 @@ async def test_a_too_short_password_is_not_used(caplog) -> None:
     await OwnerPasswordSeed(world.users, passwords, "short").run()
     assert passwords.user_ids() == []
     assert "AIOS_OWNER_PASSWORD not used" in caplog.text
+
+
+async def test_without_the_variable_a_first_password_is_made_and_logged(caplog) -> None:
+    world, passwords = await _fresh()
+    await OwnerPasswordSeed(world.users, passwords, None).run()
+    assert not passwords.user_ids()  # the password login is not in use
+    await OwnerPasswordSeed(world.users, passwords, None, generate=True).run()
+    [owner] = world.users.all()
+    made = caplog.records[-1].args[1]  # type: ignore[index]
+    assert await passwords.verify(owner.id, made)

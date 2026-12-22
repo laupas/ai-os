@@ -11,7 +11,8 @@ from aios.entities.tokens.token_kind import TokenKind
 from aios.entities.users.user import User
 from aios.tokens.api_tokens import ApiTokens
 from aios.web.embed.embed_handoff import EmbedHandoff
-from aios.web.login.web_login import WebLogin
+from aios.web.login.console_logins import ConsoleLogins
+from aios.web.login.web_sessions import WebSessions
 
 LIFETIME = timedelta(minutes=3)
 MAX_PENDING = 500
@@ -35,9 +36,12 @@ class EmbedHandoffs:
     handoff lives only minutes, and its token opens only that embed's chat.
     """
 
-    def __init__(self, tokens: ApiTokens, login: WebLogin, clock: Clock) -> None:
+    def __init__(
+        self, tokens: ApiTokens, login: ConsoleLogins, sessions: WebSessions, clock: Clock
+    ) -> None:
         self._tokens = tokens
         self._login = login
+        self._sessions = sessions
         self._clock = clock
         self._pending: dict[str, EmbedHandoff] = {}
 
@@ -69,7 +73,11 @@ class EmbedHandoffs:
         self, handoff: EmbedHandoff, embed: Embed, user: User, code: str, request: web.Request
     ) -> None:
         """Signs the frame in for `user` if `code` is the one the frame shows;
-        `HTTPForbidden` otherwise, and the handoff is dropped after `MAX_TRIES`."""
+        `HTTPForbidden` otherwise, and the handoff is dropped after `MAX_TRIES`. The
+        token is bound to the login of the console session confirming it."""
+        session = self._sessions.current(request)
+        if session is None or session.user_id != user.id:
+            raise web.HTTPForbidden(text="confirm it in the console, signed in")
         if not hmac.compare_digest(code.strip().encode(), handoff.code.encode()):
             tries = handoff.tries + 1
             if tries >= MAX_TRIES:
@@ -82,8 +90,8 @@ class EmbedHandoffs:
             user_id=user.id,
             subject=embed.id,
             name=f"embedded chat {embed.id}",
-            mode=self._login.mode,
-            stamp=self._login.stamp(user),
+            mode=session.mode,
+            stamp=self._login.stamp(session.mode, user),
             lifetime=timedelta(hours=embed.session_hours),
             created_by=user.id,
             request=request,

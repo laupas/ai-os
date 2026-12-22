@@ -95,6 +95,7 @@ from aios.entities.users.channel_account import ChannelAccount
 from aios.entities.users.permission import Permission
 from aios.entities.users.web_password import WebPassword
 from aios.entities.users.web_session import WebSession
+from aios.entities.users.web_totp import WebTotp
 from aios.entities.variables.variable import Variable
 from aios.entities.webhooks.webhook_destination import WebhookDestination
 from aios.entities.workflows.workflow import Workflow
@@ -200,6 +201,7 @@ from aios.web.login.new_user_maker import NewUserMaker
 from aios.web.login.new_user_policy import NewUserPolicy
 from aios.web.login.password_hasher import PasswordHasher
 from aios.web.login.password_login import PasswordLogin
+from aios.web.login.password_tickets import PasswordTickets
 from aios.web.login.pick_login import PickLogin
 from aios.web.login.sign_in_codes import SignInCodes
 from aios.web.login.sso.group_sync import GroupSync
@@ -210,6 +212,7 @@ from aios.web.login.sso.sso_login import SsoLogin
 from aios.web.login.sso.team_sync import TeamSync
 from aios.web.login.web_passwords import WebPasswords
 from aios.web.login.web_sessions import WebSessions
+from aios.web.login.web_totps import WebTotps
 from aios.web.mcp.mcp_tools import McpTools
 from aios.web.rate.rate_limiter import RateLimiter
 from aios.web.restart_request import RestartRequest
@@ -260,6 +263,7 @@ from aios.web.routes.storage_routes import StorageRoutes
 from aios.web.routes.store_routes import StoreRoutes
 from aios.web.routes.team_routes import TeamRoutes
 from aios.web.routes.token_routes import TokenRoutes
+from aios.web.routes.totp_routes import TotpRoutes
 from aios.web.routes.trigger_hook_routes import TriggerHookRoutes
 from aios.web.routes.trigger_routes import TriggerRoutes
 from aios.web.routes.usage_routes import UsageRoutes
@@ -731,6 +735,12 @@ class Console:
             PasswordHasher(),
             w.clock,
         )
+        self.totps = WebTotps(
+            Collection(CollectionDefinition(name="web-totps", entity=WebTotp), w.store),
+            SecretBox("a test key, long enough for one"),
+            w.clock,
+        )
+        self.password_throttle = LoginThrottle(w.clock)
         self.web_sessions: Collection[WebSession] = Collection(
             CollectionDefinition(name="web-sessions", entity=WebSession), w.store
         )
@@ -742,19 +752,25 @@ class Console:
         self.trigger_tokens = TriggerWebhookTokens(self.api_tokens)
         maker = NewUserMaker(w.users, w.groups, w.ids)
         self.group_values_seen = GroupValuesSeen()
+        messenger = CodeMessenger(
+            channels, SenderDirectory({"signal": lambda: self.signal}, ["signal"])
+        )
         self.identities = WebIdentityFactory(
             self.sessions,
             console_users,
             [
                 PickLogin(console_users),
-                PasswordLogin(console_users, self.passwords, LoginThrottle(w.clock)),
-                ChatCodeLogin(
+                PasswordLogin(
                     console_users,
+                    self.passwords,
+                    self.password_throttle,
+                    self.totps,
+                    PasswordTickets(w.clock),
                     SignInCodes(w.clock),
-                    CodeMessenger(
-                        channels, SenderDirectory({"signal": lambda: self.signal}, ["signal"])
-                    ),
-                    LoginThrottle(w.clock),
+                    messenger,
+                ),
+                ChatCodeLogin(
+                    console_users, SignInCodes(w.clock), messenger, LoginThrottle(w.clock)
                 ),
                 SsoLogin(
                     console_users,
@@ -851,7 +867,8 @@ class Console:
                         wait_seconds=self.mcp_wait_seconds,
                     )
                 ),
-                PasswordRoutes(self.passwords, w.users, w.authorizer, self.sessions),
+                PasswordRoutes(self.passwords, w.users, w.authorizer, self.sessions, self.totps),
+                TotpRoutes(self.totps, self.password_throttle),
                 AppearanceRoutes(
                     Collection(CollectionDefinition(name="appearances", entity=Appearance), w.store)
                 ),
@@ -910,7 +927,9 @@ class Console:
                 ),
                 EmbedSignInRoutes(
                     self.embed_access,
-                    EmbedHandoffs(self.api_tokens, login, w.clock) if login else None,
+                    EmbedHandoffs(self.api_tokens, login, self.sessions, w.clock)
+                    if login
+                    else None,
                     self.api_tokens,
                     self.usage_trail,
                 ),

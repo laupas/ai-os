@@ -91,6 +91,18 @@ export const settingsLoginMessages = defineMessages("settings-login", {
   seenLately: "Seen lately: {values}. ",
   noneSeen: "Values appear here once someone has signed in. ",
   mapHint: "On every sign-in a mapped group or team is added when the token has its value and taken away when it has not; groups and teams given by hand under Users stay. Groups that administer ai-os, manage users or manage connectors are never filled this way.",
+  noLogin: "No login is set, so ai-os does not start without one in aios.yaml. Choose one and save.",
+  ownLogins: "The console's own login page",
+  ownLoginsHint: "Tick one or more: the login page offers each, and people use whichever they have.",
+  aloneLogins: "Or one on its own",
+  aloneLoginsHint: "These are never combined: a proxy in front decides alone, and picking a user proves nothing.",
+  pickOne: "Tick at least one way of signing in.",
+  secondFactor: "After the password",
+  secondFactorTotpOrChat: "A code from an authenticator app or from the chat",
+  secondFactorTotp: "A code from an authenticator app",
+  secondFactorNone: "Nothing: the password alone",
+  secondFactorHint: "Someone without an app set up gets a code on their chat, or sets the app up right after the password. Each app comes with ten recovery codes.",
+  secondFactorNoneWarning: "A password alone is enough to get in: whoever learns it acts as that person.",
 });
 
 export type SettingsLoginKey = keyof (typeof settingsLoginMessages)["en"];

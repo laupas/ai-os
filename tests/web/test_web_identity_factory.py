@@ -3,6 +3,7 @@ from aiohttp.test_utils import make_mocked_request
 from pydantic import ValidationError
 
 from aios.common.clock import Clock
+from aios.config.login_missing import LoginMissing
 from aios.config.web_auth_config import WebAuthConfig
 from aios.config.web_config import WebConfig
 from aios.web.fixed_identity import FixedIdentity
@@ -66,16 +67,17 @@ def test_the_older_access_settings_still_mean_cloudflare(monkeypatch) -> None:
         FACTORY.create(header)  # a named secret that is not set fails loudly
 
 
-def test_an_unconfigured_console_has_the_pick_login() -> None:
-    assert WebConfig().enabled and WebConfig().effective_auth().mode == "pick"
+def test_an_unconfigured_console_refuses_to_guess_a_login() -> None:
+    with pytest.raises(LoginMissing, match="web.auth is not set"):
+        WebConfig().effective_auth()
 
 
-async def test_an_unconfigured_console_lets_nobody_in_without_signing_in() -> None:
+async def test_the_pick_login_lets_nobody_in_without_signing_in() -> None:
     factory = WebIdentityFactory(
         WebSessions(b"k", Clock()),
         None,
         [PickLogin(None)],  # type: ignore[arg-type]
     )
-    identity = factory.create(WebConfig())
+    identity = factory.create(WebConfig(auth=WebAuthConfig(mode="pick")))
     assert isinstance(identity, SessionIdentity)
     assert await identity.email_of(_request("127.0.0.1")) is None

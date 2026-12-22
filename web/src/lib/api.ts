@@ -1088,18 +1088,41 @@ export interface AuditEntry {
 }
 
 /** The console's own login, if it has one (`web.auth.mode` pick, password, code or sso); null behind a proxy. */
-export interface LoginInfo {
-  mode: "pick" | "password" | "code" | "sso" | null;
+/** One way of signing in that the login page offers. */
+export interface LoginOption {
+  mode: "pick" | "password" | "code" | "sso";
   /** pick: whom the login page offers. */
   users?: UserRef[];
   /** sso: a button for each. */
   providers?: { id: string; kind: "microsoft" | "google" | "oidc"; label: string }[];
+  /** password: what follows the password. */
+  second_factor?: "totp_or_chat" | "totp" | "none";
 }
 
-/** Who has a console password; `users` only for those who manage users. */
+/** The console's own login: the first way offered (`mode`, null behind a proxy) and every way, in order. */
+export interface LoginInfo {
+  mode: LoginOption["mode"] | null;
+  logins?: LoginOption[];
+}
+
+/** Who has a console password and who an authenticator app; the lists only for those who manage users. */
 export interface PasswordState {
   mine: boolean;
   users: string[] | null;
+  totp_users: string[] | null;
+}
+
+/** One's own authenticator app. */
+export interface TotpState {
+  enabled: boolean;
+  recovery_left: number;
+}
+
+/** An authenticator app to set up: scanned as `qr`, or typed in as `secret`. */
+export interface TotpSetup {
+  secret: string;
+  uri: string;
+  qr: string;
 }
 
 export type StoreKind = "agent" | "skill" | "connector" | "trigger" | "workflow";

@@ -1,5 +1,6 @@
 from pydantic import BaseModel, ConfigDict
 
+from aios.config.login_missing import LoginMissing
 from aios.config.web_auth_config import WebAuthConfig
 
 
@@ -9,8 +10,8 @@ class WebConfig(BaseModel):
     Who is asking is decided by `auth`: the console's own login page, or a login
     proxy whose word is checked here again, since anything on the network may reach
     the port directly. Without `auth` (or the older `access_*` / `dev_email`) the
-    console uses `pick`, so a fresh ai-os can be signed in to at once: keep it off
-    any network you do not trust until a real login is set.
+    console does not start (`LoginMissing`): no login is ever guessed. A new
+    installation gets `logins: [password]` written for it (`ConfigRepoBootstrap`).
     """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
@@ -42,7 +43,7 @@ class WebConfig(BaseModel):
     on a deployed instance."""
 
     def effective_auth(self) -> WebAuthConfig:
-        """`auth`, or what the older keys mean, or `pick` when nothing is set."""
+        """`auth`, or what the older keys mean; `LoginMissing` when nothing is set."""
         if self.auth is not None:
             return self.auth
         if self.access_team_domain and self.access_aud:
@@ -51,4 +52,4 @@ class WebConfig(BaseModel):
             )
         if self.dev_email:
             return WebAuthConfig(mode="dev", dev_email=self.dev_email)
-        return WebAuthConfig(mode="pick")
+        raise LoginMissing()

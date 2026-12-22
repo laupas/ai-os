@@ -65,7 +65,12 @@ async def test_the_login_page_offers_a_button_per_provider(tmp_path) -> None:
         page = await (await c.client.get("/api/login")).json()
         assert page == {
             "mode": "sso",
-            "providers": [{"id": "oidc", "kind": "oidc", "label": "single sign-on"}],
+            "logins": [
+                {
+                    "mode": "sso",
+                    "providers": [{"id": "oidc", "kind": "oidc", "label": "single sign-on"}],
+                }
+            ],
         }
 
 

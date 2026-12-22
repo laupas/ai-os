@@ -6,6 +6,7 @@ from aios.storage.collection import Collection
 from aios.users.authorizer import Authorizer
 from aios.web.login.web_passwords import WebPasswords
 from aios.web.login.web_sessions import CURRENT, WebSessions
+from aios.web.login.web_totps import WebTotps
 from aios.web.password_request import PasswordRequest
 from aios.web.request_body import RequestBody
 from aios.web.web_auth import WebAuth
@@ -16,8 +17,9 @@ from aios.web.web_routes import WebRoutes
 class PasswordRoutes(WebRoutes):
     """Passwords for the console's own login. Anyone may change their own (with the
     current one, if they have one); `manage_people` sets and clears other people's,
-    and an administrator's only by another administrator. The hash never leaves
-    ai-os: the console learns only who has a password."""
+    and an administrator's only by another administrator, who may also remove
+    someone's authenticator app (a lost phone) the same way. The hash never leaves
+    ai-os: the console learns only who has a password and who an app."""
 
     def __init__(
         self,
@@ -25,8 +27,10 @@ class PasswordRoutes(WebRoutes):
         users: Collection[User],
         authorizer: Authorizer,
         sessions: WebSessions | None = None,
+        totps: WebTotps | None = None,
     ) -> None:
         self._sessions = sessions
+        self._totps = totps
         self._passwords = passwords
         self._users = users
         self._authorizer = authorizer
@@ -36,13 +40,20 @@ class PasswordRoutes(WebRoutes):
         app.router.add_put("/api/me/password", self._set_own)
         app.router.add_put("/api/passwords/{id}", self._set)
         app.router.add_delete("/api/passwords/{id}", self._clear)
+        app.router.add_delete("/api/passwords/{id}/totp", self._clear_totp)
 
     async def _list(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request)
         mine = self._passwords.has(caller.user.id)
         if not caller.can(Permission.MANAGE_PEOPLE):
-            return web.json_response({"mine": mine, "users": None})
-        return web.json_response({"mine": mine, "users": self._passwords.user_ids()})
+            return web.json_response({"mine": mine, "users": None, "totp_users": None})
+        return web.json_response(
+            {
+                "mine": mine,
+                "users": self._passwords.user_ids(),
+                "totp_users": self._totps.user_ids() if self._totps else [],
+            }
+        )
 
     async def _set_own(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request)
@@ -68,6 +79,12 @@ class PasswordRoutes(WebRoutes):
     async def _clear(self, request: web.Request) -> web.Response:
         _, user = self._target(request)
         await self._passwords.clear(user.id)
+        return web.json_response({"ok": True})
+
+    async def _clear_totp(self, request: web.Request) -> web.Response:
+        _, user = self._target(request)
+        if self._totps is not None:
+            await self._totps.clear(user.id)
         return web.json_response({"ok": True})
 
     def _target(self, request: web.Request) -> tuple[WebCaller, User]:

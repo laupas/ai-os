@@ -10,6 +10,7 @@ from aios.bootstrap.application_container import ApplicationContainer
 from aios.bootstrap.shutdown_watchdog import ShutdownWatchdog
 from aios.common.clock import Clock
 from aios.common.logging_setup import LoggingSetup
+from aios.config.login_missing import LoginMissing
 from aios.config.settings import Settings
 from aios.config_repo.config_repo_bootstrap import ConfigRepoBootstrap
 from aios.variables.secret_box import SecretBox
@@ -52,6 +53,9 @@ def main() -> None:
         asyncio.run(run(container))
     except KeyboardInterrupt:
         pass
+    except LoginMissing as exc:
+        logging.getLogger("aios").critical("%s", exc)
+        raise SystemExit(2) from exc
 
 
 if __name__ == "__main__":

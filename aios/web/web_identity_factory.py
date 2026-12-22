@@ -4,6 +4,7 @@ from aios.config.web_auth_config import WebAuthConfig
 from aios.config.web_config import WebConfig
 from aios.web.fixed_identity import FixedIdentity
 from aios.web.jwt_header_identity import JwtHeaderIdentity
+from aios.web.login.console_logins import ConsoleLogins
 from aios.web.login.console_users import ConsoleUsers
 from aios.web.login.session_identity import SessionIdentity
 from aios.web.login.web_login import WebLogin
@@ -13,9 +14,9 @@ from aios.web.web_identity import WebIdentity
 
 
 class WebIdentityFactory:
-    """The identity `web.auth` asks for (see `WebConfig.effective_auth`: nothing set
-    means `pick`). A mode in `logins` is the console's own login page, remembered
-    with a session cookie."""
+    """The identity `web.auth` asks for (see `WebConfig.effective_auth`). The
+    console's own logins (`WebAuthConfig.own_logins`) make its login page, remembered
+    with a session cookie; a proxy or dev decides alone."""
 
     def __init__(self, sessions: WebSessions, users: ConsoleUsers, logins: list[WebLogin]) -> None:
         self._sessions = sessions
@@ -25,10 +26,11 @@ class WebIdentityFactory:
     def create(self, config: WebConfig) -> WebIdentity:
         return self.from_auth(config.effective_auth())
 
-    def login_for(self, auth: WebAuthConfig | None) -> WebLogin | None:
-        """The login page `auth` asks for; None for a proxy or dev."""
-        login = self._logins.get(auth.mode) if auth is not None else None
-        return login.configured(auth) if login is not None and auth is not None else None
+    def login_for(self, auth: WebAuthConfig | None) -> ConsoleLogins | None:
+        """The logins of the login page `auth` asks for; None for a proxy or dev."""
+        if auth is None or not auth.own_logins():
+            return None
+        return ConsoleLogins([self._logins[m].configured(auth) for m in auth.own_logins()])
 
     def from_auth(self, auth: WebAuthConfig) -> WebIdentity:
         """Also how the console tries a new `web.auth` on its own request before

@@ -96,4 +96,9 @@ export default {
   searchPlaceholder: "Szukaj po nazwie lub adresie",
   nobodyMatches: "Nikt nie pasuje.",
   takeMembersOut: "Najpierw usuń członków",
+  appSet: "Aplikacja uwierzytelniająca skonfigurowana",
+  removeApp: "Usuń aplikację",
+  removeAppTitle: "Usunąć aplikację uwierzytelniającą użytkownika {name}?",
+  removeAppBody: "Na wypadek zgubionego telefonu. Przy następnym logowaniu hasłem ta osoba dostanie kod na czacie albo od razu skonfiguruje nową aplikację.",
+  appRemoved: "Aplikacja uwierzytelniająca usunięta.",
 } satisfies Translation<typeof settingsPeopleMessages>;

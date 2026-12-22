@@ -10,6 +10,15 @@ from aios.config_repo.git_repository import GitRepository
 
 log = logging.getLogger(__name__)
 
+FIRST_CONFIG = """\
+# Written on the first start. The console signs people in with a name and a
+# password, then a code from an authenticator app or their chat. The owner's first
+# password is AIOS_OWNER_PASSWORD, or one ai-os makes and logs once.
+web:
+  auth:
+    logins: [password]
+"""
+
 
 class ConfigRepoBootstrap:
     """Runs before anything reads the configuration, since `aios.yaml` is itself in
@@ -24,8 +33,11 @@ class ConfigRepoBootstrap:
 
     An `aios.yaml` that is committed but missing or blank on disk (a write that
     failed half way on a network share) is put back from the last commit: ai-os
-    would otherwise start on the defaults, and with them the `pick` login, where
-    anyone may sign in as anyone.
+    would otherwise refuse to start, having no login (`LoginMissing`).
+
+    A brand new data dir (no repository, no `config.yaml`, nothing to clone or take
+    from the environment) gets a `config.yaml` with the password login, so a first
+    start needs no file and still lets nobody in unasked.
     """
 
     def __init__(self, settings: Settings) -> None:
@@ -37,6 +49,8 @@ class ConfigRepoBootstrap:
             self._clone()
         if not self._repo.exists() and self._settings.initial_config:
             self._write_initial_config()
+        if not self._repo.exists() and not self._settings.config_file:
+            self._write_first_config()
         if self._repo.exists() and self._repo.head():
             self._move_config_file()
             self._restore_config_file()
@@ -53,6 +67,14 @@ class ConfigRepoBootstrap:
         state = "empty" if target.exists() else "missing"
         target.write_text(committed, encoding="utf-8")
         log.warning("%s was %s on disk; put back the committed version", CONFIG_FILE_NAME, state)
+
+    def _write_first_config(self) -> None:
+        target = self._settings.legacy_config_file()
+        if target.exists():
+            return
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(FIRST_CONFIG)
+        log.info("wrote %s with the password login for a new installation", target)
 
     def _write_initial_config(self) -> None:
         target = self._settings.legacy_config_file()

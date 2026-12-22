@@ -1,10 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Loader2, LogIn, Sparkles, User as UserIcon } from "lucide-react";
+import { Copy, KeyRound, Loader2, LogIn, MessageSquareLock, ShieldCheck, Sparkles, User as UserIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
-import { api, type LoginInfo } from "@/lib/api";
+import { api, type LoginInfo, type LoginOption, type TotpSetup } from "@/lib/api";
 import { rememberRoute } from "@/lib/router";
 import { useT } from "@/i18n/i18n";
 import { loginPageMessages } from "@/i18n/messages/login-page";
@@ -21,34 +21,28 @@ function takeLoginError(): string | null {
   return message;
 }
 
-/** The console's own login page: pick a user, a name and a password, a name and a code sent to one's chat, or single sign-on. */
+type Answer = {
+  ok: boolean;
+  pending?: boolean;
+  detail?: string;
+  ticket?: string;
+  methods?: string[];
+  sent?: boolean;
+  enroll?: TotpSetup;
+  recovery_codes?: string[];
+};
+
+/** Sends one step of a sign-in; a 202 comes back as `pending`. */
+function post(body: Record<string, string>) {
+  return api<Answer>("POST", "/api/login", body);
+}
+
+/** The console's own login page: every way it offers, one under the other (pick a user stands alone). */
 export function LoginScreen({ info }: { info: LoginInfo }) {
   const t = useT(loginPageMessages);
-  const queryClient = useQueryClient();
-  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(takeLoginError);
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [code, setCode] = useState("");
-  const [sent, setSent] = useState<string | null>(null);
-
-  const signIn = async (body: Record<string, string>, key: string) => {
-    setBusy(key);
-    setError(null);
-    try {
-      const r = await api<{ ok: boolean; pending?: boolean; detail?: string }>("POST", "/api/login", body);
-      if (r.pending) {
-        setSent(r.detail ?? t("codeOnItsWay"));
-        setBusy(null);
-        return;
-      }
-      await queryClient.resetQueries();
-    } catch (e) {
-      setError((e as Error).message);
-      setBusy(null);
-    }
-  };
-
+  const logins = info.logins ?? [];
+  const only = logins.length === 1 ? logins[0].mode : null;
   return (
     <div className="flex min-h-dvh items-center justify-center p-4">
       <Card className="w-full max-w-sm">
@@ -59,103 +53,322 @@ export function LoginScreen({ info }: { info: LoginInfo }) {
             </span>
             {t("title")}
           </CardTitle>
-          <CardDescription>
-            {info.mode === "pick"
-              ? t("pick")
-              : info.mode === "sso"
-                ? t("sso")
-                : info.mode === "code"
-                ? t("code")
-                : t("password")}
-          </CardDescription>
+          <CardDescription>{only ? t(only) : t("several")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          {info.mode === "pick" ? (
-            <div className="grid gap-2">
-              {(info.users ?? []).map((u) => (
-                <Button key={u.id} variant="outline" className="justify-start" disabled={busy !== null} onClick={() => void signIn({ user_id: u.id }, u.id)}>
-                  {busy === u.id ? <Loader2 className="animate-spin" /> : <UserIcon />} {u.name}
-                </Button>
-              ))}
-              {info.users?.length ? null : <p className="text-sm text-muted-foreground">{t("nobody")}</p>}
-            </div>
-          ) : info.mode === "sso" ? (
-            <div className="grid gap-2">
-              {(info.providers ?? []).map((p) => (
-                <Button key={p.id} asChild variant="outline" className="justify-start" onClick={() => {
-                  setBusy(p.id);
-                  rememberRoute();
-                }}>
-                  <a href={`/api/login/sso/start/${encodeURIComponent(p.id)}`}>
-                    {busy === p.id ? <Loader2 className="animate-spin" /> : p.kind === "oidc" ? <KeyRound /> : <ProviderMark kind={p.kind} />}{" "}
-                    {t("signInWith", { provider: p.label })}
-                  </a>
-                </Button>
-              ))}
-            </div>
-          ) : info.mode === "code" ? (
-            <form
-              className="space-y-3"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void signIn(sent ? { username, code } : { username }, "code");
-              }}
-            >
-              <Label>
-                {t("nameOrAddress")}
-                <Input autoFocus={!sent} autoComplete="username" value={username} disabled={Boolean(sent)} onChange={(e) => setUsername(e.target.value)} />
-              </Label>
-              {sent ? (
-                <>
-                  <p className="text-sm text-muted-foreground">{sent.charAt(0).toUpperCase() + sent.slice(1)}.</p>
-                  <Label>
-                    {t("codeLabel")}
-                    <Input autoFocus inputMode="numeric" autoComplete="one-time-code" className="font-mono tracking-widest" value={code} onChange={(e) => setCode(e.target.value)} />
-                  </Label>
-                </>
+          {logins.map((option, i) => (
+            <div key={option.mode} className="space-y-3">
+              {i > 0 ? (
+                <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                  <span className="h-px flex-1 bg-border" /> {t("or")} <span className="h-px flex-1 bg-border" />
+                </div>
               ) : null}
-              <Button type="submit" className="w-full" disabled={busy !== null || !username.trim() || (Boolean(sent) && !code.trim())}>
-                {busy ? <Loader2 className="animate-spin" /> : <LogIn />} {sent ? t("signIn") : t("sendCode")}
-              </Button>
-              {sent ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="w-full"
-                  onClick={() => {
-                    setSent(null);
-                    setCode("");
-                  }}
-                >
-                  {t("another")}
-                </Button>
-              ) : null}
-            </form>
-          ) : (
-            <form
-              className="space-y-3"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void signIn({ username, password }, "password");
-              }}
-            >
-              <Label>
-                {t("nameOrAddress")}
-                <Input autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} />
-              </Label>
-              <Label>
-                {t("passwordLabel")}
-                <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-              </Label>
-              <Button type="submit" className="w-full" disabled={busy !== null || !username.trim() || !password}>
-                {busy ? <Loader2 className="animate-spin" /> : <LogIn />} {t("signIn")}
-              </Button>
-            </form>
-          )}
+              {option.mode === "pick" ? (
+                <PickLogin option={option} onError={setError} />
+              ) : option.mode === "sso" ? (
+                <SsoLogin option={option} />
+              ) : option.mode === "code" ? (
+                <CodeLogin mode={only ? undefined : "code"} onError={setError} />
+              ) : (
+                <PasswordLogin mode={only ? undefined : "password"} onError={setError} />
+              )}
+            </div>
+          ))}
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+/** Signed in: everything is loaded anew, now as the user. */
+function useSignedIn() {
+  const queryClient = useQueryClient();
+  return () => queryClient.resetQueries();
+}
+
+function PickLogin({ option, onError }: { option: LoginOption; onError: (e: string | null) => void }) {
+  const t = useT(loginPageMessages);
+  const signedIn = useSignedIn();
+  const [busy, setBusy] = useState<string | null>(null);
+  const pick = async (id: string) => {
+    setBusy(id);
+    onError(null);
+    try {
+      await post({ user_id: id });
+      await signedIn();
+    } catch (e) {
+      onError((e as Error).message);
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="grid gap-2">
+      {(option.users ?? []).map((u) => (
+        <Button key={u.id} variant="outline" className="justify-start" disabled={busy !== null} onClick={() => void pick(u.id)}>
+          {busy === u.id ? <Loader2 className="animate-spin" /> : <UserIcon />} {u.name}
+        </Button>
+      ))}
+      {option.users?.length ? null : <p className="text-sm text-muted-foreground">{t("nobody")}</p>}
+    </div>
+  );
+}
+
+function SsoLogin({ option }: { option: LoginOption }) {
+  const t = useT(loginPageMessages);
+  const [busy, setBusy] = useState<string | null>(null);
+  return (
+    <div className="grid gap-2">
+      {(option.providers ?? []).map((p) => (
+        <Button key={p.id} asChild variant="outline" className="justify-start" onClick={() => {
+          setBusy(p.id);
+          rememberRoute();
+        }}>
+          <a href={`/api/login/sso/start/${encodeURIComponent(p.id)}`}>
+            {busy === p.id ? <Loader2 className="animate-spin" /> : p.kind === "oidc" ? <KeyRound /> : <ProviderMark kind={p.kind} />}{" "}
+            {t("signInWith", { provider: p.label })}
+          </a>
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+/** `mode` is sent only where more than one login is offered. */
+function CodeLogin({ mode, onError }: { mode?: string; onError: (e: string | null) => void }) {
+  const t = useT(loginPageMessages);
+  const signedIn = useSignedIn();
+  const [busy, setBusy] = useState(false);
+  const [username, setUsername] = useState("");
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState<string | null>(null);
+  const submit = async () => {
+    setBusy(true);
+    onError(null);
+    try {
+      const r = await post({ ...(mode ? { mode } : {}), username, ...(sent ? { code } : {}) });
+      if (r.pending) {
+        setSent(r.detail ?? t("codeOnItsWay"));
+        setBusy(false);
+        return;
+      }
+      await signedIn();
+    } catch (e) {
+      onError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <Label>
+        {t("nameOrAddress")}
+        <Input autoComplete="username" value={username} disabled={Boolean(sent)} onChange={(e) => setUsername(e.target.value)} />
+      </Label>
+      {sent ? (
+        <>
+          <p className="text-sm text-muted-foreground">{sent.charAt(0).toUpperCase() + sent.slice(1)}.</p>
+          <Label>
+            {t("codeLabel")}
+            <Input autoFocus inputMode="numeric" autoComplete="one-time-code" className="font-mono tracking-widest" value={code} onChange={(e) => setCode(e.target.value)} />
+          </Label>
+        </>
+      ) : null}
+      <Button type="submit" variant={mode ? "outline" : "default"} className="w-full" disabled={busy || !username.trim() || (Boolean(sent) && !code.trim())}>
+        {busy ? <Loader2 className="animate-spin" /> : <MessageSquareLock />} {sent ? t("signIn") : t("sendCode")}
+      </Button>
+      {sent ? (
+        <Button
+          type="button"
+          variant="ghost"
+          className="w-full"
+          onClick={() => {
+            setSent(null);
+            setCode("");
+          }}
+        >
+          {t("another")}
+        </Button>
+      ) : null}
+    </form>
+  );
+}
+
+/** Name and password, then the second step the answer asks for. */
+function PasswordLogin({ mode, onError }: { mode?: string; onError: (e: string | null) => void }) {
+  const t = useT(loginPageMessages);
+  const signedIn = useSignedIn();
+  const [busy, setBusy] = useState(false);
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [step, setStep] = useState<Answer | null>(null);
+  const submit = async () => {
+    setBusy(true);
+    onError(null);
+    try {
+      const r = await post({ ...(mode ? { mode } : {}), username, password });
+      setBusy(false);
+      if (r.pending) {
+        setStep(r);
+        return;
+      }
+      await signedIn();
+    } catch (e) {
+      onError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  if (step?.ticket) {
+    return (
+      <SecondStep
+        mode={mode}
+        first={step}
+        onError={onError}
+        onRestart={() => {
+          setStep(null);
+          setPassword("");
+        }}
+      />
+    );
+  }
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <Label>
+        {t("nameOrAddress")}
+        <Input autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} />
+      </Label>
+      <Label>
+        {t("passwordLabel")}
+        <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+      </Label>
+      <Button type="submit" className="w-full" disabled={busy || !username.trim() || !password}>
+        {busy ? <Loader2 className="animate-spin" /> : <LogIn />} {t("signIn")}
+      </Button>
+    </form>
+  );
+}
+
+type Method = "totp" | "chat" | "recovery" | "enroll";
+
+/** After the password: a code from the app, the chat or a recovery code; or the app set up right here. */
+function SecondStep({ mode, first, onError, onRestart }: { mode?: string; first: Answer; onError: (e: string | null) => void; onRestart: () => void }) {
+  const t = useT(loginPageMessages);
+  const signedIn = useSignedIn();
+  const methods = (first.methods ?? []) as Method[];
+  const [method, setMethod] = useState<Method>(methods.includes("enroll") ? "enroll" : methods.includes("totp") ? "totp" : "chat");
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [recovery, setRecovery] = useState<string[] | null>(null);
+  const send = async (body: Record<string, string>) => {
+    setBusy(true);
+    onError(null);
+    try {
+      const r = await post({ ...(mode ? { mode } : {}), ticket: first.ticket ?? "", ...body });
+      setBusy(false);
+      if (r.recovery_codes) setRecovery(r.recovery_codes);
+      else if (r.sent) setSent(true);
+      else if (!r.pending) await signedIn();
+    } catch (e) {
+      onError((e as Error).message);
+      setBusy(false);
+    }
+  };
+
+  if (recovery) {
+    return (
+      <div className="space-y-3">
+        <p className="text-sm">{t("recoveryShown")}</p>
+        <ul className="grid grid-cols-2 gap-1 rounded-lg bg-muted/60 p-3 font-mono text-sm">
+          {recovery.map((c) => (
+            <li key={c}>{c}</li>
+          ))}
+        </ul>
+        <Button
+          variant="outline"
+          className="w-full"
+          onClick={() => {
+            void navigator.clipboard?.writeText(recovery.join("\n"));
+          }}
+        >
+          <Copy /> {t("copy")}
+        </Button>
+        <Button className="w-full" disabled={busy} onClick={() => void send({ method: "done" })}>
+          {busy ? <Loader2 className="animate-spin" /> : <LogIn />} {t("savedThem")}
+        </Button>
+      </div>
+    );
+  }
+
+  const asks = method === "chat" && !sent;
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void send(asks ? { method } : { method, code });
+      }}
+    >
+      {method === "enroll" && first.enroll ? (
+        <div className="space-y-2">
+          <p className="text-sm">{t("enroll")}</p>
+          <img src={first.enroll.qr} alt={t("qrAlt")} className="mx-auto size-44 rounded bg-white p-1" />
+          <p className="text-xs text-muted-foreground">
+            {t("enrollKey")} <code className="break-all font-mono">{first.enroll.secret}</code>
+          </p>
+        </div>
+      ) : (
+        <p className="text-sm">{method === "totp" ? t("totp") : method === "recovery" ? t("recovery") : sent ? t("chatSent") : t("chat")}</p>
+      )}
+      {asks ? null : (
+        <Label>
+          {method === "recovery" ? t("recoveryLabel") : t("codeLabel")}
+          <Input
+            autoFocus
+            inputMode={method === "recovery" ? "text" : "numeric"}
+            autoComplete="one-time-code"
+            className="font-mono tracking-widest"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+          />
+        </Label>
+      )}
+      <Button type="submit" className="w-full" disabled={busy || (!asks && !code.trim())}>
+        {busy ? <Loader2 className="animate-spin" /> : asks ? <MessageSquareLock /> : <ShieldCheck />} {asks ? t("sendCode") : t("confirm")}
+      </Button>
+      <div className="flex flex-wrap justify-center gap-x-3 text-xs">
+        {methods
+          .filter((m) => m !== method && m !== "enroll")
+          .map((m) => (
+            <button
+              key={m}
+              type="button"
+              className="text-muted-foreground underline-offset-2 hover:underline"
+              onClick={() => {
+                setMethod(m);
+                setCode("");
+                onError(null);
+              }}
+            >
+              {m === "totp" ? t("useTotp") : m === "chat" ? t("useChat") : t("useRecovery")}
+            </button>
+          ))}
+        <button type="button" className="text-muted-foreground underline-offset-2 hover:underline" onClick={onRestart}>
+          {t("startAgain")}
+        </button>
+      </div>
+    </form>
   );
 }
 

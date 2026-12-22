@@ -10,8 +10,8 @@ from aios.tokens.api_tokens import CURRENT_TOKEN, ApiTokens
 from aios.users.authorizer import Authorizer
 from aios.web.embed.embed_access import EmbedAccess
 from aios.web.embed.guest_accounts import GuestAccounts
+from aios.web.login.console_logins import ConsoleLogins
 from aios.web.login.console_users import ConsoleUsers
-from aios.web.login.web_login import WebLogin
 from aios.web.web_caller import WebCaller
 
 PREFIX = "/embed/"
@@ -25,7 +25,7 @@ GUEST_MODE = "embed-guest"
 class EmbedAuth:
     """Decides who a request of an embedded chat (`/embed/<id>/…`) is from: the
     user of the live token (`TokenKind.EMBED`) its `Authorization: Bearer` names, if
-    that token was made for this very embed by the login now in use, its stamp still
+    that token was made for this very embed by a login still offered, its stamp still
     holds, and the user may use the embed (`EmbedAccess`).
 
     No cookie is read, so a page on another site cannot make the browser send one,
@@ -36,7 +36,7 @@ class EmbedAuth:
     def __init__(
         self,
         tokens: ApiTokens,
-        login: WebLogin,
+        login: ConsoleLogins,
         users: ConsoleUsers,
         access: EmbedAccess,
         authorizer: Authorizer,
@@ -65,10 +65,10 @@ class EmbedAuth:
             return None
         if session.mode == GUEST_MODE:
             return await self._guest(request, session, embed)
-        if embed.anonymous or session.mode != self._login.mode or session.user_id is None:
+        if embed.anonymous or session.user_id is None:
             return None
         user = self._users.get(session.user_id)
-        if user is None or session.stamp != self._login.stamp(user):
+        if user is None or not self._login.holds(session.mode or "", session.stamp or "", user):
             return None
         if self._access.refusal(user, embed) is not None:
             return None

@@ -21,7 +21,7 @@ const PROXIES: Mode[] = ["cloudflare", "jwt", "header"];
 type ProviderKind = "microsoft" | "google" | "oidc";
 /** One single sign-on button, as `web.auth.providers` holds it. */
 type Provider = { kind: ProviderKind } & Record<string, unknown>;
-type Auth = Record<string, unknown> & { mode: Mode };
+type Auth = Record<string, unknown> & { mode: Mode | null };
 
 interface WebAuthState {
   auth: Auth | null;
@@ -145,36 +145,83 @@ export function LoginPanel() {
   return <LoginForm key={JSON.stringify(data)} data={data} />;
 }
 
+/** The console's own logins that can be offered side by side; the rest stand alone. */
+const OWN: Mode[] = ["password", "code", "sso"];
+type SecondFactor = "totp_or_chat" | "totp" | "none";
+const SECOND_FACTORS: { value: SecondFactor; label: SettingsLoginKey }[] = [
+  { value: "totp_or_chat", label: "secondFactorTotpOrChat" },
+  { value: "totp", label: "secondFactorTotp" },
+  { value: "none", label: "secondFactorNone" },
+];
+
+/** The own logins a setting offers, in order: `mode` first when it is one, then `logins`. */
+function ownOf(a: Auth | null): Mode[] {
+  if (!a) return [];
+  const first = a.mode && OWN.includes(a.mode) ? [a.mode] : [];
+  return [...new Set([...first, ...((a.logins as Mode[] | undefined) ?? [])])];
+}
+
+function secondFactorOf(a: Auth): SecondFactor {
+  return ((a.password as { second_factor?: SecondFactor } | undefined)?.second_factor ?? "totp_or_chat");
+}
+
+/** What is sent: only what is filled in, so what is left out gets its default. */
+function bodyOf(auth: Auth, own: Mode[], alone: Mode | null, publicUrl: string) {
+  const out: Record<string, unknown> = {};
+  const spec = alone ? MODES.find((m) => m.mode === alone) : undefined;
+  const fields = spec ? spec.fields : [SESSION_DAYS, IDLE];
+  if (alone) out.mode = alone;
+  else out.logins = own;
+  for (const f of fields) {
+    const v = auth[f.key];
+    if (Array.isArray(v) ? v.length : typeof v === "string" ? v.trim() : v != null) out[f.key] = typeof v === "string" ? v.trim() : v;
+  }
+  if (!alone && own.includes("sso")) out.providers = ((auth.providers as Provider[] | undefined) ?? []).map(cleanProvider);
+  if (!alone && own.includes("password") && secondFactorOf(auth) !== "totp_or_chat") out.password = { second_factor: secondFactorOf(auth) };
+  if (alone && PROXIES.includes(alone) && auth.create_users === true) {
+    out.create_users = true;
+    out.domains = (auth.domains as string[] | undefined) ?? [];
+    if (auth.default_group && auth.default_group !== "member") out.default_group = auth.default_group;
+  }
+  return { auth: out, public_url: publicUrl.trim() || null };
+}
+
 function LoginForm({ data }: { data: WebAuthState }) {
   const t = useT(settingsLoginMessages);
   const c = useT(commonMessages);
   const queryClient = useQueryClient();
-  const initial: Auth = data.auth && data.auth.mode !== "dev" ? data.auth : { mode: "cloudflare" };
+  const initial: Auth = data.auth && data.auth.mode !== "dev" ? data.auth : { mode: null, logins: ["password"] };
+  const inUse = data.auth ? ownOf(data.auth) : [];
   const [auth, setAuth] = useState<Auth>(initial);
+  const [own, setOwn] = useState<Mode[]>(ownOf(initial));
+  const [alone, setAlone] = useState<Mode | null>(ownOf(initial).length ? null : initial.mode);
   const [publicUrl, setPublicUrl] = useState(data.public_url ?? "");
   const [busy, setBusy] = useState<"check" | "save" | null>(null);
   const [tried, setTried] = useState<Tried | null>(null);
-  const spec = MODES.find((m) => m.mode === auth.mode) ?? MODES[0];
-  const dirty = data.older_form || JSON.stringify(auth) !== JSON.stringify(initial) || publicUrl !== (data.public_url ?? "");
+  const [initialBody] = useState(() => JSON.stringify(bodyOf(initial, ownOf(initial), ownOf(initial).length ? null : initial.mode, data.public_url ?? "")));
+  const body = () => bodyOf(auth, own, alone, publicUrl);
+  const spec = alone ? MODES.find((m) => m.mode === alone) : undefined;
+  const fields = spec ? spec.fields : [SESSION_DAYS, IDLE];
+  const warnings = alone ? (spec?.warning ? [spec.warning] : []) : MODES.filter((m) => own.includes(m.mode) && m.warning).map((m) => m.warning as SettingsLoginKey);
+  const dirty = data.older_form || JSON.stringify(body()) !== initialBody;
+  const empty = !alone && own.length === 0;
 
-  // Only what is filled in is sent: what is left out gets its default.
-  const body = () => {
-    const out: Auth = { mode: auth.mode };
-    for (const f of spec.fields) {
-      const v = auth[f.key];
-      if (Array.isArray(v) ? v.length : typeof v === "string" ? v.trim() : v != null) out[f.key] = typeof v === "string" ? v.trim() : v;
-    }
-    if (auth.mode === "sso") out.providers = ((auth.providers as Provider[] | undefined) ?? []).map(cleanProvider);
-    if (PROXIES.includes(auth.mode) && auth.create_users === true) {
-      out.create_users = true;
-      out.domains = (auth.domains as string[] | undefined) ?? [];
-      if (auth.default_group && auth.default_group !== "member") out.default_group = auth.default_group;
-    }
-    return { auth: out, public_url: publicUrl.trim() || null };
-  };
   const set = (key: string, value: unknown) => {
     setAuth((a) => ({ ...a, [key]: value }));
     setTried(null);
+  };
+  const choose = (mode: Mode) => {
+    setTried(null);
+    if (OWN.includes(mode)) {
+      const base = alone ? [] : own;
+      setOwn(base.includes(mode) ? base.filter((m) => m !== mode) : [...base, mode]);
+      setAlone(null);
+    } else {
+      setAlone(mode);
+      setOwn([]);
+      if (mode !== initial.mode) setAuth({ mode });
+      else setAuth(initial);
+    }
   };
   const check = async () => {
     setBusy("check");
@@ -224,34 +271,48 @@ function LoginForm({ data }: { data: WebAuthState }) {
             {t.rich("olderForm", { team: <code>access_team_domain</code>, aud: <code>access_aud</code>, auth: <code>web.auth</code> })}
           </p>
         ) : null}
-        <div role="radiogroup" className="grid gap-3 sm:grid-cols-3">
-          {MODES.map((m) => {
-            const selected = m.mode === auth.mode;
-            return (
-              <button
-                key={m.mode}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                onClick={() => {
-                  setAuth(m.mode === initial.mode ? initial : { mode: m.mode });
-                  setTried(null);
-                }}
-                className={cn("flex flex-col gap-1.5 rounded-lg border p-3 text-left transition-colors hover:bg-muted/50", selected && "border-primary ring-2 ring-primary/30")}
-              >
-                <span className="flex items-center gap-2 text-sm font-medium">
-                  <m.icon className="size-4" /> {t(m.title)}
-                  {m.mode === data.auth?.mode ? <Badge variant="secondary">{t("inUse")}</Badge> : null}
-                </span>
-                <span className="text-xs text-muted-foreground">{t(m.body)}</span>
-              </button>
-            );
-          })}
+        {!data.auth ? <p className="rounded-lg bg-destructive/15 p-3 text-sm text-destructive">{t("noLogin")}</p> : null}
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium">{t("ownLogins")}</h3>
+          <Hint>{t("ownLoginsHint")}</Hint>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {MODES.filter((m) => OWN.includes(m.mode)).map((m) => (
+              <ModeCard key={m.mode} spec={m} kind="checkbox" selected={!alone && own.includes(m.mode)} inUse={inUse.includes(m.mode)} onClick={() => choose(m.mode)} />
+            ))}
+          </div>
+        </div>
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium">{t("aloneLogins")}</h3>
+          <Hint>{t("aloneLoginsHint")}</Hint>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {MODES.filter((m) => !OWN.includes(m.mode)).map((m) => (
+              <ModeCard key={m.mode} spec={m} kind="radio" selected={alone === m.mode} inUse={!inUse.length && data.auth?.mode === m.mode} onClick={() => choose(m.mode)} />
+            ))}
+          </div>
         </div>
 
-        {spec.warning ? <p className="rounded-lg bg-warning/15 p-3 text-sm">{t(spec.warning)}</p> : null}
+        {empty ? <p className="rounded-lg bg-destructive/15 p-3 text-sm text-destructive">{t("pickOne")}</p> : null}
+        {warnings.map((w) => (
+          <p key={w} className="rounded-lg bg-warning/15 p-3 text-sm">{t(w)}</p>
+        ))}
 
-        {auth.mode === "sso" ? (
+        {!alone && own.includes("password") ? (
+          <Label>
+            {t("secondFactor")}
+            <NativeSelect value={secondFactorOf(auth)} onChange={(e) => set("password", { second_factor: e.target.value })}>
+              {SECOND_FACTORS.map((f) => (
+                <option key={f.value} value={f.value}>
+                  {t(f.label)}
+                </option>
+              ))}
+            </NativeSelect>
+            <Hint className={secondFactorOf(auth) === "none" ? "text-destructive" : undefined}>
+              {secondFactorOf(auth) === "none" ? t("secondFactorNoneWarning") : t("secondFactorHint")}
+            </Hint>
+          </Label>
+        ) : null}
+
+        {!alone && own.includes("sso") ? (
           <ProvidersEditor
             providers={(auth.providers as Provider[] | undefined) ?? []}
             seen={data.seen_groups ?? {}}
@@ -260,7 +321,7 @@ function LoginForm({ data }: { data: WebAuthState }) {
           />
         ) : null}
 
-        {spec.fields.map((f) => (
+        {fields.map((f) => (
           <Label key={f.key}>
             {t(f.label)}
             {f.lines ? (
@@ -278,7 +339,7 @@ function LoginForm({ data }: { data: WebAuthState }) {
           </Label>
         ))}
 
-        {PROXIES.includes(auth.mode) ? (
+        {alone && PROXIES.includes(alone) ? (
           <NewPeople
             value={auth}
             set={set}
@@ -295,10 +356,10 @@ function LoginForm({ data }: { data: WebAuthState }) {
         <Hint>{t("portHint", { port: String(data.port) })}</Hint>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" onClick={check} disabled={busy !== null}>
+          <Button variant="outline" onClick={check} disabled={busy !== null || empty}>
             {busy === "check" ? <Loader2 className="animate-spin" /> : <PlugZap />} {t("testBrowser")}
           </Button>
-          <Button onClick={save} disabled={!dirty || busy !== null}>
+          <Button onClick={save} disabled={!dirty || empty || busy !== null}>
             {busy === "save" ? <Loader2 className="animate-spin" /> : <Save />} {c("save")}
           </Button>
         </div>
@@ -310,6 +371,26 @@ function LoginForm({ data }: { data: WebAuthState }) {
         ) : null}
       </CardContent>
     </Card>
+  );
+}
+
+/** One way of signing in to choose: a checkbox for the logins that combine, a radio for those that stand alone. */
+function ModeCard({ spec, kind, selected, inUse, onClick }: { spec: (typeof MODES)[number]; kind: "checkbox" | "radio"; selected: boolean; inUse: boolean; onClick: () => void }) {
+  const t = useT(settingsLoginMessages);
+  return (
+    <button
+      type="button"
+      role={kind}
+      aria-checked={selected}
+      onClick={onClick}
+      className={cn("flex flex-col gap-1.5 rounded-lg border p-3 text-left transition-colors hover:bg-muted/50", selected && "border-primary ring-2 ring-primary/30")}
+    >
+      <span className="flex items-center gap-2 text-sm font-medium">
+        <spec.icon className="size-4" /> {t(spec.title)}
+        {inUse ? <Badge variant="secondary">{t("inUse")}</Badge> : null}
+      </span>
+      <span className="text-xs text-muted-foreground">{t(spec.body)}</span>
+    </button>
   );
 }
 

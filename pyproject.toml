@@ -1,6 +1,6 @@
 [project]
 name = "aios"
-version = "2.61.0"
+version = "2.62.0"
 description = "Personal assistant core: pluggable chat channels and senders, human-in-the-loop approvals, Claude agents."
 requires-python = ">=3.12"
 dependencies = [
@@ -42,6 +42,7 @@ dependencies = [
     "openpyxl>=3.1.5",
     # Used by openpyxl when present: a workbook someone sent is XML from outside.
     "defusedxml>=0.7.1",
+    "segno>=1.6.6",
 ]
 
 [dependency-groups]
