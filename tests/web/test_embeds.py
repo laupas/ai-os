@@ -466,3 +466,27 @@ async def test_an_embeds_costly_routes_are_counted_as_messages(tmp_path) -> None
         embed = {m for m in MESSAGES if m[1].startswith("/embed/")}
         assert ("POST", "/embed/{id}/voice/transcriptions") in embed
         assert embed <= routes
+
+
+async def test_anonymous_visitors_are_limited_per_address_as_well(tmp_path) -> None:
+    from aios.config.rate_limit_config import RateLimitConfig
+
+    limits = RateLimitConfig(visitor_messages_per_minute=2)
+    async with Console(tmp_path, engine=FakeEngine(reply="Hi"), auth=PICK, rate_limits=limits) as c:
+        await _anonymous(c)
+
+        async def start(token: str, address: str) -> int:
+            response = await c.client.post(
+                "/embed/qms/conversations",
+                json={"text": "hi"},
+                headers={**_bearer(token), "X-Forwarded-For": address},
+            )
+            return response.status
+
+        first, second = await _visit(c), await _visit(c)
+        # One visitor past their address's limit; the guest user's own limit is not
+        # reached, so a visitor from elsewhere still gets through.
+        assert [await start(first, "198.51.100.1") for _ in range(3)] == [201, 201, 429]
+        assert await start(second, "198.51.100.2") == 201
+        # A new token from the same address does not reset it.
+        assert await start(await _visit(c), "198.51.100.1") == 429

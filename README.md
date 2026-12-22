@@ -745,7 +745,9 @@ web:
 in memory: per client address for what anyone can reach without signing in (the
 login routes 20 a minute, webhooks 30, and an address is blocked for 15 minutes
 after 10 wrong webhook tokens), and per user after signing in (20 messages, voice
-notes or trigger runs a minute, 600 reads, 120 other changes). Change them under
+notes or trigger runs a minute, 600 reads, 120 other changes). An anonymous embedded
+chat's visitors all chat as one guest user, so their messages are counted per address
+too (5 a minute): one visitor cannot use up the guest's limit for the rest. Change them under
 Settings → General → Rate limits, or `rate_limits` in `aios.yaml` (`enabled:
 false` turns them off); they apply at once. The limit on messages, what costs
 tokens, can also be set per group (Settings → Groups, "Messages per minute"); a
