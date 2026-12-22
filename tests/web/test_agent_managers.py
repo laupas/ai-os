@@ -24,7 +24,10 @@ async def test_a_manager_sees_only_what_they_may_grant(tmp_path) -> None:
     async with Console(tmp_path) as c:
         await _manager(c)
         data = await (await c.client.get("/api/agents", headers=c.headers(BOB))).json()
-        assert [x["name"] for x in data["connectors"]] == ["weather"]
+        assert [x["name"] for x in data["connectors"]] == ["aios", "weather"]
+        [aios] = [x for x in data["connectors"] if x["name"] == "aios"]
+        assert "send_message" in aios["tools"]
+        assert not {"run_remote_agent", "data_query", "propose_skill"} & set(aios["tools"])
         assert data["builtin_tools"] == []
         assert [g["id"] for g in data["groups"]] == ["member"]
         admin = await (await c.client.get("/api/agents", headers=c.headers(ALICE))).json()
@@ -46,6 +49,25 @@ async def test_a_manager_grants_only_within_their_own_reach(tmp_path) -> None:
         assert (await _create(c, name="e", available_to=["everyone"])).status == 201
 
 
+async def test_a_manager_grants_ai_os_tools_one_by_one(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        await _manager(c)
+        tools = ["send_message", "ask_human"]
+        ok = await _create(c, connectors={"aios": tools})
+        assert ok.status == 201, await ok.text()
+        assert (await ok.json())["connectors"]["aios"] == tools
+        refused = [
+            await _create(c, name="a", connectors={"aios": None}),
+            await _create(c, name="b", connectors={"aios": ["run_remote_agent"]}),
+            await _create(c, name="c", connectors={"aios": ["propose_skill"]}),
+            await _create(c, name="d", permissions={"mcp__aios__send_message": "allow"}),
+        ]
+        assert [r.status for r in refused] == [403, 403, 403, 403]
+        assert "every ai-os tool" in await refused[0].text()
+        asked = await _create(c, name="e", permissions={"mcp__aios__send_message": "ask"})
+        assert asked.status == 201
+
+
 async def test_a_manager_sets_approvals_only_on_their_own_connectors(tmp_path) -> None:
     async with Console(tmp_path) as c:
         await _manager(c)
@@ -54,10 +76,9 @@ async def test_a_manager_sets_approvals_only_on_their_own_connectors(tmp_path) -
         assert ok.status == 201 and (await ok.json())["permissions"] == permissions
         refused = [
             await _create(c, name="a", permissions={"mcp__gcal__*": "ask"}),
-            await _create(c, name="b", permissions={"mcp__aios__send_message": "ask"}),
             await _create(c, name="c", permissions={"WebFetch": "ask"}),
         ]
-        assert [r.status for r in refused] == [403, 403, 403]
+        assert [r.status for r in refused] == [403, 403]
         admin = await (await c.client.get("/api/agents", headers=c.headers(ALICE))).json()
         assert admin["approval_tools"] == {}
 

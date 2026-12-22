@@ -1,4 +1,10 @@
 from aios.agents.agent_catalog import AgentCatalog
+from aios.agents.agent_grant_rule import (
+    DATA_TOOLS,
+    REMOTE_DELEGATE_TOOL,
+    SWITCHED_TOOLS,
+    TURN_TOOLS,
+)
 from aios.approvals.permission_settings import PermissionSettings
 from aios.connectors.connector_catalog import ConnectorCatalog
 from aios.entities.agents.agent import Agent
@@ -19,16 +25,17 @@ class AgentEditScope:
     so that the right cannot be turned into more access than they have.
 
     They leave the fixed agents alone, add no built-in tool (the file tools reach
-    the server's files) and no tool of ai-os's own connector, grant only connectors
-    that are available to them, and make an agent available only to their own
+    the server's files), grant only connectors that are available to them and
+    ai-os's own tools (`aios_tools`, one by one: every call still goes through the
+    approvals), and make an agent available only to their own
     groups, their own teams or everyone. They change whether a tool is asked only on
     those connectors, and its `permissions` only to tighten them: a tool to `ask` or
     `deny`, never `allow`; a collection to no more than the global `permissions`
     give every agent. Where an agent runs (`runs_on`, `host_access`) is not theirs
     to change. What an administrator granted before stays as it is: only what a
     save adds is checked, except that an agent they widen the audience of must be
-    one they could have made themselves (no built-in or ai-os tools, only their
-    connectors), and that removing a setting is checked like changing it.
+    one they could have made themselves (no built-in tools, only their
+    connectors and ai-os's own tools), and that removing a setting is checked like changing it.
     They change or delete only an agent available to them that they could have
     made themselves (`may_change`), and so a skill only if every agent using it is
     one: otherwise a new prompt would make an agent do, with what an administrator
@@ -51,14 +58,28 @@ class AgentEditScope:
         self._registry = registry
 
     def connectors(self, caller: ActingUser) -> set[str] | None:
-        """The connectors the caller may grant; None: every one, ai-os's own included."""
+        """The connectors the caller may grant, ai-os's own included (but only its
+        `aios_tools`); None: every one, with every tool."""
         if caller.can(Permission.ADMINISTER):
             return None
-        return {
+        return {ConnectorCatalog.BUILTIN} | {
             c.id
             for c in self._connectors.all()
             if c.enabled and self._audience.includes(caller.user, c.available_to)
         }
+
+    def aios_tools(self) -> list[str]:
+        """ai-os's own tools an agent is given with a tick: not `run_remote_agent`
+        (it goes with delegation), the data tools (with `permissions`), the turn
+        tools (every agent has them) or `propose_skill` (its own switch)."""
+        return [
+            t
+            for t in self._connectors.builtin_tools()
+            if f"mcp__{ConnectorCatalog.BUILTIN}__{t}" != REMOTE_DELEGATE_TOOL
+            and t not in DATA_TOOLS
+            and t not in TURN_TOOLS
+            and t not in SWITCHED_TOOLS
+        ]
 
     def groups(self, caller: ActingUser) -> list[Group]:
         """The groups the caller may make an agent available to."""
@@ -99,6 +120,12 @@ class AgentEditScope:
         ]
         if changed:
             return f"not available to you, so not yours to grant: {', '.join(sorted(changed))}"
+        aios = self._aios_refusal(
+            before.connectors.get(ConnectorCatalog.BUILTIN, []),
+            wanted.connectors.get(ConnectorCatalog.BUILTIN, []),
+        )
+        if aios:
+            return aios
         keys = set(wanted.permissions) | set(before.permissions)
         changed_keys = [k for k in keys if wanted.permissions.get(k) != before.permissions.get(k)]
         foreign = [
@@ -132,6 +159,19 @@ class AgentEditScope:
             problem = self.refusal(caller, None, wanted)
             if problem:
                 return f"only an administrator opens this agent to more people: {problem}"
+        return None
+
+    def _aios_refusal(self, before: list[str] | None, wanted: list[str] | None) -> str | None:
+        """Why turning ai-os's own grant `before` into `wanted` is not the caller's:
+        only tools from `aios_tools`, one by one, never "every tool"."""
+        if wanted == before:
+            return None
+        if wanted is None:
+            return "only an administrator grants every ai-os tool at once"
+        added = set(wanted) - set(before or [])
+        refused = added - set(self.aios_tools())
+        if refused:
+            return f"only an administrator grants: {', '.join(sorted(refused))}"
         return None
 
     _TOOL_RANK = {ToolApproval.ALLOW: 0, None: 1, ToolApproval.ASK: 2, ToolApproval.DENY: 3}

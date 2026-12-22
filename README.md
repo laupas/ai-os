@@ -438,9 +438,10 @@ is never filled automatically (new users, the provider's groups).
 control. The others can be given on their own, so a group can, say, build agents without adding
 connectors. A few are less separate than they look:
 
-- **`manage_agents`** without `administer` grants only connectors available to
-  the person, no built-in tools and none of ai-os's own tools, and makes an agent
-  available only to their own groups or `everyone`. Fixed agents (orchestrator,
+- **`manage_agents`** without `administer` grants connectors available to the
+  person and ai-os's own tools (one by one, each call still asked as configured;
+  not `run_remote_agent`, which goes with where an agent runs), no built-in
+  tools, and makes an agent available only to their own groups or `everyone`. Fixed agents (orchestrator,
   configurator, triggers, memory, messenger) stay with administrators, as does
   bringing back an earlier version of an agent. What an administrator granted
   stays when such a person edits the agent, but they open it to more people only
