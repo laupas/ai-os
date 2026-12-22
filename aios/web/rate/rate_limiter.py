@@ -7,8 +7,10 @@ from collections.abc import Callable
 from aiohttp import web
 
 from aios.config.rate_limit_config import RateLimitConfig
+from aios.tokens.api_tokens import CURRENT_TOKEN
 from aios.users.group_limits import GroupLimits
 from aios.web.client_address import ClientAddress
+from aios.web.embed.embed_auth import GUEST_MODE
 from aios.web.rate.rate_buckets import RateBuckets
 from aios.web.web_auth import CALLER
 
@@ -29,6 +31,7 @@ MESSAGES = frozenset(
         ("POST", "/api/triggers/{name}/run"),
         ("POST", "/embed/{id}/conversations"),
         ("POST", "/embed/{id}/conversations/{cid}/messages"),
+        ("POST", "/embed/{id}/voice/transcriptions"),
     }
 )
 
@@ -38,7 +41,8 @@ class RateLimiter:
     `before_auth` counts per client address what anyone can reach without signing
     in (the login routes, webhooks), and blocks an address that keeps sending wrong
     webhook or API tokens; `after_auth` counts per user: messages, reads and writes on
-    their own, messages by the user's groups where they set a limit. The limits
+    their own, messages by the user's groups where they set a limit, and an anonymous
+    embed's visitors' messages per address too, since they all share one user. The limits
     come from aios.yaml as it is now."""
 
     def __init__(
@@ -103,6 +107,12 @@ class RateLimiter:
         log.info("web: wrong token from %s for %s", client, path)
 
     @staticmethod
+    def _is_visitor(request: web.Request) -> bool:
+        """An anonymous embed's visitor: a guest token, as `EmbedAuth` took it."""
+        token = request.get(CURRENT_TOKEN)
+        return token is not None and token.mode == GUEST_MODE
+
+    @staticmethod
     def _has_bearer(request: web.Request) -> bool:
         return request.headers.get("Authorization", "").lower().startswith("bearer ")
 
@@ -115,6 +125,9 @@ class RateLimiter:
         route = request.match_info.route.resource
         canonical = route.canonical if route is not None else request.path
         if (request.method, canonical) in MESSAGES:
+            if self._is_visitor(request):
+                client = self._address.of(request)
+                self._take(f"visitor:{client}", config.visitor_messages_per_minute, client)
             own = self._groups.messages_per_minute(caller.user) if self._groups else None
             kind, limit = "messages", own or config.messages_per_minute
         elif request.method in ("GET", "HEAD"):

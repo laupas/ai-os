@@ -16,31 +16,25 @@ function fromAddress(): Record<string, string> {
   return values;
 }
 
-/** Whether `origin` is one of `allowed` (`https://*.host` covers its subdomains). */
-export function originAllowed(origin: string, allowed: string[]): boolean {
-  return allowed.some((pattern) => {
-    if (!pattern.includes("*.")) return pattern === origin;
-    const [scheme, host] = pattern.split("*.");
-    return origin.startsWith(scheme) && origin.slice(scheme.length).endsWith(`.${host}`);
-  });
-}
-
-/** The page's values: from the address at once, and from the parent page's messages
- * once `allowed` (the embed's sites) is known. */
-export function usePageContext(allowed: string[] | undefined): Record<string, unknown> {
+/** The page's values: from the address at once, and from the parent page's messages.
+ *
+ * Only the parent page is listened to. Which pages may be that parent is the server's
+ * `frame-ancestors` (the embed's `allowed_origins`, checked by the browser for every
+ * ancestor), so the frame needs no list of its own: the list is not public. */
+export function usePageContext(): Record<string, unknown> {
   const [values, setValues] = useState<Record<string, unknown>>(fromAddress);
   useEffect(() => {
-    if (!allowed) return;
+    if (window.parent === window) return;
     const listen = (event: MessageEvent) => {
-      if (event.source !== window.parent || !originAllowed(event.origin, allowed)) return;
+      if (event.source !== window.parent) return;
       const data = event.data as { type?: unknown; page?: unknown };
       if (data?.type !== MESSAGE_TYPE || typeof data.page !== "object" || data.page === null) return;
       setValues((current) => ({ ...current, ...(data.page as Record<string, unknown>) }));
     };
     window.addEventListener("message", listen);
     // Tells the page the frame is listening, so a script can post right away.
-    if (window.parent !== window) window.parent.postMessage({ type: "aios-embed-ready" }, "*");
+    window.parent.postMessage({ type: "aios-embed-ready" }, "*");
     return () => window.removeEventListener("message", listen);
-  }, [allowed]);
+  }, []);
   return values;
 }

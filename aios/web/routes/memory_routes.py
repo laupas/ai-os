@@ -26,7 +26,9 @@ class MemoryRoutes(WebRoutes):
     (`manage_shared_memories`), since it goes into every user's turns, and is the
     same right that approves an agent writing one. A team's memories go into its
     members' turns: every member sees and writes them. Administrators see and write
-    everyone's."""
+    everyone's. The list names only the caller as a user (all users for an
+    administrator), and who wrote a shared memory only to someone sharing a team
+    with them, so it tells a member nothing about the rest of the workspace."""
 
     def __init__(
         self,
@@ -63,7 +65,11 @@ class MemoryRoutes(WebRoutes):
         return web.json_response(
             {
                 "memories": [
-                    {**m.model_dump(mode="json"), "editable": self._may_write(caller, m)}
+                    {
+                        **self._row(caller, m),
+                        "editable": self._may_write(caller, m),
+                        "written_by": self._writer_name(caller, m),
+                    }
                     for m in rows
                 ],
                 "users": [{"id": u.id, "name": u.name} for u in owners],
@@ -133,6 +139,37 @@ class MemoryRoutes(WebRoutes):
                 "source": self._source(caller),
             }
         )
+
+    @staticmethod
+    def _row(caller: WebCaller, memory: Memory) -> dict[str, object]:
+        """A memory as the list shows it. Who last wrote a shared one is another
+        user's id: only an administrator gets it, anyone else only their own."""
+        row = memory.model_dump(mode="json")
+        source = row.get("source")
+        if (
+            isinstance(source, dict)
+            and source.get("user_id") not in (None, caller.user.id)
+            and not caller.can(Permission.ADMINISTER)
+        ):
+            row["source"] = {**source, "user_id": None}
+        return row
+
+    def _writer_name(self, caller: WebCaller, memory: Memory) -> str | None:
+        """The name of whoever last wrote `memory`, if not its owner, for an
+        administrator or someone sharing a team with them; otherwise None."""
+        writer_id = memory.source.user_id if memory.source else None
+        if writer_id is None or writer_id == memory.user_id:
+            return None
+        writer = self._users.get(writer_id)
+        if writer is None:
+            return None
+        if (
+            writer.id == caller.user.id
+            or caller.can(Permission.ADMINISTER)
+            or set(writer.team_ids) & set(caller.user.team_ids)
+        ):
+            return writer.name
+        return None
 
     @staticmethod
     def _source(caller: WebCaller) -> MemorySource:

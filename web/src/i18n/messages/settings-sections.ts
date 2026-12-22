@@ -21,6 +21,8 @@ export const settingsSectionsMessages = defineMessages("settings-sections", {
   limitReadsHint: "Per person: everything else that only reads.",
   limitWrites: "Changes a minute",
   limitWritesHint: "Per person: everything else that changes something.",
+  limitVisitors: "Visitor messages a minute",
+  limitVisitorsHint: "Per address: messages and voice notes of an anonymous embedded chat's visitors, on top of the limit of the guest user they all share.",
   limitLogin: "Sign-in requests a minute",
   limitLoginHint: "Per address, before signing in: the login page, single sign-on, OAuth returns.",
   limitHooks: "Webhook calls a minute",

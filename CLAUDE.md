@@ -367,6 +367,8 @@ files together. The console and every backup show it.
   (owner, team members, maker; `view_goals`, `manage_goals`), for the console and the
   goal tools alike, and whom a new goal may belong to only by `GoalOwnerCheck`, which
   follows the rights of messaging them (`MessageRecipients`, `trusted_recipient`).
+  In the console a goal that would be asked is given unasked only with `manage_goals`,
+  or with `approve` to people sharing a team with the caller (`GoalRoutes._may_decide`).
   `goals` stays `AgentAccess.NONE`, so no data tool goes around either. Making a goal
   and ending one from a turn are asked (`GoalApprovalRule`); the turn's user may
   answer only questions naming them in `ApprovalChange.document["asked_of"]`, set by
@@ -438,6 +440,12 @@ files together. The console and every backup show it.
 - Every response gets `SecurityHeaders` (CSP with `script-src 'self'`, no framing,
   HSTS over https). Keep the console free of inline scripts; a page that needs more
   (the API docs) sets its own CSP, never a looser global one.
+  `style-src 'unsafe-inline'` is a deliberate exception (libraries add `<style>`
+  elements at run time, see `security_headers.py`); never extend it to scripts.
+- A member learns no more people than they share a team with: `/api/teams` gives
+  member ids only to `manage_teams`, `/api/goals` offers other users as owners only
+  within the caller's teams (all with `manage_goals`), and `/api/memories` names a
+  memory's writer only to a teammate and lists other users only to an administrator.
 - `RateLimiter` runs before auth (per address: login routes, webhooks) and after it
   (per user). A client address comes from a proxy header only via `ClientAddress`
   and `web.trusted_proxies`; never read those headers directly.
@@ -455,7 +463,9 @@ files together. The console and every backup show it.
 - Only `EmbedPageRoutes` loosens `frame-ancestors`, to the embed's
   `allowed_origins`; never widen the global CSP. `/embed/<id>/info` is the only route
   that answers CORS, only to the embed's own `allowed_origins` and never with
-  credentials.
+  credentials. It is open to anyone, so it never carries `allowed_origins`;
+  the frame takes page metadata only from `window.parent`, which `frame-ancestors`
+  already limits to those sites.
 - The page's metadata goes through `EmbedContextReader` (declared fields, schema,
   size) and reaches the agent as data (`ContextPromptSection`).
 - The orchestrator and the configurator are never an embed's agent (refused on save,

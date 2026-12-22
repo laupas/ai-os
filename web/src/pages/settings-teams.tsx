@@ -85,7 +85,7 @@ function TeamForm({ team: t, data, onDone }: { team: TeamRow | null; data: Setti
   const confirm = useConfirm();
   const [name, setName] = useState(t?.name ?? "");
   const [description, setDescription] = useState(t?.description ?? "");
-  const [members, setMembers] = useState(new Set(t?.members.map((m) => m.id) ?? []));
+  const [members, setMembers] = useState(new Set(t?.members.flatMap((m) => (m.id ? [m.id] : [])) ?? []));
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
   const refresh = () => {

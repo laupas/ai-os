@@ -1,3 +1,4 @@
+import logging
 from datetime import timedelta
 
 from aiohttp import web
@@ -15,6 +16,8 @@ from aios.web.handoff_confirm_request import HandoffConfirmRequest
 from aios.web.request_body import RequestBody
 from aios.web.web_auth import WebAuth
 from aios.web.web_routes import WebRoutes
+
+log = logging.getLogger(__name__)
 
 SECRET_HEADER = "X-Handoff-Secret"
 
@@ -59,7 +62,9 @@ class EmbedSignInRoutes(WebRoutes):
         """What the frame shows before anything else, and how it looks. The script
         on another site's page reads it too (for the chat button), so a page of the
         embed's own sites may read it across origins: only this, never with
-        credentials, and no other route answers CORS."""
+        credentials, and no other route answers CORS. Open to anyone, so it leaves
+        out the embed's `allowed_origins`: which sites carry the chat is not told
+        here (the frame relies on `frame-ancestors` instead)."""
         embed = self._embed(request)
         headers = {"Vary": "Origin"}
         origin = request.headers.get("Origin")
@@ -69,7 +74,6 @@ class EmbedSignInRoutes(WebRoutes):
             {
                 "title": embed.title,
                 "greeting": embed.greeting,
-                "allowed_origins": embed.allowed_origins,
                 "access": embed.access,
                 "appearance": embed.appearance.model_dump(mode="json"),
                 "images": embed.allow_images,
@@ -85,6 +89,10 @@ class EmbedSignInRoutes(WebRoutes):
         embed = self._embed(request)
         guest = self._access.guest(embed)
         if guest is None:
+            if embed.anonymous:
+                # The visitor is told only that it needs a sign-in; the reason is for
+                # whoever runs ai-os (a guest user with more rights than chat, ...).
+                log.warning("embed %s: no guest session: %s", embed.id, self._guest_problem(embed))
             raise web.HTTPForbidden(text="this embedded chat needs a sign-in")
         # Anyone may ask for one: past a limit per embed, the visitors seen longest
         # ago make room, rather than the store growing with every request.
@@ -161,6 +169,14 @@ class EmbedSignInRoutes(WebRoutes):
         if handoff is None:
             raise web.HTTPNotFound(text="this sign-in expired or was used; start again")
         return embed, handoff
+
+    def _guest_problem(self, embed: Embed) -> str:
+        if embed.guest_user is None:
+            return "no guest user is set"
+        user = self._access.guest_user(embed)
+        if user is None:
+            return f"the guest user {embed.guest_user} does not exist"
+        return self._access.guest_problem(user, embed) or "unknown"
 
     def _signing_in(self) -> EmbedHandoffs:
         if self._handoffs is None:

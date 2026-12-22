@@ -20,6 +20,10 @@ class RateLimitConfig(BaseModel):
     """Per user: new messages, conversations, voice notes and trigger runs, the
     requests that cost tokens. A group may allow its members more or fewer
     (`Group.messages_per_minute`); the most generous of a user's groups counts."""
+    visitor_messages_per_minute: int = Field(5, ge=1)
+    """Per address: an anonymous embedded chat's visitors' messages and voice notes,
+    on top of the guest user's limit above. Every visitor chats as that one user, so
+    without it one visitor could use up the limit for all of them."""
     reads_per_minute: int = Field(600, ge=1)
     """Per user: everything else that only reads."""
     writes_per_minute: int = Field(120, ge=1)

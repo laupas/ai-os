@@ -197,6 +197,7 @@ const LIMITS: { key: string; label: SectionsKey; hint: SectionsKey }[] = [
   { key: "messages_per_minute", label: "limitMessages", hint: "limitMessagesHint" },
   { key: "reads_per_minute", label: "limitReads", hint: "limitReadsHint" },
   { key: "writes_per_minute", label: "limitWrites", hint: "limitWritesHint" },
+  { key: "visitor_messages_per_minute", label: "limitVisitors", hint: "limitVisitorsHint" },
   { key: "login_per_minute", label: "limitLogin", hint: "limitLoginHint" },
   { key: "hooks_per_minute", label: "limitHooks", hint: "limitHooksHint" },
   { key: "hook_failures", label: "limitHookFailures", hint: "limitHookFailuresHint" },

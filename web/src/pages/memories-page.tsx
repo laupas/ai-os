@@ -266,7 +266,7 @@ function MemoryRow({
   const t = useT(memoriesPageMessages);
   const [open, setOpen] = useState(false);
   const source = memory.source;
-  const writtenBy = source?.user_id && source.user_id !== memory.user_id ? ownerName(source.user_id, users) : "";
+  const writtenBy = memory.written_by ?? "";
   const via = source ? (writtenBy ? t("viaBy", { channel: source.channel, name: writtenBy }) : t("via", { channel: source.channel })) : "";
   return (
     <div className={cn("px-4 py-2", checked && "bg-accent/40")}>

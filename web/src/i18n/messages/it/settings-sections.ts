@@ -21,6 +21,8 @@ export default {
   limitReadsHint: "Per persona: tutto il resto che legge soltanto.",
   limitWrites: "Modifiche al minuto",
   limitWritesHint: "Per persona: tutto il resto che cambia qualcosa.",
+  limitVisitors: "Messaggi dei visitatori al minuto",
+  limitVisitorsHint: "Per indirizzo: messaggi e note vocali dei visitatori di una chat incorporata anonima, oltre al limite dell'utente ospite che condividono tutti.",
   limitLogin: "Richieste di accesso al minuto",
   limitLoginHint: "Per indirizzo, prima dell'accesso: la pagina di accesso, il single sign-on, i ritorni OAuth.",
   limitHooks: "Chiamate webhook al minuto",

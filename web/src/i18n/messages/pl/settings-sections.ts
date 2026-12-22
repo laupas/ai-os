@@ -21,6 +21,8 @@ export default {
   limitReadsHint: "Na osobę: wszystko inne, co tylko czyta.",
   limitWrites: "Zmiany na minutę",
   limitWritesHint: "Na osobę: wszystko inne, co coś zmienia.",
+  limitVisitors: "Wiadomości odwiedzających na minutę",
+  limitVisitorsHint: "Na adres: wiadomości i notatki głosowe odwiedzających anonimowy osadzony czat, oprócz limitu użytkownika-gościa, którego wszyscy współdzielą.",
   limitLogin: "Żądania logowania na minutę",
   limitLoginHint: "Na adres, przed zalogowaniem: strona logowania, single sign-on, powroty OAuth.",
   limitHooks: "Wywołania webhooków na minutę",

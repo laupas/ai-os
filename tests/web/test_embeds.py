@@ -422,6 +422,9 @@ async def test_the_info_carries_the_look_and_only_its_sites_may_read_it(tmp_path
         own = await c.client.get("/embed/qms/info", headers={"Origin": SITE})
         assert own.headers["Access-Control-Allow-Origin"] == SITE
         assert (await own.json())["appearance"]["button_label"] == "Fragen?"
+        # Open to anyone, so it does not tell which sites carry the chat.
+        assert "allowed_origins" not in await own.json()
+        assert SITE not in await own.text()
         other = await c.client.get("/embed/qms/info", headers={"Origin": "https://evil.com"})
         assert "Access-Control-Allow-Origin" not in other.headers
         console = await c.client.get("/api/login", headers={"Origin": SITE})
@@ -443,3 +446,47 @@ async def test_an_anonymous_embed_keeps_only_so_many_visitors(tmp_path, monkeypa
             for t in (first, second, third)
         ]
         assert listed == [401, 200, 200]
+
+
+async def test_an_anonymous_embed_refusing_a_guest_says_why_in_the_log(tmp_path, caplog) -> None:
+    async with Console(tmp_path, auth=PICK) as c:
+        await _anonymous(c)
+        await c.grant("guest", Permission.APPROVE_OWN)
+        with caplog.at_level("WARNING"):
+            assert (await c.client.post("/embed/qms/guest")).status == 403
+        assert "approve_own" in caplog.text
+
+
+async def test_an_embeds_costly_routes_are_counted_as_messages(tmp_path) -> None:
+    from aios.web.rate.rate_limiter import MESSAGES
+
+    async with Console(tmp_path, auth=PICK) as c:
+        app = c.client.server.app  # type: ignore[attr-defined]
+        routes = {(r.method, r.resource.canonical) for r in app.router.routes() if r.resource}
+        embed = {m for m in MESSAGES if m[1].startswith("/embed/")}
+        assert ("POST", "/embed/{id}/voice/transcriptions") in embed
+        assert embed <= routes
+
+
+async def test_anonymous_visitors_are_limited_per_address_as_well(tmp_path) -> None:
+    from aios.config.rate_limit_config import RateLimitConfig
+
+    limits = RateLimitConfig(visitor_messages_per_minute=2)
+    async with Console(tmp_path, engine=FakeEngine(reply="Hi"), auth=PICK, rate_limits=limits) as c:
+        await _anonymous(c)
+
+        async def start(token: str, address: str) -> int:
+            response = await c.client.post(
+                "/embed/qms/conversations",
+                json={"text": "hi"},
+                headers={**_bearer(token), "X-Forwarded-For": address},
+            )
+            return response.status
+
+        first, second = await _visit(c), await _visit(c)
+        # One visitor past their address's limit; the guest user's own limit is not
+        # reached, so a visitor from elsewhere still gets through.
+        assert [await start(first, "198.51.100.1") for _ in range(3)] == [201, 201, 429]
+        assert await start(second, "198.51.100.2") == 201
+        # A new token from the same address does not reset it.
+        assert await start(await _visit(c), "198.51.100.1") == 429
