@@ -41,6 +41,10 @@ class EmbedAccess:
         embed = self._embeds.get(embed_id)
         return embed if embed is not None and embed.enabled else None
 
+    def guest_user(self, embed: Embed) -> User | None:
+        """The user named as `embed`'s guest, whether or not it may be one."""
+        return self._users.get(embed.guest_user) if embed.guest_user else None
+
     def guest(self, embed: Embed) -> User | None:
         """The user an anonymous embed's visitors chat as, while it may be one."""
         if not embed.anonymous or embed.guest_user is None:

@@ -189,3 +189,30 @@ async def test_a_conversation_is_not_put_on_a_goal_the_caller_may_not_change(tmp
         assert response.status == 404
         stored = c.world.conversations.get(conversation.id)
         assert stored is not None and stored.goal_id is None
+
+
+async def _owner_keys(c: Console, email: str) -> set[str]:
+    listed = await (await c.client.get("/api/goals", headers=c.headers(email))).json()
+    return {o["key"] for o in listed["owners"]}
+
+
+async def test_the_owner_picker_names_nobody_outside_the_callers_teams(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        await _carol(c)
+        await c.world.teams.put(Team(id="home", name="Home"))
+        await c.world.teams.put(Team(id="hr", name="HR"))
+        bob = c.world.users.get("bob")
+        assert bob is not None
+        await c.world.users.put(bob.model_copy(update={"team_ids": ["home"]}))
+        dave = User(id="dave", name="Dave", team_ids=["home"], group_ids=[DefaultGroups.MEMBER])
+        await c.world.users.put(dave)
+
+        # A member: themselves and their own team, no people.
+        assert await _owner_keys(c, BOB) == {"", "team:home"}
+        # An approver: also the people they share a team with, but not Carol or HR.
+        await c.grant("member", Permission.APPROVE)
+        assert await _owner_keys(c, BOB) == {"", "team:home", "user:dave"}
+        # manage_goals (and so an administrator) sees and changes everyone's: all.
+        assert {"user:carol", "user:dave", "team:hr"} <= await _owner_keys(c, ALICE)
+        await c.grant("member", Permission.MANAGE_GOALS)
+        assert {"user:carol", "team:hr"} <= await _owner_keys(c, BOB)

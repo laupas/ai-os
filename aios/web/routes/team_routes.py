@@ -23,7 +23,8 @@ class TeamRoutes(WebRoutes):
     """Teams and who is in them.
 
     Everyone signed in reads the teams they are in (what they can share with and
-    make things available to); `manage_teams` reads all of them and is the only
+    make things available to), with their members' names but not their ids;
+    `manage_teams` reads all of them and is the only
     right that makes, changes or deletes a team or changes who is in it; in a team
     where somebody answers its questions (`approve_team`), only an administrator
     changes who is in it (`TeamGuard`). Membership is
@@ -54,9 +55,10 @@ class TeamRoutes(WebRoutes):
     async def _list(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request)
         teams = sorted(self._teams.all(), key=lambda t: t.name.casefold())
-        if not caller.can(Permission.MANAGE_TEAMS):
+        manages = caller.can(Permission.MANAGE_TEAMS)
+        if not manages:
             teams = [t for t in teams if t.id in caller.user.team_ids]
-        return web.json_response({"teams": [self._row(t) for t in teams]})
+        return web.json_response({"teams": [self._row(t, ids=manages) for t in teams]})
 
     async def _create(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request, Permission.MANAGE_TEAMS)
@@ -143,12 +145,14 @@ class TeamRoutes(WebRoutes):
             )
             await self._users.put(user.model_copy(update={"team_ids": team_ids}))
 
-    def _row(self, team: Team) -> dict[str, object]:
+    def _row(self, team: Team, ids: bool = True) -> dict[str, object]:
+        """A team with its members. Their ids only for `manage_teams`, who edits
+        them; a member sees the names of the people they share it with."""
         members = sorted(
             (u for u in self._users.all() if team.id in u.team_ids),
             key=lambda u: u.name.casefold(),
         )
         return {
             **team.model_dump(mode="json"),
-            "members": [{"id": u.id, "name": u.name} for u in members],
+            "members": [{"id": u.id, "name": u.name} if ids else {"name": u.name} for u in members],
         }

@@ -141,3 +141,44 @@ async def test_the_prompt_preview_is_ones_own_unless_an_administrator(tmp_path) 
         assert other.status == 403
         seen = await c.client.get("/api/memories/prompt?user_id=bob", headers=c.headers(ALICE))
         assert seen.status == 200
+
+
+async def test_a_member_learns_who_wrote_a_memory_only_from_a_teammate(tmp_path) -> None:
+    from aios.entities.memories.memory import Memory
+    from aios.entities.memories.memory_source import MemorySource
+    from aios.entities.users.team import Team
+    from aios.entities.users.user import User
+
+    async with Console(tmp_path) as c:
+        await c.world.teams.put(Team(id="home", name="Home"))
+        bob = c.world.users.get("bob")
+        assert bob is not None
+        await c.world.users.put(bob.model_copy(update={"team_ids": ["home"]}))
+        await c.world.users.put(User(id="dave", name="Dave", team_ids=["home"]))
+        await c.world.users.put(User(id="erin", name="Erin"))
+        await c.memories.put(
+            Memory(
+                id="team",
+                text="t",
+                team_id="home",
+                source=MemorySource(channel="x", user_id="dave"),
+            )
+        )
+        await c.memories.put(
+            Memory(id="all", text="a", source=MemorySource(channel="x", user_id="erin"))
+        )
+
+        listed = await (await c.client.get("/api/memories", headers=c.headers(BOB))).json()
+        rows = {m["id"]: m for m in listed["memories"]}
+        assert rows["team"]["written_by"] == "Dave"
+        assert rows["all"]["written_by"] is None
+        assert {rows["team"]["source"]["user_id"], rows["all"]["source"]["user_id"]} == {None}
+        assert listed["users"] == [{"id": "bob", "name": "Bob"}]
+        assert listed["teams"] == [{"id": "home", "name": "Home"}]
+        assert "erin" not in str(listed) and "dave" not in str(listed)
+
+        admin = await (await c.client.get("/api/memories", headers=c.headers(ALICE))).json()
+        rows = {m["id"]: m for m in admin["memories"]}
+        assert rows["all"]["written_by"] == "Erin"
+        assert rows["all"]["source"]["user_id"] == "erin"
+        assert {"id": "erin", "name": "Erin"} in admin["users"]

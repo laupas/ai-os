@@ -29,6 +29,7 @@ MESSAGES = frozenset(
         ("POST", "/api/triggers/{name}/run"),
         ("POST", "/embed/{id}/conversations"),
         ("POST", "/embed/{id}/conversations/{cid}/messages"),
+        ("POST", "/embed/{id}/voice/transcriptions"),
     }
 )
 

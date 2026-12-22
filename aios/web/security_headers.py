@@ -6,7 +6,10 @@ CSP = "; ".join(
     [
         "default-src 'self'",
         "script-src 'self'",
-        # Radix and CodeMirror set styles inline.
+        # A deliberate exception: CodeMirror (style-mod), xterm, Sonner and Radix's
+        # scroll lock (react-style-singleton) add <style> elements at run time, with
+        # rules made then, so neither hashes nor a nonce cover them (Sonner takes no
+        # nonce at all). Styles run no code; scripts stay 'self' only.
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: blob:",
         "font-src 'self' data:",

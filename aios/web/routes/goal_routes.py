@@ -195,20 +195,23 @@ class GoalRoutes(WebRoutes):
         return user.name if user is not None else user_id
 
     def _owner_choices(self, caller: WebCaller) -> list[dict[str, str]]:
-        """Whom the caller may give a new goal to without anyone being asked:
-        themselves, their teams, and (for approvers and `manage_goals`) anyone."""
-        wide = caller.can(Permission.APPROVE) or caller.can(Permission.MANAGE_GOALS)
+        """Whom the picker offers a new goal to: the caller, their teams, and, for an
+        approver, the people they share a team with; `manage_goals`, which sees and
+        changes everyone's goals anyway, every team and user. Nobody else is listed,
+        so a member does not learn who else is in the workspace from here."""
+        wide = caller.can(Permission.MANAGE_GOALS)
+        mine = set(caller.user.team_ids)
         teams = self._teams.all() if self._teams is not None else []
         choices = [{"key": "", "label": caller.user.name, "kind": "me"}]
         choices += [
             {"key": f"team:{t.id}", "label": t.name, "kind": "team"}
             for t in sorted(teams, key=lambda t: t.name.casefold())
-            if wide or t.id in caller.user.team_ids
+            if wide or t.id in mine
         ]
-        if wide:
+        if wide or caller.can(Permission.APPROVE):
             choices += [
                 {"key": f"user:{u.id}", "label": u.name, "kind": "user"}
                 for u in sorted(self._users.all(), key=lambda u: u.name.casefold())
-                if u.id != caller.user.id
+                if u.id != caller.user.id and (wide or mine & set(u.team_ids))
             ]
         return choices

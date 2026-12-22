@@ -422,6 +422,9 @@ async def test_the_info_carries_the_look_and_only_its_sites_may_read_it(tmp_path
         own = await c.client.get("/embed/qms/info", headers={"Origin": SITE})
         assert own.headers["Access-Control-Allow-Origin"] == SITE
         assert (await own.json())["appearance"]["button_label"] == "Fragen?"
+        # Open to anyone, so it does not tell which sites carry the chat.
+        assert "allowed_origins" not in await own.json()
+        assert SITE not in await own.text()
         other = await c.client.get("/embed/qms/info", headers={"Origin": "https://evil.com"})
         assert "Access-Control-Allow-Origin" not in other.headers
         console = await c.client.get("/api/login", headers={"Origin": SITE})
@@ -443,3 +446,23 @@ async def test_an_anonymous_embed_keeps_only_so_many_visitors(tmp_path, monkeypa
             for t in (first, second, third)
         ]
         assert listed == [401, 200, 200]
+
+
+async def test_an_anonymous_embed_refusing_a_guest_says_why_in_the_log(tmp_path, caplog) -> None:
+    async with Console(tmp_path, auth=PICK) as c:
+        await _anonymous(c)
+        await c.grant("guest", Permission.APPROVE_OWN)
+        with caplog.at_level("WARNING"):
+            assert (await c.client.post("/embed/qms/guest")).status == 403
+        assert "approve_own" in caplog.text
+
+
+async def test_an_embeds_costly_routes_are_counted_as_messages(tmp_path) -> None:
+    from aios.web.rate.rate_limiter import MESSAGES
+
+    async with Console(tmp_path, auth=PICK) as c:
+        app = c.client.server.app  # type: ignore[attr-defined]
+        routes = {(r.method, r.resource.canonical) for r in app.router.routes() if r.resource}
+        embed = {m for m in MESSAGES if m[1].startswith("/embed/")}
+        assert ("POST", "/embed/{id}/voice/transcriptions") in embed
+        assert embed <= routes

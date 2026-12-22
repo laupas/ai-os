@@ -205,3 +205,15 @@ async def test_a_trigger_is_shared_only_with_a_team_of_its_user(tmp_path) -> Non
             "/api/triggers", json={**body, "user_id": "bob", "team_id": "sales"}, headers=h
         )
         assert made.status == 201
+
+
+async def test_a_member_sees_their_teammates_names_but_no_ids(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        await _team(c, ["alice", "bob"])
+        bob = await (await c.client.get("/api/teams", headers=c.headers(BOB))).json()
+        assert bob["teams"][0]["members"] == [{"name": "Alice"}, {"name": "Bob"}]
+        alice = await (await c.client.get("/api/teams", headers=c.headers(ALICE))).json()
+        assert alice["teams"][0]["members"] == [
+            {"id": "alice", "name": "Alice"},
+            {"id": "bob", "name": "Bob"},
+        ]

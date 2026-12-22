@@ -54,7 +54,7 @@ export function EmbedApp() {
   const info = useQuery({ queryKey: ["embed-info"], queryFn: () => embedApi<EmbedInfo>("GET", "/info"), retry: false });
   const [signedIn, setSignedIn] = useState(hasToken);
   useEffect(() => onSignedOut(() => setSignedIn(false)), []);
-  const page = usePageContext(info.data?.allowed_origins);
+  const page = usePageContext();
   useEmbedTheme(info.data?.appearance);
   if (info.error) return <Centered><ErrorBox error={info.error} /></Centered>;
   if (!info.data) return <Centered><Loader2 className="size-5 animate-spin" /></Centered>;

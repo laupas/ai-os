@@ -426,6 +426,9 @@ export interface Memory {
   source: MemorySource | null;
   /** Whether the caller may change it: their own, or shared with manage_shared_memories. */
   editable?: boolean;
+  /** Who last wrote it, if not its owner: only someone the caller shares a team with
+   * (anyone for an administrator). */
+  written_by?: string | null;
 }
 
 /** Where a memory was last written: a chat turn, or the console. */
@@ -501,7 +504,8 @@ export interface TeamDoc {
 
 /** A team as /api/teams lists it: all of them for an administrator, otherwise the caller's own. */
 export interface TeamRow extends TeamDoc {
-  members: { id: string; name: string }[];
+  /** `id` only for manage_teams; a member gets the names of the people in their teams. */
+  members: { id?: string; name: string }[];
 }
 
 export interface GroupDoc {
