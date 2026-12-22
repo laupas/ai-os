@@ -10,7 +10,7 @@ from aios.web.login.web_sessions import PLAIN_COOKIE as COOKIE
 from tests.web.console import ALICE, BOB, Console
 
 PICK = WebAuthConfig(mode="pick")
-PASSWORD = WebAuthConfig(mode="password")
+PASSWORD = WebAuthConfig(mode="password", password={"second_factor": "none"})
 CODE = WebAuthConfig(mode="code")
 W = {"X-Aios": "1"}
 
@@ -42,7 +42,7 @@ async def test_pick_lists_the_console_users_and_signs_in_the_one_picked(tmp_path
     async with Console(tmp_path, auth=PICK) as c:
         page = await (await c.client.get("/api/login")).json()
         assert page["mode"] == "pick"
-        assert [u["id"] for u in page["users"]] == ["alice", "bob"]
+        assert [u["id"] for u in page["logins"][0]["users"]] == ["alice", "bob"]
         assert (await c.client.post("/api/login", json={"user_id": "bob"})).status == 403  # CSRF
         assert (await c.client.post("/api/login", json={"user_id": "x"}, headers=W)).status == 401
         assert (await c.client.post("/api/login", json={"user_id": "bob"}, headers=W)).status == 200
@@ -138,7 +138,7 @@ async def test_passwords_are_set_by_user_managers_and_by_each_user_for_themselve
         ok = await c.client.put("/api/passwords/bob", json={"password": "set by alice"}, headers=a)
         assert ok.status == 200
         listed = await (await c.client.get("/api/passwords", headers=a)).json()
-        assert listed == {"mine": False, "users": ["bob"]}
+        assert listed == {"mine": False, "users": ["bob"], "totp_users": []}
         assert (await (await c.client.get("/api/passwords", headers=b)).json())["users"] is None
         other = await c.client.put("/api/passwords/alice", json={"password": "x" * 9}, headers=b)
         assert other.status == 403

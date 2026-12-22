@@ -94,4 +94,9 @@ export default {
   searchPlaceholder: "Nach Name oder Adresse suchen",
   nobodyMatches: "Niemand passt.",
   takeMembersOut: "Nimm zuerst die Mitglieder heraus",
+  appSet: "Authenticator-App eingerichtet",
+  removeApp: "App entfernen",
+  removeAppTitle: "Authenticator-App von {name} entfernen?",
+  removeAppBody: "Für ein verlorenes Telefon. Bei der nächsten Anmeldung mit Passwort bekommt die Person einen Code in den Chat oder richtet direkt eine neue App ein.",
+  appRemoved: "Authenticator-App entfernt.",
 } satisfies Translation<typeof settingsPeopleMessages>;

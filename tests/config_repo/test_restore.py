@@ -1,5 +1,8 @@
 import subprocess
 
+import yaml
+
+from aios.config.app_config import AppConfig
 from aios.config.settings import Settings
 from aios.config_repo.config_repo_bootstrap import ConfigRepoBootstrap
 from aios.config_repo.config_repo_initializer import ConfigRepoInitializer
@@ -154,3 +157,12 @@ async def test_a_committed_aios_yaml_missing_on_disk_is_put_back(tmp_path, monke
     (repo.root / "aios.yaml").write_text("timezone: UTC\n")  # an edit in progress stays
     ConfigRepoBootstrap(Settings()).run()
     assert (repo.root / "aios.yaml").read_text() == "timezone: UTC\n"
+
+
+def test_a_brand_new_data_dir_gets_the_password_login(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("AIOS_DATA_DIR", str(tmp_path / "data"))
+    settings = Settings()
+    ConfigRepoBootstrap(settings).run()
+    text = settings.legacy_config_file().read_text()
+    loaded = AppConfig.model_validate(yaml.safe_load(text))
+    assert loaded.web.effective_auth().own_logins() == ["password"]

@@ -403,6 +403,22 @@ files together. The console and every backup show it.
   name or alias, and only after the state cookie matches. Keep Microsoft's `common`
   and `organizations` tenants refused and Google's `email_verified` required: there,
   an address is not checked by anyone ai-os trusts.
+- The console has no default login: without `web.auth` ai-os stops at start
+  (`LoginMissing`); a brand new data dir gets `logins: [password]` written
+  (`ConfigRepoBootstrap`). Never fall back to `pick`. The own logins (`password`,
+  `code`, `sso`) combine in `logins` (`ConsoleLogins`); `pick`, `dev` and the proxies
+  never do. A session or embed token counts only while its own login is still
+  offered and its stamp holds (`ConsoleLogins.holds`).
+- The second step after a password (`password.second_factor`, default
+  `totp_or_chat`) or, optionally, a single sign-on (`sso.second_factor`, default
+  `none`; the callback hands the ticket to the login page) is `SecondStep`, one
+  for both, and a ticket finishes only for the login it came from. It passes only
+  with a code checked here: the app's
+  (`WebTotps`, secret encrypted with the secrets key, each step once), a recovery code
+  (hashed, used up) or a chat code (`SignInCodes`). A right password alone never
+  clears the throttle while a second step is due; wrong codes count with wrong
+  passwords. Replacing or removing one's own app needs a code from it
+  (`TotpRoutes`); someone else's only goes with the rights that set their password.
 - Console sessions (`WebSessions`) live on the server; the cookie holds a random
   token and only its SHA-256 is stored. Never store the token, and keep the places
   that end sessions: sign-out, a new password, a deleted user. Over https only the

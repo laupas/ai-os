@@ -6,6 +6,7 @@ from pydantic import ValidationError
 
 from aios.config.app_config import AppConfig
 from aios.config.config_yaml_editor import ConfigYamlEditor
+from aios.config.login_missing import LoginMissing
 from aios.config.web_auth_config import WebAuthConfig
 from aios.config.web_config import WebConfig
 from aios.entities.users.permission import Permission
@@ -56,10 +57,13 @@ class WebAuthSettingsRoutes(WebRoutes):
     async def _read(self, request: web.Request) -> web.Response:
         caller = WebAuth.caller(request, Permission.ADMINISTER)
         current = self._web()
-        effective = current.effective_auth()
+        try:
+            effective: WebAuthConfig | None = current.effective_auth()
+        except LoginMissing:
+            effective = None
         return web.json_response(
             {
-                "auth": effective.model_dump(),
+                "auth": effective.model_dump() if effective else None,
                 "configured": current.auth is not None
                 or bool(current.access_team_domain or current.dev_email),
                 "older_form": current.auth is None and bool(current.access_team_domain),
@@ -102,7 +106,7 @@ class WebAuthSettingsRoutes(WebRoutes):
             AppConfig.model_validate(yaml.safe_load(text) or {})
         except (yaml.YAMLError, ValidationError) as exc:
             raise web.HTTPBadRequest(text=str(exc)) from exc
-        await self._config.write(text, f"aios.yaml: console login {body.auth.mode}")
+        await self._config.write(text, f"aios.yaml: console login {body.auth.kind()}")
         return web.json_response({"ok": True, "detail": tried["detail"]})
 
     async def _try(

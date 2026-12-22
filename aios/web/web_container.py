@@ -52,6 +52,8 @@ from aios.web.login.owner_password_seed import OwnerPasswordSeed
 from aios.web.login.password_hasher import PasswordHasher
 from aios.web.login.password_login import PasswordLogin
 from aios.web.login.pick_login import PickLogin
+from aios.web.login.second_step import SecondStep
+from aios.web.login.second_step_tickets import SecondStepTickets
 from aios.web.login.sign_in_codes import SignInCodes
 from aios.web.login.sso.group_sync import GroupSync
 from aios.web.login.sso.group_values_seen import GroupValuesSeen
@@ -61,6 +63,7 @@ from aios.web.login.sso.sso_login import SsoLogin
 from aios.web.login.sso.team_sync import TeamSync
 from aios.web.login.web_passwords import WebPasswords
 from aios.web.login.web_sessions import WebSessions
+from aios.web.login.web_totps import WebTotps
 from aios.web.mcp.mcp_call_conversation import McpCallConversation
 from aios.web.mcp.mcp_connector_rule import McpConnectorRule
 from aios.web.mcp.mcp_connector_tools import McpConnectorTools
@@ -127,6 +130,7 @@ from aios.web.routes.storage_routes import StorageRoutes
 from aios.web.routes.store_routes import StoreRoutes
 from aios.web.routes.team_routes import TeamRoutes
 from aios.web.routes.token_routes import TokenRoutes
+from aios.web.routes.totp_routes import TotpRoutes
 from aios.web.routes.trigger_hook_routes import TriggerHookRoutes
 from aios.web.routes.trigger_routes import TriggerRoutes
 from aios.web.routes.usage_routes import UsageRoutes
@@ -250,6 +254,7 @@ class WebContainer(containers.DeclarativeContainer):
     local_image_models = providers.Dependency()
     local_image_generator = providers.Dependency()
     web_passwords = providers.Dependency()
+    web_totps = providers.Dependency()
     web_sessions = providers.Dependency()
     api_tokens = providers.Dependency()
     turn_asker = providers.Dependency()
@@ -292,8 +297,8 @@ class WebContainer(containers.DeclarativeContainer):
     artifact_store = providers.Dependency()
     storage_sync = providers.DependenciesContainer()  # StorageSyncContainer
 
-    # The console's own login (`web.auth.mode` pick, password, code or sso). A new way of
-    # signing in is a `WebLogin` plus an entry in `logins`.
+    # The console's own logins (`web.auth.logins`: password, code, sso side by side, or
+    # `pick` alone). A new way of signing in is a `WebLogin` plus an entry in `logins`.
     console_users = providers.Singleton(ConsoleUsers, users=users, authorizer=authorizer)
     passwords = providers.Singleton(
         WebPasswords,
@@ -301,8 +306,29 @@ class WebContainer(containers.DeclarativeContainer):
         hasher=providers.Singleton(PasswordHasher),
         clock=clock,
     )
+    totps = providers.Singleton(WebTotps, totps=web_totps, box=secret_box, clock=clock)
     owner_password_seed = providers.Singleton(
-        OwnerPasswordSeed, users=users, passwords=passwords, password=owner_password
+        OwnerPasswordSeed,
+        users=users,
+        passwords=passwords,
+        password=owner_password,
+        generate=providers.Callable(
+            lambda web: (
+                web.enabled and web.auth is not None and "password" in web.auth.own_logins()
+            ),
+            app_config.provided.web,
+        ),
+    )
+    code_messenger = providers.Singleton(CodeMessenger, channels=channels, senders=senders)
+    # Wrong passwords and wrong second-step codes count together, wherever given.
+    password_throttle = providers.Singleton(LoginThrottle, clock=clock)
+    second_step = providers.Singleton(
+        SecondStep,
+        totps=totps,
+        tickets=providers.Singleton(SecondStepTickets, clock=clock),
+        codes=providers.Singleton(SignInCodes, clock=clock),
+        messenger=code_messenger,
+        throttle=password_throttle,
     )
     client_address = providers.Singleton(
         ClientAddress, trusted_proxies=app_config.provided.web.trusted_proxies
@@ -325,13 +351,14 @@ class WebContainer(containers.DeclarativeContainer):
             PasswordLogin,
             users=console_users,
             passwords=passwords,
-            throttle=providers.Singleton(LoginThrottle, clock=clock),
+            throttle=password_throttle,
+            second=second_step,
         ),
         providers.Singleton(
             ChatCodeLogin,
             users=console_users,
             codes=providers.Singleton(SignInCodes, clock=clock),
-            messenger=providers.Singleton(CodeMessenger, channels=channels, senders=senders),
+            messenger=code_messenger,
             throttle=providers.Singleton(LoginThrottle, clock=clock),
         ),
         providers.Singleton(
@@ -344,6 +371,7 @@ class WebContainer(containers.DeclarativeContainer):
             sync=group_sync,
             seen=group_values_seen,
             team_sync=providers.Singleton(TeamSync, users=users, teams=teams),
+            second=second_step,
         ),
     )
     identities = providers.Singleton(
@@ -378,11 +406,12 @@ class WebContainer(containers.DeclarativeContainer):
         authorizer,
     )
     embed_handoffs = providers.Singleton(
-        lambda login, tokens, clock: (
-            EmbedHandoffs(tokens, login, clock) if login is not None else None
+        lambda login, tokens, sessions, clock: (
+            EmbedHandoffs(tokens, login, sessions, clock) if login is not None else None
         ),
         login,
         api_tokens,
+        sessions,
         clock,
     )
     audio_transcription = providers.Singleton(AudioTranscription, transcriber=transcriber)
@@ -578,7 +607,9 @@ class WebContainer(containers.DeclarativeContainer):
             users=users,
             authorizer=authorizer,
             sessions=sessions,
+            totps=totps,
         ),
+        providers.Singleton(TotpRoutes, totps=totps, throttle=password_throttle),
         providers.Singleton(AppearanceRoutes, appearances=appearances),
         providers.Singleton(LanguageRoutes, users=users),
         providers.Singleton(

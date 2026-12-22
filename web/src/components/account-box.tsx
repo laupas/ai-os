@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Hint, Input, Label } from "@/components/ui/input";
 import { SessionsList } from "@/components/sessions-list";
 import { OwnTokens } from "@/components/own-tokens";
+import { OwnAuthenticator } from "@/components/own-authenticator";
 import { ActivateRightsButton } from "@/components/rights-activation";
 import { useAiosUpdates } from "@/components/aios-updates-card";
 import { useT } from "@/i18n/i18n";
@@ -26,6 +27,9 @@ export function AccountBox({ me }: { me: Me }) {
   const [changing, setChanging] = useState(false);
   const [browsers, setBrowsers] = useState(false);
   const { data: updates } = useAiosUpdates(can(me, "administer"));
+  const hasPassword = Boolean(login?.logins?.some((l) => l.mode === "password"));
+  // An authenticator app counts where any login asks for a second step after its first.
+  const hasApp = Boolean(login?.logins?.some((l) => l.second_factor && l.second_factor !== "none"));
   const signOut = async () => {
     await api("POST", "/api/logout");
     await queryClient.resetQueries();
@@ -49,9 +53,9 @@ export function AccountBox({ me }: { me: Me }) {
       <ActivateRightsButton />
       {login?.mode ? (
         <div className="flex flex-wrap gap-1">
-          {login.mode === "password" ? (
+          {hasPassword || hasApp ? (
             <Button size="sm" variant="ghost" onClick={() => setChanging(true)}>
-              <KeyRound /> {t("password")}
+              <KeyRound /> {hasPassword ? t("password") : t("totpTitle")}
             </Button>
           ) : null}
           <Button size="sm" variant="ghost" onClick={() => setBrowsers(true)}>
@@ -83,7 +87,14 @@ export function AccountBox({ me }: { me: Me }) {
         </DialogContent>
       </Dialog>
       <Dialog open={changing} onOpenChange={setChanging}>
-        <DialogContent>{changing ? <OwnPasswordForm onDone={() => setChanging(false)} /> : null}</DialogContent>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
+          {changing ? (
+            <>
+              {hasPassword ? <OwnPasswordForm onDone={() => setChanging(false)} /> : <DialogTitle>{t("totpTitle")}</DialogTitle>}
+              {hasApp ? <OwnAuthenticator /> : null}
+            </>
+          ) : null}
+        </DialogContent>
       </Dialog>
     </div>
   );

@@ -362,6 +362,7 @@ function PasswordSection({ user, isMe }: { user: User; isMe: boolean }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const has = isMe ? data?.mine : data?.users?.includes(user.id);
+  const hasApp = data?.totp_users?.includes(user.id);
   const path = `/api/passwords/${encodeURIComponent(user.id)}`;
   const run = async (action: () => Promise<unknown>, done: string) => {
     setBusy(true);
@@ -380,6 +381,11 @@ function PasswordSection({ user, isMe }: { user: User; isMe: boolean }) {
     if (!(await confirm({ title: t("removePasswordTitle", { name: user.name }), body: t("removePasswordBody"), action: c("remove"), destructive: true })))
       return;
     await run(() => api("DELETE", path), t("passwordRemoved"));
+  };
+  const removeApp = async () => {
+    if (!(await confirm({ title: t("removeAppTitle", { name: user.name }), body: t("removeAppBody"), action: c("remove"), destructive: true })))
+      return;
+    await run(() => api("DELETE", `${path}/totp`), t("appRemoved"));
   };
   return (
     <div className="space-y-2">
@@ -408,6 +414,16 @@ function PasswordSection({ user, isMe }: { user: User; isMe: boolean }) {
         </div>
       )}
       <Hint>{t("passwordHint")}</Hint>
+      {hasApp ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <Badge variant="secondary">{t("appSet")}</Badge>
+          {isMe ? null : (
+            <Button type="button" variant="ghost" size="sm" className="text-destructive" disabled={busy} onClick={() => void removeApp()}>
+              {t("removeApp")}
+            </Button>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }

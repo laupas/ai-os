@@ -80,6 +80,12 @@ class WebSessions:
         session = self._sessions.get(self._hash(token))
         return session if session is not None and self._alive(session) else None
 
+    def current(self, request: web.Request) -> WebSession | None:
+        """The live session `SessionIdentity` recognised for `request`, if any."""
+        session_id = request.get(CURRENT)
+        session = self._sessions.get(session_id) if session_id else None
+        return session if session is not None and self._alive(session) else None
+
     async def touch(self, session: WebSession) -> None:
         """Notes a request, at most every few minutes, for the idle limit and the list."""
         now = self._clock.now()

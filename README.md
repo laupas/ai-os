@@ -92,8 +92,11 @@ The third line creates the **secrets key**, which ai-os requires: it encrypts th
 secrets ai-os stores and stays out of the data folder (see [Secrets key](#secrets-key)).
 Save it in your password manager; without it the stored secrets cannot be read.
 
-Open http://localhost:8080 and pick "Owner" on the login page: an empty ai-os starts
-with that one user, to sign in as and rename. Then set up the rest in the console:
+Open http://localhost:8080 and sign in as "Owner": an empty ai-os starts with that
+one user and the password login, and logs the owner's first password once
+(`docker compose logs ai-os | grep "first password"`), unless `AIOS_OWNER_PASSWORD`
+gave one. After the password it asks you to set up an authenticator app and shows
+ten recovery codes. Then set up the rest in the console:
 
 1. **Settings → Claude**: the subscription token or API key (see **Claude** below).
 2. **Settings → Users**: your name, and your accounts on Slack, Teams, Signal or mail.
@@ -103,12 +106,11 @@ with that one user, to sign in as and rename. Then set up the rest in the consol
 Everything lives in `./data`, next to the compose file. To build the image yourself,
 run without Docker, or deploy to Azure, see [Running and deploying](#running-and-deploying).
 
-**Before anyone else can reach it**, change the login. Without one the console uses
-`web.auth.mode: pick`: whoever reaches it chooses who they are, which is fine on your
-own machine and **never** on a server others can reach. Switch to a password or
-chat-code login, or put a login proxy in front, under Settings → Login (see
-[Web console and login](#web-console-and-login)). The compose file publishes the
-port on loopback only for that reason.
+**A login is required.** A new installation gets `web.auth.logins: [password]`
+written for it; an `aios.yaml` without `web.auth` stops ai-os at start rather than
+let anyone in. Add single sign-on or chat codes beside the password, or put a login
+proxy in front, under Settings → Login (see [Web console and login](#web-console-and-login)).
+The compose file publishes the port on loopback only, all the same.
 
 **Other settings** from the environment (channel tokens and the rest) go into the
 same `.env`: see [`.env.example`](.env.example), and uncomment `env_file: .env` in
@@ -118,7 +120,7 @@ the compose file.
 login), copy [`aios.example.yaml`](aios.example.yaml) to `data/config.yaml` before
 the first start. Where you cannot put a file there first (a cloud template), the
 same YAML in `AIOS_INITIAL_CONFIG` is written there on the first start, and
-`AIOS_OWNER_PASSWORD` gives the owner a first password for `web.auth.mode: password`
+`AIOS_OWNER_PASSWORD` gives the owner a first password for the password login
 (only while nobody has one).
 
 **Claude**: ai-os runs Claude through the Claude Agent SDK, so it signs in the way
@@ -204,8 +206,8 @@ openssl rand -base64 48 > /tmp/aios.key                             # once, outs
 AIOS_DATA_DIR=/tmp/aios AIOS_SECRETS_KEY="$(cat /tmp/aios.key)" uv run python -m aios
 ```
 
-Then open http://localhost:8080 and pick yourself on the login page (`pick`, the
-default); `web.auth.mode: dev` skips even that. Add `AIOS_CONFIG_DIR=/tmp/aios-config`
+Then open http://localhost:8080 and sign in with the password the log shows once
+(`logins: [password]`, as the example sets); `web.auth.mode: dev` skips the login. Add `AIOS_CONFIG_DIR=/tmp/aios-config`
 and `AIOS_STORAGES_DIR=/tmp/aios-storages` to try the three folders apart.
 
 **Working on the console**: set `web.port: 8099` in the configuration, start ai-os as
@@ -608,18 +610,53 @@ and an order. Search, filters, order and page are kept in the address
 
 The console either signs people in itself, or trusts a **login proxy** in front of
 it and checks again who is asking, since anything on the same network may reach the
-port directly. Pick one in `web.auth` (or under Settings → Login):
+port directly. Choose in `web.auth` (or under Settings → Login). There is no
+default: without `web.auth` ai-os does not start.
+
+The console's **own logins** can be offered side by side, `logins: [sso, password]`
+for example: the login page shows each, and people use whichever they have.
+
+| In `logins` | For | Checks |
+|---|---|---|
+| `password` | a small installation without a proxy (behind https), or a fallback beside single sign-on | a name (web address, name or alias) and a password set per user under Settings → Users, then a second step (below) |
+| `code` | the same, without passwords | a one-time code ai-os sends to the user's Slack, Teams, Signal or mail account |
+| `sso` | Microsoft 365, Google, or any OpenID Connect provider, without a proxy | the provider's signed ID token, fetched by ai-os itself (see below) |
+
+The rest stand alone, as `mode`, and are **never combined** with `logins`: a proxy
+decides alone, and `pick` proves nothing.
 
 | `mode` | For | Checks |
 |---|---|---|
-| `pick` (default) | a fresh install, or a home network where everyone is trusted | nothing: the login page lists the users and you pick one |
-| `password` | a small installation without a proxy (behind https) | a name (web address, name or alias) and a password set per user under Settings → Users |
-| `code` | the same, without passwords | a one-time code ai-os sends to the user's Slack, Teams, Signal or mail account |
-| `sso` | Microsoft 365, Google, or any OpenID Connect provider, without a proxy | the provider's signed ID token, fetched by ai-os itself (see below) |
+| `pick` | a home network where everyone is trusted | nothing: the login page lists the users and you pick one |
 | `cloudflare` | Cloudflare Access (Zero Trust) | Access's signed token (`team_domain`, `audience`) |
 | `jwt` | oauth2-proxy, Authentik, Pomerium, any proxy forwarding a signed token | signature against `jwks_url`, `issuer`, `audience` |
 | `header` | Authelia, Traefik forward-auth, any proxy setting a plain header | only from `trusted_proxies` and/or with a shared secret (`secret_env`) |
 | `dev` | your own machine | nothing: every request is `dev_email` |
+
+`mode: password`, `code` or `sso` (the older form) still works and means that login
+first.
+
+**The password's second step** (`password.second_factor`):
+
+- `totp_or_chat` (the default): a six-digit code from an authenticator app (Google or
+  Microsoft Authenticator, 1Password, …), or one ai-os sends to the user's chat, as
+  they choose;
+- `totp`: only the app's;
+- `none`: the password alone.
+
+Single sign-on can ask for the same step after the provider's sign-in
+(`sso.second_factor`: `none` by default, or `totp_or_chat` / `totp`), where the
+provider has no multi-factor sign-in of its own.
+
+Someone with no app, and no chat to reach (or with `totp`), sets the app up right
+after the password: the page shows a QR code, takes a first code, and shows ten
+**recovery codes** once, each good for one sign-in without the app. Under one's name
+in the menu (**Password**) one sets an app up, gets new recovery codes or removes it,
+each with a code from the current app. Whoever may set someone's password removes
+their app too (Settings → Users, a lost phone). The app's secret is stored encrypted
+with the secrets key (`<data>/web-totps`), the recovery codes only as hashes, and no
+code counts twice. Wrong passwords and wrong codes count together: five within 15
+minutes block the user for a while, and only a whole sign-in clears them.
 
 `pick`, `password`, `code` and `sso` keep a browser signed in with a **session**
 on the server, for `session_days` (30), and with `idle_minutes` set, only until it

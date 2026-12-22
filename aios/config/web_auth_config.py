@@ -2,9 +2,15 @@ from typing import Literal
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
 
+from aios.config.password_settings import PasswordSettings
 from aios.config.sso_provider import SsoProvider
+from aios.config.sso_settings import SsoSettings
 
 PROXIES = ("cloudflare", "jwt", "header")
+OWN = ("password", "code", "sso")
+"""The console's own logins that may be offered side by side."""
+ALONE = (*PROXIES, "pick", "dev")
+"""What is never combined: a proxy decides alone, and `pick` and `dev` prove nothing."""
 
 
 class WebAuthConfig(BaseModel):
@@ -29,13 +35,23 @@ class WebAuthConfig(BaseModel):
       365, Google, any OpenID Connect provider); ai-os does the sign-in itself;
     - `dev`: every request is `dev_email`. Only on your own machine.
 
-    `pick`, `password`, `code` and `sso` keep the browser signed in with a cookie for
-    `session_days`.
+    `password`, `code` and `sso` can be offered together: `logins` lists them (with
+    `mode`, if set, as the first). The others stand alone. `pick`, `password`,
+    `code` and `sso` keep the browser signed in with a cookie for `session_days`.
     """
 
     model_config = ConfigDict(use_attribute_docstrings=True)
 
-    mode: Literal["cloudflare", "jwt", "header", "pick", "password", "code", "sso", "dev"]
+    mode: (
+        Literal["cloudflare", "jwt", "header", "pick", "password", "code", "sso", "dev"] | None
+    ) = None
+    logins: list[Literal["password", "code", "sso"]] = []
+    """The console's own logins offered side by side, in this order; `mode`, when it
+    is one of them, comes first. Not with a proxy, `pick` or `dev`."""
+    password: PasswordSettings = PasswordSettings()
+    """password: the second step after the password."""
+    sso: SsoSettings = SsoSettings()
+    """sso: an optional second step after the provider's sign-in."""
     team_domain: str | None = None
     """cloudflare: e.g. `example.cloudflareaccess.com`."""
     audience: str | None = None
@@ -74,19 +90,24 @@ class WebAuthConfig(BaseModel):
 
     @model_validator(mode="after")
     def _complete(self) -> "WebAuthConfig":
+        if self.mode is None and not self.logins:
+            raise ValueError("web.auth needs a login: logins (password, code, sso) or mode")
+        if self.mode in ALONE and self.logins:
+            raise ValueError(
+                f"web.auth mode {self.mode} stands alone: it cannot be combined with logins"
+            )
+        self.logins = list(dict.fromkeys(self.logins))
         needs = {
             "cloudflare": ["team_domain", "audience"],
             "jwt": ["header", "jwks_url", "issuer", "audience"],
             "header": ["header"],
-            "pick": [],
-            "password": [],
-            "code": [],
-            "sso": ["providers"],
             "dev": ["dev_email"],
-        }[self.mode]
+        }.get(self.mode or "", [])
+        if "sso" in self.own_logins():
+            needs = [*needs, "providers"]
         missing = [name for name in needs if not getattr(self, name)]
         if missing:
-            raise ValueError(f"web.auth mode {self.mode} needs {', '.join(missing)}")
+            raise ValueError(f"web.auth {self.kind()} needs {', '.join(missing)}")
         if self.mode == "header" and not (self.trusted_proxies or self.secret_env):
             raise ValueError(
                 "web.auth mode header needs trusted_proxies or secret_env: "
@@ -96,8 +117,8 @@ class WebAuthConfig(BaseModel):
         if self.create_users:
             if self.mode not in PROXIES:
                 raise ValueError(
-                    f"web.auth create_users is for a login proxy, not {self.mode}"
-                    + (" (set it on each provider)" if self.mode == "sso" else "")
+                    f"web.auth create_users is for a login proxy, not {self.kind()}"
+                    + (" (set it on each provider)" if "sso" in self.own_logins() else "")
                 )
             if not self.domains:
                 raise ValueError(
@@ -108,3 +129,13 @@ class WebAuthConfig(BaseModel):
         if len(keys) != len(set(keys)):
             raise ValueError("web.auth providers of one kind need an id each")
         return self
+
+    def own_logins(self) -> list[str]:
+        """The console's own logins in use, in the order the login page shows them:
+        `mode` first when it is one, then `logins`. Empty behind a proxy and in dev."""
+        first = [self.mode] if self.mode is not None and self.mode not in (*PROXIES, "dev") else []
+        return list(dict.fromkeys([*first, *self.logins]))
+
+    def kind(self) -> str:
+        """What the setting is, in a word or a list, for messages and commits."""
+        return self.mode if self.mode in ALONE else ", ".join(self.own_logins())

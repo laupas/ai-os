@@ -128,6 +128,12 @@ class ApplicationContainer(containers.DeclarativeContainer):
                 fields=("token", "private_key"),
                 label="configuration remote",
             ),
+            providers.Singleton(
+                EncryptedFields,
+                collection=storage.web_totps,
+                fields=("secret",),
+                label="authenticator app",
+            ),
         ),
     )
     backup = providers.Container(
@@ -839,6 +845,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         local_image_models=imaging.local_models,
         local_image_generator=imaging.local,
         web_passwords=storage.web_passwords,
+        web_totps=storage.web_totps,
         web_sessions=storage.web_sessions,
         api_tokens=tokens.api_tokens,
         appearances=storage.appearances,

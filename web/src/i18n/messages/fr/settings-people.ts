@@ -94,4 +94,9 @@ export default {
   searchPlaceholder: "Rechercher par nom ou adresse",
   nobodyMatches: "Personne ne correspond.",
   takeMembersOut: "Retirez d'abord les membres",
+  appSet: "Application d'authentification configurée",
+  removeApp: "Supprimer l'application",
+  removeAppTitle: "Supprimer l'application d'authentification de {name} ?",
+  removeAppBody: "Pour un téléphone perdu. À sa prochaine connexion par mot de passe, la personne reçoit un code sur son chat ou configure tout de suite une nouvelle application.",
+  appRemoved: "Application d'authentification supprimée.",
 } satisfies Translation<typeof settingsPeopleMessages>;

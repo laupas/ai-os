@@ -3,11 +3,11 @@ from urllib.parse import quote
 
 from aiohttp import web
 
+from aios.web.login.console_logins import ConsoleLogins
 from aios.web.login.login_pending import LoginPending
 from aios.web.login.login_refused import LoginRefused
 from aios.web.login.login_request import LoginRequest
 from aios.web.login.redirect_login import RedirectLogin
-from aios.web.login.web_login import WebLogin
 from aios.web.login.web_sessions import WebSessions
 from aios.web.public_address import PublicAddress
 from aios.web.request_body import RequestBody
@@ -24,15 +24,18 @@ class LoginRoutes(WebRoutes):
     """The console's own login page: what it shows, signing in and out. Open to
     anyone when `login` is set (`WebAuth` lets these paths through); behind a
     proxy, `GET /api/login` only tells the page there is no login of its own.
+    Where several logins are offered, a sign-in names its `mode`.
 
     A `RedirectLogin` (single sign-on) also gets `/api/login/sso/start/<provider>`,
     which sends the browser to the provider, and the callback it comes back to. The
     `state` is also kept in a cookie of this browser, so a sign-in started in one
-    browser cannot be finished in another (login CSRF)."""
+    browser cannot be finished in another (login CSRF). When the single sign-on
+    asks for a second step, the callback sends the browser back to the login page
+    with the step's ticket (`login_step`), which the page finishes like a password's."""
 
     def __init__(
         self,
-        login: WebLogin | None,
+        login: ConsoleLogins | None,
         sessions: WebSessions,
         days: int,
         public_url: str | None = None,
@@ -54,22 +57,25 @@ class LoginRoutes(WebRoutes):
     async def _page(self, request: web.Request) -> web.Response:
         if self._login is None:
             return web.json_response({"mode": None})
-        return web.json_response({"mode": self._login.mode, **self._login.page()})
+        return web.json_response(self._login.page())
 
     async def _sign_in(self, request: web.Request) -> web.Response:
         if self._login is None:
             raise web.HTTPNotFound(text="this console has no login of its own")
         body = await RequestBody.parse(request, LoginRequest)
         try:
-            user = await self._login.sign_in(body)
+            login = self._login.get(body.mode)
+            user = await login.sign_in(body)
         except LoginPending as exc:
-            return web.json_response({"ok": False, "pending": True, "detail": str(exc)}, status=202)
+            return web.json_response(
+                {"ok": False, "pending": True, "detail": str(exc), **exc.data}, status=202
+            )
         except LoginRefused as exc:
             log.warning("web: refused a sign-in (%s): %s", body.username or body.user_id, exc)
             raise web.HTTPUnauthorized(text=str(exc)) from exc
-        log.info("web: %s signed in (%s)", user.name, self._login.mode)
+        log.info("web: %s signed in (%s)", user.name, login.mode)
         token = await self._sessions.issue(
-            user.id, self._login.mode, self._login.stamp(user), self._days, request, self._idle
+            user.id, login.mode, login.stamp(user), self._days, request, self._idle
         )
         response = web.json_response({"ok": True, "name": user.name})
         WebSessions.set_cookie(response, token, self._days, self._address.secure(request))
@@ -116,6 +122,11 @@ class LoginRoutes(WebRoutes):
             return self._back("this sign-in was started in another browser; start again")
         try:
             user = await login.finish(state, params.get("code", ""))
+        except LoginPending as exc:
+            # A second step is due: the login page takes it up with the ticket.
+            response = web.HTTPFound(f"/?login_step={quote(str(exc.data.get('ticket', '')))}")
+            response.del_cookie(STATE_COOKIE, path=SSO)
+            raise response from exc
         except LoginRefused as exc:
             log.warning("web: refused a single sign-on: %s", exc)
             return self._back(str(exc))
@@ -129,9 +140,10 @@ class LoginRoutes(WebRoutes):
         raise response
 
     def _redirect_login(self) -> RedirectLogin:
-        if not isinstance(self._login, RedirectLogin):
+        login = self._login.redirect() if self._login is not None else None
+        if login is None:
             raise web.HTTPNotFound(text="this console has no single sign-on")
-        return self._login
+        return login
 
     @staticmethod
     def _back(message: str) -> web.Response:

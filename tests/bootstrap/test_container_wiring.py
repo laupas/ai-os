@@ -7,6 +7,8 @@ from aios.approvals.tool_approval_rule import ToolApprovalRule
 from aios.bootstrap.application import Application
 from aios.bootstrap.application_container import ApplicationContainer
 from aios.budgets.budgeting_agent_engine import BudgetingAgentEngine
+from aios.config.settings import Settings
+from aios.config_repo.config_repo_bootstrap import ConfigRepoBootstrap
 from aios.connectors.code_connector_approval_rule import CodeConnectorApprovalRule
 from aios.skill_proposals.skill_proposal_rule import SkillProposalRule
 from aios.tools.aios_tool_server import AiosToolServer
@@ -16,6 +18,7 @@ from aios.tools.config_change_approval_rule import ConfigChangeApprovalRule
 def test_every_provider_resolves(tmp_path, monkeypatch) -> None:
     (tmp_path / "config.yaml").write_text(
         "channels: [web]\nsenders: [signal, mail]\nowner: {name: Alice}\n"
+        "web: {auth: {logins: [password, code]}}\n"
     )
     monkeypatch.setenv("AIOS_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("AIOS_SECRETS_KEY", "a test key, long enough for one")
@@ -90,6 +93,8 @@ def test_the_permissions_migration_knows_a_new_installation(tmp_path, monkeypatc
 
     monkeypatch.setenv("AIOS_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("AIOS_SECRETS_KEY", "a test key, long enough for one")
+    # As at start: a new data dir gets its first config.yaml, with a login.
+    ConfigRepoBootstrap(Settings()).run()
     container = ApplicationContainer()
     [migration] = [
         s for s in container.application()._startup if isinstance(s, PermissionsMigration)
@@ -129,6 +134,8 @@ def test_standing_rules_decide_alike_in_every_policy(tmp_path, monkeypatch) -> N
     standing rule ("allow from now on") is checked in."""
     monkeypatch.setenv("AIOS_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("AIOS_SECRETS_KEY", "a test key, long enough for one")
+    # As at start: a new data dir gets its first config.yaml, with a login.
+    ConfigRepoBootstrap(Settings()).run()
     container = ApplicationContainer()
     ask = container.approval_policy.tool_approval_rule()
     code = container.connectors.approval_rule()
