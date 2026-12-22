@@ -16,7 +16,7 @@ dependencies = [
     "slack-bolt>=1.31.1",
     # Teams Socket Mode is a preview whose API may change: kept to one minor version.
     "microsoft-teams-apps>=2.3.0,<2.4",
-    "croniter>=7.0.0",
+    "croniter>=8.0.0",
     "pyjwt[crypto]>=2.15.1",
     "cryptography>=51.0.1",
     "tzdata>=2026.6",
