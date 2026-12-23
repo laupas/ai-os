@@ -114,4 +114,7 @@ export default {
   ssoSecondFactor: "Po logowaniu u dostawcy",
   ssoSecondFactorNone: "Nic więcej: logowanie u dostawcy wystarcza",
   ssoSecondFactorHint: "Uwierzytelnianie wieloskładnikowe dostawcy działa tak czy inaczej. Proś tu dodatkowo o kod tylko wtedy, gdy dostawca go nie ma.",
+  modePasskeyTitle: "Klucz dostępu",
+  modePasskeyBody: "Touch ID, Windows Hello, telefon lub menedżer haseł: bez hasła, nic do wyłudzenia. Każdy dodaje swój pod swoją nazwą w menu.",
+  modePasskeyWarning: "Klucz dostępu można dodać dopiero po pierwszym zalogowaniu się inaczej, więc zaoferuj obok drugi sposób. Klucze są związane z adresem konsoli: ustaw go poniżej; jeśli się zmieni, przestaną działać.",
 } satisfies Translation<typeof settingsLoginMessages>;

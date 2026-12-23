@@ -1090,7 +1090,7 @@ export interface AuditEntry {
 /** The console's own login, if it has one (`web.auth.mode` pick, password, code or sso); null behind a proxy. */
 /** One way of signing in that the login page offers. */
 export interface LoginOption {
-  mode: "pick" | "password" | "code" | "sso";
+  mode: "pick" | "password" | "code" | "sso" | "passkey";
   /** pick: whom the login page offers. */
   users?: UserRef[];
   /** sso: a button for each. */
@@ -1110,6 +1110,16 @@ export interface PasswordState {
   mine: boolean;
   users: string[] | null;
   totp_users: string[] | null;
+  passkey_users: string[] | null;
+}
+
+/** One of one's own passkeys, as the console sees it: never a key. */
+export interface Passkey {
+  id: string;
+  name: string;
+  created_at: string;
+  last_used_at: string | null;
+  backed_up: boolean;
 }
 
 /** One's own authenticator app. */

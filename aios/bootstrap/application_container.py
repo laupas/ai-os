@@ -846,6 +846,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         local_image_generator=imaging.local,
         web_passwords=storage.web_passwords,
         web_totps=storage.web_totps,
+        web_passkeys=storage.web_passkeys,
         web_sessions=storage.web_sessions,
         api_tokens=tokens.api_tokens,
         appearances=storage.appearances,

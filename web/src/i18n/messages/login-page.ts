@@ -34,4 +34,7 @@ export const loginPageMessages = defineMessages("login-page", {
   recoveryShown: "Your app is set up. Keep these recovery codes somewhere safe, such as your password manager: each signs you in once without the app. They are shown only now.",
   copy: "Copy the codes",
   savedThem: "I have saved them, continue",
+  passkey: "With a passkey on this device, your phone or your password manager.",
+  passkeySignIn: "Sign in with a passkey",
+  passkeyUnsupported: "This browser cannot use passkeys.",
 });

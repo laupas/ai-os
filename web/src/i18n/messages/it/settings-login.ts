@@ -114,4 +114,7 @@ export default {
   ssoSecondFactor: "Dopo l'accesso presso il provider",
   ssoSecondFactorNone: "Nient'altro: basta l'accesso presso il provider",
   ssoSecondFactorHint: "L'autenticazione a più fattori del provider vale comunque. Chiedi un codice anche qui solo se il provider non ne ha.",
+  modePasskeyTitle: "Passkey",
+  modePasskeyBody: "Touch ID, Windows Hello, un telefono o un gestore di password: nessuna password, niente da rubare con il phishing. Ognuno aggiunge la sua sotto il proprio nome nel menu.",
+  modePasskeyWarning: "Una passkey si ottiene solo dopo aver fatto accesso una prima volta in un altro modo: offri quindi un secondo modo accanto. Le passkey sono legate all'indirizzo della console: impostalo qui sotto; se cambia, smettono di funzionare.",
 } satisfies Translation<typeof settingsLoginMessages>;

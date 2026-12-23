@@ -1,3 +1,5 @@
+from typing import Any
+
 from pydantic import BaseModel
 
 
@@ -13,4 +15,6 @@ class LoginRequest(BaseModel):
     ticket: str | None = None
     """password: the second step's ticket, from the first step's answer."""
     method: str | None = None
-    """password's second step: `totp`, `chat`, `recovery` or `enroll`."""
+    """The second step: `totp`, `chat`, `recovery`, `enroll`, `done` or `status`."""
+    credential: dict[str, Any] | None = None
+    """passkey: the browser's answer to the challenge named by `ticket`."""

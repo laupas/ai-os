@@ -114,6 +114,9 @@ export const settingsLoginMessages = defineMessages("settings-login", {
   ssoSecondFactor: "After the provider's sign-in",
   ssoSecondFactorNone: "Nothing more: the provider's sign-in is enough",
   ssoSecondFactorHint: "The provider's own multi-factor sign-in applies either way. Ask for a code here too only where the provider has none.",
+  modePasskeyTitle: "Passkey",
+  modePasskeyBody: "Touch ID, Windows Hello, a phone or a password manager: no password, nothing to phish. Each person adds theirs under their name in the menu.",
+  modePasskeyWarning: "Someone gets a passkey only after signing in another way first, so offer a second way beside it. Passkeys are bound to the console's address: set it below, and they stop working if it changes.",
 });
 
 export type SettingsLoginKey = keyof (typeof settingsLoginMessages)["en"];

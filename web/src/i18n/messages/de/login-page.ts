@@ -34,4 +34,7 @@ export default {
   recoveryShown: "Deine App ist eingerichtet. Bewahre diese Wiederherstellungscodes sicher auf, etwa im Passwort-Manager: Jeder meldet dich einmal ohne die App an. Sie werden nur jetzt gezeigt.",
   copy: "Codes kopieren",
   savedThem: "Ich habe sie gespeichert, weiter",
+  passkey: "Mit einem Passkey auf diesem Gerät, deinem Handy oder in deinem Passwort-Manager.",
+  passkeySignIn: "Mit Passkey anmelden",
+  passkeyUnsupported: "Dieser Browser kann keine Passkeys verwenden.",
 } satisfies Translation<typeof loginPageMessages>;

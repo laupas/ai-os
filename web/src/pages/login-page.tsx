@@ -1,11 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Copy, KeyRound, Loader2, LogIn, MessageSquareLock, ShieldCheck, Sparkles, User as UserIcon } from "lucide-react";
+import { Copy, Fingerprint, KeyRound, Loader2, LogIn, MessageSquareLock, ShieldCheck, Sparkles, User as UserIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { api, type LoginInfo, type LoginOption, type TotpSetup } from "@/lib/api";
+import { forgetPendingLogin, keepCode, keepStep, pendingCode, pendingStep, type PendingStep } from "@/lib/pending-login";
 import { rememberRoute } from "@/lib/router";
+import { answerWithPasskey, passkeysSupported } from "@/lib/webauthn";
 import { useT } from "@/i18n/i18n";
 import { loginPageMessages } from "@/i18n/messages/login-page";
 
@@ -21,6 +23,33 @@ function takeLoginError(): string | null {
   return message;
 }
 
+/** A passkey: the browser lets one pick and confirm it (Touch ID, Windows Hello, a phone). No name to type. */
+function PasskeyLogin({ onError }: { onError: (e: string | null) => void }) {
+  const t = useT(loginPageMessages);
+  const signedIn = useSignedIn();
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    onError(null);
+    try {
+      const step = await post({ mode: "passkey" });
+      const credential = await answerWithPasskey(step.options ?? {});
+      await api("POST", "/api/login", { mode: "passkey", ticket: step.ticket, credential });
+      await signedIn();
+    } catch (e) {
+      // Cancelling the browser's dialog is no error worth showing.
+      if ((e as Error).name !== "NotAllowedError") onError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  if (!passkeysSupported()) return <p className="text-sm text-muted-foreground">{t("passkeyUnsupported")}</p>;
+  return (
+    <Button variant="outline" className="w-full" disabled={busy} onClick={() => void go()}>
+      {busy ? <Loader2 className="animate-spin" /> : <Fingerprint />} {t("passkeySignIn")}
+    </Button>
+  );
+}
+
 type Answer = {
   ok: boolean;
   pending?: boolean;
@@ -30,18 +59,23 @@ type Answer = {
   sent?: boolean;
   enroll?: TotpSetup;
   recovery_codes?: string[];
+  options?: Record<string, unknown>;
 };
 
-/** The ticket of a single sign-on's second step, from `?login_step=`; read once and taken off the address. */
-function takeLoginStep(): string | null {
+/** A second step to go on with: a single sign-on's from `?login_step=` (read once and
+ * taken off the address), or one this tab had begun before the page was reloaded. */
+function takeLoginStep(): PendingStep | null {
   const params = new URLSearchParams(window.location.search);
   const ticket = params.get("login_step");
   if (ticket) {
     params.delete("login_step");
     const rest = params.toString();
     window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
+    const step = { mode: "sso", ticket };
+    keepStep(step);
+    return step;
   }
-  return ticket;
+  return pendingStep();
 }
 
 /** Sends one step of a sign-in; a 202 comes back as `pending`. */
@@ -53,8 +87,11 @@ function post(body: Record<string, string>) {
 export function LoginScreen({ info }: { info: LoginInfo }) {
   const t = useT(loginPageMessages);
   const [error, setError] = useState<string | null>(takeLoginError);
-  const [ssoStep, setSsoStep] = useState<string | null>(takeLoginStep);
-  const endSsoStep = useCallback(() => setSsoStep(null), []);
+  const [resumed, setResumed] = useState<PendingStep | null>(takeLoginStep);
+  const endResumed = useCallback(() => {
+    keepStep(null);
+    setResumed(null);
+  }, []);
   const logins = info.logins ?? [];
   const only = logins.length === 1 ? logins[0].mode : null;
   return (
@@ -70,8 +107,8 @@ export function LoginScreen({ info }: { info: LoginInfo }) {
           <CardDescription>{only ? t(only) : t("several")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          {ssoStep ? <SsoSecondStep ticket={ssoStep} onError={setError} onRestart={endSsoStep} /> : null}
-          {ssoStep ? null : logins.map((option, i) => (
+          {resumed ? <ResumedStep step={resumed} onError={setError} onRestart={endResumed} /> : null}
+          {resumed ? null : logins.map((option, i) => (
             <div key={option.mode} className="space-y-3">
               {i > 0 ? (
                 <div className="flex items-center gap-3 text-xs text-muted-foreground">
@@ -82,6 +119,8 @@ export function LoginScreen({ info }: { info: LoginInfo }) {
                 <PickLogin option={option} onError={setError} />
               ) : option.mode === "sso" ? (
                 <SsoLogin option={option} />
+              ) : option.mode === "passkey" ? (
+                <PasskeyLogin onError={setError} />
               ) : option.mode === "code" ? (
                 <CodeLogin mode={only ? undefined : "code"} onError={setError} />
               ) : (
@@ -99,7 +138,10 @@ export function LoginScreen({ info }: { info: LoginInfo }) {
 /** Signed in: everything is loaded anew, now as the user. */
 function useSignedIn() {
   const queryClient = useQueryClient();
-  return () => queryClient.resetQueries();
+  return () => {
+    forgetPendingLogin();
+    return queryClient.resetQueries();
+  };
 }
 
 function PickLogin({ option, onError }: { option: LoginOption; onError: (e: string | null) => void }) {
@@ -154,16 +196,22 @@ function CodeLogin({ mode, onError }: { mode?: string; onError: (e: string | nul
   const t = useT(loginPageMessages);
   const signedIn = useSignedIn();
   const [busy, setBusy] = useState(false);
-  const [username, setUsername] = useState("");
+  const [kept] = useState(() => {
+    const c = pendingCode();
+    return c && c.mode === mode ? c : null;
+  });
+  const [username, setUsername] = useState(kept?.username ?? "");
   const [code, setCode] = useState("");
-  const [sent, setSent] = useState<string | null>(null);
+  const [sent, setSent] = useState<string | null>(kept?.sent ?? null);
   const submit = async () => {
     setBusy(true);
     onError(null);
     try {
       const r = await post({ ...(mode ? { mode } : {}), username, ...(sent ? { code } : {}) });
       if (r.pending) {
-        setSent(r.detail ?? t("codeOnItsWay"));
+        const detail = r.detail ?? t("codeOnItsWay");
+        setSent(detail);
+        keepCode({ mode, username, sent: detail });
         setBusy(false);
         return;
       }
@@ -203,6 +251,7 @@ function CodeLogin({ mode, onError }: { mode?: string; onError: (e: string | nul
           variant="ghost"
           className="w-full"
           onClick={() => {
+            keepCode(null);
             setSent(null);
             setCode("");
           }}
@@ -229,6 +278,7 @@ function PasswordLogin({ mode, onError }: { mode?: string; onError: (e: string |
       const r = await post({ ...(mode ? { mode } : {}), username, password });
       setBusy(false);
       if (r.pending) {
+        if (r.ticket) keepStep({ mode, ticket: r.ticket });
         setStep(r);
         return;
       }
@@ -245,6 +295,7 @@ function PasswordLogin({ mode, onError }: { mode?: string; onError: (e: string |
         first={step}
         onError={onError}
         onRestart={() => {
+          keepStep(null);
           setStep(null);
           setPassword("");
         }}
@@ -274,38 +325,49 @@ function PasswordLogin({ mode, onError }: { mode?: string; onError: (e: string |
   );
 }
 
-/** After the provider's sign-in came back asking for a second step: what it asks, then the same step as a password's. */
-function SsoSecondStep({ ticket, onError, onRestart }: { ticket: string; onError: (e: string | null) => void; onRestart: () => void }) {
+/** A second step begun elsewhere (the provider's sign-in came back asking for one, or
+ * the page was reloaded halfway): asks the server what it wants, then goes on there. */
+function ResumedStep({ step, onError, onRestart }: { step: PendingStep; onError: (e: string | null) => void; onRestart: () => void }) {
+  const signedIn = useSignedIn();
   const [first, setFirst] = useState<Answer | null>(null);
+  const { mode, ticket } = step;
   useEffect(() => {
-    post({ mode: "sso", ticket, method: "status" })
-      .then(setFirst)
+    post({ ...(mode ? { mode } : {}), ticket, method: "status" })
+      // A step already passed (the app set up, its recovery codes shown) just signs in.
+      .then((r) => (r.pending ? setFirst(r) : signedIn()))
       .catch((e: Error) => {
         onError(e.message);
         onRestart();
       });
-  }, [ticket, onError, onRestart]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- asked once per ticket
+  }, [mode, ticket, onError, onRestart]);
   if (!first) return <Loader2 className="mx-auto animate-spin" />;
-  return <SecondStep mode="sso" first={first} onError={onError} onRestart={onRestart} />;
+  return <SecondStep mode={mode} first={first} kept={step} onError={onError} onRestart={onRestart} />;
 }
 
 type Method = "totp" | "chat" | "recovery" | "enroll";
 
 /** After the password: a code from the app, the chat or a recovery code; or the app set up right here. */
-function SecondStep({ mode, first, onError, onRestart }: { mode?: string; first: Answer; onError: (e: string | null) => void; onRestart: () => void }) {
+function SecondStep({ mode, first, kept, onError, onRestart }: { mode?: string; first: Answer; kept?: PendingStep; onError: (e: string | null) => void; onRestart: () => void }) {
   const t = useT(loginPageMessages);
   const signedIn = useSignedIn();
   const methods = (first.methods ?? []) as Method[];
-  const [method, setMethod] = useState<Method>(methods.includes("enroll") ? "enroll" : methods.includes("totp") ? "totp" : "chat");
+  const keptMethod = methods.find((m) => m === kept?.method);
+  const [method, setMethod] = useState<Method>(keptMethod ?? (methods.includes("enroll") ? "enroll" : methods.includes("totp") ? "totp" : "chat"));
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState(Boolean(keptMethod === "chat" && kept?.sent));
+  const ticket = first.ticket ?? "";
+  // What is on screen, so a reload (a phone switching to the chat app) comes back here.
+  useEffect(() => {
+    if (ticket) keepStep({ mode, ticket, method, sent });
+  }, [mode, ticket, method, sent]);
   const [recovery, setRecovery] = useState<string[] | null>(null);
   const send = async (body: Record<string, string>) => {
     setBusy(true);
     onError(null);
     try {
-      const r = await post({ ...(mode ? { mode } : {}), ticket: first.ticket ?? "", ...body });
+      const r = await post({ ...(mode ? { mode } : {}), ticket, ...body });
       setBusy(false);
       if (r.recovery_codes) setRecovery(r.recovery_codes);
       else if (r.sent) setSent(true);

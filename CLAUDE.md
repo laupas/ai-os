@@ -421,6 +421,12 @@ files together. The console and every backup show it.
   clears the throttle while a second step is due; wrong codes count with wrong
   passwords. Replacing or removing one's own app needs a code from it
   (`TotpRoutes`); someone else's only goes with the rights that set their password.
+- A passkey (`PasskeyLogin`, `WebPasskeys`) signs in only after WebAuthn checked
+  the answer itself: the challenge ai-os made (random, once, minutes), the origin
+  and host of `web.public_url`, user verification required, the stored public
+  key and its counter, and the user handle (the user's id, never an address).
+  Only public keys are stored. Adding one tells the user on their chat
+  (`PasskeyRoutes`); removing one changes the stamp and ends passkey sessions.
 - Console sessions (`WebSessions`) live on the server; the cookie holds a random
   token and only its SHA-256 is stored. Never store the token, and keep the places
   that end sessions: sign-out, a new password, a deleted user. Over https only the

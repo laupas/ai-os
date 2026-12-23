@@ -49,6 +49,7 @@ from aios.web.login.login_throttle import LoginThrottle
 from aios.web.login.new_user_maker import NewUserMaker
 from aios.web.login.new_user_policy import NewUserPolicy
 from aios.web.login.owner_password_seed import OwnerPasswordSeed
+from aios.web.login.passkey_login import PasskeyLogin
 from aios.web.login.password_hasher import PasswordHasher
 from aios.web.login.password_login import PasswordLogin
 from aios.web.login.pick_login import PickLogin
@@ -61,6 +62,7 @@ from aios.web.login.sso.oidc_client import OidcClient
 from aios.web.login.sso.sso_attempts import SsoAttempts
 from aios.web.login.sso.sso_login import SsoLogin
 from aios.web.login.sso.team_sync import TeamSync
+from aios.web.login.web_passkeys import WebPasskeys
 from aios.web.login.web_passwords import WebPasswords
 from aios.web.login.web_sessions import WebSessions
 from aios.web.login.web_totps import WebTotps
@@ -113,6 +115,7 @@ from aios.web.routes.mcp_routes import McpRoutes
 from aios.web.routes.memory_auto_apply_routes import MemoryAutoApplyRoutes
 from aios.web.routes.memory_consolidation_routes import MemoryConsolidationRoutes
 from aios.web.routes.memory_routes import MemoryRoutes
+from aios.web.routes.passkey_routes import PasskeyRoutes
 from aios.web.routes.password_routes import PasswordRoutes
 from aios.web.routes.reach_routes import ReachRoutes
 from aios.web.routes.rename_routes import RenameRoutes
@@ -255,6 +258,7 @@ class WebContainer(containers.DeclarativeContainer):
     local_image_generator = providers.Dependency()
     web_passwords = providers.Dependency()
     web_totps = providers.Dependency()
+    web_passkeys = providers.Dependency()
     web_sessions = providers.Dependency()
     api_tokens = providers.Dependency()
     turn_asker = providers.Dependency()
@@ -307,6 +311,7 @@ class WebContainer(containers.DeclarativeContainer):
         clock=clock,
     )
     totps = providers.Singleton(WebTotps, totps=web_totps, box=secret_box, clock=clock)
+    passkeys = providers.Singleton(WebPasskeys, passkeys=web_passkeys, clock=clock)
     owner_password_seed = providers.Singleton(
         OwnerPasswordSeed,
         users=users,
@@ -372,6 +377,12 @@ class WebContainer(containers.DeclarativeContainer):
             seen=group_values_seen,
             team_sync=providers.Singleton(TeamSync, users=users, teams=teams),
             second=second_step,
+        ),
+        providers.Singleton(
+            PasskeyLogin,
+            users=console_users,
+            passkeys=passkeys,
+            public_url=app_config.provided.web.public_url,
         ),
     )
     identities = providers.Singleton(
@@ -608,8 +619,15 @@ class WebContainer(containers.DeclarativeContainer):
             authorizer=authorizer,
             sessions=sessions,
             totps=totps,
+            passkeys=passkeys,
         ),
         providers.Singleton(TotpRoutes, totps=totps, throttle=password_throttle),
+        providers.Singleton(
+            PasskeyRoutes,
+            passkeys=passkeys,
+            public_url=app_config.provided.web.public_url,
+            messenger=code_messenger,
+        ),
         providers.Singleton(AppearanceRoutes, appearances=appearances),
         providers.Singleton(LanguageRoutes, users=users),
         providers.Singleton(

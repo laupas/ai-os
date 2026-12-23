@@ -101,4 +101,9 @@ export default {
   removeAppTitle: "Usunąć aplikację uwierzytelniającą użytkownika {name}?",
   removeAppBody: "Na wypadek zgubionego telefonu. Przy następnym logowaniu hasłem ta osoba dostanie kod na czacie albo od razu skonfiguruje nową aplikację.",
   appRemoved: "Aplikacja uwierzytelniająca usunięta.",
+  passkeysSet: "Klucze dostępu dodane",
+  removePasskeys: "Usuń klucze dostępu",
+  removePasskeysTitle: "Usunąć wszystkie klucze dostępu użytkownika {name}?",
+  removePasskeysBody: "Na wypadek zgubionego lub przekazanego urządzenia. Ta osoba zaloguje się inaczej i doda nowe.",
+  passkeysRemoved: "Klucze dostępu usunięte.",
 } satisfies Translation<typeof settingsPeopleMessages>;

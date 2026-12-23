@@ -34,4 +34,7 @@ export default {
   recoveryShown: "La tua app è configurata. Conserva questi codici di recupero in un posto sicuro, per esempio nel gestore di password: ognuno ti fa accedere una volta senza l'app. Vengono mostrati solo ora.",
   copy: "Copia i codici",
   savedThem: "Li ho salvati, continua",
+  passkey: "Con una passkey su questo dispositivo, sul telefono o nel gestore di password.",
+  passkeySignIn: "Accedi con una passkey",
+  passkeyUnsupported: "Questo browser non può usare le passkey.",
 } satisfies Translation<typeof loginPageMessages>;

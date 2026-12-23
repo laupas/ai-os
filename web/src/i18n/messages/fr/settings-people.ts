@@ -99,4 +99,9 @@ export default {
   removeAppTitle: "Supprimer l'application d'authentification de {name} ?",
   removeAppBody: "Pour un téléphone perdu. À sa prochaine connexion par mot de passe, la personne reçoit un code sur son chat ou configure tout de suite une nouvelle application.",
   appRemoved: "Application d'authentification supprimée.",
+  passkeysSet: "Clés d'accès ajoutées",
+  removePasskeys: "Supprimer les clés d'accès",
+  removePasskeysTitle: "Supprimer toutes les clés d'accès de {name} ?",
+  removePasskeysBody: "Pour un appareil perdu ou cédé. La personne se connecte autrement et en ajoute de nouvelles.",
+  passkeysRemoved: "Clés d'accès supprimées.",
 } satisfies Translation<typeof settingsPeopleMessages>;
