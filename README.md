@@ -446,14 +446,17 @@ connectors. A few are less separate than they look:
   tools, and makes an agent available only to their own groups or `everyone`. Fixed agents (orchestrator,
   configurator, triggers, memory, messenger) stay with administrators, as does
   bringing back an earlier version of an agent. What an administrator granted
-  stays when such a person edits the agent, but they open it to more people only
+  stays when such a person edits the agent: they change its prompt or its skills'
+  text even when it holds built-in tools, and an administrator is needed only when
+  the edit adds what they may not grant. Deleting such an agent stays with
+  administrators. They open it to more people only
   if it holds nothing they could not have granted, and removing an administrator's
   "always ask" or "never" counts as loosening it.
   The same limits decide when they may approve the configurator changing or
   deleting an agent in chat: whoever could make exactly that change on the Agents
   page may approve it, without `administer` or `approve`. The same holds for every
   change an agent asks for: a skill by whoever could change it on the Skills page
-  (`manage_skills`, and every agent using it theirs to change), a connector by
+  (`manage_skills`, and every agent using it available to them), a connector by
   whoever may manage connectors, a trigger by its owner with `manage_triggers` (a
   sync trigger with `manage_sync`). Everything else waits for an administrator.
 - **`manage_triggers`** without `administer` covers only triggers that run for

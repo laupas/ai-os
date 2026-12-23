@@ -153,16 +153,23 @@ async def test_the_configurator_learns_why_only_an_administrator_may_approve(tmp
         assert "skills" in (approver.why_administrator(bob, skill) or "")
 
 
-async def test_an_agent_an_administrator_gave_more_is_theirs_to_change(tmp_path) -> None:
-    """Untouched lines count too: the agent holds an ai-os tool that only an
-    administrator grants (`run_remote_agent` goes with delegation)."""
+async def test_an_agent_an_administrator_gave_more_keeps_it_when_a_manager_edits(tmp_path) -> None:
+    """Untouched lines stay: the agent holds an ai-os tool that only an administrator
+    grants (`run_remote_agent` goes with delegation), and a new prompt is the
+    manager's to approve. Adding such a tool is not."""
     async with Console(tmp_path) as c:
         await _manager(c)
         granted = {"weather": None, "aios": ["run_remote_agent"]}
         await c.agent_world.agents.save(Agent.model_validate({**HELPER, "connectors": granted}))
         bob = c.world.users.get("bob")
         assert bob is not None
-        reason = _approver(c).why_administrator(bob, _save(connectors=granted, prompt="More."))
+        checks = _approver(c)
+        assert checks.why_administrator(bob, _save(connectors=granted, prompt="More.")) is None
+        more = {**granted, "aios": ["run_remote_agent", "data_query"]}
+        reason = checks.why_administrator(bob, _save(connectors=more))
+        assert reason is not None and "data_query" in reason
+        delete = ApprovalChange(kind="agents", name="helper", action="delete")
+        reason = checks.why_administrator(bob, delete)
         assert reason is not None and "run_remote_agent" in reason
 
 

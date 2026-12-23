@@ -36,10 +36,11 @@ class AgentEditScope:
     save adds is checked, except that an agent they widen the audience of must be
     one they could have made themselves (no built-in tools, only their
     connectors and ai-os's own tools), and that removing a setting is checked like changing it.
-    They change or delete only an agent available to them that they could have
-    made themselves (`may_change`), and so a skill only if every agent using it is
-    one: otherwise a new prompt would make an agent do, with what an administrator
-    granted it, what its editor could not. Administrators may do anything."""
+    They edit any agent available to them that is not fixed (`may_edit`), its
+    prompt included, and so a skill only if every agent using it is one: what an
+    administrator granted stays with the agent, and only what they add is checked.
+    They delete only an agent they could have made themselves (`may_change`), since
+    that removes what an administrator set up. Administrators may do anything."""
 
     def __init__(
         self,
@@ -88,8 +89,20 @@ class AgentEditScope:
             return groups
         return [g for g in groups if g.id in caller.user.group_ids]
 
+    def may_edit(self, caller: ActingUser, agent: Agent) -> str | None:
+        """Why the caller may not edit `agent` at all; None: they may, and `refusal`
+        then checks what the edit adds."""
+        if caller.can(Permission.ADMINISTER):
+            return None
+        if self._agents.is_fixed(agent.id):
+            return f"{agent.id} is a fixed agent; only an administrator changes it"
+        if not self._audience.includes(caller.user, agent.available_to):
+            return f"{agent.id} is not available to you; only an administrator changes it"
+        return None
+
     def may_change(self, caller: ActingUser, agent: Agent) -> str | None:
-        """Why the caller may not change or delete `agent` at all; None: they may."""
+        """Why the caller may not delete `agent`; None: they may. Only an agent they
+        could have made themselves."""
         if caller.can(Permission.ADMINISTER):
             return None
         if not self._audience.includes(caller.user, agent.available_to):

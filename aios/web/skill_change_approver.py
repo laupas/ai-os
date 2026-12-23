@@ -10,7 +10,8 @@ from aios.web.agent_edit_scope import AgentEditScope
 class SkillChangeApprover(ChangeApprover):
     """Lets somebody approve the configurator saving or deleting a skill when they
     could on the Skills page: `manage_skills`, and every agent that uses the skill
-    one they may change (`AgentEditScope`), as `SkillRoutes` asks."""
+    one they may edit (`AgentEditScope`; delete: may delete), as `SkillRoutes`
+    asks."""
 
     kinds = ("skills",)
 
@@ -22,9 +23,10 @@ class SkillChangeApprover(ChangeApprover):
     def refusal(self, actor: ActingUser, change: ApprovalChange) -> str | None:
         if not actor.can(Permission.MANAGE_SKILLS):
             return "you do not have the right to manage skills"
+        check = self._scope.may_change if change.action == "delete" else self._scope.may_edit
         for agent in self._agents.all():
             if change.name in agent.skills:
-                problem = self._scope.may_change(actor, agent)
+                problem = check(actor, agent)
                 if problem is not None:
                     return f"{change.name} is a skill of {agent.id}: {problem}"
         return None
