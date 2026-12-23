@@ -915,6 +915,8 @@ export interface AgentsData {
     locked?: string[];
     /** The tools a code connector's manifest asks for, unless a setting says otherwise. */
     asked?: string[];
+    /** What each tool says it does, from the connector's last tool lookup. */
+    descriptions?: Record<string, string>;
   }[];
   builtin_tools: string[];
   /** Tools only an agent on a runner may get (Bash). */

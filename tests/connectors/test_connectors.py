@@ -86,3 +86,21 @@ def test_an_unreadable_tools_file_is_learnt_again(tmp_path) -> None:
     assert board.tools_of("gmail") is None
     board.set("gmail", "connected", ["search"])
     assert ConnectorStatusBoard(FakeClock(), file).tools_of("gmail") == ["search"]
+
+
+def test_a_probe_keeps_each_tools_first_paragraph_across_a_restart(tmp_path) -> None:
+    file = tmp_path / "connector-tools.json"
+    board = ConnectorStatusBoard(FakeClock(), file)
+    long = "x" * 400
+    board.set(
+        "gmail",
+        "connected",
+        ["search", "send", "bare"],
+        descriptions={"search": "Finds mail.\n\nArgs: query", "send": long, "bare": "  "},
+    )
+    later = ConnectorStatusBoard(FakeClock(), file).descriptions_of("gmail")
+    assert later["search"] == "Finds mail."
+    assert len(later["send"]) == ConnectorStatusBoard.DESCRIPTION_CHARS
+    assert later["send"].endswith("…")
+    assert "bare" not in later
+    assert board.descriptions_of("homey") == {}

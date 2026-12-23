@@ -83,7 +83,12 @@ class ClaudeConnectorProbe(ConnectorProbe):
             if info.get("name")
             else None,
             tools=sorted(t["name"] for t in entry.get("tools") or []),
+            descriptions={
+                t["name"]: t["description"]
+                for t in entry.get("tools") or []
+                if isinstance(t.get("description"), str)
+            },
             seconds=round(time.monotonic() - started, 1),
         )
-        self._board.set(name, result.status, result.tools, result.error)
+        self._board.set(name, result.status, result.tools, result.error, result.descriptions)
         return result

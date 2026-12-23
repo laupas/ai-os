@@ -93,6 +93,7 @@ class AgentRoutes(WebRoutes):
                     "name": c.id,
                     "enabled": c.enabled,
                     "tools": self._board.tools_of(c.id),
+                    "descriptions": self._board.descriptions_of(c.id),
                     **self._settings_of(c),
                 }
                 for c in self._connectors.all()
