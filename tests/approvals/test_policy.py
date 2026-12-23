@@ -121,6 +121,10 @@ class _NoEntries:
     def compared(kind: str, document: dict | None, name: str | None = None):
         return None, document
 
+    @staticmethod
+    def completed(kind: str, document: dict) -> dict:
+        return document
+
 
 _NO_EDITOR = _NoEntries()  # type: ignore[assignment]
 

@@ -194,3 +194,53 @@ def test_whoever_may_approve_is_asked_at_once(tmp_path) -> None:
     rule = ConfigChangeApprovalRule(_editor(AgentWorld(tmp_path)), lambda: _NotYours(None))
     put = rule.evaluate(_call("config_put", kind="agents", document={"id": "x", "prompt": "X"}))
     assert put is not None and put.verdict is PolicyVerdict.ASK
+
+
+async def test_a_save_keeps_the_fields_it_leaves_out(tmp_path) -> None:
+    w = AgentWorld(tmp_path)
+    editor = _editor(w)
+    full = {
+        "id": "payroll",
+        "description": "Payroll.",
+        "prompt": "One.",
+        "available_to": ["group:power_user"],
+        "builtin_tools": ["Read"],
+    }
+    await editor.save("agents", full)
+    # Re-saved with a new prompt only: access and tools stay as they were.
+    said = await editor.save(
+        "agents", {"id": "payroll", "description": "Payroll.", "prompt": "Two."}
+    )
+    assert "available_to" in said and "builtin_tools" in said
+    agent = w.agents.get("payroll")
+    assert agent is not None and agent.prompt == "Two."
+    assert agent.available_to == ["group:power_user"] and agent.builtin_tools == ["Read"]
+    # Given explicitly, a field is cleared.
+    await editor.save(
+        "agents", {"id": "payroll", "description": "P.", "prompt": "Two.", "available_to": []}
+    )
+    agent = w.agents.get("payroll")
+    assert agent is not None and agent.available_to == [] and agent.builtin_tools == ["Read"]
+    # A new entry stays as written.
+    assert editor.completed("agents", {"id": "new", "prompt": "x"}) == {"id": "new", "prompt": "x"}
+
+
+async def test_the_approval_shows_and_keeps_the_completed_document(tmp_path) -> None:
+    w = AgentWorld(tmp_path)
+    editor = _editor(w)
+    agent = {"id": "payroll", "description": "P.", "prompt": "One.", "available_to": ["group:x"]}
+    await editor.save("agents", agent)
+    rule = ConfigChangeApprovalRule(editor)
+    put = rule.evaluate(
+        _call(
+            "config_put",
+            kind="agents",
+            document={"id": "payroll", "description": "P.", "prompt": "Two."},
+        )
+    )
+    assert put is not None and put.preview is not None and put.change is not None
+    diff = put.preview.sections[0]
+    removed = [line for line in diff.body.splitlines() if line.startswith("-")]
+    assert not any("available_to" in line or "group:x" in line for line in removed)
+    assert put.change.document is not None
+    assert put.change.document["available_to"] == ["group:x"]
