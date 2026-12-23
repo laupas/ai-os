@@ -144,7 +144,10 @@ class AgentRoutes(WebRoutes):
     async def _save(self, request: web.Request) -> web.Response:
         """Changes the fields the body names and keeps the rest."""
         caller = WebAuth.caller(request, Permission.MANAGE_AGENTS)
-        current = self._changeable(caller, request)
+        current = self._existing(request)
+        problem = self._scope.may_edit(caller, current)
+        if problem:
+            raise web.HTTPForbidden(text=problem)
         body = await RequestBody.parse(request, AgentRequest)
         fields = body.model_dump(exclude={"name"}, exclude_unset=True)
         agent = await self._store(caller, current, {**current.model_dump(), **fields})
