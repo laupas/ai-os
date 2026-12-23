@@ -38,7 +38,7 @@ class AgentChangeApprover(ChangeApprover):
             return "the agent is not valid"
         current = self._agents.get(wanted.id)
         if current is not None:
-            problem = self._scope.may_change(actor, current)
+            problem = self._scope.may_edit(actor, current)
             if problem is not None:
                 return problem
         return self._scope.refusal(actor, current, wanted)

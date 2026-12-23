@@ -330,9 +330,11 @@ files together. The console and every backup show it.
   - `manage_agents` goes through `AgentEditScope`: no fixed agents, no built-in
     tools, of ai-os's own tools those the console ticks (`aios_tools`) one by one,
     only connectors available to the caller, only their own groups,
-    their own teams or `everyone`. An agent is changed or deleted only if it is
-    available to the caller and they could have made it themselves (`may_change`),
-    and a skill only if every agent using it is. Widening an agent's audience checks
+    their own teams or `everyone`. An agent available to the caller and not fixed is
+    theirs to edit, prompt included (`may_edit`): what an administrator granted
+    stays, and only what the edit adds or loosens is checked (`refusal`). A skill
+    likewise, if every agent using it is. Deleting an agent, or a skill one uses,
+    needs an agent they could have made themselves (`may_change`). Widening an agent's audience checks
     the whole agent as if new, and removing a permission counts like changing it.
     Restoring an agent's history stays with administrators, since it would skip
     that check.

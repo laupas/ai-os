@@ -139,7 +139,9 @@ async def test_a_manager_leaves_fixed_agents_alone(tmp_path) -> None:
         assert (await c.client.delete("/api/agents/messenger", headers=h)).status != 200
 
 
-async def test_a_manager_leaves_an_agent_alone_that_holds_more_than_they_do(tmp_path) -> None:
+async def test_a_manager_edits_an_agent_that_holds_more_than_they_do(tmp_path) -> None:
+    """What an administrator granted stays: the prompt is the manager's to change,
+    taking a grant away too, but adding what they could not grant is not."""
     async with Console(tmp_path) as c:
         await _manager(c)
         await c.agent_world.update(
@@ -152,14 +154,58 @@ async def test_a_manager_leaves_an_agent_alone_that_holds_more_than_they_do(tmp_
         current = c.agent_world.agents.get("calendar")
         assert current is not None
         body = {**current.model_dump(exclude={"id"}), "prompt": "Better.\n"}
-        refused = await c.client.put("/api/agents/calendar", json=body, headers=h)
-        assert refused.status == 403
-        assert "only an administrator changes calendar" in await refused.text()
-        # Not even to take a grant away: the prompt and grants are the administrator's.
-        r = await c.client.put("/api/agents/calendar", json={"connectors": {}}, headers=h)
-        assert r.status == 403
+        ok = await c.client.put("/api/agents/calendar", json=body, headers=h)
+        assert ok.status == 200, await ok.text()
         saved = c.agent_world.agents.get("calendar")
-        assert saved is not None and saved.connectors == {"gcal": None}
+        assert saved is not None and saved.prompt == "Better.\n"
+        assert saved.builtin_tools == ["WebSearch"] and saved.connectors == {"gcal": None}
+        refused = [
+            await c.client.put(
+                "/api/agents/calendar",
+                json={"builtin_tools": ["WebSearch", "WebFetch"]},
+                headers=h,
+            ),
+            await c.client.put(
+                "/api/agents/calendar",
+                json={"connectors": {"gcal": None, "aios": ["data_query"]}},
+                headers=h,
+            ),
+        ]
+        assert [r.status for r in refused] == [403, 403]
+        assert "only an administrator grants built-in tools: WebFetch" in await refused[0].text()
+        fewer = await c.client.put("/api/agents/calendar", json={"connectors": {}}, headers=h)
+        assert fewer.status == 200, await fewer.text()
+        # Deleting takes away what an administrator set up: still theirs.
+        assert (await c.client.delete("/api/agents/calendar", headers=h)).status == 403
+
+
+async def test_a_manager_does_not_edit_an_agent_not_available_to_them(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        await _manager(c)
+        await c.agent_world.update("calendar", available_to=["group:owner"])
+        r = await c.client.put(
+            "/api/agents/calendar", json={"prompt": "x"}, headers=c.headers(BOB, write=True)
+        )
+        assert r.status == 403
+        assert "not available to you" in await r.text()
+
+
+async def test_a_skill_of_an_agent_holding_more_is_the_skill_managers_to_edit(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        await c.grant("member", Permission.MANAGE_SKILLS)
+        h = c.headers(BOB, write=True)
+        body = {"name": "tone", "description": "Tone.", "content": "Be kind."}
+        assert (await c.client.post("/api/skills", json=body, headers=h)).status == 201
+        await c.agent_world.update(
+            "calendar", builtin_tools=["WebSearch"], skills=["tone"], available_to=["group:member"]
+        )
+        edited = {"description": "Tone.", "content": "Be kinder."}
+        r = await c.client.put("/api/skills/tone", json=edited, headers=h)
+        assert r.status == 200, await r.text()
+        assert (await c.client.delete("/api/skills/tone", headers=h)).status == 403
+        await c.agent_world.update("calendar", available_to=["group:owner"])
+        r = await c.client.put("/api/skills/tone", json=edited, headers=h)
+        assert r.status == 403
 
 
 async def test_a_manager_does_not_open_an_admins_agent_to_their_own_group(tmp_path) -> None:
