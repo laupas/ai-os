@@ -13,5 +13,5 @@ class FakeConnectorProbe(ConnectorProbe):
 
     async def probe(self, name: str, user: User | None = None) -> ProbeResult:
         result = self.results.get(name, ProbeResult(status="connected", tools=["a", "b"]))
-        self._board.set(name, result.status, result.tools, result.error)
+        self._board.set(name, result.status, result.tools, result.error, result.descriptions)
         return result

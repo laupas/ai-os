@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Bot, ChevronDown, ChevronRight, Plus, Search } from "lucide-react";
+import { ArrowLeft, Bot, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Plus, Search } from "lucide-react";
 import { AllowRulesList } from "@/components/allow-rules-list";
-import { CollapsibleCard } from "@/components/collapsible-card";
+import { type CollapseCommand, CollapseCommands, CollapsibleCard } from "@/components/collapsible-card";
 import { RenameButton } from "@/components/rename-button";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, lazy, Suspense, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { byText, ListView } from "@/components/list-view";
 import { AUDIENCE_KINDS, AudienceBadge, audienceKind, audienceKindLabel } from "@/components/audience-badge";
@@ -32,6 +32,9 @@ import { tr, useT } from "@/i18n/i18n";
 import { approvalRulesMessages } from "@/i18n/messages/approval-rules";
 import { agentsPageMessages } from "@/i18n/messages/agents-page";
 import { commonMessages } from "@/i18n/messages/common";
+import { saveBarMessages } from "@/i18n/messages/save-bar";
+
+const CodeEditor = lazy(() => import("@/components/code-editor"));
 
 // Which agent may use which built-in tool, skill and connector. ai-os enforces it in
 // code on every tool call; a change applies to the next turn, no restart.
@@ -149,6 +152,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
   const rules = useT(approvalRulesMessages);
   const t = useT(agentsPageMessages);
   const common = useT(commonMessages);
+  const saveBar = useT(saveBarMessages);
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const isNew = name === "new";
@@ -169,9 +173,12 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
     ...data.connectors.map((c) => ({ ...c, missing: false })),
     ...Object.keys(a?.connectors ?? {})
       .filter((c) => !known.has(c))
-      .map((c) => ({ name: c, enabled: false, tools: null as string[] | null, missing: true, settings: undefined, locked: undefined })),
+      .map((c) => ({ name: c, enabled: false, tools: null as string[] | null, missing: true, settings: undefined, locked: undefined, descriptions: undefined })),
   ].sort((x, y) => Number(y.name in (a?.connectors ?? {})) - Number(x.name in (a?.connectors ?? {})) || x.name.localeCompare(y.name));
   const [query, setQuery] = useState("");
+  const [onlyGranted, setOnlyGranted] = useState(false);
+  const [command, setCommand] = useState<CollapseCommand | null>(null);
+  const order = (open: boolean, key?: string) => setCommand((c) => ({ n: (c?.n ?? 0) + 1, open, key }));
   const fresh = () => ({
     name: "",
     description: a?.description ?? "",
@@ -286,17 +293,61 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
     };
   };
   // Lists of names and the keys of a mapping, in any order, are the same.
-  const snapshot = (f: ReturnType<typeof fresh>) =>
-    a
-      ? JSON.stringify({ name: f.name, ...toBody(f, a) }, (_key, v) =>
-          Array.isArray(v) && v.every((x) => typeof x === "string")
-            ? [...v].sort()
-            : v && typeof v === "object" && !Array.isArray(v)
-              ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => x.localeCompare(y)))
-              : v,
-        )
-      : "";
+  const norm = (value: unknown) =>
+    JSON.stringify(value, (_key, v) =>
+      Array.isArray(v) && v.every((x) => typeof x === "string")
+        ? [...v].sort()
+        : v && typeof v === "object" && !Array.isArray(v)
+          ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => x.localeCompare(y)))
+          : v,
+    ) ?? "";
+  const snapshot = (f: ReturnType<typeof fresh>) => (a ? norm({ name: f.name, ...toBody(f, a) }) : "");
   const dirty = !readOnly && snapshot(form) !== snapshot(fresh());
+  // Which sections hold the changes, so a folded one still says it has some.
+  const parts = (f: ReturnType<typeof fresh>): Record<Section, unknown> => {
+    const b = toBody(f, a!);
+    const perms = (keep: (k: string) => boolean) => Object.fromEntries(Object.entries(b.permissions).filter(([k]) => keep(k)));
+    return {
+      builtin: [b.builtin_tools, perms((k) => !k.startsWith("mcp__") && !k.startsWith("data:"))],
+      skills: b.skills,
+      connectors: [b.connectors, perms((k) => k.startsWith("mcp__"))],
+      data: perms((k) => k.startsWith("data:")),
+      available: b.available_to,
+      runsOn: [b.runs_on, b.host_access],
+      prompt: b.prompt,
+    };
+  };
+  const changed = new Set<Section>();
+  if (dirty && a) {
+    const now = parts(form);
+    const was = parts(fresh());
+    for (const k of SECTIONS) if (norm(now[k]) !== norm(was[k])) changed.add(k);
+  }
+  // How many granted tools ask first, and how many were set to run without asking.
+  const approvalCount = (tools: string[]) => {
+    let ask = 0;
+    let noAsk = 0;
+    for (const tool of tools) {
+      const own = form.approvals[tool];
+      const fb = fallback(tool);
+      if (fb === "deny") continue;
+      if ((own ?? fb) === "ask") ask++;
+      if (own === "allow") noAsk++;
+    }
+    return { ask, noAsk };
+  };
+  const builtinApprovals = approvalCount(offered.filter((x) => form.builtin.has(x)));
+  const connectorApprovals = approvalCount(
+    connectorList.flatMap((c) => {
+      const g = form.grants[c.name];
+      if (!g.on) return [];
+      if (g.all) return [`mcp__${c.name}__*`];
+      const names = c.tools && c.tools.length ? g.tools : g.text.split(",").map((x) => x.trim()).filter(Boolean);
+      return names.map((x) => `mcp__${c.name}__${x}`);
+    }),
+  );
+  const saved = a?.connectors ?? {};
+  const sections = SECTIONS.filter((k) => !(k === "runsOn" && isOrchestrator));
 
   const save = useMutation({
     mutationFn: async () => {
@@ -332,6 +383,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
   };
 
   return (
+    <CollapseCommands value={command}>
     <Page className="max-w-3xl">
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="ghost" size="icon" asChild>
@@ -375,6 +427,22 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
           </div>
         )}
       </div>
+      <nav aria-label={t("sections")} className="sticky top-0 z-10 flex items-center gap-1 rounded-lg border bg-background/95 p-1 backdrop-blur supports-backdrop-filter:bg-background/80">
+        <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
+          {sections.map((k) => (
+            <Button key={k} type="button" size="sm" variant="ghost" className="h-7 shrink-0 gap-1.5 px-2 text-xs" onClick={() => order(true, `agent.${k}`)}>
+              {t(SECTION_LABEL[k])}
+              {changed.has(k) ? <span className="size-1.5 rounded-full bg-warning" title={saveBar("unsaved")} /> : null}
+            </Button>
+          ))}
+        </div>
+        <Button type="button" size="icon" variant="ghost" className="size-7 shrink-0" title={t("expandAll")} aria-label={t("expandAll")} onClick={() => order(true)}>
+          <ChevronsUpDown />
+        </Button>
+        <Button type="button" size="icon" variant="ghost" className="size-7 shrink-0" title={t("collapseAll")} aria-label={t("collapseAll")} onClick={() => order(false)}>
+          <ChevronsDownUp />
+        </Button>
+      </nav>
       <form
         className="space-y-4"
         onSubmit={(e) => {
@@ -426,7 +494,13 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         <CollapsibleCard
           storageKey="agent.builtin"
           title={t("builtinTools")}
-          summary={<CountBadge on={offered.filter((x) => form.builtin.has(x)).length} total={offered.length} />}
+          summary={
+            <>
+              <CountBadge on={offered.filter((x) => form.builtin.has(x)).length} total={offered.length} />
+              <ApprovalBadges {...builtinApprovals} />
+              <Unsaved on={changed.has("builtin")} />
+            </>
+          }
           actions={<HelpTip label={t("aboutBuiltin")}><AgentHelp topic="builtin" /></HelpTip>}
         >
           <p className="text-sm text-muted-foreground">{t("approvalHint")}</p>
@@ -441,7 +515,12 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         <CollapsibleCard
           storageKey="agent.skills"
           title={t("skills")}
-          summary={<NameBadges names={data.skills.map((s) => s.name).filter((s) => form.skills.has(s))} />}
+          summary={
+            <>
+              <NameBadges names={data.skills.map((s) => s.name).filter((s) => form.skills.has(s))} />
+              <Unsaved on={changed.has("skills")} />
+            </>
+          }
           actions={<HelpTip label={t("aboutSkills")}><AgentHelp topic="skills" /></HelpTip>}
         >
           <div className="grid grid-cols-2 gap-x-4 sm:grid-cols-3">
@@ -454,18 +533,35 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         <CollapsibleCard
           storageKey="agent.connectors"
           title={t("connectors")}
-          summary={<NameBadges names={connectorList.filter((c) => form.grants[c.name].on).map((c) => c.name)} />}
+          summary={
+            <>
+              <NameBadges names={connectorList.filter((c) => form.grants[c.name].on).map((c) => c.name)} />
+              <ApprovalBadges {...connectorApprovals} />
+              <Unsaved on={changed.has("connectors")} />
+            </>
+          }
           actions={<HelpTip label={t("aboutConnectors")}><AgentHelp topic="connectors" /></HelpTip>}
         >
           <p className="text-sm text-muted-foreground">{t("connectorsDescription", { hint: t("approvalHint") })}</p>
           {connectorList.length > 3 ? (
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input type="search" className="pl-8" placeholder={t("filterTools")} aria-label={t("filterTools")} value={query} onChange={(e) => setQuery(e.target.value)} />
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <div className="relative min-w-48 flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input type="search" className="pl-8" placeholder={t("filterTools")} aria-label={t("filterTools")} value={query} onChange={(e) => setQuery(e.target.value)} />
+              </div>
+              <label className="flex items-center gap-2 text-sm">
+                <Switch checked={onlyGranted} onCheckedChange={setOnlyGranted} />
+                {t("onlyGranted")}
+              </label>
             </div>
           ) : null}
           {(() => {
-            const shown = connectorList.filter((c) => matches(query, c.name, [...(c.tools ?? []), ...form.grants[c.name].tools]));
+            // "Only granted" keeps a connector just unticked, so it does not vanish under the pointer.
+            const shown = connectorList.filter(
+              (c) =>
+                (!onlyGranted || form.grants[c.name].on || c.name in saved) &&
+                matches(query, c.name, [...(c.tools ?? []), ...form.grants[c.name].tools, ...Object.values(c.descriptions ?? {})]),
+            );
             if (!shown.length) return <p className="text-sm text-muted-foreground">{t("noMatch")}</p>;
             return (
               <div className="space-y-2">
@@ -484,11 +580,16 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
             );
           })()}
         </CollapsibleCard>
-        <DataAccessCard rows={data.data_reach ?? []} values={form.data} admin={admin} onChange={setData} />
+        <DataAccessCard rows={data.data_reach ?? []} values={form.data} admin={admin} unsaved={changed.has("data")} onChange={setData} />
         <CollapsibleCard
           storageKey="agent.available"
           title={t("availableTo")}
-          summary={<AudienceBadge value={isOrchestrator ? ["everyone"] : form.available} groups={data.groups} />}
+          summary={
+            <>
+              <AudienceBadge value={isOrchestrator ? ["everyone"] : form.available} groups={data.groups} />
+              <Unsaved on={changed.has("available")} />
+            </>
+          }
           actions={<HelpTip label={t("aboutAvailable")}><AgentHelp topic="available" /></HelpTip>}
         >
           <p className="text-sm text-muted-foreground">{isOrchestrator ? t("orchestratorEveryone") : t("whoMayTalk")}</p>
@@ -498,17 +599,20 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         </CollapsibleCard>
         {isOrchestrator ? null : (
           <CollapsibleCard
-            storageKey="agent.runs-on"
+            storageKey="agent.runsOn"
             title={t("runsOn")}
             summary={
-              wantedLabels.length ? (
+              <>
+              <Unsaved on={changed.has("runsOn")} />
+              {wantedLabels.length ? (
                 <>
                   <Badge variant="outline">{wantedLabels.join(", ")}</Badge>
                   <Badge variant="secondary">{form.hostAccess}</Badge>
                 </>
               ) : (
                 <Badge variant="secondary">{t("inAios")}</Badge>
-              )
+              )}
+              </>
             }
             actions={<HelpTip label={t("aboutRunsOn")}><AgentHelp topic="runsOn" /></HelpTip>}
           >
@@ -558,10 +662,20 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
           storageKey="agent.prompt"
           defaultOpen
           title={t("prompt")}
-          summary={<Badge variant="secondary">{t("lineCount", { count: form.prompt ? form.prompt.split("\n").length : 0 })}</Badge>}
+          summary={
+            <>
+              <Badge variant="secondary">{t("lineCount", { count: form.prompt ? form.prompt.split("\n").length : 0 })}</Badge>
+              <Unsaved on={changed.has("prompt")} />
+            </>
+          }
           actions={<HelpTip label={t("aboutPrompt")}><AgentHelp topic="prompt" /></HelpTip>}
         >
-          <Textarea rows={16} className="field-sizing-content max-h-[70vh] min-h-64 font-mono text-xs md:text-xs" spellCheck={false} value={form.prompt} onChange={(e) => setForm({ ...form, prompt: e.target.value })} />
+          {/* Markdown, highlighted; the box can be pulled taller at its corner. */}
+          <div className="h-[28rem] min-h-40 resize-y overflow-hidden rounded-md border">
+            <Suspense fallback={<Loading />}>
+              <CodeEditor path="prompt.md" value={form.prompt} readOnly={readOnly} onChange={(prompt) => setForm((f) => ({ ...f, prompt }))} />
+            </Suspense>
+          </div>
         </CollapsibleCard>
         {readOnly ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -593,6 +707,7 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
         />
       )}
     </Page>
+    </CollapseCommands>
   );
 }
 
@@ -664,11 +779,13 @@ function DataAccessCard({
   rows,
   values,
   admin,
+  unsaved,
   onChange,
 }: {
   rows: DataReachRow[];
   values: Record<string, DataAccess>;
   admin: boolean;
+  unsaved: boolean;
   onChange: (key: string, value: DataAccess | "") => void;
 }) {
   const t = useT(agentsPageMessages);
@@ -678,7 +795,12 @@ function DataAccessCard({
     <CollapsibleCard
       storageKey="agent.data"
       title={t("dataAccess")}
-      summary={<Badge variant={overrides ? "outline" : "secondary"}>{overrides ? t("overrideCount", { count: overrides }) : t("defaultsOnly")}</Badge>}
+      summary={
+        <>
+          <Badge variant={overrides ? "outline" : "secondary"}>{overrides ? t("overrideCount", { count: overrides }) : t("defaultsOnly")}</Badge>
+          <Unsaved on={unsaved} />
+        </>
+      }
       actions={<HelpTip label={t("aboutData")}><AgentHelp topic="data" /></HelpTip>}
     >
         <p className="text-sm text-muted-foreground">
@@ -764,6 +886,36 @@ function ConnectorSettings({ name, settings, locked }: { name: string; settings:
   );
 }
 
+/** The folding sections of an agent, in page order; each card's storage key is `agent.<section>`. */
+const SECTIONS = ["builtin", "skills", "connectors", "data", "available", "runsOn", "prompt"] as const;
+type Section = (typeof SECTIONS)[number];
+const SECTION_LABEL = {
+  builtin: "builtinTools",
+  skills: "skills",
+  connectors: "connectors",
+  data: "dataAccess",
+  available: "availableTo",
+  runsOn: "runsOn",
+  prompt: "prompt",
+} as const satisfies Record<Section, string>;
+
+/** A folded section with changes not saved yet. */
+function Unsaved({ on }: { on: boolean }) {
+  const saveBar = useT(saveBarMessages);
+  return on ? <Badge variant="warning">{saveBar("unsaved")}</Badge> : null;
+}
+
+/** How many granted tools ask a person first, and how many were set to No ask. */
+function ApprovalBadges({ ask, noAsk }: { ask: number; noAsk: number }) {
+  const t = useT(agentsPageMessages);
+  return (
+    <>
+      {ask ? <Badge variant="outline" title={t("askCountTitle")}>{t("askCount", { count: ask })}</Badge> : null}
+      {noAsk ? <Badge variant="warning" title={t("noAskCountTitle")}>{t("noAskCount", { count: noAsk })}</Badge> : null}
+    </>
+  );
+}
+
 /** Whether a connector, or one of its tools, matches the filter. */
 function matches(query: string, name: string, tools: string[]) {
   const q = query.trim().toLowerCase();
@@ -791,7 +943,16 @@ function NameBadges({ names, max = 5 }: { names: string[]; max?: number }) {
   );
 }
 
-type ConnectorRow = { name: string; enabled: boolean; tools: string[] | null; missing: boolean; settings?: Record<string, unknown>; locked?: string[] };
+type ConnectorRow = {
+  name: string;
+  enabled: boolean;
+  tools: string[] | null;
+  missing: boolean;
+  settings?: Record<string, unknown>;
+  locked?: string[];
+  /** What each tool says it does, from the connector's last tool lookup. */
+  descriptions?: Record<string, string>;
+};
 
 /** One connector under Connectors: its tick, and once granted what it grants in a
  * line; its tools fold out on demand, or by themselves while the filter is in use. */
@@ -815,14 +976,23 @@ function ConnectorGrantRow({
   const all = [...new Set([...(c.tools ?? []), ...g.tools])].sort();
   const q = query.trim().toLowerCase();
   // A connector found by its name shows every tool; otherwise only those that match.
-  const tools = q && !c.name.toLowerCase().includes(q) ? all.filter((x) => x.toLowerCase().includes(q)) : all;
+  const said = (tool: string) => c.descriptions?.[tool] ?? "";
+  const tools = q && !c.name.toLowerCase().includes(q) ? all.filter((x) => x.toLowerCase().includes(q) || said(x).toLowerCase().includes(q)) : all;
   const shown = g.on && (open || Boolean(q));
   const named = g.text.split(",").map((x) => x.trim()).filter(Boolean).length;
   const summary = g.all ? t("everyTool") : all.length ? t("toolsOf", { on: g.tools.length, total: all.length }) : t("toolCount", { count: named });
   const tick = (tool: string, on: boolean) => setGrant({ tools: on ? [...g.tools, tool] : g.tools.filter((x) => x !== tool) });
   const row = (tool: string) => (
     <ToolCell key={tool} approval={g.tools.includes(tool) ? pick(`mcp__${c.name}__${tool}`) : null}>
-      <CheckRow label={<code className="text-xs break-all">{tool}</code>} checked={g.tools.includes(tool)} onChange={(on) => tick(tool, on)} />
+      <CheckRow
+        label={
+          <code className={cn("text-xs break-all", said(tool) && "cursor-help underline decoration-muted-foreground/40 decoration-dotted underline-offset-2")} title={said(tool) || undefined}>
+            {tool}
+          </code>
+        }
+        checked={g.tools.includes(tool)}
+        onChange={(on) => tick(tool, on)}
+      />
     </ToolCell>
   );
   return (

@@ -10,4 +10,6 @@ class ProbeResult(BaseModel):
     server: str | None = None
     """The server's own name and version, from the MCP handshake."""
     tools: list[str] = []
+    descriptions: dict[str, str] = {}
+    """What each tool says it does, as the server describes it."""
     seconds: float = 0

@@ -137,4 +137,22 @@ export default {
     other: "{count} odstępstwa",
   },
   defaultsOnly: "domyślne",
+  sections: "Sekcje",
+  expandAll: "Rozwiń wszystko",
+  collapseAll: "Zwiń wszystko",
+  onlyGranted: "Tylko przyznane",
+  askCount: {
+    one: "{count} pyta",
+    few: "{count} pytają",
+    many: "{count} pyta",
+    other: "{count} pyta",
+  },
+  askCountTitle: "Przyznane narzędzia, których wywołania najpierw pytają osobę",
+  noAskCount: {
+    one: "{count} bez pytania",
+    few: "{count} bez pytania",
+    many: "{count} bez pytania",
+    other: "{count} bez pytania",
+  },
+  noAskCountTitle: "Narzędzia ustawione dla tego agenta na działanie bez pytania",
 } satisfies Translation<typeof agentsPageMessages>;

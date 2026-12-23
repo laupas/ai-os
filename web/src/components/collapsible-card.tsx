@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { useT } from "@/i18n/i18n";
 import { collapsibleCardMessages } from "@/i18n/messages/collapsible-card";
@@ -9,6 +9,15 @@ import { cn } from "@/lib/utils";
 // browser under `storageKey`, so a page looks the same on the next visit.
 
 const PREFIX = "aios.collapsed.";
+
+/** An order to the cards inside: open or close them all, or, with `key`, open that
+ * one and scroll to it. Each new order needs a new `n`. */
+export type CollapseCommand = { n: number; open: boolean; key?: string };
+const CommandContext = createContext<CollapseCommand | null>(null);
+export const CollapseCommands = CommandContext.Provider;
+
+/** The element id of the card with this storage key, for links to it. */
+export const collapsibleCardId = (key: string) => `card-${key.replace(/[^a-z0-9-]/gi, "-")}`;
 
 function stored(key: string): boolean | null {
   try {
@@ -53,13 +62,23 @@ export function CollapsibleCard({
   const bodyId = useId();
   const [open, setOpen] = useState(() => stored(storageKey) ?? defaultOpen);
   const shown = open || forceOpen;
+  const command = useContext(CommandContext);
+  const handled = useRef(command?.n ?? 0);
+  useEffect(() => {
+    if (!command || command.n === handled.current) return;
+    handled.current = command.n;
+    if (command.key && command.key !== storageKey) return;
+    setOpen(command.open);
+    store(storageKey, command.open);
+    if (command.key) requestAnimationFrame(() => document.getElementById(collapsibleCardId(storageKey))?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }, [command, storageKey]);
   const toggle = () => {
     const next = !shown;
     setOpen(next);
     store(storageKey, next);
   };
   return (
-    <Card className={cn("p-4", className)}>
+    <Card id={collapsibleCardId(storageKey)} className={cn("scroll-mt-16 p-4", className)}>
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"

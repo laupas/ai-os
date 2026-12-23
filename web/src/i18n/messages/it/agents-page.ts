@@ -131,4 +131,18 @@ export default {
     other: "{count} deroghe",
   },
   defaultsOnly: "predefinito",
+  sections: "Sezioni",
+  expandAll: "Espandi tutto",
+  collapseAll: "Comprimi tutto",
+  onlyGranted: "Solo concessi",
+  askCount: {
+    one: "{count} chiede",
+    other: "{count} chiedono",
+  },
+  askCountTitle: "Strumenti concessi le cui chiamate chiedono prima a una persona",
+  noAskCount: {
+    one: "{count} senza chiedere",
+    other: "{count} senza chiedere",
+  },
+  noAskCountTitle: "Strumenti impostati per funzionare senza chiedere per questo agente",
 } satisfies Translation<typeof agentsPageMessages>;

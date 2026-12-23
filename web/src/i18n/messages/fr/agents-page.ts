@@ -131,4 +131,18 @@ export default {
     other: "{count} dérogations",
   },
   defaultsOnly: "par défaut",
+  sections: "Sections",
+  expandAll: "Tout déplier",
+  collapseAll: "Tout replier",
+  onlyGranted: "Seulement les accordés",
+  askCount: {
+    one: "{count} demande",
+    other: "{count} demandent",
+  },
+  askCountTitle: "Outils accordés dont les appels demandent d'abord à une personne",
+  noAskCount: {
+    one: "{count} sans demande",
+    other: "{count} sans demande",
+  },
+  noAskCountTitle: "Outils réglés pour s'exécuter sans demander pour cet agent",
 } satisfies Translation<typeof agentsPageMessages>;

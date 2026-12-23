@@ -131,4 +131,18 @@ export default {
     other: "{count} Abweichungen",
   },
   defaultsOnly: "Standard",
+  sections: "Abschnitte",
+  expandAll: "Alle aufklappen",
+  collapseAll: "Alle zuklappen",
+  onlyGranted: "Nur erlaubte",
+  askCount: {
+    one: "{count} fragt",
+    other: "{count} fragen",
+  },
+  askCountTitle: "Erlaubte Tools, deren Aufrufe zuerst eine Person fragen",
+  noAskCount: {
+    one: "{count} ohne Rückfrage",
+    other: "{count} ohne Rückfrage",
+  },
+  noAskCountTitle: "Tools, die bei diesem Agenten ohne Rückfrage laufen",
 } satisfies Translation<typeof agentsPageMessages>;

@@ -131,4 +131,18 @@ export const agentsPageMessages = defineMessages("agents-page", {
     other: "{count} overrides",
   },
   defaultsOnly: "defaults",
+  sections: "Sections",
+  expandAll: "Expand all",
+  collapseAll: "Collapse all",
+  onlyGranted: "Only granted",
+  askCount: {
+    one: "{count} asks",
+    other: "{count} ask",
+  },
+  askCountTitle: "Granted tools whose calls ask a person first",
+  noAskCount: {
+    one: "{count} no ask",
+    other: "{count} no ask",
+  },
+  noAskCountTitle: "Tools set to run without asking for this agent",
 });
