@@ -113,4 +113,22 @@ export default {
   settingsChangedOn: "Impostazioni, modificate nel {link}",
   connectorLink: "connettore {name}",
   locked: "(bloccato)",
+  filterTools: "Filtra connettori e strumenti",
+  noMatch: "Nessun connettore o strumento corrisponde.",
+  toolsOf: "{on} di {total} strumenti",
+  tickAll: "seleziona tutti",
+  tickShown: "seleziona i mostrati",
+  tickNone: "nessuno",
+  showTools: "Mostra gli strumenti di {name}",
+  hideTools: "Nascondi gli strumenti di {name}",
+  inAios: "in ai-os stesso",
+  lineCount: {
+    one: "{count} riga",
+    other: "{count} righe",
+  },
+  overrideCount: {
+    one: "{count} deroga",
+    other: "{count} deroghe",
+  },
+  defaultsOnly: "predefinito",
 } satisfies Translation<typeof agentsPageMessages>;

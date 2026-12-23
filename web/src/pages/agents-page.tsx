@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Bot, ChevronRight, Plus } from "lucide-react";
+import { ArrowLeft, Bot, ChevronDown, ChevronRight, Plus, Search } from "lucide-react";
 import { AllowRulesList } from "@/components/allow-rules-list";
+import { CollapsibleCard } from "@/components/collapsible-card";
 import { RenameButton } from "@/components/rename-button";
 import { Fragment, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -14,7 +15,7 @@ import { StoreUpdateButton } from "@/components/store-update-button";
 import { SaveBar } from "@/components/save-bar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { CheckRow } from "@/components/ui/checkbox";
 import { HelpTip } from "@/components/ui/help-tip";
 import { Hint, Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
@@ -163,12 +164,14 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
   const builtins = data.builtin_tools.filter((t) => t !== "Skill" && (isOrchestrator || (t !== "Task" && t !== "Agent")));
   // A grant on a connector that is not configured stays visible, or saving would drop it.
   const known = new Set(data.connectors.map((c) => c.name));
+  // The granted ones first, by the grants as saved, so ticking one does not move it.
   const connectorList = [
     ...data.connectors.map((c) => ({ ...c, missing: false })),
     ...Object.keys(a?.connectors ?? {})
       .filter((c) => !known.has(c))
       .map((c) => ({ name: c, enabled: false, tools: null as string[] | null, missing: true, settings: undefined, locked: undefined })),
-  ];
+  ].sort((x, y) => Number(y.name in (a?.connectors ?? {})) - Number(x.name in (a?.connectors ?? {})) || x.name.localeCompare(y.name));
+  const [query, setQuery] = useState("");
   const fresh = () => ({
     name: "",
     description: a?.description ?? "",
@@ -420,191 +423,146 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
             </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-1.5">
-              {t("builtinTools")} <HelpTip label={t("aboutBuiltin")}><AgentHelp topic="builtin" /></HelpTip>
-            </CardTitle>
-            <CardDescription>{t("approvalHint")}</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-x-8 sm:grid-cols-2">
+        <CollapsibleCard
+          storageKey="agent.builtin"
+          title={t("builtinTools")}
+          summary={<CountBadge on={offered.filter((x) => form.builtin.has(x)).length} total={offered.length} />}
+          actions={<HelpTip label={t("aboutBuiltin")}><AgentHelp topic="builtin" /></HelpTip>}
+        >
+          <p className="text-sm text-muted-foreground">{t("approvalHint")}</p>
+          <div className="grid gap-x-8 sm:grid-cols-2">
             {offered.map((tool) => (
               <ToolCell key={tool} approval={form.builtin.has(tool) ? pick(tool) : null}>
                 <CheckRow label={tool} checked={form.builtin.has(tool)} onChange={(on) => setForm({ ...form, builtin: toggle(form.builtin, tool, on) })} />
               </ToolCell>
             ))}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-1.5">
-              {t("skills")} <HelpTip label={t("aboutSkills")}><AgentHelp topic="skills" /></HelpTip>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="grid grid-cols-2 gap-x-4 sm:grid-cols-3">
+          </div>
+        </CollapsibleCard>
+        <CollapsibleCard
+          storageKey="agent.skills"
+          title={t("skills")}
+          summary={<NameBadges names={data.skills.map((s) => s.name).filter((s) => form.skills.has(s))} />}
+          actions={<HelpTip label={t("aboutSkills")}><AgentHelp topic="skills" /></HelpTip>}
+        >
+          <div className="grid grid-cols-2 gap-x-4 sm:grid-cols-3">
             {data.skills.length ? null : <span className="text-sm text-muted-foreground">{common("none")}</span>}
             {data.skills.map((s) => (
               <CheckRow key={s.name} label={s.name} checked={form.skills.has(s.name)} onChange={(on) => setForm({ ...form, skills: toggle(form.skills, s.name, on) })} />
             ))}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-1.5">
-              {t("connectors")} <HelpTip label={t("aboutConnectors")}><AgentHelp topic="connectors" /></HelpTip>
-            </CardTitle>
-            <CardDescription>{t("connectorsDescription", { hint: t("approvalHint") })}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {connectorList.map((c) => {
-              const g = form.grants[c.name];
-              const tools = [...new Set([...(c.tools ?? []), ...g.tools])].sort();
-              return (
-                <div key={c.name} className="rounded-lg border p-3">
-                  <CheckRow
-                    label={<span className="font-medium">{c.name}</span>}
-                    checked={g.on}
-                    onChange={(on) => setGrant(c.name, { on })}
-                    hint={c.missing ? (admin ? t("notConfigured") : t("grantedKept")) : c.enabled ? undefined : t("switchedOff")}
+          </div>
+        </CollapsibleCard>
+        <CollapsibleCard
+          storageKey="agent.connectors"
+          title={t("connectors")}
+          summary={<NameBadges names={connectorList.filter((c) => form.grants[c.name].on).map((c) => c.name)} />}
+          actions={<HelpTip label={t("aboutConnectors")}><AgentHelp topic="connectors" /></HelpTip>}
+        >
+          <p className="text-sm text-muted-foreground">{t("connectorsDescription", { hint: t("approvalHint") })}</p>
+          {connectorList.length > 3 ? (
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input type="search" className="pl-8" placeholder={t("filterTools")} aria-label={t("filterTools")} value={query} onChange={(e) => setQuery(e.target.value)} />
+            </div>
+          ) : null}
+          {(() => {
+            const shown = connectorList.filter((c) => matches(query, c.name, [...(c.tools ?? []), ...form.grants[c.name].tools]));
+            if (!shown.length) return <p className="text-sm text-muted-foreground">{t("noMatch")}</p>;
+            return (
+              <div className="space-y-2">
+                {shown.map((c) => (
+                  <ConnectorGrantRow
+                    key={c.name}
+                    c={c}
+                    g={form.grants[c.name]}
+                    query={query}
+                    admin={admin}
+                    pick={pick}
+                    setGrant={(patch) => setGrant(c.name, patch)}
                   />
-                  {g.on ? (
-                    <div className="mt-2 space-y-2 pl-6">
-                      {/* ai-os's own tools: an agent manager grants them one by one. */}
-                      {c.name === "aios" && !admin && !g.all ? null : (
-                      <ToolCell approval={g.all ? pick(`mcp__${c.name}__*`) : null}>
-                        <div className="flex gap-4 text-sm">
-                          <label className="flex items-center gap-2">
-                            <input type="radio" checked={g.all} onChange={() => setGrant(c.name, { all: true })} /> {t("everyTool")}
-                          </label>
-                          <label className="flex items-center gap-2">
-                            <input type="radio" checked={!g.all} onChange={() => setGrant(c.name, { all: false })} /> {t("onlyThese")}
-                          </label>
-                        </div>
-                      </ToolCell>
-                      )}
-                      {!g.all ? (
-                        tools.length && c.name === "aios" ? (
-                          <AiosToolGroups
-                            tools={tools}
-                            selected={g.tools}
-                            onChange={(ts, on) =>
-                              setGrant(c.name, { tools: on ? [...new Set([...g.tools, ...ts])] : g.tools.filter((x) => !ts.includes(x)) })
-                            }
-                            renderTool={(tool) => (
-                              <ToolCell key={tool} approval={g.tools.includes(tool) ? pick(`mcp__${c.name}__${tool}`) : null}>
-                                <CheckRow
-                                  label={<code className="text-xs break-all">{tool}</code>}
-                                  checked={g.tools.includes(tool)}
-                                  onChange={(on) => setGrant(c.name, { tools: on ? [...g.tools, tool] : g.tools.filter((x) => x !== tool) })}
-                                />
-                              </ToolCell>
-                            )}
-                          />
-                        ) : tools.length ? (
-                          <div className="grid gap-x-8 sm:grid-cols-2">
-                            {tools.map((tool) => (
-                              <ToolCell key={tool} approval={g.tools.includes(tool) ? pick(`mcp__${c.name}__${tool}`) : null}>
-                                <CheckRow
-                                  label={<code className="text-xs break-all">{tool}</code>}
-                                  checked={g.tools.includes(tool)}
-                                  onChange={(on) => setGrant(c.name, { tools: on ? [...g.tools, tool] : g.tools.filter((x) => x !== tool) })}
-                                />
-                              </ToolCell>
-                            ))}
-                          </div>
-                        ) : (
-                          <Input
-                            value={g.text}
-                            onChange={(e) => setGrant(c.name, { text: e.target.value })}
-                            placeholder={t("toolNamesPlaceholder")}
-                          />
-                        )
-                      ) : null}
-                      {c.settings ? <ConnectorSettings name={c.name} settings={c.settings} locked={c.locked ?? []} /> : null}
-                    </div>
-                  ) : null}
-                </div>
-              );
-            })}
-          </CardContent>
-        </Card>
+                ))}
+              </div>
+            );
+          })()}
+        </CollapsibleCard>
         <DataAccessCard rows={data.data_reach ?? []} values={form.data} admin={admin} onChange={setData} />
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-1.5">
-              {t("availableTo")} <HelpTip label={t("aboutAvailable")}><AgentHelp topic="available" /></HelpTip>
-            </CardTitle>
-            <CardDescription>
-              {isOrchestrator ? t("orchestratorEveryone") : t("whoMayTalk")}
-            </CardDescription>
-          </CardHeader>
+        <CollapsibleCard
+          storageKey="agent.available"
+          title={t("availableTo")}
+          summary={<AudienceBadge value={isOrchestrator ? ["everyone"] : form.available} groups={data.groups} />}
+          actions={<HelpTip label={t("aboutAvailable")}><AgentHelp topic="available" /></HelpTip>}
+        >
+          <p className="text-sm text-muted-foreground">{isOrchestrator ? t("orchestratorEveryone") : t("whoMayTalk")}</p>
           {isOrchestrator ? null : (
-            <CardContent>
-              <AudiencePicker value={form.available} onChange={(v) => setForm((f) => ({ ...f, available: v }))} what={t("thisAgent")} groups={data.groups} />
-            </CardContent>
+            <AudiencePicker value={form.available} onChange={(v) => setForm((f) => ({ ...f, available: v }))} what={t("thisAgent")} groups={data.groups} />
           )}
-        </Card>
+        </CollapsibleCard>
         {isOrchestrator ? null : (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-1.5">
-              {t("runsOn")} <HelpTip label={t("aboutRunsOn")}><AgentHelp topic="runsOn" /></HelpTip>
-            </CardTitle>
-              <CardDescription>
-                {t.rich("runsOnDescription", {
-                  runner: (
-                    <a className="underline" href={href("settings", "runners")}>
-                      {t("runnerLink")}
-                    </a>
-                  ),
-                })}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
+          <CollapsibleCard
+            storageKey="agent.runs-on"
+            title={t("runsOn")}
+            summary={
+              wantedLabels.length ? (
+                <>
+                  <Badge variant="outline">{wantedLabels.join(", ")}</Badge>
+                  <Badge variant="secondary">{form.hostAccess}</Badge>
+                </>
+              ) : (
+                <Badge variant="secondary">{t("inAios")}</Badge>
+              )
+            }
+            actions={<HelpTip label={t("aboutRunsOn")}><AgentHelp topic="runsOn" /></HelpTip>}
+          >
+            <p className="text-sm text-muted-foreground">
+              {t.rich("runsOnDescription", {
+                runner: (
+                  <a className="underline" href={href("settings", "runners")}>
+                    {t("runnerLink")}
+                  </a>
+                ),
+              })}
+            </p>
+            <Label>
+              {t("runnerLabels")}
+              <Input
+                disabled={!admin}
+                placeholder={t("runnerLabelsPlaceholder")}
+                value={form.runsOn}
+                onChange={(e) => setForm({ ...form, runsOn: e.target.value })}
+              />
+              <Hint>{t("runnerLabelsHint")}</Hint>
+            </Label>
+            {wantedLabels.length ? (
               <Label>
-                {t("runnerLabels")}
-                <Input
-                  disabled={!admin}
-                  placeholder={t("runnerLabelsPlaceholder")}
-                  value={form.runsOn}
-                  onChange={(e) => setForm({ ...form, runsOn: e.target.value })}
-                />
-                <Hint>{t("runnerLabelsHint")}</Hint>
+                {t("hostAccess")}
+                <NativeSelect disabled={!admin} value={form.hostAccess} onChange={(e) => setForm({ ...form, hostAccess: e.target.value as HostAccess })}>
+                  {levels.map((h) => (
+                    <option key={h.value} value={h.value}>
+                      {t(h.label)}
+                      {ceiling >= 0 && RANK.indexOf(h.value) > ceiling ? t("moreThanAllowed") : ""}
+                    </option>
+                  ))}
+                </NativeSelect>
+                <Hint>
+                  {runners === undefined
+                    ? null
+                    : fitting.length
+                      ? t("fittingRunners", { list: fitting.map((r) => t("runnerUpTo", { name: r.name, level: r.max_host_access })).join(", ") })
+                      : t("noFittingRunner")}
+                  {t("bashHint")}
+                </Hint>
               </Label>
-              {labelsOf(form.runsOn).length ? (
-                <Label>
-                  {t("hostAccess")}
-                  <NativeSelect disabled={!admin} value={form.hostAccess} onChange={(e) => setForm({ ...form, hostAccess: e.target.value as HostAccess })}>
-                    {levels.map((h) => (
-                      <option key={h.value} value={h.value}>
-                        {t(h.label)}
-                        {ceiling >= 0 && RANK.indexOf(h.value) > ceiling ? t("moreThanAllowed") : ""}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                  <Hint>
-                    {runners === undefined
-                      ? null
-                      : fitting.length
-                        ? t("fittingRunners", { list: fitting.map((r) => t("runnerUpTo", { name: r.name, level: r.max_host_access })).join(", ") })
-                        : t("noFittingRunner")}
-                    {t("bashHint")}
-                  </Hint>
-                </Label>
-              ) : null}
-            </CardContent>
-          </Card>
+            ) : null}
+          </CollapsibleCard>
         )}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-1.5">
-              {t("prompt")} <HelpTip label={t("aboutPrompt")}><AgentHelp topic="prompt" /></HelpTip>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Textarea rows={16} className="font-mono text-xs md:text-xs" spellCheck={false} value={form.prompt} onChange={(e) => setForm({ ...form, prompt: e.target.value })} />
-          </CardContent>
-        </Card>
+        <CollapsibleCard
+          storageKey="agent.prompt"
+          defaultOpen
+          title={t("prompt")}
+          summary={<Badge variant="secondary">{t("lineCount", { count: form.prompt ? form.prompt.split("\n").length : 0 })}</Badge>}
+          actions={<HelpTip label={t("aboutPrompt")}><AgentHelp topic="prompt" /></HelpTip>}
+        >
+          <Textarea rows={16} className="field-sizing-content max-h-[70vh] min-h-64 font-mono text-xs md:text-xs" spellCheck={false} value={form.prompt} onChange={(e) => setForm({ ...form, prompt: e.target.value })} />
+        </CollapsibleCard>
         {readOnly ? (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-muted-foreground">{t("fixedReadOnly")}</span>
@@ -715,13 +673,15 @@ function DataAccessCard({
 }) {
   const t = useT(agentsPageMessages);
   const rank = (v: DataAccess) => DATA_ACCESS.indexOf(v);
+  const overrides = rows.filter((r) => r.global !== "none" && values[`data:${r.collection}`]).length;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-1.5">
-          {t("dataAccess")} <HelpTip label={t("aboutData")}><AgentHelp topic="data" /></HelpTip>
-        </CardTitle>
-        <CardDescription>
+    <CollapsibleCard
+      storageKey="agent.data"
+      title={t("dataAccess")}
+      summary={<Badge variant={overrides ? "outline" : "secondary"}>{overrides ? t("overrideCount", { count: overrides }) : t("defaultsOnly")}</Badge>}
+      actions={<HelpTip label={t("aboutData")}><AgentHelp topic="data" /></HelpTip>}
+    >
+        <p className="text-sm text-muted-foreground">
           {t.rich("dataDescription", {
             link: (
               <a className="underline" href={href("settings", "permissions")}>
@@ -730,9 +690,8 @@ function DataAccessCard({
             ),
           })}
           {admin ? "" : t("onlyLess")}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="divide-y">
+        </p>
+      <div className="divide-y">
         {rows.map((r) => {
           const key = `data:${r.collection}`;
           const own = values[key];
@@ -770,8 +729,8 @@ function DataAccessCard({
             </div>
           );
         })}
-      </CardContent>
-    </Card>
+      </div>
+    </CollapsibleCard>
   );
 }
 
@@ -801,6 +760,141 @@ function ConnectorSettings({ name, settings, locked }: { name: string; settings:
           </Fragment>
         ))}
       </dl>
+    </div>
+  );
+}
+
+/** Whether a connector, or one of its tools, matches the filter. */
+function matches(query: string, name: string, tools: string[]) {
+  const q = query.trim().toLowerCase();
+  return !q || name.toLowerCase().includes(q) || tools.some((x) => x.toLowerCase().includes(q));
+}
+
+/** How many of a list are ticked, for a folded card's header. */
+function CountBadge({ on, total }: { on: number; total: number }) {
+  return <Badge variant={on ? "outline" : "secondary"}>{`${on} / ${total}`}</Badge>;
+}
+
+/** The ticked names for a folded card's header: the first few, then how many more. */
+function NameBadges({ names, max = 5 }: { names: string[]; max?: number }) {
+  const common = useT(commonMessages);
+  if (!names.length) return <Badge variant="secondary">{common("none")}</Badge>;
+  return (
+    <>
+      {names.slice(0, max).map((n) => (
+        <Badge key={n} variant="outline">
+          {n}
+        </Badge>
+      ))}
+      {names.length > max ? <Badge variant="secondary">{`+${names.length - max}`}</Badge> : null}
+    </>
+  );
+}
+
+type ConnectorRow = { name: string; enabled: boolean; tools: string[] | null; missing: boolean; settings?: Record<string, unknown>; locked?: string[] };
+
+/** One connector under Connectors: its tick, and once granted what it grants in a
+ * line; its tools fold out on demand, or by themselves while the filter is in use. */
+function ConnectorGrantRow({
+  c,
+  g,
+  query,
+  admin,
+  pick,
+  setGrant,
+}: {
+  c: ConnectorRow;
+  g: Grant;
+  query: string;
+  admin: boolean;
+  pick: (tool: string) => ReactNode;
+  setGrant: (patch: Partial<Grant>) => void;
+}) {
+  const t = useT(agentsPageMessages);
+  const [open, setOpen] = useState(false);
+  const all = [...new Set([...(c.tools ?? []), ...g.tools])].sort();
+  const q = query.trim().toLowerCase();
+  // A connector found by its name shows every tool; otherwise only those that match.
+  const tools = q && !c.name.toLowerCase().includes(q) ? all.filter((x) => x.toLowerCase().includes(q)) : all;
+  const shown = g.on && (open || Boolean(q));
+  const named = g.text.split(",").map((x) => x.trim()).filter(Boolean).length;
+  const summary = g.all ? t("everyTool") : all.length ? t("toolsOf", { on: g.tools.length, total: all.length }) : t("toolCount", { count: named });
+  const tick = (tool: string, on: boolean) => setGrant({ tools: on ? [...g.tools, tool] : g.tools.filter((x) => x !== tool) });
+  const row = (tool: string) => (
+    <ToolCell key={tool} approval={g.tools.includes(tool) ? pick(`mcp__${c.name}__${tool}`) : null}>
+      <CheckRow label={<code className="text-xs break-all">{tool}</code>} checked={g.tools.includes(tool)} onChange={(on) => tick(tool, on)} />
+    </ToolCell>
+  );
+  return (
+    <div className="rounded-lg border px-3 py-2">
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <CheckRow
+            label={<span className="font-medium">{c.name}</span>}
+            checked={g.on}
+            onChange={(on) => {
+              setGrant({ on });
+              if (on) setOpen(true);
+            }}
+            hint={c.missing ? (admin ? t("notConfigured") : t("grantedKept")) : c.enabled ? undefined : t("switchedOff")}
+          />
+        </div>
+        {g.on ? (
+          <button
+            type="button"
+            className="flex shrink-0 items-center gap-1 rounded-md p-1 text-xs text-muted-foreground hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            aria-expanded={shown}
+            aria-label={t(shown ? "hideTools" : "showTools", { name: c.name })}
+            onClick={() => setOpen(!shown)}
+          >
+            <Badge variant="secondary">{summary}</Badge>
+            <ChevronDown className={cn("size-4 transition-transform", !shown && "-rotate-90")} />
+          </button>
+        ) : null}
+      </div>
+      {shown ? (
+        <div className="mt-2 space-y-2 pb-1 pl-6">
+          {/* ai-os's own tools: an agent manager grants them one by one. */}
+          {c.name === "aios" && !admin && !g.all ? null : (
+            <ToolCell approval={g.all ? pick(`mcp__${c.name}__*`) : null}>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                <label className="flex items-center gap-2">
+                  <input type="radio" checked={g.all} onChange={() => setGrant({ all: true })} /> {t("everyTool")}
+                </label>
+                <label className="flex items-center gap-2">
+                  <input type="radio" checked={!g.all} onChange={() => setGrant({ all: false })} /> {t("onlyThese")}
+                </label>
+                {!g.all && tools.length > 1 && c.name !== "aios" ? (
+                  <span className="flex gap-1 text-xs">
+                    <button type="button" className="underline-offset-2 hover:underline" onClick={() => setGrant({ tools: [...new Set([...g.tools, ...tools])] })}>
+                      {q ? t("tickShown") : t("tickAll")}
+                    </button>
+                    <span className="text-muted-foreground">·</span>
+                    <button type="button" className="underline-offset-2 hover:underline" onClick={() => setGrant({ tools: g.tools.filter((x) => !tools.includes(x)) })}>
+                      {t("tickNone")}
+                    </button>
+                  </span>
+                ) : null}
+              </div>
+            </ToolCell>
+          )}
+          {!g.all ? (
+            tools.length && c.name === "aios" ? (
+              <AiosToolGroups
+                tools={tools}
+                selected={g.tools}
+                onChange={(ts, on) => setGrant({ tools: on ? [...new Set([...g.tools, ...ts])] : g.tools.filter((x) => !ts.includes(x)) })}
+                renderTool={row}
+              />
+            ) : tools.length ? (
+              <div className="grid gap-x-8 sm:grid-cols-2">{tools.map(row)}</div>
+            ) : all.length ? null : (
+              <Input value={g.text} onChange={(e) => setGrant({ text: e.target.value })} placeholder={t("toolNamesPlaceholder")} />
+            )
+          ) : null}
+          {c.settings ? <ConnectorSettings name={c.name} settings={c.settings} locked={c.locked ?? []} /> : null}
+        </div>
+      ) : null}
     </div>
   );
 }
