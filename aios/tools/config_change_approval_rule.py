@@ -56,7 +56,7 @@ class ConfigChangeApprovalRule(ApprovalRule):
             return PolicyDecision.allow()
         kind = str(call.tool_input.get("kind", ""))
         raw = call.tool_input.get("document")
-        document = raw if isinstance(raw, dict) else None
+        document = self._editor.completed(kind, raw) if isinstance(raw, dict) else None
         name = str(call.tool_input.get("name") or (document or {}).get("id") or "")
         approval_change = ApprovalChange(kind=kind, name=name, action=action, document=document)
         if call.tool_input.get(self.FOR_ADMINISTRATOR) is not True:

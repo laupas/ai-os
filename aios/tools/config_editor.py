@@ -87,8 +87,31 @@ class ConfigEditor:
             old = None
         return (old.model_dump(mode="json", exclude_defaults=True) if old else None), new
 
+    def completed(self, kind: str, document: dict[str, Any]) -> dict[str, Any]:
+        """`document` with every field it leaves out taken from the entry as it is,
+        so that a save naming only what changes keeps the rest: an agent re-saved
+        without `available_to` would otherwise be open to administrators only, one
+        without `connectors` would lose its grants. A field is cleared only by
+        giving it (null, an empty list). A new entry, or one that cannot be read,
+        stays as written."""
+        if kind not in self.KINDS or not document.get("id"):
+            return document
+        try:
+            current = self.get(kind, str(document["id"]))
+        except ToolError:
+            return document
+        return {**current, **document}
+
+    def kept(self, kind: str, document: dict[str, Any]) -> tuple[str, ...]:
+        """The fields of the entry as it is that `document` leaves out and that are
+        set to more than their default: what `completed` keeps for it."""
+        old, _ = self.compared(kind, None, str(document.get("id", "")))
+        return tuple(sorted(k for k in (old or {}) if k not in document))
+
     async def save(self, kind: str, document: dict[str, Any]) -> str:
         kind = self._kind(kind)
+        kept = self.kept(kind, document)
+        document = self.completed(kind, document)
         try:
             if kind == "agents":
                 await self._agents.save(Agent.model_validate(document))
@@ -100,7 +123,12 @@ class ConfigEditor:
             raise ToolError(f"The document does not fit {kind}: {exc}") from exc
         except CatalogError as exc:
             raise ToolError(str(exc)) from exc
-        return f"Saved {kind}/{document['id']}."
+        note = (
+            f" Kept as they were, since the document left them out: {', '.join(kept)}."
+            if kept
+            else ""
+        )
+        return f"Saved {kind}/{document['id']}.{note}"
 
     async def delete(self, kind: str, name: str) -> str:
         self.get(kind, name)

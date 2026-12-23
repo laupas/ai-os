@@ -22,9 +22,11 @@ class ConfigPutTool(AiosTool):
     def description(self) -> str:
         return (
             "Create or replace an agent, skill or connector of ai-os. `document.id` is its "
-            "name. This replaces the whole document: read the current one first when "
-            "changing it. Every save asks an administrator for approval; a change to an agent "
-            "may also be approved by somebody who may make it on the Agents page. When the user "
+            "name. Read the current one first when changing it. A field you leave out keeps "
+            "its current value (access, grants and permissions included); to clear one, "
+            "give it explicitly, as null or an empty list. Every save asks an administrator "
+            "for approval; a change to an agent may also be approved by somebody who may "
+            "make it on the Agents page. When the user "
             "cannot approve it themselves, the tool says why instead of asking."
         )
 
