@@ -16,4 +16,6 @@ export default {
   },
   stop: "Arrêter",
   asks: "ai-os demande {context}",
+  copy: "Copier",
+  copyFailed: "Impossible de copier dans le presse-papiers.",
 } satisfies Translation<typeof chatMessageViewsMessages>;

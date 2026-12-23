@@ -52,4 +52,12 @@ export default {
   shareWithTeam: "Condividi con un team",
   shareDescription: "I membri di un team scelto vedono questa conversazione e i suoi documenti, e possono scriverci. L'agente sa tutto ciò che vi è stato detto e cercato finora, quindi condividi solo ciò che il team può vedere.",
   notYourTeam: "non è un tuo team: puoi solo toglierlo",
+  you: "Tu",
+  image: "Immagine",
+  copyMarkdown: "Copia come Markdown",
+  copiedMarkdown: "Copiato come Markdown.",
+  copyFailed: "Impossibile copiare negli appunti.",
+  print: "Stampa",
+  printTitle: "Stampa o salva come PDF",
+  printedAt: "Stampato il {date}",
 } satisfies Translation<typeof chatPageMessages>;

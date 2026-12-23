@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, ChevronDown, Download, ExternalLink, FileText, ImageIcon, Loader2, ShieldQuestion, Square, Wrench } from "lucide-react";
+import { Check, CheckCircle2, ChevronDown, Copy, Download, ExternalLink, FileText, ImageIcon, Loader2, ShieldQuestion, Square, Wrench } from "lucide-react";
 import { createContext, useContext, useState } from "react";
 import { toast } from "sonner";
 import { AllowFromNowOn } from "@/components/allow-from-now-on";
@@ -89,12 +89,43 @@ export function MessageView({ message }: { message: Message }) {
     );
   }
   return (
-    <div className="flex flex-col gap-1">
+    <div className="group flex flex-col gap-1">
       <div className="max-w-full md:max-w-[85%]">
         <Markdown text={message.text} />
       </div>
-      {message.created_at ? <span className="text-[11px] text-muted-foreground">{when(message.created_at)}</span> : null}
+      <div className="flex h-6 items-center gap-1">
+        {message.created_at ? <span className="text-[11px] text-muted-foreground">{when(message.created_at)}</span> : null}
+        {message.text ? <CopyAnswer text={message.text} /> : null}
+      </div>
     </div>
+  );
+}
+
+/** Copies an answer as the agent wrote it (Markdown). Shown on hover on a desktop,
+ * always on a touch screen, which has no hover. */
+function CopyAnswer({ text }: { text: string }) {
+  const t = useT(chatMessageViewsMessages);
+  const [done, setDone] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setDone(true);
+      setTimeout(() => setDone(false), 1500);
+    } catch {
+      toast.error(t("copyFailed"));
+    }
+  };
+  return (
+    <Button
+      size="icon-sm"
+      variant="ghost"
+      className="copy-answer size-6 text-muted-foreground"
+      onClick={() => void copy()}
+      aria-label={t("copy")}
+      title={t("copy")}
+    >
+      {done ? <Check /> : <Copy />}
+    </Button>
   );
 }
 
