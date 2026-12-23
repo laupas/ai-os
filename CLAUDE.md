@@ -149,6 +149,22 @@ files together. The console and every backup show it.
   by `WordReader` and `SlidesReader`; a new document kind is one more
   `DocumentReader` in `DocumentReaders.standard`, nothing else.
 
+- `run_python` runs scripts only in `PythonSandbox`: CPython built for WASI inside
+  wasmtime, in ai-os's own process, never a subprocess, `exec` or Bash. Keep it so:
+  a process of ai-os's user could read `/proc/<pid>/environ` and with it the
+  secrets key. The script gets only its own folders (`/in`, `/job`, the standard
+  library and packages read-only; `/out` and `/tmp` per run, removed after), a
+  short fixed environment, no network (WASI has none), and is stopped on time and
+  bytes written. Never preopen a folder of ai-os's, pass ai-os's environment, or
+  add a host function to its linker. Connector data reaches it only through
+  `ConnectorInputFetcher`, which decides every input with the approval policy as
+  the agent's own call (grants, `deny`, `ask` put to the user) and reaches the
+  connector through `ConnectorCatalog.server_config` for the turn's user. What it
+  writes comes back only through `ScriptOutputs`: a workbook through
+  `ScriptWorkbook` (`OfficeArchive`, no macros, external links or connections,
+  every formula through `FormulaGuard`, written again and marked), markdown
+  marked; nothing else.
+
 ### Approvals and permissions
 
 - A granted connector tool is still subject to approvals; its write tools belong

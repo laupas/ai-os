@@ -12,6 +12,8 @@ export default {
   goalsHint: "Ziele über mehrere Unterhaltungen verfolgen und Fortschritte festhalten. Anlegen oder Beenden bestätigt die Person selbst.",
   artifactsLabel: "Artefakte erstellen",
   artifactsHint: "Eine Datei, Seite oder Excel-Arbeitsmappe erstellen, die der Benutzer öffnen kann.",
+  codeLabel: "Python ausführen",
+  codeHint: "Ein Python-Skript in einer Sandbox auf Connector-Daten ausführen, für genaue Summen und formatierte Excel-Dateien. Kein Netzwerk, kein Zugriff auf ai-os.",
   imagesLabel: "Bilder erstellen",
   imagesHint: "Bilder mit dem Bilddienst aus Einstellungen → Bilder zeichnen oder ein Bild aus dem Chat ändern. Jedes Bild kostet Geld.",
   logsLabel: "Logs lesen",

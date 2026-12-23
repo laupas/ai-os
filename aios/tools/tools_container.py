@@ -4,6 +4,9 @@ from aios.agents.agent_catalog import AgentCatalog
 from aios.agents.skill_catalog import SkillCatalog
 from aios.approvals.liftable_rule import LiftableRule
 from aios.config.ai_notice_config import AiNoticeConfig
+from aios.config.python_config import PythonConfig
+from aios.sandbox.python_sandbox import PythonSandbox
+from aios.sandbox.wasi_python import WasiPython
 from aios.skill_proposals.open_skill_proposals import OpenSkillProposals
 from aios.skill_proposals.skill_proposal_rule import SkillProposalRule
 from aios.skill_proposals.skill_proposer import SkillProposer
@@ -20,6 +23,7 @@ from aios.tools.config_editor import ConfigEditor
 from aios.tools.config_get_tool import ConfigGetTool
 from aios.tools.config_list_tool import ConfigListTool
 from aios.tools.config_put_tool import ConfigPutTool
+from aios.tools.connector_input_slot import ConnectorInputSlot
 from aios.tools.conversation_search_tool import ConversationSearchTool
 from aios.tools.create_artifact_tool import CreateArtifactTool
 from aios.tools.create_image_tool import CreateImageTool
@@ -52,9 +56,12 @@ from aios.tools.read_logs_tool import ReadLogsTool
 from aios.tools.remote_agents_slot import RemoteAgentsSlot
 from aios.tools.run_agent_approval_rule import RunAgentApprovalRule
 from aios.tools.run_agent_tool import RunAgentTool
+from aios.tools.run_python_tool import RunPythonTool
 from aios.tools.run_remote_agent_tool import RunRemoteAgentTool
 from aios.tools.run_workflow_approval_rule import RunWorkflowApprovalRule
 from aios.tools.run_workflow_tool import RunWorkflowTool
+from aios.tools.script_outputs import ScriptOutputs
+from aios.tools.script_workbook import ScriptWorkbook
 from aios.tools.send_message_approval_rule import SendMessageApprovalRule
 from aios.tools.send_message_tool import SendMessageTool
 from aios.tools.send_webhook_approval_rule import SendWebhookApprovalRule
@@ -104,6 +111,8 @@ class ToolsContainer(containers.DeclarativeContainer):
     permissions = providers.Dependency()
     workflows = providers.Dependency()
     ai_notice = providers.Dependency(default=lambda: AiNoticeConfig())
+    python_config = providers.Dependency(default=lambda: PythonConfig())
+    wasi_python = providers.Dependency()  # the folder `WasiPython` runs from
     quiet_verdicts = providers.Dependency()  # shared with the triggers
     # The parts of `SkillProposalsContainer`, and its settings.
     approval_store = providers.Dependency()  # the approvals collection
@@ -186,6 +195,24 @@ class ToolsContainer(containers.DeclarativeContainer):
         CreateSpreadsheetTool,
         publisher=artifact_publisher,
         writer=providers.Singleton(SpreadsheetWriter),
+    )
+    # Connected to the `ConnectorInputFetcher` at start (`ConnectorInputBinding`).
+    connector_inputs = providers.Singleton(ConnectorInputSlot)
+    run_python = providers.Singleton(
+        RunPythonTool,
+        sandbox=providers.Singleton(
+            PythonSandbox,
+            runtime=providers.Singleton(WasiPython, root=wasi_python),
+            config=python_config,
+        ),
+        fetcher=connector_inputs,
+        outputs=providers.Singleton(
+            ScriptOutputs,
+            publisher=artifact_publisher,
+            workbook=providers.Singleton(ScriptWorkbook),
+            mark=providers.Singleton(AiContentMark),
+        ),
+        config=python_config,
     )
     create_image = providers.Singleton(
         CreateImageTool,
@@ -295,6 +322,7 @@ class ToolsContainer(containers.DeclarativeContainer):
             create_artifact,
             create_spreadsheet,
             create_image,
+            run_python,
             run_remote_agent,
             run_workflow,
             run_agent,

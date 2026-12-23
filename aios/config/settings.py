@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     config_file: Path | None = Field(None, alias="AIOS_CONFIG_FILE")
     repo_dir: Path = Field(_REPO_DIR, alias="AIOS_REPO_DIR")
     log_level: str = Field("INFO", alias="AIOS_LOG_LEVEL")
+    wasi_python: Path = Field(Path("/opt/wasi-python"), alias="AIOS_WASI_PYTHON")
+    """Python built for WebAssembly, for `run_python` (`WasiPython`); the image has
+    it here. Without it the tool says it cannot run."""
 
     # The channels' tokens and addresses (SLACK_BOT_TOKEN, SIGNAL_SENDER, …) are
     # not read here: each channel type reads its own, as Variables or from here.

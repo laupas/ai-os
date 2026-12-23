@@ -1065,6 +1065,19 @@ the host and restart.
   workbook's own sheets only: no function that fetches or calls something
   (`WEBSERVICE`, `HYPERLINK`, `RTD`, …), no other workbook, no DDE, since the
   agent may have read its data from anywhere.
+- Agents can run Python (`run_python`) for exact work on data: sums over
+  thousands of rows, time calculations, an Excel workbook with fills, comments and
+  merged cells. The script runs in WebAssembly inside ai-os (CPython built for
+  WASI, run by wasmtime), never as a process: it sees no environment variable of
+  ai-os, no file but its own folders, has no network and cannot start a program.
+  Its data comes from connector tools ai-os calls first, as the agent would (its
+  grants, `deny` and `ask` apply, with the user's own sign-in), into `/in`, so a
+  large result never passes through the model. What it writes to `/out` comes
+  back as downloads: a workbook after the same checks as `create_spreadsheet`
+  (formulas, no macros or links out), compressed and marked as AI-generated;
+  markdown as a document. Standard library and openpyxl only. Limits under
+  `python:` in aios.yaml (`seconds` 120, `memory_mb` 512, `disk_mb` 200,
+  `input_mb` 50, `runs` 2 at once).
 - Agents can draw pictures (`create_image`), or change one of the conversation's
   (one the user sent, or one made there), with the image service chosen under
   Settings → Images: OpenAI (GPT image models, default `gpt-image-2.6-flare`, or
@@ -1104,6 +1117,7 @@ where the collection or storage names the agents it is granted to; and
 | `read_logs` | ai-os's own log lines | none |
 | `create_artifact` | an HTML or Markdown document in the conversation, e.g. a report | none |
 | `create_spreadsheet` | an Excel workbook (.xlsx) in the conversation, from sheets of rows (text, numbers, dates, formulas), marked as AI-generated in its document properties; a formula may not reach outside the workbook (no web functions, no other files, no DDE), and text starting with `=` stays text | none |
+| `run_python` | runs a Python script in ai-os's WebAssembly sandbox on connector data fetched first into `/in`; `.xlsx` and `.md` files it writes to `/out` become downloads (workbooks checked like `create_spreadsheet`'s) | none for the run; each connector input is decided like the agent's own call to that tool |
 | `knowledge_search` | searches a [knowledge collection](#knowledge-collections) for passages with citations (every agent has it; the collection names who may search it) | none, for an agent the collection names |
 | `file_list`, `file_read` | lists and reads the files of a [storage](#storages) (PDF, Word, Markdown, text, CSV, JSON, HTML), fenced as data (every agent has them; the storage says how far each reaches) | none, for an agent the storage grants |
 | `file_write` | saves text, or an artifact of the conversation, in a storage; a file there becomes a version | none with `write`, asked with `ask`; refused for a user who may not change the storage |
