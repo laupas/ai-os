@@ -12,6 +12,8 @@ export default {
   goalsHint: "Suivre des objectifs d'une conversation à l'autre et noter les progrès. En créer ou en terminer un est confirmé par l'utilisateur.",
   artifactsLabel: "Créer des artefacts",
   artifactsHint: "Créer un fichier, une page ou un classeur Excel que l'utilisateur peut ouvrir.",
+  codeLabel: "Exécuter Python",
+  codeHint: "Exécuter un script Python dans un bac à sable sur les données des connecteurs, pour des totaux exacts et des classeurs Excel mis en forme. Pas de réseau, pas d’accès à ai-os.",
   imagesLabel: "Créer des images",
   imagesHint: "Dessiner des images avec le service d'images de Paramètres → Images, ou modifier une image du chat. Chaque image coûte de l'argent.",
   logsLabel: "Lire les journaux",

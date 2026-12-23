@@ -12,6 +12,8 @@ export default {
   goalsHint: "Śledzenie celów w wielu rozmowach i zapisywanie postępów. Utworzenie lub zakończenie celu potwierdza użytkownik.",
   artifactsLabel: "Tworzenie artefaktów",
   artifactsHint: "Utworzenie pliku, strony lub skoroszytu Excel, które użytkownik może otworzyć.",
+  codeLabel: "Uruchamianie Pythona",
+  codeHint: "Uruchamianie skryptu Python w piaskownicy na danych z konektorów, do dokładnych sum i sformatowanych skoroszytów Excel. Bez sieci, bez dostępu do ai-os.",
   imagesLabel: "Tworzenie obrazów",
   imagesHint: "Rysowanie obrazów usługą z Ustawienia → Obrazy lub zmiana obrazu z czatu. Każdy obraz kosztuje.",
   logsLabel: "Czytanie logów",

@@ -19,6 +19,7 @@ from aios.config.knowledge_config import KnowledgeConfig
 from aios.config.mail_config import MailConfig
 from aios.config.memory_consolidation_config import MemoryConsolidationConfig
 from aios.config.owner_config import OwnerConfig
+from aios.config.python_config import PythonConfig
 from aios.config.rate_limit_config import RateLimitConfig
 from aios.config.shell_config import ShellConfig
 from aios.config.skill_proposals_config import SkillProposalsConfig
@@ -73,6 +74,7 @@ class AppConfig(BaseModel):
     how many earlier versions are kept."""
     api_docs: ApiDocsConfig = ApiDocsConfig()
     shell: ShellConfig = ShellConfig()
+    python: PythonConfig = PythonConfig()
     rate_limits: RateLimitConfig = RateLimitConfig()
     icons: IconsConfig = IconsConfig()
     ai_notice: AiNoticeConfig = AiNoticeConfig()

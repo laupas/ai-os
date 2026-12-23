@@ -22,6 +22,7 @@ from aios.config.config_container import ConfigContainer
 from aios.config_repo.config_repo_container import ConfigRepoContainer
 from aios.config_repo.uncommitted_edits_watch import UncommittedEditsWatch
 from aios.connectors.code_connector_library import CodeConnectorLibrary
+from aios.connectors.connector_client_opener import ConnectorClientOpener
 from aios.connectors.connector_settings_migration import ConnectorSettingsMigration
 from aios.connectors.connector_token_files import ConnectorTokenFiles
 from aios.connectors.connector_tokens import SECRET_FIELDS
@@ -57,6 +58,8 @@ from aios.storages.storages_container import StoragesContainer
 from aios.storages.sync.storage_sync_container import StorageSyncContainer
 from aios.store.store_container import StoreContainer
 from aios.tokens.tokens_container import TokensContainer
+from aios.tools.connector_input_binding import ConnectorInputBinding
+from aios.tools.connector_input_fetcher import ConnectorInputFetcher
 from aios.tools.tools_container import ToolsContainer
 from aios.transcription.transcription_container import TranscriptionContainer
 from aios.triggers.quiet_verdicts import QuietVerdicts
@@ -348,6 +351,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         permissions=approvals.permissions,
         workflows=storage.workflows,
         ai_notice=config.ai_notice,
+        python_config=config.python,
+        wasi_python=config.settings.provided.wasi_python,
         approval_store=storage.approvals,
         skill_proposals=storage.skill_proposals,
         skill_proposals_config=config.skill_proposals,
@@ -1008,6 +1013,17 @@ class ApplicationContainer(containers.DeclarativeContainer):
                 WorkflowsBinding, slot=tools.workflow_starter, runner=workflows.runner
             ),
             mail.binding,
+            providers.Singleton(
+                ConnectorInputBinding,
+                slot=tools.connector_inputs,
+                fetcher=providers.Singleton(
+                    ConnectorInputFetcher,
+                    catalog=connectors.catalog,
+                    opener=providers.Singleton(ConnectorClientOpener),
+                    policy=approval_policy.policy,
+                    approvals=approvals.service,
+                ),
+            ),
             providers.Singleton(
                 AgentStarterBinding,
                 slot=tools.agent_starter,

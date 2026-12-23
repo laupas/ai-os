@@ -21,6 +21,20 @@ RUN if [ "$TARGETARCH" = "amd64" ] || [ -z "$TARGETARCH" ]; then \
     fi \
  && pip wheel --no-deps --quiet --wheel-dir /wheels stable-diffusion-cpp-python==0.4.7
 
+# Python built for WebAssembly (WASI), for `run_python`: scripts run inside
+# wasmtime (`PythonSandbox`), never as a process. The same file serves every
+# architecture. Its packages are pure Python, installed for it, not for ai-os.
+FROM python:3.14-slim AS wasi-python
+ARG WASI_PYTHON=3.15.3
+ARG WASI_SDK=33
+ARG WASI_PYTHON_SHA256=5c16423350e8ea3fc91d197ba17a3bff79e3ff17e4378c8e47f8f69be277ae09
+ADD --checksum=sha256:${WASI_PYTHON_SHA256} \
+    https://github.com/brettcannon/cpython-wasi-build/releases/download/v${WASI_PYTHON}/python-${WASI_PYTHON}-wasi_sdk-${WASI_SDK}.zip /tmp/python.zip
+RUN python -c "import zipfile; zipfile.ZipFile('/tmp/python.zip').extractall('/opt/wasi-python')" \
+ && pip install --quiet --no-deps --no-compile --target /opt/wasi-python/site \
+      openpyxl==3.1.5 et-xmlfile==2.0.0 \
+ && rm -rf /opt/wasi-python/site/*.dist-info/RECORD
+
 FROM python:3.14-slim
 
 LABEL org.opencontainers.image.source="https://github.com/laupas/ai-os" \
@@ -79,6 +93,10 @@ RUN uv sync --frozen --no-dev \
 # source package exists. ai-os runs without it (the local image option says so).
 COPY --from=diffusion /wheels /tmp/wheels
 RUN uv pip install --python /opt/venv/bin/python --no-deps /tmp/wheels/*.whl && rm -rf /tmp/wheels
+
+COPY --from=wasi-python /opt/wasi-python /opt/wasi-python
+# Fails the build when a script cannot run: the sandbox is only tested here.
+RUN python -m aios.sandbox.smoke_test
 
 # /config and /storages are where AIOS_CONFIG_DIR and AIOS_STORAGES_DIR point when
 # they are mounted separately. /app/.claude itself (not what is in it) belongs to
