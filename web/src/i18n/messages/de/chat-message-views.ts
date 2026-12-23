@@ -16,4 +16,6 @@ export default {
   },
   stop: "Stopp",
   asks: "ai-os fragt {context}",
+  copy: "Kopieren",
+  copyFailed: "Konnte nicht in die Zwischenablage kopieren.",
 } satisfies Translation<typeof chatMessageViewsMessages>;

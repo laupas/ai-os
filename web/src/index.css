@@ -253,3 +253,67 @@ body,
   overflow: hidden;
   overscroll-behavior: none;
 }
+
+/* An answer's copy button (`CopyAnswer`): on hover where there is hover, always on a
+ * touch screen. */
+@media (hover: hover) {
+  .copy-answer {
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .group:hover .copy-answer,
+  .copy-answer:focus-visible {
+    opacity: 1;
+  }
+}
+
+/* Printing a conversation (`PrintView`): the shell scrolls inside itself, so while a
+ * conversation is open it is left out and the print view, a plain page outside it,
+ * is printed instead. Elsewhere printing stays as it was. */
+.print-view {
+  display: none;
+}
+@media print {
+  html:has(> body > .print-view),
+  body:has(> .print-view) {
+    height: auto;
+    overflow: visible;
+  }
+  body:has(> .print-view) > *:not(.print-view) {
+    display: none !important;
+  }
+  .print-view {
+    display: block;
+    font-size: 11pt;
+  }
+  .print-message {
+    margin-top: 1.25em;
+    padding-top: 0.75em;
+    border-top: 1px solid var(--border);
+  }
+  .print-speaker {
+    margin-bottom: 0.4em;
+    break-after: avoid;
+  }
+  .print-image {
+    max-height: 9cm;
+    max-width: 100%;
+    margin-bottom: 0.5em;
+    break-inside: avoid;
+  }
+  .print-view pre {
+    white-space: pre-wrap;
+    overflow: visible;
+  }
+  .print-view pre,
+  .print-view table,
+  .print-view img {
+    break-inside: avoid;
+  }
+  .print-view table {
+    display: table;
+  }
+  @page {
+    margin: 1.5cm;
+  }
+}

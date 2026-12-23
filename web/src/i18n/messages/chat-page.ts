@@ -52,4 +52,12 @@ export const chatPageMessages = defineMessages("chat-page", {
   shareWithTeam: "Share with a team",
   shareDescription: "Members of a chosen team see this conversation and its documents, and may write in it. The agent knows everything said and looked up in it so far, so share only what the team may see.",
   notYourTeam: "not a team of yours: you can only take it away",
+  you: "You",
+  image: "Image",
+  copyMarkdown: "Copy as Markdown",
+  copiedMarkdown: "Copied as Markdown.",
+  copyFailed: "Could not copy to the clipboard.",
+  print: "Print",
+  printTitle: "Print or save as PDF",
+  printedAt: "Printed {date}",
 });

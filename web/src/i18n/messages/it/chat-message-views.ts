@@ -16,4 +16,6 @@ export default {
   },
   stop: "Ferma",
   asks: "ai-os chiede {context}",
+  copy: "Copia",
+  copyFailed: "Impossibile copiare negli appunti.",
 } satisfies Translation<typeof chatMessageViewsMessages>;

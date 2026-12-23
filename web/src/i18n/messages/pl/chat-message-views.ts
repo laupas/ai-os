@@ -18,4 +18,6 @@ export default {
   },
   stop: "Zatrzymaj",
   asks: "ai-os pyta {context}",
+  copy: "Kopiuj",
+  copyFailed: "Nie udało się skopiować do schowka.",
 } satisfies Translation<typeof chatMessageViewsMessages>;

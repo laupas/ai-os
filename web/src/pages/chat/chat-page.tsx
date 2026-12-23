@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowLeft, Bot, CalendarClock, ChevronDown, Eraser, MessageSquarePlus, Sparkles, Target, Trash2, UsersRound } from "lucide-react";
+import { ArrowDown, ArrowLeft, Bot, CalendarClock, ChevronDown, ClipboardCopy, Eraser, MessageSquarePlus, Printer, Sparkles, Target, Trash2, UsersRound } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ApproveAllBar } from "@/components/approve-all-bar";
@@ -25,7 +25,9 @@ import { goalsPageMessages } from "@/i18n/messages/goals-page";
 import { ConversationGoal } from "@/pages/goals/conversation-goal";
 import { commonMessages } from "@/i18n/messages/common";
 import { Composer } from "./composer";
+import { conversationMarkdown } from "./conversation-markdown";
 import { ActivityCard, ImageSource, AskCard, MessageView, StreamingView } from "./message-views";
+import { PrintView } from "./print-view";
 import { useLiveConversation } from "./use-live-conversation";
 
 /** List and thread side by side on a wide screen; one at a time on a phone.
@@ -368,15 +370,36 @@ function Thread({ id }: { id: string }) {
   const c = live.conversation;
   if (live.error) return <ErrorBox error={live.error} />;
   const first = live.messages.find((m) => m.role === "user");
+  const title = c?.title || first?.text.slice(0, 80) || t("conversation");
+  const copyMarkdown = async () => {
+    if (!c) return;
+    try {
+      await navigator.clipboard.writeText(conversationMarkdown(c, live.messages, { title, you: t("you"), image: t("image") }));
+      toast.success(t("copiedMarkdown"));
+    } catch {
+      toast.error(t("copyFailed"));
+    }
+  };
   return (
     <>
+      {c ? <PrintView conversation={c} messages={live.messages} title={title} /> : null}
       <ThreadHeader
-        title={c?.title || first?.text.slice(0, 80) || t("conversation")}
+        title={title}
         sub={c ? `${c.agent ? `${t("withAgent", { agent: c.agent })} · ` : ""}${c.channels.join(" · ")} · ${c.participants.join(", ")}` : undefined}
         actions={
           <>
             {c ? <ConversationGoal key={`goal-${c.id}`} id={c.id} goalId={c.goal_id} /> : null}
             {c ? <ShareButton key={c.id} id={c.id} teamIds={c.team_ids ?? []} /> : null}
+            {c ? (
+              <>
+                <Button variant="ghost" size="icon" onClick={() => void copyMarkdown()} aria-label={t("copyMarkdown")} title={t("copyMarkdown")}>
+                  <ClipboardCopy />
+                </Button>
+                <Button variant="ghost" size="icon" onClick={() => window.print()} aria-label={t("print")} title={t("printTitle")}>
+                  <Printer />
+                </Button>
+              </>
+            ) : null}
             <Button variant="ghost" size="icon" onClick={remove} aria-label={t("deleteConversation")}>
               <Trash2 />
             </Button>
