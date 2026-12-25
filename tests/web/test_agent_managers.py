@@ -28,7 +28,9 @@ async def test_a_manager_sees_only_what_they_may_grant(tmp_path) -> None:
         [aios] = [x for x in data["connectors"] if x["name"] == "aios"]
         assert "send_message" in aios["tools"]
         assert not {"run_remote_agent", "data_query", "propose_skill"} & set(aios["tools"])
-        assert data["builtin_tools"] == []
+        # Every built-in tool is shown, to see what an agent holds; none is theirs
+        # to add here, as the console sets no `manager_builtin_tools`.
+        assert data["builtin_tools"] and set(data["admin_only_tools"]) == set(data["builtin_tools"])
         assert [g["id"] for g in data["groups"]] == ["member"]
         admin = await (await c.client.get("/api/agents", headers=c.headers(ALICE))).json()
         assert {"aios", "gcal", "weather"} <= {x["name"] for x in admin["connectors"]}

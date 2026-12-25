@@ -204,4 +204,7 @@ export default {
   data: "Dati",
   dataHint: "Fin dove gli agenti arrivano nei dati di ai-os tramite gli strumenti per i dati: il predefinito che ha ogni agente, a meno che la sua pagina gli dia meno. Agenti, skill, connettori e variabili non sono mai raggiungibili: un agente che potesse modificarli potrebbe concedersi qualsiasi cosa.",
   dataAccessTo: "Accesso ai dati {name}",
+  managerTools: "I gestori di agenti possono concedere",
+  managerToolsHint: "Degli strumenti sopra, quelli che chi gestisce gli agenti senza diritto di amministrazione può dare a un agente; gli altri li concede solo un amministratore, e la pagina Agenti li segna con un lucchetto. Read raggiunge le cartelle sotto files: toglilo quando contengono ciò che non ogni gestore di agenti dovrebbe passare.",
+  managerToolsDefault: "Predefinito: WebSearch, WebFetch e Read.",
 } satisfies Translation<typeof settingsSectionsMessages>;

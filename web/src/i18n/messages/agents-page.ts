@@ -145,4 +145,7 @@ export const agentsPageMessages = defineMessages("agents-page", {
     other: "{count} no ask",
   },
   noAskCountTitle: "Tools set to run without asking for this agent",
+  adminOnlyTool: "Only an administrator grants this tool",
+  adminOnlyHint: "Tools with a lock only an administrator grants; you can take one away. Which built-in tools agent managers may grant is set under Settings → Agents.",
+  adminOnlyHintAdmin: "Agent managers without administer cannot grant tools with a lock. Which ones they may grant is set under Settings → Agents.",
 });

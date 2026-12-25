@@ -155,3 +155,28 @@ async def test_a_delegated_run_reports_progress_and_holds_the_outer_clock(tmp_pa
     assert seen == ["mac: Reading notes.md"]
     assert paused == [True]
     assert steerable == [True]  # a message sent meanwhile reaches the agent at work
+
+
+async def test_a_manager_adds_only_the_built_in_tools_left_to_them(tmp_path) -> None:
+    w = await _world(tmp_path)
+    scope = AgentEditScope(
+        w.agents,
+        w.connectors,
+        w.store,  # type: ignore[arg-type]
+        _NoAudience(),  # type: ignore[arg-type]
+        manager_tools=lambda: ["WebFetch", "Bash"],
+    )
+    caller = _Caller()
+    before = w.agents.get("calendar")
+    assert before is not None
+    assert scope.manager_tools() == {"WebFetch"}  # never Bash, whatever aios.yaml says
+    fetch = before.model_copy(update={"builtin_tools": [*before.builtin_tools, "WebFetch"]})
+    assert scope.refusal(caller, before, fetch) is None  # type: ignore[arg-type]
+    write = before.model_copy(update={"builtin_tools": [*before.builtin_tools, "Write"]})
+    assert scope.refusal(caller, before, write) == (  # type: ignore[arg-type]
+        "only an administrator grants built-in tools: Write"
+    )
+    asked = Agent.model_validate({**fetch.model_dump(), "permissions": {"WebFetch": "ask"}})
+    assert scope.refusal(caller, before, asked) is None  # type: ignore[arg-type]
+    loosened = Agent.model_validate({**fetch.model_dump(), "permissions": {"WebFetch": "allow"}})
+    assert "only an administrator loosens" in (scope.refusal(caller, before, loosened) or "")  # type: ignore[arg-type]

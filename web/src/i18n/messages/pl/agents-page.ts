@@ -155,4 +155,7 @@ export default {
     other: "{count} bez pytania",
   },
   noAskCountTitle: "Narzędzia ustawione dla tego agenta na działanie bez pytania",
+  adminOnlyTool: "Tylko administrator przyznaje to narzędzie",
+  adminOnlyHint: "Narzędzia z kłódką przyznaje tylko administrator; możesz je odebrać. Które wbudowane narzędzia mogą przyznawać menedżerowie agentów, ustawia się w Ustawienia → Agenci.",
+  adminOnlyHintAdmin: "Menedżerowie agentów bez prawa administratora nie mogą przyznawać narzędzi z kłódką. Które mogą przyznawać, ustawia się w Ustawienia → Agenci.",
 } satisfies Translation<typeof agentsPageMessages>;

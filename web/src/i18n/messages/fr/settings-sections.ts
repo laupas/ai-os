@@ -204,4 +204,7 @@ export default {
   data: "Données",
   dataHint: "Jusqu'où les agents atteignent les données d'ai-os par les outils de données : le défaut de chaque agent, sauf si sa propre page lui donne moins. Les agents, compétences, connecteurs et variables ne sont jamais accessibles : un agent qui pourrait les modifier pourrait s'accorder n'importe quoi.",
   dataAccessTo: "Accès aux données {name}",
+  managerTools: "Les gestionnaires d'agents peuvent accorder",
+  managerToolsHint: "Parmi les outils ci-dessus, ceux qu'une personne qui gère les agents sans droit d'administration peut donner à un agent ; les autres, seul un administrateur les accorde, et la page Agents les marque d'un cadenas. Read atteint les dossiers sous files : retirez-le dès qu'ils contiennent ce que tout gestionnaire d'agents ne devrait pas transmettre.",
+  managerToolsDefault: "Par défaut : WebSearch, WebFetch et Read.",
 } satisfies Translation<typeof settingsSectionsMessages>;

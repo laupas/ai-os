@@ -496,6 +496,9 @@ class WebContainer(containers.DeclarativeContainer):
         audience=audience,
         permissions=permission_settings,
         registry=collection_registry,
+        manager_tools=providers.Callable(
+            lambda agent: lambda: agent().manager_builtin_tools, agent_config
+        ),
     )
     # Who may approve the configurator changing an agent: given to the approval
     # service, which is built before this container (`ApplicationContainer`).

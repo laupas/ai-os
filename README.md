@@ -360,7 +360,7 @@ not update anything on its own.
 | `language` | `en`, `de`, `fr`, `it` or `pl`: the console's language and the one ai-os writes in, for everyone who has not chosen their own (Settings → General) |
 | `owner` | the first user, created once when there is none |
 | `web` | port, `auth` (the login, see below), `public_url` for OAuth redirects |
-| `agent` | `model`, `auth` (subscription or API key), `builtin_tools` agents may be given, `turn_timeout_seconds`, `max_parallel_turns` (3: turns running here at once, each a Claude CLI; more wait, chats first) and `max_queued_turns` (50), `overflow_after_seconds` (10: how long a turn waits for its place before it goes to a runner that takes overflow; these three are under Settings → Runners → ai-os), `runner_wait_seconds` (300: how long a turn waits while every fitting runner is busy) |
+| `agent` | `model`, `auth` (subscription or API key), `builtin_tools` agents may be given, `manager_builtin_tools` (WebSearch, WebFetch, Read: those of them an agent manager without `administer` may grant; Read reaches only `files.read_roots`), `turn_timeout_seconds`, `max_parallel_turns` (3: turns running here at once, each a Claude CLI; more wait, chats first) and `max_queued_turns` (50), `overflow_after_seconds` (10: how long a turn waits for its place before it goes to a runner that takes overflow; these three are under Settings → Runners → ai-os), `runner_wait_seconds` (300: how long a turn waits while every fitting runner is busy) |
 | `approval` | `timeout_seconds` after which an unanswered approval is No |
 | `permissions` | what every agent may do (see Permissions below): a tool, or `mcp__<connector>__*`, to `ask`, `allow` or `deny`; a collection as `data:<name>` to `none`, `read`, `ask` or `write`; one not named is `none`. Formerly `approval.tools` and `collection_access`, still read |
 | `files` | `read_roots` and `write_roots` for the built-in file tools |
@@ -442,8 +442,9 @@ connectors. A few are less separate than they look:
 
 - **`manage_agents`** without `administer` grants connectors available to the
   person and ai-os's own tools (one by one, each call still asked as configured;
-  not `run_remote_agent`, which goes with where an agent runs), no built-in
-  tools, and makes an agent available only to their own groups or `everyone`. Fixed agents (orchestrator,
+  not `run_remote_agent`, which goes with where an agent runs), only the built-in
+  tools `agent.manager_builtin_tools` names (WebSearch, WebFetch and Read unless
+  set otherwise; the console marks the others with a lock), and makes an agent available only to their own groups or `everyone`. Fixed agents (orchestrator,
   configurator, triggers, memory, messenger) stay with administrators, as does
   bringing back an earlier version of an agent. What an administrator granted
   stays when such a person edits the agent: they change its prompt or its skills'

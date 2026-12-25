@@ -31,6 +31,12 @@ class AgentConfig(BaseModel):
     the folders under `files` in aios.yaml, and nothing when none are set. This is
     the most any agent may get: each agent's own built-in tools are a subset."""
 
+    manager_builtin_tools: list[str] = ["WebSearch", "WebFetch", "Read"]
+    """The built-in tools somebody with `manage_agents` but not `administer` may
+    grant an agent; every other one only an administrator grants. Read reaches only
+    the folders under `files.read_roots`, so take it out here once those hold what
+    not every agent manager should hand on. Applies at once."""
+
     turn_timeout_seconds: int = 600
     """A turn still running after this long is stopped. Time spent waiting for an
     approval does not count."""

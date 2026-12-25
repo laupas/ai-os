@@ -145,4 +145,7 @@ export default {
     other: "{count} ohne Rückfrage",
   },
   noAskCountTitle: "Tools, die bei diesem Agenten ohne Rückfrage laufen",
+  adminOnlyTool: "Nur ein Administrator vergibt dieses Tool",
+  adminOnlyHint: "Tools mit Schloss vergibt nur ein Administrator; entfernen kannst du sie. Welche Built-in Tools Agent-Manager vergeben dürfen, stellst du unter Einstellungen → Agenten ein.",
+  adminOnlyHintAdmin: "Agent-Manager ohne Administratorrecht können Tools mit Schloss nicht vergeben. Welche sie vergeben dürfen, stellst du unter Einstellungen → Agenten ein.",
 } satisfies Translation<typeof agentsPageMessages>;

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Bot, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Plus, Search } from "lucide-react";
+import { ArrowLeft, Bot, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Lock, Plus, Search } from "lucide-react";
 import { AllowRulesList } from "@/components/allow-rules-list";
 import { type CollapseCommand, CollapseCommands, CollapsibleCard } from "@/components/collapsible-card";
 import { RenameButton } from "@/components/rename-button";
@@ -215,6 +215,9 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
   // Bash only for an agent on a runner: in ai-os itself the environment holds the secrets.
   const offeredFor = (f: ReturnType<typeof fresh>) => [...builtins, ...(labelsOf(f.runsOn).length ? (data.host_tools ?? []) : [])];
   const offered = offeredFor(form);
+  // Only an administrator adds these; an agent manager may still take one away.
+  const adminOnly = new Set(data.admin_only_tools ?? []);
+  const lockedFor = (tool: string) => !admin && adminOnly.has(tool) && !(a?.builtin_tools ?? []).includes(tool);
   const toggle = (set: Set<string>, v: string, on: boolean) => {
     const next = new Set(set);
     if (on) next.add(v);
@@ -244,7 +247,9 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
     if (tool === all) return asked.length || Object.keys(global).some((t) => t.startsWith(`mcp__${server}__`)) ? "mixed" : "allow";
     return asked.includes(tool.slice(7 + (server?.length ?? 0))) ? "ask" : "allow";
   };
-  const pick = (tool: string) => <ApprovalPick tool={tool} value={form.approvals[tool]} fallback={fallback(tool)} admin={admin} onChange={(v) => setApproval(tool, v)} />;
+  const pick = (tool: string, disabled = false) => (
+    <ApprovalPick tool={tool} value={form.approvals[tool]} fallback={fallback(tool)} admin={admin} disabled={disabled} onChange={(v) => setApproval(tool, v)} />
+  );
   const setData = (key: string, value: DataAccess | "") =>
     setForm((f) => {
       const data = { ...f.data };
@@ -506,11 +511,27 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
           <p className="text-sm text-muted-foreground">{t("approvalHint")}</p>
           <div className="grid gap-x-8 sm:grid-cols-2">
             {offered.map((tool) => (
-              <ToolCell key={tool} approval={form.builtin.has(tool) ? pick(tool) : null}>
-                <CheckRow label={tool} checked={form.builtin.has(tool)} onChange={(on) => setForm({ ...form, builtin: toggle(form.builtin, tool, on) })} />
+              <ToolCell key={tool} approval={form.builtin.has(tool) ? pick(tool, !admin && adminOnly.has(tool)) : null}>
+                <CheckRow
+                  label={
+                    <span className="inline-flex items-center gap-1.5">
+                      {tool}
+                      {adminOnly.has(tool) ? <Lock className="size-3 text-muted-foreground" aria-label={t("adminOnlyTool")} /> : null}
+                    </span>
+                  }
+                  checked={form.builtin.has(tool)}
+                  disabled={lockedFor(tool)}
+                  onChange={(on) => setForm({ ...form, builtin: toggle(form.builtin, tool, on) })}
+                />
               </ToolCell>
             ))}
           </div>
+          {offered.some((x) => adminOnly.has(x)) ? (
+            <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+              <Lock className="mt-0.5 size-3 shrink-0" />
+              <span>{admin ? t("adminOnlyHintAdmin") : t("adminOnlyHint")}</span>
+            </p>
+          ) : null}
         </CollapsibleCard>
         <CollapsibleCard
           storageKey="agent.skills"
@@ -735,7 +756,21 @@ function ToolCell({ approval, children }: { approval: ReactNode; children: React
 /** Whether a granted tool's calls ask a person first: Default (as Settings →
  * Approvals says; the tooltip tells what that is), Ask, or No ask. A tool denied
  * there for every agent says so instead. */
-function ApprovalPick({ tool, value, fallback, admin, onChange }: { tool: string; value: ToolApproval | undefined; fallback: Fallback; admin: boolean; onChange: (v: ToolApproval | "") => void }) {
+function ApprovalPick({
+  tool,
+  value,
+  fallback,
+  admin,
+  disabled = false,
+  onChange,
+}: {
+  tool: string;
+  value: ToolApproval | undefined;
+  fallback: Fallback;
+  admin: boolean;
+  disabled?: boolean;
+  onChange: (v: ToolApproval | "") => void;
+}) {
   const t = useT(agentsPageMessages);
   if (fallback === "deny") {
     return (
@@ -752,6 +787,7 @@ function ApprovalPick({ tool, value, fallback, admin, onChange }: { tool: string
       title={title}
       className={cn("h-7 w-full pr-6 pl-2 text-xs pointer-coarse:h-9", value === "ask" && "border-primary", value === "allow" && "border-warning")}
       value={value ?? ""}
+      disabled={disabled}
       onChange={(e) => onChange(e.target.value as ToolApproval | "")}
     >
       <option value="">{t("defaultOptionValue", { value: t(SHORT[fallback]) })}</option>

@@ -919,6 +919,8 @@ export interface AgentsData {
     descriptions?: Record<string, string>;
   }[];
   builtin_tools: string[];
+  /** The built-in tools only an administrator grants (aios.yaml `agent.manager_builtin_tools` names the others). */
+  admin_only_tools?: string[];
   /** Tools only an agent on a runner may get (Bash). */
   host_tools?: string[];
   /** The collections an agent's permissions may set, what every agent gets, and who approves a write. */
