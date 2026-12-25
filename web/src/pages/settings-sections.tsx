@@ -411,6 +411,12 @@ function AgentsForm({ section }: { section: Section }) {
   const schema = section.schema.$ref ? section.schema.$defs[String(section.schema.$ref).split("/").pop()!] : section.schema;
   const defaults: string[] = schema.properties.builtin_tools.default;
   const tools = (values.builtin_tools as string[] | undefined) ?? defaults;
+  const managerDefaults: string[] = schema.properties.manager_builtin_tools?.default ?? [];
+  const managerTools = (values.manager_builtin_tools as string[] | undefined) ?? managerDefaults;
+  const toggleManager = (tool: string, on: boolean) => {
+    const next = on ? [...managerTools, tool] : managerTools.filter((x) => x !== tool);
+    set("manager_builtin_tools", JSON.stringify([...next].sort()) === JSON.stringify([...managerDefaults].sort()) ? undefined : next);
+  };
   const model = (values.model as string | undefined) ?? "";
   const custom = model !== "" && !MODELS.some((m) => m.value === model);
   const set = (key: string, value: unknown) =>
@@ -472,6 +478,29 @@ function AgentsForm({ section }: { section: Section }) {
           ))}
         </div>
         {values.builtin_tools === undefined ? <Hint>{t("defaultSet")}</Hint> : null}
+      </div>
+
+      <div className="space-y-2">
+        <div className="text-sm font-medium">{t("managerTools")}</div>
+        <Hint>{t("managerToolsHint")}</Hint>
+        <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+          {offered
+            .filter(([tool]) => tools.includes(tool) && tool !== "Task" && tool !== "Skill")
+            .map(([tool]) => (
+              <CheckRow
+                key={tool}
+                checked={managerTools.includes(tool)}
+                onChange={(on) => toggleManager(tool, on)}
+                label={
+                  <span>
+                    <code className="text-xs">{tool}</code>
+                    {FILE_TOOLS.has(tool) ? <Badge variant="outline" className="ml-1.5">{t("filesBadge")}</Badge> : null}
+                  </span>
+                }
+              />
+            ))}
+        </div>
+        {values.manager_builtin_tools === undefined ? <Hint>{t("managerToolsDefault")}</Hint> : null}
       </div>
 
       <DurationField

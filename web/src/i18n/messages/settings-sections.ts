@@ -204,4 +204,7 @@ export const settingsSectionsMessages = defineMessages("settings-sections", {
   data: "Data",
   dataHint: "How far agents reach into ai-os's own data through the data tools: the default every agent has, unless its own page gives it less. Agents, skills, connectors and variables are never reachable: an agent that could change those could grant itself anything.",
   dataAccessTo: "Data access to {name}",
+  managerTools: "Agent managers may grant",
+  managerToolsHint: "Of the tools above, those someone with manage agents but not administer may give an agent; the others only an administrator grants, and the Agents page marks them with a lock. Read reaches the folders under files, so leave it out once those hold what not every agent manager should hand on.",
+  managerToolsDefault: "The default: WebSearch, WebFetch and Read.",
 });

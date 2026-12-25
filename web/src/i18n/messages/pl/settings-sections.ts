@@ -204,4 +204,7 @@ export default {
   data: "Dane",
   dataHint: "Jak daleko agenci sięgają do danych ai-os przez narzędzia danych: domyślne ustawienie każdego agenta, chyba że jego własna strona daje mu mniej. Agenci, umiejętności, konektory i zmienne nigdy nie są dostępne: agent, który mógłby je zmienić, mógłby przyznać sobie cokolwiek.",
   dataAccessTo: "Dostęp do danych {name}",
+  managerTools: "Menedżerowie agentów mogą przyznawać",
+  managerToolsHint: "Z narzędzi powyżej te, które osoba zarządzająca agentami bez prawa administratora może dać agentowi; pozostałe przyznaje tylko administrator, a strona Agenci oznacza je kłódką. Read sięga folderów pod files: usuń je, gdy znajdzie się tam coś, czego nie każdy menedżer agentów powinien przekazywać.",
+  managerToolsDefault: "Domyślnie: WebSearch, WebFetch i Read.",
 } satisfies Translation<typeof settingsSectionsMessages>;

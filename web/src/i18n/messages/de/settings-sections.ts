@@ -204,4 +204,7 @@ export default {
   data: "Daten",
   dataHint: "Wie weit Agenten über die Daten-Tools in die eigenen Daten von ai-os reichen: der Standard, den jeder Agent hat, sofern seine eigene Seite ihm nicht weniger gibt. Agenten, Skills, Connectors und Variablen sind nie erreichbar: Ein Agent, der diese ändern könnte, könnte sich alles erlauben.",
   dataAccessTo: "Datenzugriff auf {name}",
+  managerTools: "Agent-Manager dürfen vergeben",
+  managerToolsHint: "Von den Tools oben die, die jemand mit Agenten verwalten, aber ohne Administratorrecht einem Agenten geben darf; die übrigen vergibt nur ein Administrator, und die Agentenseite zeigt sie mit Schloss. Read erreicht die Ordner unter files; nimm es heraus, sobald dort etwas liegt, das nicht jeder Agent-Manager weitergeben soll.",
+  managerToolsDefault: "Standard: WebSearch, WebFetch und Read.",
 } satisfies Translation<typeof settingsSectionsMessages>;
