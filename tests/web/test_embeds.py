@@ -401,6 +401,26 @@ async def test_a_guest_user_with_more_than_chat_is_refused(tmp_path) -> None:
         assert refused.status == 400 and "approve" in await refused.text()
 
 
+async def test_an_anonymous_embed_may_not_be_administrators_only(tmp_path) -> None:
+    async with Console(tmp_path, auth=PICK) as c:
+        await _anonymous(c)
+        await _sign_in(c, "alice")
+        refused = await c.client.put(
+            "/api/embeds/qms",
+            json={
+                **EMBED,
+                "available_to": None,  # administrators only: the guest is never one
+                "access": "anonymous",
+                "guest_user": "guest",
+            },
+            headers=W,
+        )
+        text = await refused.text()
+        assert refused.status == 400
+        # The message names the guest user and what to pick, not "available to you".
+        assert "guest" in text.lower() and "Who may use it" in text
+
+
 async def test_a_signed_in_embed_gives_no_guest_sessions(tmp_path) -> None:
     async with Console(tmp_path, auth=PICK) as c:
         await _setup(c)

@@ -62,20 +62,28 @@ class EmbedAccess:
             return (
                 f"the guest user {user.name} may only chat; it also has: {', '.join(sorted(extra))}"
             )
-        return self.refusal(user, embed)
+        return self.refusal(user, embed, as_guest=True)
 
-    def refusal(self, user: User, embed: Embed) -> str | None:
-        """Why `user` may not use `embed`, or None when they may."""
+    def refusal(self, user: User, embed: Embed, as_guest: bool = False) -> str | None:
+        """Why `user` may not use `embed`, or None when they may. `as_guest` words it
+        for the one saving an anonymous embed, where `user` is its guest user rather
+        than the reader: administrators are not it, so the message says what to pick."""
+        whom = f"the guest user {user.name}" if as_guest else "you"
         if not self._authorizer.has(user, Permission.CHAT):
-            return "you may not chat with ai-os"
+            return f"{whom} may not chat with ai-os"
         if not self._audience.includes(user, embed.available_to):
+            if as_guest:
+                return (
+                    f'the guest user {user.name} must be in "Who may use it": '
+                    "administrators only is not enough. Choose Everyone or a group it is in"
+                )
             return f"{embed.title} is not available to you"
         try:
             agent = self._agents.main(embed.agent)
         except AgentUnavailableError as exc:
             return str(exc)
         if not self._audience.includes(user, agent.available_to):
-            return f"the agent {embed.agent} is not available to you"
+            return f"the agent {embed.agent} is not available to {whom}"
         if self._knowledge is not None:
             return self._knowledge.embed_problem(embed, user)
         return None
