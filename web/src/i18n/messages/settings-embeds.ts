@@ -41,6 +41,8 @@ export const settingsEmbedsMessages = defineMessages("settings-embeds", {
   whoMayUse: "Who may use it",
   audienceWhat: "this embedded chat",
   whoMayUseHint: "They must be allowed to use the agent as well.",
+  adminsNotForAnonymous:
+    "An anonymous chat has a guest user, so it cannot be administrators only. Choose Everyone or a group the guest user is in.",
   sites: "Sites that may show it",
   sitesHint: "One per line: https://host, or https://*.host for its subdomains. No path.",
   greeting: "Greeting",

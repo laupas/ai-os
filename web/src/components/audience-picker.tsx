@@ -16,11 +16,17 @@ export function AudiencePicker({
   onChange,
   what,
   groups: offered,
+  adminsDisabled = false,
+  adminsDisabledHint,
 }: {
   value: string[] | null;
   onChange: (v: string[] | null) => void;
   what: string;
   groups: AudienceGroup[];
+  /** Hide "administrators only" as a valid choice (e.g. an anonymous embed, whose
+   * guest user is never an administrator). The radio is shown disabled with a hint. */
+  adminsDisabled?: boolean;
+  adminsDisabledHint?: string;
 }) {
   const t = useT(audiencePickerMessages);
   const common = useT(commonMessages);
@@ -44,10 +50,11 @@ export function AudiencePicker({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-        <label className="flex items-center gap-2">
+        <label className={`flex items-center gap-2 ${adminsDisabled ? "opacity-50" : ""}`}>
           <input
             type="radio"
             checked={mode === "admins"}
+            disabled={adminsDisabled}
             onChange={() => {
               setPicking(false);
               onChange(null);
@@ -78,6 +85,7 @@ export function AudiencePicker({
           {t("chosen")}
         </label>
       </div>
+      {adminsDisabled && adminsDisabledHint ? <Hint className="block">{adminsDisabledHint}</Hint> : null}
       {mode === "chosen" ? (
         <div className="space-y-2">
           {offered.length + allTeams.length > 8 ? <input className="w-full rounded-md border bg-transparent px-2 py-1 text-sm" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("searchPlaceholder")} /> : null}

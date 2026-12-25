@@ -41,6 +41,8 @@ export default {
   whoMayUse: "Kto może go używać",
   audienceWhat: "ten osadzony czat",
   whoMayUseHint: "Muszą też mieć prawo używać agenta.",
+  adminsNotForAnonymous:
+    "Czat anonimowy ma użytkownika-gościa, więc nie może być tylko dla administratorów. Wybierz Everyone lub grupę, do której należy użytkownik-gość.",
   sites: "Witryny, które mogą go pokazywać",
   sitesHint: "Jedna na linię: https://host lub https://*.host dla jego subdomen. Bez ścieżki.",
   greeting: "Powitanie",

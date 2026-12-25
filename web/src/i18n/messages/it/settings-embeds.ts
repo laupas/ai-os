@@ -41,6 +41,8 @@ export default {
   whoMayUse: "Chi può usarla",
   audienceWhat: "questa chat incorporata",
   whoMayUseHint: "Devono anche poter usare l'agente.",
+  adminsNotForAnonymous:
+    "Una chat anonima ha un utente ospite, quindi non può essere riservata ai soli amministratori. Scegli Everyone o un gruppo di cui fa parte l'utente ospite.",
   sites: "Siti che possono mostrarla",
   sitesHint: "Uno per riga: https://host, oppure https://*.host per i suoi sottodomini. Nessun percorso.",
   greeting: "Saluto",

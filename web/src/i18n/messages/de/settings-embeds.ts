@@ -41,6 +41,8 @@ export default {
   whoMayUse: "Wer ihn verwenden darf",
   audienceWhat: "diesen eingebetteten Chat",
   whoMayUseHint: "Sie müssen auch den Agenten verwenden dürfen.",
+  adminsNotForAnonymous:
+    "Ein anonymer Chat hat einen Gast-User und kann daher nicht „nur Administratoren“ sein. Wähle Everyone oder eine Gruppe, in der der Gast-User ist.",
   sites: "Sites, die ihn zeigen dürfen",
   sitesHint: "Eine pro Zeile: https://host, oder https://*.host für seine Subdomains. Kein Pfad.",
   greeting: "Begrüssung",

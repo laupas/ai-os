@@ -315,7 +315,16 @@ function EmbedForm({ embed: e, listing, onDone }: { embed: EmbeddedChat | null; 
         </div>
         <Label>
           {t("access")}
-          <NativeSelect value={access} onChange={(ev) => setAccess(ev.target.value as EmbeddedChat["access"])}>
+          <NativeSelect
+            value={access}
+            onChange={(ev) => {
+              const next = ev.target.value as EmbeddedChat["access"];
+              setAccess(next);
+              // An anonymous embed's guest user is never an administrator, so
+              // "administrators only" (null) cannot work: default it to everyone.
+              if (next === "anonymous" && available === null) setAvailable(["everyone"]);
+            }}
+          >
             <option value="signed_in">{t("accessSignedIn")}</option>
             <option value="anonymous">{t("accessAnonymous")}</option>
           </NativeSelect>
@@ -341,7 +350,14 @@ function EmbedForm({ embed: e, listing, onDone }: { embed: EmbeddedChat | null; 
         ) : null}
         <div className="space-y-1.5">
           <div className="text-sm font-medium">{t("whoMayUse")}</div>
-          <AudiencePicker value={available} onChange={setAvailable} what={t("audienceWhat")} groups={listing.groups} />
+          <AudiencePicker
+            value={available}
+            onChange={setAvailable}
+            what={t("audienceWhat")}
+            groups={listing.groups}
+            adminsDisabled={access === "anonymous"}
+            adminsDisabledHint={t("adminsNotForAnonymous")}
+          />
           <Hint className="block">{t("whoMayUseHint")}</Hint>
         </div>
         <Label>
