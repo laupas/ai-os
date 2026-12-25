@@ -145,4 +145,7 @@ export default {
     other: "{count} senza chiedere",
   },
   noAskCountTitle: "Strumenti impostati per funzionare senza chiedere per questo agente",
+  adminOnlyTool: "Solo un amministratore concede questo strumento",
+  adminOnlyHint: "Gli strumenti con il lucchetto li concede solo un amministratore; puoi toglierli. Quali strumenti integrati possono concedere i gestori di agenti è impostato in aios.yaml (agent.manager_builtin_tools).",
+  adminOnlyHintAdmin: "I gestori di agenti senza diritto di amministrazione non possono concedere gli strumenti con il lucchetto. Quali possono concedere è impostato in aios.yaml (agent.manager_builtin_tools).",
 } satisfies Translation<typeof agentsPageMessages>;

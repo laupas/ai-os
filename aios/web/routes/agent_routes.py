@@ -114,7 +114,12 @@ class AgentRoutes(WebRoutes):
                 "agents": [self._row(a) for a in agents],
                 "skills": skills,
                 "connectors": connectors,
-                "builtin_tools": self._builtin_tools() if reach is None else [],
+                # Every agent manager sees them all, to see what an agent holds; the
+                # ones not theirs to add are named, and `refusal` keeps them so.
+                "builtin_tools": self._builtin_tools(),
+                "admin_only_tools": sorted(
+                    set(self._builtin_tools()) - self._scope.manager_tools()
+                ),
                 "host_tools": list(HOST_TOOLS) if reach is None else [],
                 "data_reach": self._data_reach.rows() if self._data_reach else [],
                 "groups": [{"id": g.id, "name": g.name} for g in self._scope.groups(caller)],

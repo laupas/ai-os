@@ -343,8 +343,8 @@ files together. The console and every backup show it.
   team its user is in (`TriggerRunner`), since it speaks with that user's rights.
 - A right that manages something must not reach further than its holder. Without
   `administer`:
-  - `manage_agents` goes through `AgentEditScope`: no fixed agents, no built-in
-    tools, of ai-os's own tools those the console ticks (`aios_tools`) one by one,
+  - `manage_agents` goes through `AgentEditScope`: no fixed agents, only the
+    built-in tools `agent.manager_builtin_tools` names (never Bash), of ai-os's own tools those the console ticks (`aios_tools`) one by one,
     only connectors available to the caller, only their own groups,
     their own teams or `everyone`. An agent available to the caller and not fixed is
     theirs to edit, prompt included (`may_edit`): what an administrator granted

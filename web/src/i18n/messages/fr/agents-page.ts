@@ -145,4 +145,7 @@ export default {
     other: "{count} sans demande",
   },
   noAskCountTitle: "Outils réglés pour s'exécuter sans demander pour cet agent",
+  adminOnlyTool: "Seul un administrateur accorde cet outil",
+  adminOnlyHint: "Seul un administrateur accorde les outils marqués d'un cadenas ; vous pouvez en retirer. Les outils intégrés que les gestionnaires d'agents peuvent accorder sont définis dans aios.yaml (agent.manager_builtin_tools).",
+  adminOnlyHintAdmin: "Les gestionnaires d'agents sans droit d'administration ne peuvent pas accorder les outils marqués d'un cadenas. Ceux qu'ils peuvent accorder sont définis dans aios.yaml (agent.manager_builtin_tools).",
 } satisfies Translation<typeof agentsPageMessages>;

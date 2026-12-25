@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from aios.agents.agent_catalog import AgentCatalog
 from aios.agents.agent_grant_rule import (
     DATA_TOOLS,
@@ -24,23 +26,22 @@ class AgentEditScope:
     """What somebody with `manage_agents` but not `administer` may do to an agent,
     so that the right cannot be turned into more access than they have.
 
-    They leave the fixed agents alone, add no built-in tool (the file tools reach
-    the server's files), grant only connectors that are available to them and
-    ai-os's own tools (`aios_tools`, one by one: every call still goes through the
-    approvals), and make an agent available only to their own
-    groups, their own teams or everyone. They change whether a tool is asked only on
-    those connectors, and its `permissions` only to tighten them: a tool to `ask` or
-    `deny`, never `allow`; a collection to no more than the global `permissions`
-    give every agent. Where an agent runs (`runs_on`, `host_access`) is not theirs
-    to change. What an administrator granted before stays as it is: only what a
-    save adds is checked, except that an agent they widen the audience of must be
-    one they could have made themselves (no built-in tools, only their
-    connectors and ai-os's own tools), and that removing a setting is checked like changing it.
-    They edit any agent available to them that is not fixed (`may_edit`), its
-    prompt included, and so a skill only if every agent using it is one: what an
-    administrator granted stays with the agent, and only what they add is checked.
-    They delete only an agent they could have made themselves (`may_change`), since
-    that removes what an administrator set up. Administrators may do anything."""
+    They leave the fixed agents alone, add only the built-in tools aios.yaml leaves to them
+    (`agent.manager_builtin_tools`; the others reach the server's files), and change whether one
+    of those is asked only to tighten it, grant only connectors that are available to them and
+    ai-os's own tools (`aios_tools`, one by one: every call still goes through the approvals),
+    and make an agent available only to their own groups, their own teams or everyone. They
+    change whether a tool is asked only on those connectors, and its `permissions` only to
+    tighten them: a tool to `ask` or `deny`, never `allow`; a collection to no more than the
+    global `permissions` give every agent. Where an agent runs (`runs_on`, `host_access`) is not
+    theirs to change. What an administrator granted before stays as it is: only what a save adds
+    is checked, except that an agent they widen the audience of must be one they could have made
+    themselves (only their built-in tools, connectors and ai-os's own tools), and that removing
+    a setting is checked like changing it. They edit any agent available to them that is not
+    fixed (`may_edit`), its prompt included, and so a skill only if every agent using it is one:
+    what an administrator granted stays with the agent, and only what they add is checked. They
+    delete only an agent they could have made themselves (`may_change`), since that removes what
+    an administrator set up. Administrators may do anything."""
 
     def __init__(
         self,
@@ -50,6 +51,7 @@ class AgentEditScope:
         audience: Audience,
         permissions: PermissionSettings | None = None,
         registry: CollectionRegistry | None = None,
+        manager_tools: Callable[[], list[str]] | None = None,
     ) -> None:
         self._agents = agents
         self._connectors = connectors
@@ -57,6 +59,11 @@ class AgentEditScope:
         self._audience = audience
         self._permissions = permissions
         self._registry = registry
+        self._manager_tools = manager_tools or (lambda: [])
+
+    def manager_tools(self) -> set[str]:
+        """The built-in tools an agent manager may grant (never Bash)."""
+        return {t for t in self._manager_tools() if t != "Bash"}
 
     def connectors(self, caller: ActingUser) -> set[str] | None:
         """The connectors the caller may grant, ai-os's own included (but only its
@@ -122,10 +129,11 @@ class AgentEditScope:
         before = current or Agent(id=wanted.id, description="", prompt="")
         if wanted.runs_on != before.runs_on or wanted.host_access != before.host_access:
             return "only an administrator decides where an agent runs"
-        added_tools = set(wanted.builtin_tools) - set(before.builtin_tools)
+        added_tools = set(wanted.builtin_tools) - set(before.builtin_tools) - self.manager_tools()
         if added_tools:
             return f"only an administrator grants built-in tools: {', '.join(sorted(added_tools))}"
         reach = self.connectors(caller) or set()
+        own_tools = self.manager_tools()
         changed = [
             name
             for name, tools in wanted.connectors.items()
@@ -145,6 +153,7 @@ class AgentEditScope:
             key
             for key in changed_keys
             if not PermissionValues.is_data(key)
+            and key not in own_tools
             and not (key.startswith("mcp__") and key[5:].partition("__")[0] in reach)
         ]
         if foreign:
