@@ -18,4 +18,6 @@ export default {
   asks: "ai-os fragt {context}",
   copy: "Kopieren",
   copyFailed: "Konnte nicht in die Zwischenablage kopieren.",
+  speak: "Vorlesen",
+  stopSpeaking: "Stopp",
 } satisfies Translation<typeof chatMessageViewsMessages>;

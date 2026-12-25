@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Check, CheckCircle2, ChevronDown, Copy, Download, ExternalLink, FileText, ImageIcon, Loader2, ShieldQuestion, Square, Wrench } from "lucide-react";
-import { createContext, useContext, useState } from "react";
+import { Check, CheckCircle2, ChevronDown, Copy, Download, ExternalLink, FileText, ImageIcon, Loader2, ShieldQuestion, Square, Volume2, VolumeX, Wrench } from "lucide-react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AllowFromNowOn } from "@/components/allow-from-now-on";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,8 @@ import { useT } from "@/i18n/i18n";
 import { approvalRulesMessages } from "@/i18n/messages/approval-rules";
 import { chatMessageViewsMessages } from "@/i18n/messages/chat-message-views";
 import { commonMessages } from "@/i18n/messages/common";
+import type { VoiceStatus } from "@/lib/synthesize";
+import { Speaker } from "@/pages/voice/speaker";
 import { cn, when } from "@/lib/utils";
 import { ApprovalPreviewView } from "./approval-preview";
 import { DocumentIcon } from "./document-icon";
@@ -96,6 +98,7 @@ export function MessageView({ message }: { message: Message }) {
       <div className="flex h-6 items-center gap-1">
         {message.created_at ? <span className="text-[11px] text-muted-foreground">{when(message.created_at)}</span> : null}
         {message.text ? <CopyAnswer text={message.text} /> : null}
+        {message.text ? <SpeakAnswer text={message.text} /> : null}
       </div>
     </div>
   );
@@ -125,6 +128,67 @@ function CopyAnswer({ text }: { text: string }) {
       title={t("copy")}
     >
       {done ? <Check /> : <Copy />}
+    </Button>
+  );
+}
+
+/** Splits a message into clips short enough for the speech service, at sentence
+ * boundaries, so a long answer plays progressively. */
+const SENTENCE_SPLIT = /(?<=[.!?…:])\s+|\n+/;
+function chunkForSpeech(text: string, max = 600): string[] {
+  const parts = text.split(SENTENCE_SPLIT).map((s) => s.trim()).filter(Boolean);
+  const chunks: string[] = [];
+  let buffer = "";
+  for (const part of parts) {
+    if (buffer && buffer.length + part.length + 1 > max) {
+      chunks.push(buffer);
+      buffer = "";
+    }
+    buffer = buffer ? `${buffer} ${part}` : part;
+  }
+  if (buffer) chunks.push(buffer);
+  return chunks;
+}
+
+/** Reads an answer aloud with the server's voice. Shown only where a server voice is
+ * set up (Settings → Speech output) and the reader has the voice right. */
+function SpeakAnswer({ text }: { text: string }) {
+  const t = useT(chatMessageViewsMessages);
+  const { data: status } = useQuery({
+    queryKey: ["voice"],
+    queryFn: () => api<VoiceStatus>("GET", "/api/voice"),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  const speaker = useRef<Speaker | null>(null);
+  const [playing, setPlaying] = useState(false);
+  useEffect(() => () => speaker.current?.cancel(), []);
+  if (!status?.speech) return null;
+  const toggle = () => {
+    if (playing) {
+      speaker.current?.cancel();
+      setPlaying(false);
+      return;
+    }
+    const s = (speaker.current ??= new Speaker());
+    s.cancel();
+    s.unlock();
+    s.useServerVoice(Speaker.serverVoiceChoice(status.voice));
+    s.beginReply();
+    for (const chunk of chunkForSpeech(text)) s.say(chunk);
+    setPlaying(true);
+    s.whenIdle(() => setPlaying(false));
+  };
+  return (
+    <Button
+      size="icon-sm"
+      variant="ghost"
+      className="copy-answer size-6 text-muted-foreground"
+      onClick={toggle}
+      aria-label={playing ? t("stopSpeaking") : t("speak")}
+      title={playing ? t("stopSpeaking") : t("speak")}
+    >
+      {playing ? <VolumeX /> : <Volume2 />}
     </Button>
   );
 }

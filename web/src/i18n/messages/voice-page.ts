@@ -19,6 +19,8 @@ export const voicePageMessages = defineMessages("voice-page", {
   title: "Voice",
   openInChat: "Open in chat",
   voices: "Voices",
+  serverVoice: "Voice",
+  browserFallback: "Natural voices from the server. If one fails, the device voices below read the reply instead.",
   new: "New",
   intro: "Start, then just talk. ai-os answers out loud and listens again when it is done.",
   end: "End",

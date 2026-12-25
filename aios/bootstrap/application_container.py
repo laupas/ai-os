@@ -57,6 +57,7 @@ from aios.storages.storage_paths import StoragePaths
 from aios.storages.storages_container import StoragesContainer
 from aios.storages.sync.storage_sync_container import StorageSyncContainer
 from aios.store.store_container import StoreContainer
+from aios.synthesis.synthesis_container import SynthesisContainer
 from aios.tokens.tokens_container import TokensContainer
 from aios.tools.connector_input_binding import ConnectorInputBinding
 from aios.tools.connector_input_fetcher import ConnectorInputFetcher
@@ -150,6 +151,11 @@ class ApplicationContainer(containers.DeclarativeContainer):
         TranscriptionContainer,
         resolver=variables.resolver,
         data_dir=config.settings.provided.data_dir,
+    )
+    synthesis = providers.Container(
+        SynthesisContainer,
+        resolver=variables.resolver,
+        transcription_settings=transcription.settings,
     )
     imaging = providers.Container(
         ImagingContainer,
@@ -845,6 +851,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         transcription_settings=transcription.settings,
         local_models=transcription.local_models,
         local_transcriber=transcription.local,
+        synthesizer=synthesis.synthesizer,
+        speech_settings=synthesis.settings,
         image_generator=imaging.generator,
         image_settings=imaging.settings,
         local_image_models=imaging.local_models,

@@ -19,6 +19,8 @@ export default {
   title: "Voce",
   openInChat: "Apri nella chat",
   voices: "Voci",
+  serverVoice: "Voce",
+  browserFallback: "Voci naturali dal server. Se una non funziona, la risposta viene letta dalle voci del dispositivo qui sotto.",
   new: "Nuova",
   intro: "Inizia, poi parla e basta. ai-os risponde ad alta voce e ascolta di nuovo quando ha finito.",
   end: "Termina",

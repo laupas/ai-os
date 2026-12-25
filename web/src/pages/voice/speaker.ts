@@ -1,13 +1,15 @@
-// Reads replies aloud with the device's own voices (speechSynthesis). Text comes in
-// sentence by sentence while a reply is still being written; a reply keeps the
-// language of its first sentence, so the voice does not switch halfway.
+// Reads replies aloud. With a server voice set up (Settings → Speech output) it
+// plays natural neural speech from the server, sentence by sentence as the reply is
+// written; without one it falls back to the device's own voices (speechSynthesis).
 //
-// Agents answer in the console's language, so that is the one spoken. The only
-// guess left is English: a reply clearly in English while the console is in another
-// language (an agent that ignored the setting, a quoted text) is read in English.
+// Either way text comes in a sentence at a time while a reply is still being
+// written, and a reply keeps the language of its first sentence so the voice does
+// not switch halfway. The server voice detects the language itself; the browser
+// voices need telling, and English is told apart from the console's language.
 
 import { language } from "@/i18n/i18n";
 import type { Language } from "@/i18n/languages";
+import { synthesize } from "@/lib/synthesize";
 
 export type { Language };
 
@@ -20,10 +22,14 @@ const WORDS: Record<Language, RegExp> = {
   pl: /(?<![\p{L}])(i|w|nie|jest|się|to|na|z|że|do|ja|ty|tak|dzisiaj|jutro|mam|masz|jak|co)(?![\p{L}])|[ąćęłńóśźż]/giu,
 };
 const STORAGE_KEY = "aios.voice.voices";
+const SERVER_VOICE_KEY = "aios.voice.server";
 /** The usual region for a language, when the device has no voice to say which. */
 const FALLBACK_TAG: Record<Language, string> = { en: "en-US", de: "de-DE", fr: "fr-FR", it: "it-IT", pl: "pl-PL" };
 /** English words a reply needs before it is read in English instead. */
 const CLEARLY = 3;
+/** A moment of silence, played from a tap to let later audio play without one (iOS). */
+const SILENCE =
+  "data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA//tAwAAAAAAAAAAAAAAAAAAAAAAASW5mbwAAAA8AAAABAAABIADAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD/////////////////////////////////////////////////AAAAAExhdmM1OC4xMwAAAAAAAAAAAAAAACQCgAAAAAAAAAEgtCZ3kAAAAAAAAAAAAAAAAAAAAP/7UMQAAAAAAAAAAAAAAAAAAAAAAFhpbmcAAAAPAAAAAgAAAbQAgICAgICAgICAgICAgICAgP/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////7kgAAAAAAAAAAAAAAAAAAAAAA";
 
 const count = (text: string, words: RegExp) => text.match(words)?.length ?? 0;
 
@@ -61,12 +67,24 @@ function score(voice: SpeechSynthesisVoice): number {
 const IDLE_CHECK_MS = 250;
 
 export class Speaker {
+  // Browser (speechSynthesis) backend.
   private pending = 0;
   private language: Language | null = null;
-  private onIdle: (() => void) | null = null;
   private idleCheck: number | undefined;
   // Chrome may never end an utterance it no longer holds a reference to.
   private readonly queued = new Set<SpeechSynthesisUtterance>();
+
+  // Server backend: the chosen voice (null falls back to the browser), a chain that
+  // keeps playback in reply order, the audio now playing, in-flight fetches to abort,
+  // how many clips are still to play, and a token bumped on cancel to drop stale work.
+  private serverVoice: string | null = null;
+  private chain: Promise<void> = Promise.resolve();
+  private audio: HTMLAudioElement | null = null;
+  private readonly fetching = new Set<AbortController>();
+  private active = 0;
+  private epoch = 0;
+
+  private onIdle: (() => void) | null = null;
 
   static supported(): boolean {
     return typeof window !== "undefined" && "speechSynthesis" in window;
@@ -95,9 +113,42 @@ export class Speaker {
     }
   }
 
-  /** iOS speaks only after a first utterance started from a tap. */
+  /** The server voice this browser remembers, or the given default. */
+  static serverVoiceChoice(fallback: string): string {
+    try {
+      return localStorage.getItem(SERVER_VOICE_KEY) || fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  static chooseServerVoice(voice: string): void {
+    try {
+      localStorage.setItem(SERVER_VOICE_KEY, voice);
+    } catch {
+      // private mode: the choice lasts for this page only
+    }
+  }
+
+  /** Picks the backend: a server voice name uses the server; null the browser. */
+  useServerVoice(voice: string | null): void {
+    this.serverVoice = voice;
+  }
+
+  get usingServer(): boolean {
+    return this.serverVoice !== null;
+  }
+
+  /** iOS speaks only after a first utterance or clip started from a tap. */
   unlock(): void {
     speechSynthesis.speak(new SpeechSynthesisUtterance(""));
+    try {
+      const primer = new Audio(SILENCE);
+      primer.volume = 0;
+      void primer.play().catch(() => undefined);
+    } catch {
+      // no Audio: the server path will simply not be used
+    }
   }
 
   beginReply(): void {
@@ -105,23 +156,69 @@ export class Speaker {
   }
 
   get speaking(): boolean {
-    return this.pending > 0;
+    return this.pending > 0 || this.active > 0;
   }
 
-  /** Called once when everything queued has been spoken. Besides each utterance's
-   * end event, the engine itself is asked, since browsers lose those events. */
+  /** Called once when everything queued has been spoken. The browser engine is also
+   * polled, since browsers lose their utterances' end events. */
   whenIdle(callback: () => void): void {
     this.onIdle = callback;
-    if (this.pending === 0) return this.idle();
+    if (!this.speaking) return this.idle();
     window.clearInterval(this.idleCheck);
     this.idleCheck = window.setInterval(() => {
-      if (!speechSynthesis.speaking && !speechSynthesis.pending) this.idle();
+      const browserDone = this.pending === 0 || (!speechSynthesis.speaking && !speechSynthesis.pending);
+      if (browserDone && this.active === 0) this.idle();
     }, IDLE_CHECK_MS);
   }
 
   say(text: string, language?: Language): void {
     const words = forSpeech(text);
     if (!words) return;
+    if (this.serverVoice !== null) return this.sayOnServer(words, this.serverVoice);
+    this.sayInBrowser(words, language);
+  }
+
+  /** Starts fetching the clip now (so the network overlaps the clip before it) and
+   * queues it to play in turn. */
+  private sayOnServer(words: string, voice: string): void {
+    const myEpoch = this.epoch;
+    const controller = new AbortController();
+    this.fetching.add(controller);
+    const clip = synthesize(words, voice, controller.signal)
+      .catch(() => null)
+      .finally(() => this.fetching.delete(controller));
+    this.active += 1;
+    this.chain = this.chain.then(async () => {
+      try {
+        if (this.epoch !== myEpoch) return;
+        const blob = await clip;
+        if (this.epoch !== myEpoch || !blob) return;
+        await this.play(blob, myEpoch);
+      } finally {
+        this.active = Math.max(0, this.active - 1);
+        if (!this.speaking) this.idle();
+      }
+    });
+  }
+
+  private play(blob: Blob, myEpoch: number): Promise<void> {
+    return new Promise<void>((resolve) => {
+      if (this.epoch !== myEpoch) return resolve();
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      this.audio = audio;
+      const done = () => {
+        URL.revokeObjectURL(url);
+        if (this.audio === audio) this.audio = null;
+        resolve();
+      };
+      audio.onended = done;
+      audio.onerror = done;
+      void audio.play().catch(done);
+    });
+  }
+
+  private sayInBrowser(words: string, language?: Language): void {
     const lang = language ?? (this.language ??= languageOf(words));
     const utterance = new SpeechSynthesisUtterance(words);
     const voices = Speaker.voices(lang);
@@ -130,7 +227,7 @@ export class Speaker {
     utterance.onend = utterance.onerror = () => {
       this.queued.delete(utterance);
       this.pending = Math.max(0, this.pending - 1);
-      if (this.pending === 0) this.idle();
+      if (!this.speaking) this.idle();
     };
     this.queued.add(utterance);
     this.pending += 1;
@@ -138,17 +235,28 @@ export class Speaker {
   }
 
   cancel(): void {
+    this.epoch += 1;
+    // Server backend.
+    this.fetching.forEach((c) => c.abort());
+    this.fetching.clear();
+    if (this.audio) {
+      this.audio.onended = this.audio.onerror = null;
+      this.audio.pause();
+      this.audio.src = "";
+      this.audio = null;
+    }
+    this.active = 0;
+    this.chain = Promise.resolve();
+    // Browser backend.
     this.pending = 0;
     this.queued.clear();
+    speechSynthesis.cancel();
     this.onIdle = null;
     window.clearInterval(this.idleCheck);
-    speechSynthesis.cancel();
   }
 
   private idle(): void {
     window.clearInterval(this.idleCheck);
-    this.pending = 0;
-    this.queued.clear();
     const callback = this.onIdle;
     this.onIdle = null;
     callback?.();

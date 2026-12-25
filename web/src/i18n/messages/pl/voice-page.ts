@@ -19,6 +19,8 @@ export default {
   title: "Głos",
   openInChat: "Otwórz w czacie",
   voices: "Głosy",
+  serverVoice: "Głos",
+  browserFallback: "Naturalne głosy z serwera. Jeśli któryś zawiedzie, odpowiedź przeczytają głosy urządzenia poniżej.",
   new: "Nowa",
   intro: "Zacznij, a potem po prostu mów. ai-os odpowiada na głos i słucha ponownie, gdy skończy.",
   end: "Zakończ",

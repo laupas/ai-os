@@ -129,6 +129,7 @@ from aios.web.routes.settings_routes import SettingsRoutes
 from aios.web.routes.settings_section_routes import SettingsSectionRoutes
 from aios.web.routes.shell_routes import ShellRoutes
 from aios.web.routes.skill_routes import SkillRoutes
+from aios.web.routes.speech_settings_routes import SpeechSettingsRoutes
 from aios.web.routes.storage_routes import StorageRoutes
 from aios.web.routes.store_routes import StoreRoutes
 from aios.web.routes.team_routes import TeamRoutes
@@ -146,6 +147,7 @@ from aios.web.routes.workflow_routes import WorkflowRoutes
 from aios.web.security_headers import SecurityHeaders
 from aios.web.settings_variables import SettingsVariables
 from aios.web.skill_change_approver import SkillChangeApprover
+from aios.web.speech_synthesis import SpeechSynthesis
 from aios.web.web_auth import WebAuth
 from aios.web.web_identity_factory import WebIdentityFactory
 from aios.web.web_server import STATIC_DIR, WebServer
@@ -252,6 +254,8 @@ class WebContainer(containers.DeclarativeContainer):
     transcription_settings = providers.Dependency()
     local_models = providers.Dependency()
     local_transcriber = providers.Dependency()
+    synthesizer = providers.Dependency()
+    speech_settings = providers.Dependency()
     image_generator = providers.Dependency()
     image_settings = providers.Dependency()
     local_image_models = providers.Dependency()
@@ -426,6 +430,7 @@ class WebContainer(containers.DeclarativeContainer):
         clock,
     )
     audio_transcription = providers.Singleton(AudioTranscription, transcriber=transcriber)
+    speech_synthesis = providers.Singleton(SpeechSynthesis, synthesizer=synthesizer)
     approval_files = providers.Singleton(ApprovalFileReader, files=conversation_files)
     approval_json = providers.Singleton(
         ApprovalJson, users=users, judge=approval_service.provided.judge, teams=teams
@@ -758,7 +763,12 @@ class WebContainer(containers.DeclarativeContainer):
             files=approval_files,
             shown=approval_json,
         ),
-        providers.Singleton(VoiceRoutes, transcription=audio_transcription),
+        providers.Singleton(
+            VoiceRoutes,
+            transcription=audio_transcription,
+            speech=speech_synthesis,
+            speech_settings=speech_settings,
+        ),
         providers.Singleton(
             StoreRoutes,
             sources=store_sources,
@@ -945,6 +955,13 @@ class WebContainer(containers.DeclarativeContainer):
             transcriber=transcriber,
             models=local_models,
             local=local_transcriber,
+        ),
+        providers.Singleton(
+            SpeechSettingsRoutes,
+            variables=variable_catalog,
+            resolver=variable_resolver,
+            settings=speech_settings,
+            synthesizer=synthesizer,
         ),
         providers.Singleton(
             ImageSettingsRoutes,

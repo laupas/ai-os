@@ -19,6 +19,8 @@ export default {
   title: "Stimme",
   openInChat: "Im Chat öffnen",
   voices: "Stimmen",
+  serverVoice: "Stimme",
+  browserFallback: "Natürliche Stimmen vom Server. Schlägt eine fehl, liest stattdessen eine der Gerätestimmen unten vor.",
   new: "Neu",
   intro: "Starte und sprich einfach. ai-os antwortet laut und hört wieder zu, wenn es fertig ist.",
   end: "Beenden",

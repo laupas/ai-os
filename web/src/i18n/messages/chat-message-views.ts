@@ -18,4 +18,6 @@ export const chatMessageViewsMessages = defineMessages("chat-message-views", {
   asks: "ai-os asks {context}",
   copy: "Copy",
   copyFailed: "Could not copy to the clipboard.",
+  speak: "Read aloud",
+  stopSpeaking: "Stop",
 });

@@ -18,4 +18,6 @@ export default {
   asks: "ai-os demande {context}",
   copy: "Copier",
   copyFailed: "Impossible de copier dans le presse-papiers.",
+  speak: "Lire à voix haute",
+  stopSpeaking: "Arrêter",
 } satisfies Translation<typeof chatMessageViewsMessages>;

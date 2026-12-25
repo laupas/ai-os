@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { api, type ConversationEvent } from "@/lib/api";
 import { transcribe } from "@/lib/transcribe";
+import type { VoiceStatus } from "@/lib/synthesize";
 import { href } from "@/lib/router";
 import { useFavicon } from "@/lib/use-favicon";
 import { cn } from "@/lib/utils";
@@ -87,8 +88,9 @@ export function VoicePage() {
   useFavicon("/static/voice-icon.svg");
   const { data: status, error: statusError } = useQuery({
     queryKey: ["voice"],
-    queryFn: () => api<{ available: boolean }>("GET", "/api/voice"),
+    queryFn: () => api<VoiceStatus>("GET", "/api/voice"),
   });
+  const [serverVoice, setServerVoice] = useState<string | null>(null);
   const [phase, setPhaseState] = useState<Phase>("off");
   const [level, setLevel] = useState(0);
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -312,6 +314,17 @@ export function VoicePage() {
     [],
   );
 
+  // The server voice to speak with: the one this browser remembers, else the default
+  // an administrator chose; null when no server voice is set up, so the browser's own
+  // voices read the reply instead.
+  useEffect(() => {
+    if (!status) return;
+    setServerVoice(status.speech ? Speaker.serverVoiceChoice(status.voice) : null);
+  }, [status]);
+  useEffect(() => {
+    speaker.current.useServerVoice(serverVoice);
+  }, [serverVoice]);
+
   const start = async () => {
     setError(null);
     speaker.current.unlock();
@@ -405,7 +418,18 @@ export function VoicePage() {
         </Button>
       </div>
 
-      {showVoices ? <VoiceChoice speaker={speaker.current} listener={listener.current} /> : null}
+      {showVoices ? (
+        <VoiceChoice
+          speaker={speaker.current}
+          listener={listener.current}
+          status={status}
+          serverVoice={serverVoice}
+          onServerVoice={(v) => {
+            Speaker.chooseServerVoice(v);
+            setServerVoice(v);
+          }}
+        />
+      ) : null}
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         <div className="mx-auto max-w-2xl space-y-3">
@@ -481,8 +505,21 @@ export function VoicePage() {
   );
 }
 
-/** Which of the device's voices reads replies in each language. */
-function VoiceChoice({ speaker, listener }: { speaker: Speaker; listener: VoiceListener | null }) {
+/** The server voice that reads replies, and, as a fallback, which of the device's
+ * own voices reads them in each language. */
+function VoiceChoice({
+  speaker,
+  listener,
+  status,
+  serverVoice,
+  onServerVoice,
+}: {
+  speaker: Speaker;
+  listener: VoiceListener | null;
+  status: VoiceStatus | undefined;
+  serverVoice: string | null;
+  onServerVoice: (voice: string) => void;
+}) {
   const t = useT(voicePageMessages);
   const [, refresh] = useState(0);
   const [stats, setStats] = useState<ListenerStats | null>(null);
@@ -498,6 +535,26 @@ function VoiceChoice({ speaker, listener }: { speaker: Speaker; listener: VoiceL
   }, []);
   return (
     <div className="space-y-2 border-b bg-muted/30 px-4 py-3 text-sm">
+      {status?.speech ? (
+        <div className="flex items-center gap-2">
+          <span className="w-20 text-muted-foreground">{t("serverVoice")}</span>
+          <select
+            className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1"
+            value={serverVoice ?? status.voice}
+            onChange={(e) => onServerVoice(e.target.value)}
+          >
+            {status.voices.map((v) => (
+              <option key={v} value={v}>
+                {v}
+              </option>
+            ))}
+          </select>
+          <Button size="sm" variant="outline" onClick={() => speaker.say(SAMPLES[language()])}>
+            {t("test")}
+          </Button>
+        </div>
+      ) : null}
+      {status?.speech ? <p className="text-xs text-muted-foreground">{t("browserFallback")}</p> : null}
       {LANGUAGES.map(({ code: lang }) => {
         const voices = Speaker.voices(lang);
         return (
