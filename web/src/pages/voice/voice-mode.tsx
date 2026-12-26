@@ -3,7 +3,7 @@ import { Loader2, Mic, MicOff, Settings2, Volume2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
-import { api, type ConversationEvent } from "@/lib/api";
+import { api, type Conversation, type ConversationEvent, type Message } from "@/lib/api";
 import { transcribe } from "@/lib/transcribe";
 import type { VoiceStatus } from "@/lib/synthesize";
 import { cn } from "@/lib/utils";
@@ -38,6 +38,9 @@ const NOISE =
 /** Said to cut ai-os off, not to tell it anything. */
 const STOP =
   /^\W*(stopp?|halt|ruhe|okay|ok|danke|schon gut|stop it|that's enough|arrête|arrete|ça suffit|ca suffit|merci|basta|fermati|ferma|grazie|dość|dosc|przestań|przestan|dzięki|dzieki|dziękuję)\W*$/i;
+/** Polite noise, and what a transcription makes of a cough. It cuts off ai-os talking,
+ * but must not end work the user is waiting for. */
+const ACKNOWLEDGED = /^\W*(okay|ok|danke|schon gut|merci|grazie|dzięki|dzieki|dziękuję)\W*$/i;
 /** "Stopp, what about tomorrow?": the command is what follows. */
 const LEADING_STOP = /^\W*(stopp?|halt|arrête|arrete|basta)\b[\s,.!?:;-]*/i;
 /** A sentence is complete once whitespace follows its end. */
@@ -61,6 +64,14 @@ const SAMPLES: Record<Language, string> = {
   it: "Ciao, sono ai-os.",
   pl: "Cześć, jestem ai-os.",
 };
+
+const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** Whether the microphone only heard ai-os's own voice: three words or more, as it said them. */
+function isEcho(heard: string, reply: string): boolean {
+  const words = wordsOf(heard);
+  return words.length >= 3 && ` ${wordsOf(reply).join(" ")} `.includes(` ${words.join(" ")} `);
+}
 
 /** "A, B or C" in the console's language. */
 function either(options: string[]): string {
@@ -127,6 +138,16 @@ export function VoiceMode({
   // cut off by a new message are still to come (and to be ignored).
   const turnRunning = useRef(false);
   const stoppedReplies = useRef(0);
+  // Whether the user still waits for a reply, or for the end of it being read; whether
+  // all of it has arrived; and what arrived while someone seemed to be talking.
+  const replying = useRef(false);
+  const complete = useRef(false);
+  const held = useRef<string[]>([]);
+  // Whether that talking paused ai-os's voice, which goes on if it was only noise.
+  const interrupted = useRef(false);
+  // To find a reply whose event was lost: what was sent, and the replies taken.
+  const sent = useRef("");
+  const taken = useRef(new Set<string>());
   // The question the turn is waiting for, if any.
   const pendingAsk = useRef<Ask | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
@@ -139,13 +160,20 @@ export function VoiceMode({
   const inTurn = () => phaseRef.current === "thinking" || phaseRef.current === "speaking";
 
   const listen = useCallback(() => {
+    replying.current = false;
+    held.current = [];
     setPhase("listening");
     listener.current?.listen();
   }, [setPhase]);
 
   const speak = useCallback(
     (text: string) => {
-      if (!inTurn() || reply.current.muted || !text.trim()) return;
+      if (reply.current.muted || !text.trim()) return;
+      if (replying.current && (phaseRef.current === "hearing" || phaseRef.current === "transcribing")) {
+        held.current.push(text);
+        return;
+      }
+      if (!inTurn()) return;
       speaker.current.say(text);
       setPhase("speaking");
       listener.current?.listen("interrupt");
@@ -153,9 +181,24 @@ export function VoiceMode({
     [setPhase],
   );
 
+  const listenWhenRead = useCallback(() => {
+    speaker.current.whenIdle(() => inTurn() && listen());
+  }, [listen]);
+
+  /** It was only noise: back to what ai-os was doing. */
+  const carryOn = useCallback(() => {
+    if (!replying.current) return listen();
+    setPhase(interrupted.current ? "speaking" : "thinking");
+    listener.current?.listen(interrupted.current ? "interrupt" : "normal");
+    if (interrupted.current) speaker.current.resume();
+    held.current.splice(0).forEach(speak);
+    if (complete.current) listenWhenRead();
+  }, [listen, listenWhenRead, setPhase, speak]);
+
   /** Says something now, whatever the reply's state, and then listens in `next`. */
   const sayThen = useCallback(
     (text: string, next: Phase) => {
+      speaker.current.resume();
       speaker.current.say(text, language());
       setPhase("speaking");
       listener.current?.listen("interrupt");
@@ -213,17 +256,25 @@ export function VoiceMode({
   const stopTurn = useCallback(async () => {
     if (!turnRunning.current || idRef.current === null) return;
     turnRunning.current = false;
+    // Counted before asking: the "Stopped." may be here before the answer to this is.
+    stoppedReplies.current += 1;
+    let stopped = false;
     try {
-      const { stopped } = await api<{ stopped: boolean }>("POST", `/api/conversations/${encodeURIComponent(idRef.current)}/stop`);
-      if (stopped) stoppedReplies.current += 1;
+      ({ stopped } = await api<{ stopped: boolean }>("POST", `/api/conversations/${encodeURIComponent(idRef.current)}/stop`));
     } catch {
       // the turn ends on its own; its reply is then just not spoken
     }
+    if (!stopped) stoppedReplies.current = Math.max(0, stoppedReplies.current - 1);
   }, []);
 
   const send = useCallback(
     async (text: string) => {
       turnRunning.current = true;
+      replying.current = true;
+      complete.current = false;
+      held.current = [];
+      sent.current = text;
+      setError(null);
       setEntries((e) => [...e, { role: "user", text }]);
       reply.current = { segment: "", spoken: 0, muted: false };
       speaker.current.beginReply();
@@ -252,15 +303,23 @@ export function VoiceMode({
         const text = await transcribe(audio);
         if (closed.current) return;
         const ask = pendingAsk.current;
-        if (NOISE.test(text)) {
+        const noise =
+          NOISE.test(text) ||
+          (interrupted.current && isEcho(text, ask ? spokenQuestion(ask) : reply.current.segment)) ||
+          (!ask && replying.current && !interrupted.current && ACKNOWLEDGED.test(text));
+        if (noise) {
           if (ask) {
+            if (interrupted.current) {
+              setPhase("speaking");
+              listener.current?.listen("interrupt");
+              return speaker.current.resume();
+            }
             setPhase(ask.voiceAnswerable ? "answering" : "thinking");
             return listener.current?.listen();
           }
-          if (!turnRunning.current || reply.current.muted) return listen();
-          setPhase("thinking"); // nothing said; the answer is still to come
-          return listener.current?.listen();
+          return carryOn();
         }
+        speaker.current.cancel();
         if (ask && !STOP.test(text)) return await answerByVoice(ask, text);
         pendingAsk.current = null;
         await stopTurn();
@@ -268,16 +327,54 @@ export function VoiceMode({
         await send(text.replace(LEADING_STOP, "") || text);
       } catch (e) {
         setError((e as Error).message);
-        listen();
+        carryOn(); // what was said is lost, not the answer being waited for
       }
     },
-    [answerByVoice, listen, send, setPhase, stopTurn],
+    [answerByVoice, carryOn, listen, send, setPhase, stopTurn],
+  );
+
+  /** A reply is complete: reads what was not read yet, then listens again. */
+  const finished = useCallback(
+    (message: Message) => {
+      if (taken.current.has(message.id)) return;
+      taken.current.add(message.id);
+      setEntries((e) => [...e, { role: "assistant", text: message.text }]);
+      if (stoppedReplies.current > 0) {
+        stoppedReplies.current -= 1;
+        return;
+      }
+      const r = reply.current;
+      turnRunning.current = false;
+      complete.current = true;
+      const said = r.segment.slice(0, r.spoken);
+      const rest = message.text.startsWith(said) ? message.text.slice(r.spoken) : r.spoken === 0 ? message.text : "";
+      r.segment = message.text;
+      r.spoken = message.text.length;
+      speak(rest);
+      setStreamed("");
+      setStep(null);
+      if (inTurn()) listenWhenRead();
+    },
+    [listenWhenRead, speak],
   );
 
   // The conversation's events: the reply as it is written, steps, approvals, the end.
   useEffect(() => {
     if (!conversationId) return;
     const source = new EventSource(`/api/conversations/${encodeURIComponent(conversationId)}/events`);
+    // A phone drops the stream now and then, and events sent meanwhile are lost. So the
+    // history is asked on every connection whether the awaited reply is there already.
+    source.onopen = async () => {
+      if (!turnRunning.current) return;
+      try {
+        const { messages } = await api<Conversation>("GET", `/api/conversations/${encodeURIComponent(conversationId)}`);
+        const asked = messages.map((m) => m.role).lastIndexOf("user");
+        const answer = messages.slice(asked + 1).findLast((m) => m.role === "assistant");
+        if (turnRunning.current && answer && stoppedReplies.current === 0 && messages[asked]?.text === sent.current) finished(answer);
+      } catch {
+        // the next connection asks again
+      }
+    };
     source.onmessage = (raw) => {
       const event = JSON.parse(raw.data) as ConversationEvent;
       const r = reply.current;
@@ -301,22 +398,11 @@ export function VoiceMode({
           sayThen(spokenQuestion(ask), ask.voiceAnswerable ? "answering" : "thinking");
         }
       } else if (event.kind === "message" && event.message?.role === "assistant") {
-        if (stoppedReplies.current > 0) {
-          stoppedReplies.current -= 1;
-          return;
-        }
-        turnRunning.current = false;
-        const text = event.message.text;
-        const said = r.segment.slice(0, r.spoken);
-        speak(text.startsWith(said) ? text.slice(r.spoken) : r.spoken === 0 ? text : "");
-        setEntries((e) => [...e, { role: "assistant", text }]);
-        setStreamed("");
-        setStep(null);
-        if (inTurn()) speaker.current.whenIdle(() => inTurn() && listen());
+        finished(event.message);
       }
     };
     return () => source.close();
-  }, [conversationId, listen, sayThen, speak, speakFinishedSentences]);
+  }, [conversationId, finished, sayThen, speakFinishedSentences]);
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
@@ -336,14 +422,13 @@ export function VoiceMode({
   const start = async () => {
     if (listener.current) return; // the browser is still asking for the microphone
     setError(null);
+    speaker.current.onProblem = (error) => setError(tr(voicePageMessages)("voiceFailed", { error }));
     speaker.current.unlock();
     const l = new VoiceListener({
       onLevel: setLevel,
       onSpeech: () => {
-        if (phaseRef.current === "speaking") {
-          reply.current.muted = true;
-          speaker.current.cancel();
-        }
+        interrupted.current = phaseRef.current === "speaking";
+        if (interrupted.current) speaker.current.pause();
         setPhase("hearing");
       },
       onUtterance: (audio) => void heard(audio),
@@ -351,7 +436,9 @@ export function VoiceMode({
     listener.current = l;
     try {
       await l.open();
-      if (listener.current === l) listen();
+      if (listener.current !== l) return;
+      speaker.current.playThrough(l.audio);
+      listen();
     } catch (e) {
       l.close();
       if (listener.current !== l) return;

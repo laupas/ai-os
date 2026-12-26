@@ -22,6 +22,7 @@ import { Switch } from "@/components/ui/switch";
 import { api, type AgentsData, type SettingsSections, type ToolApproval } from "@/lib/api";
 import { useUnsaved } from "@/lib/router";
 import { cn } from "@/lib/utils";
+import { unlockedPlayer } from "@/pages/voice/speaker";
 
 // The aios.yaml sections the forms edit, one PUT per section. What is not set
 // stays out of the file, so its default applies; each save is a commit and
@@ -1139,6 +1140,7 @@ export function SpeechOutputPanel() {
   // so the voice can be heard before it is saved.
   const listen = async (voice: string) => {
     setPlaying(true);
+    const audio = unlockedPlayer(); // in the tap: iOS lets nothing play later otherwise
     try {
       const response = await fetch(`/api/settings/speech/sample?voice=${encodeURIComponent(voice)}`, {
         method: "POST",
@@ -1146,8 +1148,8 @@ export function SpeechOutputPanel() {
       });
       if (!response.ok) throw new Error((await response.text()) || response.statusText);
       const url = URL.createObjectURL(await response.blob());
-      const audio = new Audio(url);
-      audio.addEventListener("ended", () => URL.revokeObjectURL(url));
+      audio.src = url;
+      audio.onended = () => URL.revokeObjectURL(url);
       await audio.play();
     } catch (e) {
       toast.error((e as Error).message);

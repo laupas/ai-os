@@ -80,6 +80,11 @@ export class VoiceListener {
     return Boolean(navigator.mediaDevices?.getUserMedia) && audioContextClass() !== undefined;
   }
 
+  /** What the microphone runs through, once open. */
+  get audio(): AudioContext | null {
+    return this.context;
+  }
+
   /** Asks for the microphone. Call from a tap: browsers want a gesture for audio. */
   async open(): Promise<void> {
     const Ctx = audioContextClass();

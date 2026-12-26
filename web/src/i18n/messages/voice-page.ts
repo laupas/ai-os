@@ -14,6 +14,7 @@ export const voicePageMessages = defineMessages("voice-page", {
   tapThisOne: "Please tap your answer for this one.",
   notUnderstood: "I did not get that. Options: {options}.",
   noMicrophone: "No microphone: {error}",
+  voiceFailed: "The server's voice failed, so the device's reads on: {error}",
   cannotRecord: "This browser cannot record audio or speak.",
   noTranscription: "Transcription is not set up on the server (Settings → Voice).",
   title: "Voice mode",

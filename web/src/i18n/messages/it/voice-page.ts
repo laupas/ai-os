@@ -14,6 +14,7 @@ export default {
   tapThisOne: "Per questa tocca la tua risposta, per favore.",
   notUnderstood: "Non ho capito. Puoi scegliere: {options}.",
   noMicrophone: "Nessun microfono: {error}",
+  voiceFailed: "La voce del server non ha funzionato, continua quella del dispositivo: {error}",
   cannotRecord: "Questo browser non può registrare audio né parlare.",
   noTranscription: "La trascrizione non è configurata sul server (Impostazioni → Voce).",
   title: "Modalità vocale",

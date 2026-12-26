@@ -14,6 +14,7 @@ export default {
   tapThisOne: "Tu dotknij, proszę, swojej odpowiedzi.",
   notUnderstood: "Nie zrozumiałem. Do wyboru: {options}.",
   noMicrophone: "Brak mikrofonu: {error}",
+  voiceFailed: "Głos z serwera zawiódł, dalej czyta głos urządzenia: {error}",
   cannotRecord: "Ta przeglądarka nie potrafi nagrywać dźwięku ani mówić.",
   noTranscription: "Transkrypcja nie jest skonfigurowana na serwerze (Ustawienia → Głos).",
   title: "Tryb głosowy",

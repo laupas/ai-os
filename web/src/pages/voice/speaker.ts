@@ -27,9 +27,46 @@ const SERVER_VOICE_KEY = "aios.voice.server";
 const FALLBACK_TAG: Record<Language, string> = { en: "en-US", de: "de-DE", fr: "fr-FR", it: "it-IT", pl: "pl-PL" };
 /** English words a reply needs before it is read in English instead. */
 const CLEARLY = 3;
-/** A moment of silence, played from a tap to let later audio play without one (iOS). */
-const SILENCE =
-  "data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA//tAwAAAAAAAAAAAAAAAAAAAAAAASW5mbwAAAA8AAAABAAABIADAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD/////////////////////////////////////////////////AAAAAExhdmM1OC4xMwAAAAAAAAAAAAAAACQCgAAAAAAAAAEgtCZ3kAAAAAAAAAAAAAAAAAAAAP/7UMQAAAAAAAAAAAAAAAAAAAAAAFhpbmcAAAAPAAAAAgAAAbQAgICAgICAgICAgICAgICAgP/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////7kgAAAAAAAAAAAAAAAAAAAAAA";
+/** A moment of silence as a WAV file. A blob, since the console's policy allows no data: audio. */
+function silence(): Blob {
+  const samples = 800; // 0.1 s at 8 kHz, 8 bit
+  const view = new DataView(new ArrayBuffer(44 + samples));
+  const text = (at: number, word: string) => [...word].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  text(0, "RIFF");
+  view.setUint32(4, 36 + samples, true);
+  text(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, 8000, true);
+  view.setUint32(28, 8000, true);
+  view.setUint16(32, 1, true);
+  view.setUint16(34, 8, true);
+  text(36, "data");
+  view.setUint32(40, samples, true);
+  for (let i = 0; i < samples; i++) view.setUint8(44 + i, 128);
+  return new Blob([view], { type: "audio/wav" });
+}
+
+/** A player that may play later without a tap: iOS allows that only to an element
+ * that has played from one. Call it in the tap, before any await. */
+export function unlockedPlayer(): HTMLAudioElement {
+  const url = URL.createObjectURL(silence());
+  const player = new Audio(url);
+  void player
+    .play()
+    .catch(() => undefined)
+    .finally(() => URL.revokeObjectURL(url));
+  return player;
+}
+
+/** One clip being played. */
+interface Clip {
+  pause(): void;
+  resume(): void;
+  /** Ends it without telling anyone. */
+  stop(): void;
+}
 
 const count = (text: string, words: RegExp) => text.match(words)?.length ?? 0;
 
@@ -79,12 +116,20 @@ export class Speaker {
   // how many clips are still to play, and a token bumped on cancel to drop stale work.
   private serverVoice: string | null = null;
   private chain: Promise<void> = Promise.resolve();
-  private audio: HTMLAudioElement | null = null;
+  private clip: Clip | null = null;
+  private player: HTMLAudioElement | null = null;
+  private context: AudioContext | null = null;
+  private paused = false;
+  // The server's voice did not work in this reply: the rest is read by the browser.
+  private failed = false;
   private readonly fetching = new Set<AbortController>();
   private active = 0;
   private epoch = 0;
 
   private onIdle: (() => void) | null = null;
+
+  /** Told why the server's voice could not be heard; the browser's reads on. */
+  onProblem: ((error: string) => void) | null = null;
 
   static supported(): boolean {
     return typeof window !== "undefined" && "speechSynthesis" in window;
@@ -139,20 +184,36 @@ export class Speaker {
     return this.serverVoice !== null;
   }
 
+  /** Plays through this context, which is running already since it carries the
+   * microphone, so iOS needs no tap for it. */
+  playThrough(context: AudioContext | null): void {
+    this.context = context;
+  }
+
   /** iOS speaks only after a first utterance or clip started from a tap. */
   unlock(): void {
     speechSynthesis.speak(new SpeechSynthesisUtterance(""));
-    try {
-      const primer = new Audio(SILENCE);
-      primer.volume = 0;
-      void primer.play().catch(() => undefined);
-    } catch {
-      // no Audio: the server path will simply not be used
-    }
+    this.player ??= unlockedPlayer();
   }
 
   beginReply(): void {
     this.language = null;
+    this.failed = false;
+  }
+
+  /** Holds the voice where it is, to go on with `resume` or be dropped by `cancel`. */
+  pause(): void {
+    if (this.paused) return;
+    this.paused = true;
+    this.clip?.pause();
+    if (this.pending > 0) speechSynthesis.pause();
+  }
+
+  resume(): void {
+    if (!this.paused) return;
+    this.paused = false;
+    this.clip?.resume();
+    speechSynthesis.resume();
   }
 
   get speaking(): boolean {
@@ -167,7 +228,7 @@ export class Speaker {
     window.clearInterval(this.idleCheck);
     this.idleCheck = window.setInterval(() => {
       const browserDone = this.pending === 0 || (!speechSynthesis.speaking && !speechSynthesis.pending);
-      if (browserDone && this.active === 0) this.idle();
+      if (!this.paused && browserDone && this.active === 0) this.idle();
     }, IDLE_CHECK_MS);
   }
 
@@ -185,15 +246,21 @@ export class Speaker {
     const controller = new AbortController();
     this.fetching.add(controller);
     const clip = synthesize(words, voice, controller.signal)
-      .catch(() => null)
+      .catch((error: Error) => error)
       .finally(() => this.fetching.delete(controller));
     this.active += 1;
     this.chain = this.chain.then(async () => {
       try {
         if (this.epoch !== myEpoch) return;
-        const blob = await clip;
-        if (this.epoch !== myEpoch || !blob) return;
-        await this.play(blob, myEpoch);
+        const audio = await clip;
+        if (this.epoch !== myEpoch) return;
+        const problem = this.failed ? null : audio instanceof Error ? audio : await this.play(audio, myEpoch);
+        if (this.epoch !== myEpoch) return;
+        if (problem) {
+          this.failed = true;
+          this.onProblem?.(problem.message);
+        }
+        if (this.failed) this.sayInBrowser(words);
       } finally {
         this.active = Math.max(0, this.active - 1);
         if (!this.speaking) this.idle();
@@ -201,20 +268,84 @@ export class Speaker {
     });
   }
 
-  private play(blob: Blob, myEpoch: number): Promise<void> {
-    return new Promise<void>((resolve) => {
-      if (this.epoch !== myEpoch) return resolve();
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      this.audio = audio;
-      const done = () => {
-        URL.revokeObjectURL(url);
-        if (this.audio === audio) this.audio = null;
-        resolve();
+  /** Plays one clip to its end; what went wrong, if it could not be heard. */
+  private async play(blob: Blob, myEpoch: number): Promise<Error | null> {
+    try {
+      if (!this.context) return await this.playInElement(blob);
+      const sound = await this.context.decodeAudioData(await blob.arrayBuffer());
+      if (this.epoch !== myEpoch) return null;
+      return await this.playInContext(sound, this.context);
+    } catch (error) {
+      return error as Error;
+    } finally {
+      if (this.epoch === myEpoch) this.clip = null;
+    }
+  }
+
+  private playInContext(sound: AudioBuffer, context: AudioContext): Promise<null> {
+    return new Promise((resolve) => {
+      let source: AudioBufferSourceNode | null = null;
+      let offset = 0;
+      let since = 0;
+      const halt = () => {
+        const old = source;
+        source = null;
+        old?.stop();
       };
-      audio.onended = done;
-      audio.onerror = done;
-      void audio.play().catch(done);
+      const clip: Clip = {
+        resume: () => {
+          const next = context.createBufferSource();
+          next.buffer = sound;
+          next.connect(context.destination);
+          // Stopping a source ends it too: only the current one ends the clip.
+          next.onended = () => {
+            if (source === next) resolve(null);
+          };
+          source = next;
+          since = context.currentTime;
+          next.start(0, offset);
+        },
+        pause: () => {
+          if (!source) return;
+          offset = Math.min(sound.duration, offset + context.currentTime - since);
+          halt();
+        },
+        stop: () => {
+          halt();
+          resolve(null);
+        },
+      };
+      this.clip = clip;
+      if (context.state !== "running") void context.resume().catch(() => undefined);
+      if (!this.paused) clip.resume();
+    });
+  }
+
+  private playInElement(blob: Blob): Promise<Error | null> {
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(blob);
+      const player = (this.player ??= new Audio());
+      const done = (problem: Error | null) => {
+        player.onended = player.onerror = null;
+        URL.revokeObjectURL(url);
+        resolve(problem);
+      };
+      const go = () =>
+        void player.play().catch((error: Error) => {
+          if (error.name !== "AbortError") done(error); // a pause aborts a play that had not begun
+        });
+      player.onended = () => done(null);
+      player.onerror = () => done(new Error(player.error?.message || "the audio could not be played"));
+      player.src = url;
+      this.clip = {
+        pause: () => player.pause(),
+        resume: go,
+        stop: () => {
+          player.pause();
+          done(null);
+        },
+      };
+      if (!this.paused) go();
     });
   }
 
@@ -236,21 +367,19 @@ export class Speaker {
 
   cancel(): void {
     this.epoch += 1;
+    this.paused = false;
     // Server backend.
     this.fetching.forEach((c) => c.abort());
     this.fetching.clear();
-    if (this.audio) {
-      this.audio.onended = this.audio.onerror = null;
-      this.audio.pause();
-      this.audio.src = "";
-      this.audio = null;
-    }
+    this.clip?.stop();
+    this.clip = null;
     this.active = 0;
     this.chain = Promise.resolve();
     // Browser backend.
     this.pending = 0;
     this.queued.clear();
     speechSynthesis.cancel();
+    speechSynthesis.resume(); // a paused engine would stay silent
     this.onIdle = null;
     window.clearInterval(this.idleCheck);
   }

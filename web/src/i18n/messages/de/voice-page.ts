@@ -14,6 +14,7 @@ export default {
   tapThisOne: "Das musst du bitte antippen.",
   notUnderstood: "Das habe ich nicht verstanden. Zur Wahl: {options}.",
   noMicrophone: "Kein Mikrofon: {error}",
+  voiceFailed: "Die Serverstimme ging nicht, darum liest die Stimme des Geräts weiter: {error}",
   cannotRecord: "Dieser Browser kann weder Ton aufnehmen noch sprechen.",
   noTranscription: "Die Transkription ist auf dem Server nicht eingerichtet (Einstellungen → Spracheingabe).",
   title: "Sprachmodus",

@@ -14,6 +14,7 @@ export default {
   tapThisOne: "Pour celle-ci, touchez votre réponse, s'il vous plaît.",
   notUnderstood: "Je n'ai pas compris. Au choix : {options}.",
   noMicrophone: "Pas de microphone : {error}",
+  voiceFailed: "La voix du serveur a échoué, celle de l'appareil prend le relais : {error}",
   cannotRecord: "Ce navigateur ne peut ni enregistrer de son ni parler.",
   noTranscription: "La transcription n'est pas configurée sur le serveur (Paramètres → Voix).",
   title: "Mode vocal",
