@@ -397,7 +397,7 @@ function Thread({ id }: { id: string }) {
   };
   return (
     <>
-      {talking ? <VoiceMode conversationId={id} onClose={() => setTalking(false)} /> : null}
+      {talking ? <VoiceMode conversationId={id} title={title} history={live.messages} onClose={() => setTalking(false)} /> : null}
       {c ? <PrintView conversation={c} messages={live.messages} title={title} /> : null}
       <ThreadHeader
         title={title}

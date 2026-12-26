@@ -17,7 +17,7 @@ import { commonMessages } from "@/i18n/messages/common";
 import { voicePageMessages } from "@/i18n/messages/voice-page";
 import { VoiceListener, type ListenerStats } from "@/pages/voice/voice-listener";
 
-type Phase = "off" | "listening" | "hearing" | "transcribing" | "thinking" | "speaking" | "answering";
+type Phase = "off" | "starting" | "listening" | "hearing" | "transcribing" | "thinking" | "speaking" | "answering";
 
 interface Entry {
   role: "user" | "assistant";
@@ -46,15 +46,23 @@ const LEADING_STOP = /^\W*(stopp?|halt|arrête|arrete|basta)\b[\s,.!?:;-]*/i;
 /** A sentence is complete once whitespace follows its end. */
 const SENTENCE_END = /[.!?…:](?=\s)|\n/g;
 
-const LABELS: Record<Phase, "labelOff" | "labelListening" | "labelHearing" | "labelTranscribing" | "labelThinking" | "labelSpeaking" | "labelAnswering"> = {
-  off: "labelOff",
-  listening: "labelListening",
-  hearing: "labelHearing",
-  transcribing: "labelTranscribing",
-  thinking: "labelThinking",
-  speaking: "labelSpeaking",
-  answering: "labelAnswering",
+type StatusKey = Extract<keyof (typeof voicePageMessages)["en"], `label${string}` | `hint${string}`>;
+
+/** What is happening, and what the user can do about it. */
+const STATUS: Record<Phase, [StatusKey, StatusKey | null]> = {
+  off: ["labelOff", "hintOff"],
+  starting: ["labelStarting", "hintStarting"],
+  listening: ["labelListening", "hintListening"],
+  hearing: ["labelHearing", "hintHearing"],
+  transcribing: ["labelTranscribing", null],
+  thinking: ["labelThinking", "hintThinking"],
+  speaking: ["labelSpeaking", "hintSpeaking"],
+  answering: ["labelAnswering", "hintAnswering"],
 };
+/** How long a passing remark ("only a noise") stays. */
+const NOTE_MS = 4000;
+/** A wait shorter than this is not counted out loud. */
+const SHOW_SECONDS_FROM = 3;
 
 /** A greeting in each language, for trying a voice out: in the voice's language, not the console's. */
 const SAMPLES: Record<Language, string> = {
@@ -100,10 +108,15 @@ function spokenQuestion(ask: Ask): string {
  * from a tap: it listens at once, and browsers want a tap for audio. */
 export function VoiceMode({
   conversationId: existing = null,
+  title,
+  history,
   agent = null,
   onClose,
 }: {
   conversationId?: string | null;
+  /** The chat's name and what was said in it so far, so it is seen to go on. */
+  title?: string;
+  history?: Message[];
   /** Who a new conversation is with; null for the orchestrator. */
   agent?: string | null;
   /** Told the conversation, if there is one by then. */
@@ -118,11 +131,16 @@ export function VoiceMode({
   const [serverVoice, setServerVoice] = useState<string | null>(null);
   const [phase, setPhaseState] = useState<Phase>("off");
   const [level, setLevel] = useState(0);
-  const [entries, setEntries] = useState<Entry[]>([]);
+  const [entries, setEntries] = useState<Entry[]>(() =>
+    (history ?? []).flatMap((m) => (m.role === "user" || m.role === "assistant" ? [{ role: m.role, text: m.text }] : [])),
+  );
   const [streamed, setStreamed] = useState("");
   const [step, setStep] = useState<string | null>(null);
   const [asks, setAsks] = useState<Ask[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(existing);
+  const [sounding, setSounding] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [showVoices, setShowVoices] = useState(false);
 
@@ -147,7 +165,7 @@ export function VoiceMode({
   const interrupted = useRef(false);
   // To find a reply whose event was lost: what was sent, and the replies taken.
   const sent = useRef("");
-  const taken = useRef(new Set<string>());
+  const taken = useRef(new Set<string>((history ?? []).map((m) => m.id)));
   // The question the turn is waiting for, if any.
   const pendingAsk = useRef<Ask | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
@@ -271,6 +289,9 @@ export function VoiceMode({
     async (text: string) => {
       turnRunning.current = true;
       replying.current = true;
+      setNote(null);
+      setSounding(false);
+      setSeconds(0);
       complete.current = false;
       held.current = [];
       sent.current = text;
@@ -308,6 +329,7 @@ export function VoiceMode({
           (interrupted.current && isEcho(text, ask ? spokenQuestion(ask) : reply.current.segment)) ||
           (!ask && replying.current && !interrupted.current && ACKNOWLEDGED.test(text));
         if (noise) {
+          setNote(tr(voicePageMessages)(replying.current || ask ? "noteNoise" : "noteNothing"));
           if (ask) {
             if (interrupted.current) {
               setPhase("speaking");
@@ -323,7 +345,10 @@ export function VoiceMode({
         if (ask && !STOP.test(text)) return await answerByVoice(ask, text);
         pendingAsk.current = null;
         await stopTurn();
-        if (STOP.test(text)) return listen();
+        if (STOP.test(text)) {
+          setNote(tr(voicePageMessages)("noteStopped"));
+          return listen();
+        }
         await send(text.replace(LEADING_STOP, "") || text);
       } catch (e) {
         setError((e as Error).message);
@@ -423,7 +448,9 @@ export function VoiceMode({
     if (listener.current) return; // the browser is still asking for the microphone
     setError(null);
     speaker.current.onProblem = (error) => setError(tr(voicePageMessages)("voiceFailed", { error }));
+    speaker.current.onSound = () => setSounding(true);
     speaker.current.unlock();
+    setPhase("starting");
     const l = new VoiceListener({
       onLevel: setLevel,
       onSpeech: () => {
@@ -443,6 +470,7 @@ export function VoiceMode({
       l.close();
       if (listener.current !== l) return;
       listener.current = null;
+      setPhase("off");
       setError(tr(voicePageMessages)("noMicrophone", { error: (e as Error).message }));
     }
   };
@@ -456,6 +484,17 @@ export function VoiceMode({
   };
 
   const close = () => onClose(idRef.current);
+  // How long the answer has been worked on: a long wait should not look like a dead one.
+  useEffect(() => {
+    if (phase !== "thinking") return;
+    const timer = window.setInterval(() => setSeconds((n) => n + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [phase]);
+  useEffect(() => {
+    if (!note) return;
+    const timer = window.setTimeout(() => setNote(null), NOTE_MS);
+    return () => window.clearTimeout(timer);
+  }, [note]);
   const latest = useRef({ start, close });
   latest.current = { start, close };
   useEffect(() => {
@@ -492,14 +531,21 @@ export function VoiceMode({
       : statusError
         ? (statusError as Error).message
         : null;
-  const busy = phase === "transcribing" || phase === "thinking";
+  const preparing = phase === "speaking" && !sounding;
+  const busy = phase === "starting" || phase === "transcribing" || phase === "thinking" || preparing;
+  const [label, hint] = STATUS[phase];
+  const paused = (phase === "hearing" || phase === "transcribing") && interrupted.current;
+  const state = t(preparing ? "labelPreparing" : phase === "hearing" && paused ? "labelPaused" : label);
   const Icon = phase === "off" ? MicOff : busy ? Loader2 : phase === "speaking" ? Volume2 : Mic;
 
   // A portal: a blurred header or composer would make `fixed` mean "inside it".
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={t("title")} className="fixed inset-0 z-50 flex flex-col bg-background pt-[env(safe-area-inset-top)]">
       <div className="flex items-center gap-2 border-b px-4 py-2">
-        <h1 className="flex-1 text-lg font-semibold">{t("title")}</h1>
+        <div className="min-w-0 flex-1">
+          <h1 className="text-lg font-semibold">{t("title")}</h1>
+          {title ? <p className="truncate text-xs text-muted-foreground">{title}</p> : null}
+        </div>
         <Button size="sm" variant="ghost" onClick={() => setShowVoices((s) => !s)} title={t("voices")} aria-label={t("voices")}>
           <Settings2 className="size-4" />
         </Button>
@@ -542,7 +588,6 @@ export function VoiceMode({
               <Markdown text={streamed} />
             </div>
           ) : null}
-          {step && phase === "thinking" ? <p className="text-xs text-muted-foreground">{step}</p> : null}
           {asks.map((a) => (
             <AskCard
               key={a.id}
@@ -567,7 +612,7 @@ export function VoiceMode({
               type="button"
               onClick={() => void tap()}
               className="relative flex size-24 items-center justify-center rounded-full"
-              aria-label={t(LABELS[phase])}
+              aria-label={hint ? `${state}. ${t(hint)}` : state}
             >
               <span
                 className="absolute inset-0 rounded-full bg-primary/20 transition-transform duration-75"
@@ -582,7 +627,16 @@ export function VoiceMode({
                 <Icon className={cn("size-8", busy && "animate-spin")} />
               </span>
             </button>
-            <p className="text-sm text-muted-foreground">{phase === "thinking" && step ? step : t(LABELS[phase])}</p>
+            <div className="min-h-16 text-center" aria-live="polite">
+              <p className="text-sm font-medium">
+                {state}
+                {phase === "thinking" && seconds >= SHOW_SECONDS_FROM ? (
+                  <span className="font-normal text-muted-foreground tabular-nums" aria-hidden> · {t("seconds", { seconds })}</span>
+                ) : null}
+              </p>
+              {phase === "thinking" && step ? <p className="line-clamp-1 text-xs text-primary">{step}</p> : null}
+              {note ? <p className="text-xs text-warning">{note}</p> : hint ? <p className="text-xs text-muted-foreground">{t(hint)}</p> : null}
+            </div>
             {phase !== "off" ? (
               <Button size="sm" variant="ghost" onClick={close}>
                 {t("end")}
@@ -680,6 +734,8 @@ function VoiceChoice({
             mode: stats.mode === "interrupt" ? t("modeInterrupt") : t("modeNormal"),
           })}
           {stats.recording ? t("recording") : ""}
+          <br />
+          {t("lastVoice", { how: speaker.report })}
         </p>
       ) : null}
       <p className="text-xs text-muted-foreground">

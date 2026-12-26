@@ -102,6 +102,8 @@ function score(voice: SpeechSynthesisVoice): number {
 }
 
 const IDLE_CHECK_MS = 250;
+/** A context whose clock stands still this long after a clip began plays nothing. */
+const STUCK_MS = 1200;
 
 export class Speaker {
   // Browser (speechSynthesis) backend.
@@ -122,6 +124,7 @@ export class Speaker {
   private paused = false;
   // The server's voice did not work in this reply: the rest is read by the browser.
   private failed = false;
+  private lastPlayed = "-";
   private readonly fetching = new Set<AbortController>();
   private active = 0;
   private epoch = 0;
@@ -130,6 +133,13 @@ export class Speaker {
 
   /** Told why the server's voice could not be heard; the browser's reads on. */
   onProblem: ((error: string) => void) | null = null;
+  /** Told when something is about to be heard, after the wait for it. */
+  onSound: (() => void) | null = null;
+
+  /** How the last clip was played, for the numbers under the voices. */
+  get report(): string {
+    return `${this.lastPlayed} · ${this.context?.state ?? "no context"}`;
+  }
 
   static supported(): boolean {
     return typeof window !== "undefined" && "speechSynthesis" in window;
@@ -254,6 +264,7 @@ export class Speaker {
         if (this.epoch !== myEpoch) return;
         const audio = await clip;
         if (this.epoch !== myEpoch) return;
+        if (!(audio instanceof Error) && !this.failed) this.onSound?.();
         const problem = this.failed ? null : audio instanceof Error ? audio : await this.play(audio, myEpoch);
         if (this.epoch !== myEpoch) return;
         if (problem) {
@@ -271,10 +282,10 @@ export class Speaker {
   /** Plays one clip to its end; what went wrong, if it could not be heard. */
   private async play(blob: Blob, myEpoch: number): Promise<Error | null> {
     try {
-      if (!this.context) return await this.playInElement(blob);
-      const sound = await this.context.decodeAudioData(await blob.arrayBuffer());
-      if (this.epoch !== myEpoch) return null;
-      return await this.playInContext(sound, this.context);
+      const problem = this.context ? await this.playThroughContext(blob, this.context, myEpoch) : null;
+      if (this.epoch !== myEpoch || (this.context && !problem)) return null;
+      this.lastPlayed = problem ? `element (${problem.message})` : "element";
+      return await this.playInElement(blob);
     } catch (error) {
       return error as Error;
     } finally {
@@ -282,7 +293,18 @@ export class Speaker {
     }
   }
 
-  private playInContext(sound: AudioBuffer, context: AudioContext): Promise<null> {
+  private async playThroughContext(blob: Blob, context: AudioContext, myEpoch: number): Promise<Error | null> {
+    try {
+      const sound = await context.decodeAudioData(await blob.arrayBuffer());
+      if (this.epoch !== myEpoch) return null;
+      this.lastPlayed = "context";
+      return await this.playInContext(sound, context);
+    } catch (error) {
+      return error as Error;
+    }
+  }
+
+  private playInContext(sound: AudioBuffer, context: AudioContext): Promise<Error | null> {
     return new Promise((resolve) => {
       let source: AudioBufferSourceNode | null = null;
       let offset = 0;
@@ -304,6 +326,12 @@ export class Speaker {
           source = next;
           since = context.currentTime;
           next.start(0, offset);
+          const began = since;
+          window.setTimeout(() => {
+            if (source !== next || context.currentTime > began) return;
+            halt();
+            resolve(new Error(`audio ${context.state}`));
+          }, STUCK_MS);
         },
         pause: () => {
           if (!source) return;
@@ -362,6 +390,7 @@ export class Speaker {
     };
     this.queued.add(utterance);
     this.pending += 1;
+    this.onSound?.();
     speechSynthesis.speak(utterance);
   }
 
