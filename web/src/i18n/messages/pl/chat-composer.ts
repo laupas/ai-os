@@ -34,4 +34,5 @@ export default {
   stopAndInsert: "Zakończ i wstaw tekst do pola",
   stop: "Zatrzymaj",
   send: "Wyślij",
+  talk: "Tryb głosowy",
 } satisfies Translation<typeof chatComposerMessages>;

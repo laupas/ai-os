@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, CheckCircle2, Download, Loader2, PlugZap, Plus, RefreshCw, Save, Trash2, X, XCircle } from "lucide-react";
+import { BookOpen, CheckCircle2, Download, Loader2, PlugZap, Plus, RefreshCw, Save, Trash2, Volume2, X, XCircle } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { AI_NOTICE } from "@/components/ai-notice";
@@ -22,6 +22,7 @@ import { Switch } from "@/components/ui/switch";
 import { api, type AgentsData, type SettingsSections, type ToolApproval } from "@/lib/api";
 import { useUnsaved } from "@/lib/router";
 import { cn } from "@/lib/utils";
+import { unlockedPlayer } from "@/pages/voice/speaker";
 
 // The aios.yaml sections the forms edit, one PUT per section. What is not set
 // stays out of the file, so its default applies; each save is a commit and
@@ -1074,6 +1075,185 @@ export function VoicePanel() {
           </span>
         ) : (
           <span className="text-sm text-muted-foreground">{dirty ? t("saveThenTest") : data.available ? t("ready") : t("notReady")}</span>
+        )}
+      </div>
+    </SectionCard>
+  );
+}
+
+// ─── Speech output ────────────────────────────────────────────────────────────
+
+interface SpeechState {
+  provider: "openai" | "azure" | "off";
+  available: boolean;
+  voice: string;
+  voices: string[];
+  fields: VoiceField[];
+}
+
+const SPEECH_PROVIDERS: SpeechState["provider"][] = ["openai", "azure", "off"];
+
+export function SpeechOutputPanel() {
+  const queryClient = useQueryClient();
+  const { data, error } = useQuery({
+    queryKey: ["settings-speech"],
+    queryFn: () => api<SpeechState>("GET", "/api/settings/speech"),
+  });
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [checked, setChecked] = useState<{ ok: boolean; detail: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const t = useT(settingsSectionsMessages);
+  if (!data) return error ? <ErrorBox error={error} /> : <Loading />;
+  const field = (name: string) => data.fields.find((f) => f.variable === name)!;
+  const saved = (name: string) => (field(name).secret ? "" : (field(name).value ?? ""));
+  const current = (name: string) => draft[name] ?? saved(name);
+  const set = (name: string, value: string) => {
+    setDraft((d) => ({ ...d, [name]: value }));
+    setChecked(null);
+  };
+  const resolved = (draft.AIOS_SPEAK_PROVIDER as SpeechState["provider"] | undefined) ?? data.provider;
+  const changes = Object.fromEntries(Object.entries(draft).filter(([name, value]) => value.trim() && value.trim() !== saved(name)));
+  const dirty = Object.keys(changes).length > 0;
+  const replace = (state: SpeechState) => queryClient.setQueryData(["settings-speech"], state);
+
+  const save = async () => {
+    try {
+      replace(await api<SpeechState>("PUT", "/api/settings/speech", { values: changes }));
+      setDraft({});
+      toast.success(t("speechSaved"));
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+  const check = async () => {
+    setBusy(true);
+    try {
+      setChecked(await api<{ ok: boolean; detail: string }>("POST", "/api/settings/speech/check"));
+    } catch (e) {
+      setChecked({ ok: false, detail: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  // Plays a greeting with the voice picked in the dropdown (saved service and keys),
+  // so the voice can be heard before it is saved.
+  const listen = async (voice: string) => {
+    setPlaying(true);
+    const audio = unlockedPlayer(); // in the tap: iOS lets nothing play later otherwise
+    try {
+      const response = await fetch(`/api/settings/speech/sample?voice=${encodeURIComponent(voice)}`, {
+        method: "POST",
+        headers: { "X-Aios": "1" },
+      });
+      if (!response.ok) throw new Error((await response.text()) || response.statusText);
+      const url = URL.createObjectURL(await response.blob());
+      audio.src = url;
+      audio.onended = () => URL.revokeObjectURL(url);
+      await audio.play();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setPlaying(false);
+    }
+  };
+
+  const source = (f: VoiceField) =>
+    f.source === "variable" ? (
+      <Badge variant="success">{t("sourceSet")}</Badge>
+    ) : f.source === "environment" ? (
+      <Badge variant="warning">{t("sourceEnvironment")}</Badge>
+    ) : (
+      <Badge variant="secondary">{t("sourceNotSet")}</Badge>
+    );
+  const text = (name: string, label: string, placeholder: string, hint?: ReactNode, className = "font-mono") => {
+    const f = field(name);
+    return (
+      <Label>
+        <span className="flex items-center gap-2">
+          {label} <code className="text-xs font-normal text-muted-foreground">{name}</code> {source(f)}
+        </span>
+        <Input
+          type={f.secret ? "password" : "text"}
+          autoComplete="off"
+          className={className}
+          placeholder={f.secret ? (f.source === "variable" ? t("placeholderSet") : f.source === "environment" ? t("placeholderEnvironment") : placeholder) : placeholder}
+          value={current(name)}
+          onChange={(e) => set(name, e.target.value)}
+        />
+        {hint ? <Hint>{hint}</Hint> : null}
+      </Label>
+    );
+  };
+
+  return (
+    <SectionCard title={t("speechTitle")} description={t("speechDescription")} dirty={dirty} onSave={() => void save()}>
+      <Label>
+        <span className="flex items-center gap-2">
+          {t("service")} <code className="text-xs font-normal text-muted-foreground">AIOS_SPEAK_PROVIDER</code> {source(field("AIOS_SPEAK_PROVIDER"))}
+        </span>
+        <NativeSelect className="w-64" value={resolved} onChange={(e) => set("AIOS_SPEAK_PROVIDER", e.target.value)}>
+          {SPEECH_PROVIDERS.map((p) => (
+            <option key={p} value={p}>
+              {p === "off" ? t("speechOff") : p === "openai" ? "OpenAI" : "Azure OpenAI"}
+            </option>
+          ))}
+        </NativeSelect>
+        <Hint>{resolved === "off" ? t("hintSpeechOff") : resolved === "openai" ? t("hintSpeechOpenai") : t("hintSpeechAzure")}</Hint>
+      </Label>
+
+      {resolved !== "off" ? (
+        <Label>
+          <span className="flex items-center gap-2">
+            {t("speechVoiceLabel")} <code className="text-xs font-normal text-muted-foreground">AIOS_SPEAK_VOICE</code> {source(field("AIOS_SPEAK_VOICE"))}
+          </span>
+          <span className="flex flex-wrap items-center gap-2">
+            <NativeSelect className="w-64" value={current("AIOS_SPEAK_VOICE") || data.voice} onChange={(e) => set("AIOS_SPEAK_VOICE", e.target.value)}>
+              {data.voices.map((v) => (
+                <option key={v} value={v}>
+                  {v}
+                </option>
+              ))}
+            </NativeSelect>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void listen(current("AIOS_SPEAK_VOICE") || data.voice)}
+              disabled={playing || !data.available}
+              title={data.available ? undefined : t("saveThenTest")}
+            >
+              {playing ? <Loader2 className="animate-spin" /> : <Volume2 />} {t("speechListen")}
+            </Button>
+          </span>
+          <Hint>{t("speechVoiceHint")}</Hint>
+        </Label>
+      ) : null}
+
+      {resolved === "openai" ? (
+        <>
+          {text("OPENAI_API_KEY", t("openaiKey"), "sk-…", t("speechSharedKeysHint"))}
+          {text("AIOS_SPEAK_OPENAI_MODEL", t("model"), "gpt-4o-mini-tts", t("speechOpenaiModelHint"), "w-72 font-mono")}
+        </>
+      ) : null}
+
+      {resolved === "azure" ? (
+        <>
+          {text("AZURE_OPENAI_ENDPOINT", t("endpoint"), "https://<resource>.openai.azure.com", t("speechSharedKeysHint"))}
+          {text("AZURE_OPENAI_API_KEY", t("key"), t("keyPlaceholder"))}
+          {text("AIOS_SPEAK_AZURE_DEPLOYMENT", t("ttsDeployment"), t("ttsDeploymentPlaceholder"), t("ttsDeploymentHint"), "w-72 font-mono")}
+        </>
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" onClick={check} disabled={busy || dirty || resolved === "off"} title={dirty ? t("saveFirst") : undefined}>
+          {busy ? <Loader2 className="animate-spin" /> : <PlugZap />} {t("test")}
+        </Button>
+        {checked ? (
+          <span className={cn("flex items-center gap-1.5 text-sm", checked.ok ? "text-success" : "text-destructive")}>
+            {checked.ok ? <CheckCircle2 className="size-4" /> : <XCircle className="size-4" />} {checked.detail}
+          </span>
+        ) : (
+          <span className="text-sm text-muted-foreground">{resolved === "off" ? t("speechOffNote") : dirty ? t("saveThenTest") : data.available ? t("ready") : t("notReady")}</span>
         )}
       </div>
     </SectionCard>

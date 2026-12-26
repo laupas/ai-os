@@ -30,4 +30,5 @@ export default {
   stopAndInsert: "Arrêter et mettre le texte dans le champ",
   stop: "Arrêter",
   send: "Envoyer",
+  talk: "Mode vocal",
 } satisfies Translation<typeof chatComposerMessages>;

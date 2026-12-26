@@ -30,4 +30,5 @@ export const chatComposerMessages = defineMessages("chat-composer", {
   stopAndInsert: "Stop and put the text in the box",
   stop: "Stop",
   send: "Send",
+  talk: "Voice mode",
 });

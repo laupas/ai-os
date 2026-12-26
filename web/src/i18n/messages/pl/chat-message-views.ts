@@ -20,4 +20,6 @@ export default {
   asks: "ai-os pyta {context}",
   copy: "Kopiuj",
   copyFailed: "Nie udało się skopiować do schowka.",
+  speak: "Przeczytaj na głos",
+  stopSpeaking: "Zatrzymaj",
 } satisfies Translation<typeof chatMessageViewsMessages>;

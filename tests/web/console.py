@@ -147,6 +147,10 @@ from aios.store.store_update_state_file import StoreUpdateStateFile
 from aios.store.store_update_watch import StoreUpdateWatch
 from aios.store.store_updater import StoreUpdater
 from aios.store.text_merge import TextMerge
+from aios.synthesis.azure_openai_synthesizer import AzureOpenAiSynthesizer
+from aios.synthesis.openai_synthesizer import OpenAiSynthesizer
+from aios.synthesis.selected_synthesizer import SelectedSynthesizer
+from aios.synthesis.speech_settings import SpeechSettings
 from aios.tokens.api_tokens import ApiTokens
 from aios.tools.ai_content_mark import AiContentMark
 from aios.tools.ai_image_mark import AiImageMark
@@ -264,6 +268,7 @@ from aios.web.routes.settings_routes import SettingsRoutes
 from aios.web.routes.settings_section_routes import SettingsSectionRoutes
 from aios.web.routes.shell_routes import ShellRoutes
 from aios.web.routes.skill_routes import SkillRoutes
+from aios.web.routes.speech_settings_routes import SpeechSettingsRoutes
 from aios.web.routes.storage_routes import StorageRoutes
 from aios.web.routes.store_routes import StoreRoutes
 from aios.web.routes.team_routes import TeamRoutes
@@ -280,6 +285,7 @@ from aios.web.routes.webhook_routes import WebhookRoutes
 from aios.web.routes.workflow_routes import WorkflowRoutes
 from aios.web.settings_variables import SettingsVariables
 from aios.web.skill_change_approver import SkillChangeApprover
+from aios.web.speech_synthesis import SpeechSynthesis
 from aios.web.web_auth import WebAuth
 from aios.web.web_identity import WebIdentity
 from aios.web.web_identity_factory import WebIdentityFactory
@@ -303,6 +309,7 @@ from tests.fakes.fake_diffusion_engine import FakeDiffusionEngine, fake_image_fe
 from tests.fakes.fake_image_generator import FakeImageGenerator
 from tests.fakes.fake_release_source import FakeReleases
 from tests.fakes.fake_sender import FakeSender
+from tests.fakes.fake_synthesizer import FakeSynthesizer
 from tests.fakes.fake_transcriber import FakeTranscriber
 from tests.fakes.fake_whisper_engine import FakeWhisperEngine, fake_fetch
 from tests.fakes.mail_world import mail_channel_type
@@ -338,6 +345,7 @@ class Console:
         tmp_path: Path,
         engine: AgentEngine | None = None,
         transcriber: FakeTranscriber | None = None,
+        synthesizer: FakeSynthesizer | None = None,
         max_audio_bytes: int = MAX_AUDIO_BYTES,
         auth: WebAuthConfig | None = None,
         new_users: tuple[str, list[str]] | None = None,
@@ -354,7 +362,8 @@ class Console:
         """Behind the test proxy: (group, domains) for addresses nobody has yet."""
         self.transcriber = transcriber or FakeTranscriber()
         self.transcription = AudioTranscription(self.transcriber, max_audio_bytes)
-        self.voice = VoiceRoutes(self.transcription)
+        self.synthesizer = synthesizer or FakeSynthesizer()
+        self.speech = SpeechSynthesis(self.synthesizer)
         self.world = World(engine=engine)
         self.hub = WebEventHub()
         self.channel = WebChannel(self.world.ids)
@@ -542,6 +551,14 @@ class Console:
             OpenAiTranscriber(self.voice_settings),
             AzureOpenAiTranscriber(self.voice_settings),
         )
+        self.speech_settings = SpeechSettings(self.variable_resolver)
+        self.speech_synthesizer = SelectedSynthesizer(
+            self.speech_settings,
+            OpenAiSynthesizer(self.speech_settings),
+            AzureOpenAiSynthesizer(self.speech_settings),
+        )
+        # VoiceRoutes speaks through the injected fake, like it transcribes through one.
+        self.voice = VoiceRoutes(self.transcription, self.speech, self.speech_settings)
         self.image_settings = ImageSettings(self.variable_resolver)
         # OpenAI's place holds a fake that is there once a key is: no picture is
         # ever drawn by a real service in a test.
@@ -1103,6 +1120,12 @@ class Console:
                     self.voice_transcriber,
                     self.voice_models,
                     self.local_transcriber,
+                ),
+                SpeechSettingsRoutes(
+                    self.variables,
+                    self.variable_resolver,
+                    self.speech_settings,
+                    self.speech_synthesizer,
                 ),
                 ImageSettingsRoutes(
                     self.variables,

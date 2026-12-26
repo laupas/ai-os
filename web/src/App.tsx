@@ -28,7 +28,6 @@ import { UsagePage } from "@/pages/usage-page";
 import { SettingsPage } from "@/pages/settings-page";
 import { StorePage } from "@/pages/store-page";
 import { VariablesPage } from "@/pages/variables-page";
-import { VoicePage } from "@/pages/voice/voice-page";
 import { SkillsPage } from "@/pages/skills-page";
 
 // The canvas (React Flow) is loaded only when the page is opened.
@@ -73,7 +72,6 @@ export function App() {
   const current = allowed.includes(page) ? page : "chat";
   const body = {
     chat: <ChatPage id={arg} />,
-    voice: <VoicePage />,
     approvals: <ApprovalsPage />,
     goals: <GoalsPage id={arg} />,
     triggers: <TriggersPage />,

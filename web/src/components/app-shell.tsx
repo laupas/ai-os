@@ -13,7 +13,6 @@ import {
   LayoutGrid,
   Search,
   MessagesSquare,
-  Mic,
   Plug,
   ScrollText,
   Settings,
@@ -68,7 +67,6 @@ export const SETTINGS_RIGHTS: Permission[] = ["administer", "manage_people", "ma
 
 export const NAV: NavEntry[] = [
   { id: "chat", label: "navChat", icon: MessagesSquare, group: "Work" },
-  { id: "voice", label: "navVoice", icon: Mic, group: "Work", needs: "voice" },
   // Whoever may answer some approval: `approve`, or the right an agent's write needs.
   { id: "approvals", label: "navApprovals", icon: ShieldCheck, group: "Work", shows: (me) => !!me?.approves },
   // Everyone follows their own goals and their teams'; view_goals and manage_goals everyone's.
@@ -97,7 +95,7 @@ export const NAV: NavEntry[] = [
 ];
 
 /** On a phone these sit in the tab bar at the bottom; everything else is under More. */
-const TABS = ["chat", "voice", "approvals"];
+const TABS = ["chat", "approvals"];
 
 export function useNav(): NavItem[] {
   const t = useT(appShellMessages);

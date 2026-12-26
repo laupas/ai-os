@@ -3,7 +3,7 @@
   "short_name": "ai-os",
   "description": "Talk to your assistant.",
   "id": "/",
-  "start_url": "/#/voice",
+  "start_url": "/#/chat",
   "scope": "/",
   "display": "standalone",
   "background_color": "#09090b",
@@ -15,7 +15,7 @@
     { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
   ],
   "shortcuts": [
-    { "name": "Talk", "url": "/#/voice" },
+    { "name": "New chat", "url": "/#/chat/new" },
     { "name": "Chat", "url": "/#/chat" }
   ]
 }

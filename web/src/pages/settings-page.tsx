@@ -27,7 +27,7 @@ import { LoginPanel } from "./settings-login";
 import { FilesPanel } from "./settings-files";
 import { RunnersPanel } from "./settings-runners";
 import { ShellPanel } from "./settings-shell";
-import { AgentsSettingsPanel, GeneralPanel, ImagesPanel, KnowledgeSettingsPanel, PermissionsPanel, VoicePanel } from "./settings-sections";
+import { AgentsSettingsPanel, GeneralPanel, ImagesPanel, KnowledgeSettingsPanel, PermissionsPanel, SpeechOutputPanel, VoicePanel } from "./settings-sections";
 import { GroupsPanel, UsersPanel } from "./settings-people";
 import { TeamsPanel } from "./settings-teams";
 import { TokensPanel } from "./settings-tokens";
@@ -101,7 +101,12 @@ export function SettingsPage({ tab }: { tab?: string }) {
   const panel = {
     claude: <ClaudePanel />,
     channels: <ChannelsPanel />,
-    voice: <VoicePanel />,
+    voice: (
+      <div className="space-y-6">
+        <VoicePanel />
+        <SpeechOutputPanel />
+      </div>
+    ),
     images: <ImagesPanel />,
     knowledge: <KnowledgeSettingsPanel />,
     general: <GeneralPanel />,

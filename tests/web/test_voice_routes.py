@@ -2,15 +2,66 @@ import asyncio
 
 from aios.entities.conversations.channel_binding import ChannelBinding
 from aios.entities.users.permission import Permission
+from aios.synthesis.speech_voices import SpeechVoices
 from tests.fakes.fake_engine import FakeEngine
+from tests.fakes.fake_synthesizer import FakeSynthesizer
 from tests.fakes.fake_transcriber import FakeTranscriber
 from tests.web.console import ALICE, BOB, Console
 
 
 async def test_voice_is_available_when_transcription_is(tmp_path) -> None:
-    async with Console(tmp_path, transcriber=FakeTranscriber(available=False)) as c:
+    async with Console(
+        tmp_path,
+        transcriber=FakeTranscriber(available=False),
+        synthesizer=FakeSynthesizer(available=False),
+    ) as c:
         response = await c.client.get("/api/voice", headers=c.headers(ALICE))
-        assert await response.json() == {"available": False}
+        assert await response.json() == {
+            "available": False,
+            "speech": False,
+            "voices": list(SpeechVoices.ALL),
+            "voice": SpeechVoices.DEFAULT,
+        }
+
+
+async def test_a_reply_comes_back_as_audio(tmp_path) -> None:
+    async with Console(tmp_path, synthesizer=FakeSynthesizer(b"ID3clip")) as c:
+        assert (await c.client.get("/api/voice", headers=c.headers(ALICE))).status == 200
+        response = await c.client.post(
+            "/api/voice/speech",
+            json={"text": "Hello there.", "voice": "nova"},
+            headers=c.headers(ALICE, write=True),
+        )
+        assert response.status == 200
+        assert response.headers["Content-Type"] == "audio/mpeg"
+        assert await response.read() == b"ID3clip"
+        assert c.synthesizer.calls == [("Hello there.", "nova")]
+
+
+async def test_a_made_up_voice_falls_back_to_the_default(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        await c.client.post(
+            "/api/voice/speech",
+            json={"text": "Hi.", "voice": "not-a-voice"},
+            headers=c.headers(ALICE, write=True),
+        )
+        assert c.synthesizer.calls == [("Hi.", SpeechVoices.DEFAULT)]
+
+
+async def test_speech_is_off_without_a_synthesizer(tmp_path) -> None:
+    async with Console(tmp_path, synthesizer=FakeSynthesizer(available=False)) as c:
+        response = await c.client.post(
+            "/api/voice/speech", json={"text": "Hi."}, headers=c.headers(ALICE, write=True)
+        )
+        assert response.status == 503
+
+
+async def test_speaking_takes_the_voice_permission(tmp_path) -> None:
+    async with Console(tmp_path) as c:
+        refused = await c.client.post(
+            "/api/voice/speech", json={"text": "Hi."}, headers=c.headers(BOB, write=True)
+        )
+        assert refused.status == 403 and c.synthesizer.calls == []
 
 
 async def test_a_recording_comes_back_as_text(tmp_path) -> None:

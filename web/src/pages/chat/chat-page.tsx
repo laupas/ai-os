@@ -24,6 +24,7 @@ import { chatPageMessages } from "@/i18n/messages/chat-page";
 import { goalsPageMessages } from "@/i18n/messages/goals-page";
 import { ConversationGoal } from "@/pages/goals/conversation-goal";
 import { commonMessages } from "@/i18n/messages/common";
+import { VoiceMode } from "@/pages/voice/voice-mode";
 import { Composer } from "./composer";
 import { conversationMarkdown } from "./conversation-markdown";
 import { ActivityCard, ImageSource, AskCard, MessageView, StreamingView } from "./message-views";
@@ -217,6 +218,7 @@ function NewConversation() {
   const chosen = agentList?.agents.find((a) => a.name === agent);
   const direct = agent !== ORCHESTRATOR;
   const voice = useVoiceAvailable();
+  const [talking, setTalking] = useState(false);
   const start = async (text: string, images: string[], files: { data: string; name: string }[] = []) => {
     try {
       const { id } = await api<{ id: string }>("POST", "/api/conversations", {
@@ -235,6 +237,17 @@ function NewConversation() {
   };
   return (
     <>
+      {talking ? (
+        <VoiceMode
+          agent={direct ? agent : null}
+          onClose={(id) => {
+            setTalking(false);
+            if (!id) return;
+            void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+            go("chat", id);
+          }}
+        />
+      ) : null}
       <ThreadHeader title={t("newConversation")} />
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
         <span className="flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
@@ -254,6 +267,7 @@ function NewConversation() {
             images
             files
             transcribe={voice ? transcribe : undefined}
+            onTalk={voice ? () => setTalking(true) : undefined}
             autoFocus
             placeholder={direct ? t("messageAgent", { agent }) : undefined}
             toolbar={
@@ -312,6 +326,7 @@ function Thread({ id }: { id: string }) {
   const together = live.approvals.filter((a) => answerable.has(a.id) && !batched[a.id] && !tapped.has(a.id));
   const settle = (approvalId: string) => setTapped((s) => new Set(s).add(approvalId));
   const voice = useVoiceAvailable();
+  const [talking, setTalking] = useState(false);
   const imageSource = useCallback(
     async (imageId: string) => `/api/conversations/${encodeURIComponent(id)}/images/${encodeURIComponent(imageId)}`,
     [id],
@@ -382,6 +397,7 @@ function Thread({ id }: { id: string }) {
   };
   return (
     <>
+      {talking ? <VoiceMode conversationId={id} title={title} history={live.messages} onClose={() => setTalking(false)} /> : null}
       {c ? <PrintView conversation={c} messages={live.messages} title={title} /> : null}
       <ThreadHeader
         title={title}
@@ -460,7 +476,7 @@ function Thread({ id }: { id: string }) {
       </div>
       {c?.writable ? (
         <>
-          <Composer onSend={send} onStop={stop} busy={live.running} images files transcribe={voice ? transcribe : undefined} />
+          <Composer onSend={send} onStop={stop} busy={live.running} images files transcribe={voice ? transcribe : undefined} onTalk={voice ? () => setTalking(true) : undefined} />
           {me?.ai_notice ? <AiNotice text={me.ai_notice === AI_NOTICE ? undefined : me.ai_notice} /> : null}
         </>
       ) : null}

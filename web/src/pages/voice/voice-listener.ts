@@ -41,6 +41,12 @@ export interface ListenerStats {
 
 export type ListenMode = "normal" | "interrupt";
 
+/** `AudioContext`, or Safari's prefixed one on older iOS. */
+function audioContextClass(): typeof AudioContext | undefined {
+  if (typeof window === "undefined") return undefined;
+  return window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+}
+
 export interface ListenerEvents {
   /** 0..1, for a meter. */
   onLevel(level: number): void;
@@ -53,6 +59,7 @@ export class VoiceListener {
   private stream: MediaStream | null = null;
   private context: AudioContext | null = null;
   private processor: ScriptProcessorNode | null = null;
+  private closed = false;
   private listening = false;
   private mode: ListenMode = "normal";
   private background = 0.01;
@@ -70,25 +77,42 @@ export class VoiceListener {
   constructor(private readonly events: ListenerEvents) {}
 
   static supported(): boolean {
-    return Boolean(navigator.mediaDevices?.getUserMedia) && typeof AudioContext !== "undefined";
+    return Boolean(navigator.mediaDevices?.getUserMedia) && audioContextClass() !== undefined;
+  }
+
+  /** What the microphone runs through, once open. */
+  get audio(): AudioContext | null {
+    return this.context;
   }
 
   /** Asks for the microphone. Call from a tap: browsers want a gesture for audio. */
   async open(): Promise<void> {
-    this.stream = await navigator.mediaDevices.getUserMedia({
+    const Ctx = audioContextClass();
+    if (!Ctx) throw new Error("no audio support");
+    // iOS: made and resumed inside the tap, before any await. One made after
+    // getUserMedia may stay suspended, and then no sound ever arrives. Not awaited:
+    // without a tap, resume() may never settle.
+    const context = new Ctx();
+    this.context = context;
+    void context.resume().catch(() => undefined);
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
-    const context = new AudioContext();
-    await context.resume();
+    if (this.closed) {
+      // Closed while the browser was still asking: the microphone must not stay on.
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    this.stream = stream;
+    void context.resume().catch(() => undefined); // iOS can suspend it again meanwhile
     // ScriptProcessorNode is deprecated, but it runs everywhere without a worklet file.
     const processor = context.createScriptProcessor(FRAME, 1, 1);
     processor.onaudioprocess = (e) => this.frame(e.inputBuffer.getChannelData(0), context.sampleRate);
     const silent = context.createGain();
     silent.gain.value = 0; // a processor only runs while connected to the output
-    context.createMediaStreamSource(this.stream).connect(processor);
+    context.createMediaStreamSource(stream).connect(processor);
     processor.connect(silent);
     silent.connect(context.destination);
-    this.context = context;
     this.processor = processor;
   }
 
@@ -125,6 +149,7 @@ export class VoiceListener {
   }
 
   close(): void {
+    this.closed = true;
     this.pause();
     this.processor?.disconnect();
     this.stream?.getTracks().forEach((t) => t.stop());
