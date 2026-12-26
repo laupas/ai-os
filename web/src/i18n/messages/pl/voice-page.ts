@@ -34,6 +34,8 @@ export default {
   title: "Tryb głosowy",
   voices: "Głosy",
   serverVoice: "Głos",
+  speed: "Tempo",
+  speedNormal: "Normalne",
   browserFallback: "Naturalne głosy z serwera. Jeśli któryś zawiedzie, odpowiedź przeczytają głosy urządzenia poniżej.",
   intro: "Zacznij, a potem po prostu mów. ai-os odpowiada na głos i słucha ponownie, gdy skończy.",
   end: "Zakończ",

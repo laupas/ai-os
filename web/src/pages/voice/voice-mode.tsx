@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { Markdown } from "@/pages/chat/markdown";
 import { AskCard } from "@/pages/chat/message-views";
 import { matchOption } from "@/pages/voice/option-matcher";
-import { Speaker } from "@/pages/voice/speaker";
+import { Speaker, SPEEDS } from "@/pages/voice/speaker";
 import { language, locale, tr, useT } from "@/i18n/i18n";
 import { LANGUAGES, nativeName, type Language } from "@/i18n/languages";
 import { commonMessages } from "@/i18n/messages/common";
@@ -673,6 +673,7 @@ function VoiceChoice({
     return () => window.clearInterval(timer);
   }, [listener]);
   const [chosen, setChosen] = useState(Speaker.chosen());
+  const [speed, setSpeed] = useState(Speaker.speed);
   useEffect(() => {
     const update = () => refresh((n) => n + 1);
     speechSynthesis.addEventListener("voiceschanged", update);
@@ -680,6 +681,23 @@ function VoiceChoice({
   }, []);
   return (
     <div className="space-y-2 border-b bg-muted/30 px-4 py-3 text-sm">
+      <label className="flex items-center gap-2">
+        <span className="w-20 text-muted-foreground">{t("speed")}</span>
+        <select
+          className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1"
+          value={speed}
+          onChange={(e) => {
+            Speaker.chooseSpeed(Number(e.target.value));
+            setSpeed(Number(e.target.value));
+          }}
+        >
+          {SPEEDS.map((s) => (
+            <option key={s} value={s}>
+              {s === 1 ? t("speedNormal") : `${s.toLocaleString(locale())}×`}
+            </option>
+          ))}
+        </select>
+      </label>
       {status?.speech ? (
         <div className="flex items-center gap-2">
           <span className="w-20 text-muted-foreground">{t("serverVoice")}</span>

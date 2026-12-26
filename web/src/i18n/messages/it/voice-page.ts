@@ -34,6 +34,8 @@ export default {
   title: "Modalità vocale",
   voices: "Voci",
   serverVoice: "Voce",
+  speed: "Velocità",
+  speedNormal: "Normale",
   browserFallback: "Voci naturali dal server. Se una non funziona, la risposta viene letta dalle voci del dispositivo qui sotto.",
   intro: "Inizia, poi parla e basta. ai-os risponde ad alta voce e ascolta di nuovo quando ha finito.",
   end: "Termina",

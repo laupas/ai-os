@@ -34,6 +34,8 @@ export default {
   title: "Sprachmodus",
   voices: "Stimmen",
   serverVoice: "Stimme",
+  speed: "Tempo",
+  speedNormal: "Normal",
   browserFallback: "Natürliche Stimmen vom Server. Schlägt eine fehl, liest stattdessen eine der Gerätestimmen unten vor.",
   intro: "Starte und sprich einfach. ai-os antwortet laut und hört wieder zu, wenn es fertig ist.",
   end: "Beenden",

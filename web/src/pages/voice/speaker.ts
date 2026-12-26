@@ -10,6 +10,7 @@
 import { language } from "@/i18n/i18n";
 import type { Language } from "@/i18n/languages";
 import { synthesize } from "@/lib/synthesize";
+import { stretch } from "@/pages/voice/time-stretch";
 
 export type { Language };
 
@@ -23,6 +24,9 @@ const WORDS: Record<Language, RegExp> = {
 };
 const STORAGE_KEY = "aios.voice.voices";
 const SERVER_VOICE_KEY = "aios.voice.server";
+const SPEED_KEY = "aios.voice.speed";
+/** How fast replies may be read; 1 is the voice's own pace. */
+export const SPEEDS = [0.75, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2];
 /** The usual region for a language, when the device has no voice to say which. */
 const FALLBACK_TAG: Record<Language, string> = { en: "en-US", de: "de-DE", fr: "fr-FR", it: "it-IT", pl: "pl-PL" };
 /** English words a reply needs before it is read in English instead. */
@@ -99,6 +103,15 @@ function score(voice: SpeechSynthesisVoice): number {
   if (name.includes("online") || name.includes("google")) points += 1;
   if (voice.localService) points += 1;
   return points;
+}
+
+/** The clip at another speed, at its own pitch: a source's playbackRate would raise it. */
+function atSpeed(sound: AudioBuffer, context: AudioContext, speed: number): AudioBuffer {
+  if (speed === 1) return sound;
+  const samples = stretch(sound.getChannelData(0), sound.sampleRate, speed); // the services send mono
+  const changed = context.createBuffer(1, samples.length, sound.sampleRate);
+  changed.copyToChannel(samples, 0);
+  return changed;
 }
 
 const IDLE_CHECK_MS = 250;
@@ -182,6 +195,25 @@ export class Speaker {
       localStorage.setItem(SERVER_VOICE_KEY, voice);
     } catch {
       // private mode: the choice lasts for this page only
+    }
+  }
+
+  /** How fast this browser reads replies. Read for every clip, so a change is heard
+   * from the next sentence on. */
+  static speed(): number {
+    try {
+      const speed = Number(localStorage.getItem(SPEED_KEY));
+      return SPEEDS.includes(speed) ? speed : 1;
+    } catch {
+      return 1;
+    }
+  }
+
+  static chooseSpeed(speed: number): void {
+    try {
+      localStorage.setItem(SPEED_KEY, String(speed));
+    } catch {
+      // private mode: replies keep the voice's own pace
     }
   }
 
@@ -295,7 +327,7 @@ export class Speaker {
 
   private async playThroughContext(blob: Blob, context: AudioContext, myEpoch: number): Promise<Error | null> {
     try {
-      const sound = await context.decodeAudioData(await blob.arrayBuffer());
+      const sound = atSpeed(await context.decodeAudioData(await blob.arrayBuffer()), context, Speaker.speed());
       if (this.epoch !== myEpoch) return null;
       this.lastPlayed = "context";
       return await this.playInContext(sound, context);
@@ -365,6 +397,7 @@ export class Speaker {
       player.onended = () => done(null);
       player.onerror = () => done(new Error(player.error?.message || "the audio could not be played"));
       player.src = url;
+      player.playbackRate = Speaker.speed(); // keeps the pitch by itself
       this.clip = {
         pause: () => player.pause(),
         resume: go,
@@ -383,6 +416,7 @@ export class Speaker {
     const voices = Speaker.voices(lang);
     utterance.voice = voices.find((v) => v.voiceURI === Speaker.chosen()[lang]) ?? voices[0] ?? null;
     utterance.lang = utterance.voice?.lang ?? FALLBACK_TAG[lang];
+    utterance.rate = Speaker.speed();
     utterance.onend = utterance.onerror = () => {
       this.queued.delete(utterance);
       this.pending = Math.max(0, this.pending - 1);
