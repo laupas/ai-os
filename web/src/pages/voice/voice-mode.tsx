@@ -85,18 +85,16 @@ function spokenQuestion(ask: Ask): string {
  * out but waits for a tap.
  *
  * Lies over the chat it was opened from and carries that conversation on, or starts
- * one with the first thing said. What was said is in the chat once it closes. */
+ * one with the first thing said. What was said is in the chat once it closes. Open it
+ * from a tap: it listens at once, and browsers want a tap for audio. */
 export function VoiceMode({
   conversationId: existing = null,
   agent = null,
-  autoStart,
   onClose,
 }: {
   conversationId?: string | null;
   /** Who a new conversation is with; null for the orchestrator. */
   agent?: string | null;
-  /** Listen at once: only when opened by a tap, which browsers want for audio. */
-  autoStart: boolean;
   /** Told the conversation, if there is one by then. */
   onClose: (conversationId: string | null) => void;
 }) {
@@ -380,7 +378,7 @@ export function VoiceMode({
     };
     closed.current = false;
     window.addEventListener("keydown", onKey);
-    if (autoStart && VoiceListener.supported() && Speaker.supported()) void latest.current.start();
+    if (VoiceListener.supported() && Speaker.supported()) void latest.current.start();
     return () => {
       closed.current = true;
       window.removeEventListener("keydown", onKey);
@@ -388,7 +386,7 @@ export function VoiceMode({
       listener.current = null;
       voice.cancel();
     };
-  }, [autoStart]);
+  }, []);
 
   const tap = async () => {
     if (phase === "off") return start();

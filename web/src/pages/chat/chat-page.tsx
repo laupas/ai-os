@@ -33,15 +33,15 @@ import { useLiveConversation } from "./use-live-conversation";
 
 /** List and thread side by side on a wide screen; one at a time on a phone.
  * `#/chat/new` is the new-conversation view: on a phone it needs an address of its
- * own, since `#/chat` there is the list. With `talk` it opens in voice mode. */
-export function ChatPage({ id, talk = false }: { id?: string; talk?: boolean }) {
+ * own, since `#/chat` there is the list. */
+export function ChatPage({ id }: { id?: string }) {
   return (
     <div className="flex h-full overflow-clip">
       <aside className={cn("w-full shrink-0 border-r md:w-80 lg:w-96", id ? "hidden md:flex" : "flex")}>
         <ConversationList current={id} />
       </aside>
       <section className={cn("min-w-0 flex-1 flex-col overflow-clip", id ? "flex" : "hidden md:flex")}>
-        {id && id !== "new" ? <Thread key={id} id={id} /> : <NewConversation talk={talk} />}
+        {id && id !== "new" ? <Thread key={id} id={id} /> : <NewConversation />}
       </section>
     </div>
   );
@@ -206,7 +206,7 @@ function ThreadHeader({ title, sub, actions }: { title: string; sub?: React.Reac
 
 const ORCHESTRATOR = "orchestrator";
 
-function NewConversation({ talk }: { talk: boolean }) {
+function NewConversation() {
   const t = useT(chatPageMessages);
   const { data: me } = useMe();
   const queryClient = useQueryClient();
@@ -218,11 +218,7 @@ function NewConversation({ talk }: { talk: boolean }) {
   const chosen = agentList?.agents.find((a) => a.name === agent);
   const direct = agent !== ORCHESTRATOR;
   const voice = useVoiceAvailable();
-  // "link": opened by its address, so without the tap that listening needs.
-  const [talking, setTalking] = useState<"tap" | "link" | null>(null);
-  useEffect(() => {
-    if (talk) setTalking("link");
-  }, [talk]);
+  const [talking, setTalking] = useState(false);
   const start = async (text: string, images: string[], files: { data: string; name: string }[] = []) => {
     try {
       const { id } = await api<{ id: string }>("POST", "/api/conversations", {
@@ -241,14 +237,14 @@ function NewConversation({ talk }: { talk: boolean }) {
   };
   return (
     <>
-      {talking && voice && me?.chat ? (
+      {talking ? (
         <VoiceMode
           agent={direct ? agent : null}
-          autoStart={talking === "tap"}
           onClose={(id) => {
-            setTalking(null);
-            if (id) void queryClient.invalidateQueries({ queryKey: ["conversations"] });
-            go("chat", id ?? "new");
+            setTalking(false);
+            if (!id) return;
+            void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+            go("chat", id);
           }}
         />
       ) : null}
@@ -271,7 +267,7 @@ function NewConversation({ talk }: { talk: boolean }) {
             images
             files
             transcribe={voice ? transcribe : undefined}
-            onTalk={voice ? () => setTalking("tap") : undefined}
+            onTalk={voice ? () => setTalking(true) : undefined}
             autoFocus
             placeholder={direct ? t("messageAgent", { agent }) : undefined}
             toolbar={
@@ -401,7 +397,7 @@ function Thread({ id }: { id: string }) {
   };
   return (
     <>
-      {talking ? <VoiceMode conversationId={id} autoStart onClose={() => setTalking(false)} /> : null}
+      {talking ? <VoiceMode conversationId={id} onClose={() => setTalking(false)} /> : null}
       {c ? <PrintView conversation={c} messages={live.messages} title={title} /> : null}
       <ThreadHeader
         title={title}
