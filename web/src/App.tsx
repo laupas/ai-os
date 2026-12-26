@@ -28,7 +28,6 @@ import { UsagePage } from "@/pages/usage-page";
 import { SettingsPage } from "@/pages/settings-page";
 import { StorePage } from "@/pages/store-page";
 import { VariablesPage } from "@/pages/variables-page";
-import { VoicePage } from "@/pages/voice/voice-page";
 import { SkillsPage } from "@/pages/skills-page";
 
 // The canvas (React Flow) is loaded only when the page is opened.
@@ -49,7 +48,8 @@ export function App() {
   const [route = "chat", routeArg, routeRest] = useRoute();
   useSignInResult();
   // Git moved into Settings; an old #/git link still lands there.
-  const [page, arg] = route === "git" ? ["settings", "git"] : [route, routeArg];
+  // Voice is a mode of the chat; #/voice, where the installed app starts, opens a new one in it.
+  const [page, arg] = route === "git" ? ["settings", "git"] : route === "voice" ? ["chat", "new"] : [route, routeArg];
   // Appearance is everyone's, reached from the account box rather than the menu.
   const allowed = [...useNav().map((n) => n.id), "appearance"];
   // Not signed in: the console's own login page, if it has one.
@@ -72,8 +72,7 @@ export function App() {
   if (page === "sign-in") return <ConnectorSignInPage connector={arg} conversation={routeRest} />;
   const current = allowed.includes(page) ? page : "chat";
   const body = {
-    chat: <ChatPage id={arg} />,
-    voice: <VoicePage />,
+    chat: <ChatPage id={arg} talk={route === "voice"} />,
     approvals: <ApprovalsPage />,
     goals: <GoalsPage id={arg} />,
     triggers: <TriggersPage />,

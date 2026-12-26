@@ -46,7 +46,7 @@ channel (web, Slack, Teams) ──► Gateway ──► Engine (Claude Agent SDK
 - **Teams** are people who work together: they share memories, conversations,
   trigger runs, and the agents and connectors made available to the team. A team
   gives no right; rights come only from groups.
-- **Voice**: voice notes on Slack and Teams, the console's Voice page and the chat's
+- **Voice**: voice notes on Slack and Teams, the console's voice mode and the chat's
   microphone (which dictates into the message box) are transcribed and handled like
   typed messages, for people with the `voice` permission. Settings → Voice chooses who
   transcribes: a Whisper model inside ai-os (default `small`; downloaded into the data
@@ -389,7 +389,7 @@ way to give rights: a group has permissions, and every member has them.
 | Permission | Allows |
 |---|---|
 | `chat` | talking to ai-os on a channel and in the web console; keeping one's own memories there |
-| `voice` | talking to ai-os by voice: the console's Voice page and voice notes on Slack and Teams (each is transcribed, which costs) |
+| `voice` | talking to ai-os by voice: the console's voice mode and voice notes on Slack and Teams (each is transcribed, which costs) |
 | `mcp` | using ai-os from an MCP client with a token of one's own |
 | `approve` | the family of the two below: answering the tool questions of one's own conversations and of one's teams |
 | `approve_own` | answering the tool questions asked for oneself: in one's own chats, trigger runs, workflow runs and MCP calls (members have it) |

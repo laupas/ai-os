@@ -34,7 +34,7 @@ MISSING = {
 
 
 class SpeechSettingsRoutes(WebRoutes):
-    """Settings → Speech output: who reads ai-os's replies aloud on the voice page
+    """Settings → Speech output: who reads ai-os's replies aloud in voice mode
     (OpenAI, Azure OpenAI, or the same service as transcription), the voice and the
     account keys, as Variables (keys encrypted) with the environment as fallback.
     Read for every reply spoken, so a change needs no restart. Administrators only."""

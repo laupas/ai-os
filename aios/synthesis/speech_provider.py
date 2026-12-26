@@ -2,7 +2,7 @@ from enum import StrEnum
 
 
 class SpeechProvider(StrEnum):
-    """Who turns the reply's text into spoken audio on the voice page."""
+    """Who turns the reply's text into spoken audio in voice mode and the chats."""
 
     OPENAI = "openai"
     AZURE = "azure"

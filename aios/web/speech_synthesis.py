@@ -9,7 +9,7 @@ from aios.web.speech_request import SpeechRequest
 
 log = logging.getLogger(__name__)
 
-# The speech services cap their input near 4096 characters; the voice page sends a
+# The speech services cap their input near 4096 characters; voice mode sends a
 # sentence at a time, so this only ever bites a whole message read from chat.
 MAX_TEXT = 4000
 

@@ -1,4 +1,4 @@
-import { ArrowUp, Loader2, Mic, Paperclip, Square, Upload, X } from "lucide-react";
+import { ArrowUp, AudioLines, Loader2, Mic, Paperclip, Square, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
@@ -30,6 +30,7 @@ export function Composer({
   images: imagesAllowed = false,
   files: filesAllowed = false,
   transcribe,
+  onTalk,
 }: {
   /** Resolves to false when the message did not go: the box gets it back. */
   onSend: (text: string, images: string[], files: { data: string; name: string }[]) => void | boolean | Promise<void | boolean>;
@@ -43,6 +44,8 @@ export function Composer({
   /** PDFs and Excel workbooks. */
   files?: boolean;
   transcribe?: (audio: Blob) => Promise<string>;
+  /** Opens voice mode; offered while the box is empty. */
+  onTalk?: () => void;
 }) {
   const t = useT(chatComposerMessages);
   const [text, setText] = useState("");
@@ -348,9 +351,15 @@ export function Composer({
               <Square className="size-3.5" />
             </Button>
           ) : null}
-          <Button size="icon" className="rounded-full" onClick={() => void send()} disabled={!canSend} aria-label={t("send")}>
-            <ArrowUp />
-          </Button>
+          {onTalk && !canSend && !preparing && recording === "off" ? (
+            <Button size="icon" className="rounded-full" onClick={onTalk} aria-label={t("talk")} title={t("talk")}>
+              <AudioLines />
+            </Button>
+          ) : (
+            <Button size="icon" className="rounded-full" onClick={() => void send()} disabled={!canSend} aria-label={t("send")}>
+              <ArrowUp />
+            </Button>
+          )}
         </div>
       </div>
     </div>

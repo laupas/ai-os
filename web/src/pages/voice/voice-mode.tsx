@@ -1,12 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, Mic, MicOff, Plus, Settings2, Volume2 } from "lucide-react";
+import { Loader2, Mic, MicOff, Settings2, Volume2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { api, type ConversationEvent } from "@/lib/api";
 import { transcribe } from "@/lib/transcribe";
 import type { VoiceStatus } from "@/lib/synthesize";
-import { href } from "@/lib/router";
-import { useFavicon } from "@/lib/use-favicon";
 import { cn } from "@/lib/utils";
 import { Markdown } from "@/pages/chat/markdown";
 import { AskCard } from "@/pages/chat/message-views";
@@ -14,6 +13,7 @@ import { matchOption } from "@/pages/voice/option-matcher";
 import { Speaker } from "@/pages/voice/speaker";
 import { language, locale, tr, useT } from "@/i18n/i18n";
 import { LANGUAGES, nativeName, type Language } from "@/i18n/languages";
+import { commonMessages } from "@/i18n/messages/common";
 import { voicePageMessages } from "@/i18n/messages/voice-page";
 import { VoiceListener, type ListenerStats } from "@/pages/voice/voice-listener";
 
@@ -82,10 +82,26 @@ function spokenQuestion(ask: Ask): string {
  * listen again. Speaking up while it talks or works cuts it off: "stopp" alone
  * just stops it, anything else stops it and becomes the next message. An agent's
  * question is read out and may be answered by voice; permission for a tool is read
- * out but waits for a tap. */
-export function VoicePage() {
+ * out but waits for a tap.
+ *
+ * Lies over the chat it was opened from and carries that conversation on, or starts
+ * one with the first thing said. What was said is in the chat once it closes. */
+export function VoiceMode({
+  conversationId: existing = null,
+  agent = null,
+  autoStart,
+  onClose,
+}: {
+  conversationId?: string | null;
+  /** Who a new conversation is with; null for the orchestrator. */
+  agent?: string | null;
+  /** Listen at once: only when opened by a tap, which browsers want for audio. */
+  autoStart: boolean;
+  /** Told the conversation, if there is one by then. */
+  onClose: (conversationId: string | null) => void;
+}) {
   const t = useT(voicePageMessages);
-  useFavicon("/static/voice-icon.svg");
+  const common = useT(commonMessages);
   const { data: status, error: statusError } = useQuery({
     queryKey: ["voice"],
     queryFn: () => api<VoiceStatus>("GET", "/api/voice"),
@@ -97,14 +113,15 @@ export function VoicePage() {
   const [streamed, setStreamed] = useState("");
   const [step, setStep] = useState<string | null>(null);
   const [asks, setAsks] = useState<Ask[]>([]);
-  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [conversationId, setConversationId] = useState<string | null>(existing);
   const [error, setError] = useState<string | null>(null);
   const [showVoices, setShowVoices] = useState(false);
 
   const listener = useRef<VoiceListener | null>(null);
   const speaker = useRef(new Speaker());
   const phaseRef = useRef<Phase>("off");
-  const idRef = useRef<string | null>(null);
+  const idRef = useRef<string | null>(existing);
+  const closed = useRef(false);
   // The reply being written: what has arrived since the last restart, how much of
   // it is already queued for speaking, and whether the user cut it off.
   const reply = useRef({ segment: "", spoken: 0, muted: false });
@@ -215,7 +232,7 @@ export function VoicePage() {
       setPhase("thinking");
       try {
         if (idRef.current === null) {
-          const { id } = await api<{ id: string }>("POST", "/api/conversations", { text, voice: true });
+          const { id } = await api<{ id: string }>("POST", "/api/conversations", { text, voice: true, agent });
           idRef.current = id;
           setConversationId(id);
         } else {
@@ -227,7 +244,7 @@ export function VoicePage() {
         listen();
       }
     },
-    [listen, setPhase],
+    [agent, listen, setPhase],
   );
 
   const heard = useCallback(
@@ -235,6 +252,7 @@ export function VoicePage() {
       setPhase("transcribing");
       try {
         const text = await transcribe(audio);
+        if (closed.current) return;
         const ask = pendingAsk.current;
         if (NOISE.test(text)) {
           if (ask) {
@@ -306,14 +324,6 @@ export function VoicePage() {
     bottom.current?.scrollIntoView({ block: "end" });
   }, [entries, streamed, asks]);
 
-  useEffect(
-    () => () => {
-      listener.current?.close();
-      speaker.current.cancel();
-    },
-    [],
-  );
-
   // The server voice to speak with: the one this browser remembers, else the default
   // an administrator chose; null when no server voice is set up, so the browser's own
   // voices read the reply instead.
@@ -326,6 +336,7 @@ export function VoicePage() {
   }, [serverVoice]);
 
   const start = async () => {
+    if (listener.current) return; // the browser is still asking for the microphone
     setError(null);
     speaker.current.unlock();
     const l = new VoiceListener({
@@ -339,12 +350,14 @@ export function VoicePage() {
       },
       onUtterance: (audio) => void heard(audio),
     });
+    listener.current = l;
     try {
       await l.open();
-      listener.current = l;
-      listen();
+      if (listener.current === l) listen();
     } catch (e) {
       l.close();
+      if (listener.current !== l) return;
+      listener.current = null;
       setError(tr(voicePageMessages)("noMicrophone", { error: (e as Error).message }));
     }
   };
@@ -357,14 +370,25 @@ export function VoicePage() {
     listen();
   };
 
-  const end = () => {
-    pendingAsk.current = null;
-    listener.current?.close();
-    listener.current = null;
-    speaker.current.cancel();
-    setLevel(0);
-    setPhase("off");
-  };
+  const close = () => onClose(idRef.current);
+  const latest = useRef({ start, close });
+  latest.current = { start, close };
+  useEffect(() => {
+    const voice = speaker.current;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") latest.current.close();
+    };
+    closed.current = false;
+    window.addEventListener("keydown", onKey);
+    if (autoStart && VoiceListener.supported() && Speaker.supported()) void latest.current.start();
+    return () => {
+      closed.current = true;
+      window.removeEventListener("keydown", onKey);
+      listener.current?.close();
+      listener.current = null;
+      voice.cancel();
+    };
+  }, [autoStart]);
 
   const tap = async () => {
     if (phase === "off") return start();
@@ -373,21 +397,6 @@ export function VoicePage() {
     if (phase === "thinking" && idRef.current) {
       await api("POST", `/api/conversations/${encodeURIComponent(idRef.current)}/stop`).catch(() => undefined);
     }
-  };
-
-  const restart = () => {
-    idRef.current = null;
-    setConversationId(null);
-    setEntries([]);
-    setAsks([]);
-    setStreamed("");
-    setStep(null);
-    reply.current = { segment: "", spoken: 0, muted: true };
-    pendingAsk.current = null;
-    turnRunning.current = false;
-    stoppedReplies.current = 0;
-    speaker.current.cancel();
-    if (phase !== "off") listen();
   };
 
   const supported = VoiceListener.supported() && Speaker.supported();
@@ -401,20 +410,16 @@ export function VoicePage() {
   const busy = phase === "transcribing" || phase === "thinking";
   const Icon = phase === "off" ? MicOff : busy ? Loader2 : phase === "speaking" ? Volume2 : Mic;
 
-  return (
-    <div className="flex h-full flex-col">
+  // A portal: a blurred header or composer would make `fixed` mean "inside it".
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label={t("title")} className="fixed inset-0 z-50 flex flex-col bg-background pt-[env(safe-area-inset-top)]">
       <div className="flex items-center gap-2 border-b px-4 py-2">
         <h1 className="flex-1 text-lg font-semibold">{t("title")}</h1>
-        {conversationId ? (
-          <a className="text-xs text-muted-foreground underline" href={href("chat", conversationId)}>
-            {t("openInChat")}
-          </a>
-        ) : null}
-        <Button size="sm" variant="ghost" onClick={() => setShowVoices((s) => !s)} title={t("voices")}>
+        <Button size="sm" variant="ghost" onClick={() => setShowVoices((s) => !s)} title={t("voices")} aria-label={t("voices")}>
           <Settings2 className="size-4" />
         </Button>
-        <Button size="sm" variant="outline" onClick={restart} disabled={entries.length === 0}>
-          <Plus className="size-4" /> {t("new")}
+        <Button size="sm" variant="ghost" onClick={close} title={common("close")} aria-label={common("close")}>
+          <X className="size-4" />
         </Button>
       </div>
 
@@ -494,14 +499,15 @@ export function VoicePage() {
             </button>
             <p className="text-sm text-muted-foreground">{phase === "thinking" && step ? step : t(LABELS[phase])}</p>
             {phase !== "off" ? (
-              <Button size="sm" variant="ghost" onClick={end}>
+              <Button size="sm" variant="ghost" onClick={close}>
                 {t("end")}
               </Button>
             ) : null}
           </>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

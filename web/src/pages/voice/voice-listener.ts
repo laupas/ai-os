@@ -59,6 +59,7 @@ export class VoiceListener {
   private stream: MediaStream | null = null;
   private context: AudioContext | null = null;
   private processor: ScriptProcessorNode | null = null;
+  private closed = false;
   private listening = false;
   private mode: ListenMode = "normal";
   private background = 0.01;
@@ -83,26 +84,30 @@ export class VoiceListener {
   async open(): Promise<void> {
     const Ctx = audioContextClass();
     if (!Ctx) throw new Error("no audio support");
-    // iOS: the context must be created and resumed inside the tap, before any
-    // await — a context made after getUserMedia stays suspended, so no audio
-    // frames arrive and nothing is ever heard. resume() is started here, in the
-    // gesture, and awaited below.
+    // iOS: made and resumed inside the tap, before any await. One made after
+    // getUserMedia may stay suspended, and then no sound ever arrives. Not awaited:
+    // without a tap, resume() may never settle.
     const context = new Ctx();
-    const resuming = context.resume();
-    this.stream = await navigator.mediaDevices.getUserMedia({
+    this.context = context;
+    void context.resume().catch(() => undefined);
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
-    await resuming.catch(() => undefined);
-    await context.resume().catch(() => undefined); // iOS can suspend it again meanwhile
+    if (this.closed) {
+      // Closed while the browser was still asking: the microphone must not stay on.
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    this.stream = stream;
+    void context.resume().catch(() => undefined); // iOS can suspend it again meanwhile
     // ScriptProcessorNode is deprecated, but it runs everywhere without a worklet file.
     const processor = context.createScriptProcessor(FRAME, 1, 1);
     processor.onaudioprocess = (e) => this.frame(e.inputBuffer.getChannelData(0), context.sampleRate);
     const silent = context.createGain();
     silent.gain.value = 0; // a processor only runs while connected to the output
-    context.createMediaStreamSource(this.stream).connect(processor);
+    context.createMediaStreamSource(stream).connect(processor);
     processor.connect(silent);
     silent.connect(context.destination);
-    this.context = context;
     this.processor = processor;
   }
 
@@ -139,6 +144,7 @@ export class VoiceListener {
   }
 
   close(): void {
+    this.closed = true;
     this.pause();
     this.processor?.disconnect();
     this.stream?.getTracks().forEach((t) => t.stop());

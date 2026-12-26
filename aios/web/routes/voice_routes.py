@@ -14,7 +14,7 @@ class VoiceRoutes(WebRoutes):
     into speech.
 
     The browser records what was said and posts it as the raw request body; the
-    transcript comes back. The voice page sends it as a chat message marked as voice
+    transcript comes back. Voice mode sends it as a chat message marked as voice
     and, when a server voice is set up, posts the reply's text to `/speech` and plays
     the audio that comes back (otherwise it falls back to the browser's own voices).
     Both cost, so both take the `voice` permission.

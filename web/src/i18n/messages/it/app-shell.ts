@@ -6,7 +6,6 @@ export default {
   groupBuild: "Costruire",
   groupOperate: "Gestione",
   navChat: "Chat",
-  navVoice: "Voce",
   navApprovals: "Approvazioni",
   navGoals: "Obiettivi",
   navMemories: "Memorie",
