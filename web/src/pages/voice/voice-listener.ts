@@ -41,6 +41,12 @@ export interface ListenerStats {
 
 export type ListenMode = "normal" | "interrupt";
 
+/** `AudioContext`, or Safari's prefixed one on older iOS. */
+function audioContextClass(): typeof AudioContext | undefined {
+  if (typeof window === "undefined") return undefined;
+  return window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+}
+
 export interface ListenerEvents {
   /** 0..1, for a meter. */
   onLevel(level: number): void;
@@ -70,16 +76,24 @@ export class VoiceListener {
   constructor(private readonly events: ListenerEvents) {}
 
   static supported(): boolean {
-    return Boolean(navigator.mediaDevices?.getUserMedia) && typeof AudioContext !== "undefined";
+    return Boolean(navigator.mediaDevices?.getUserMedia) && audioContextClass() !== undefined;
   }
 
   /** Asks for the microphone. Call from a tap: browsers want a gesture for audio. */
   async open(): Promise<void> {
+    const Ctx = audioContextClass();
+    if (!Ctx) throw new Error("no audio support");
+    // iOS: the context must be created and resumed inside the tap, before any
+    // await — a context made after getUserMedia stays suspended, so no audio
+    // frames arrive and nothing is ever heard. resume() is started here, in the
+    // gesture, and awaited below.
+    const context = new Ctx();
+    const resuming = context.resume();
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
-    const context = new AudioContext();
-    await context.resume();
+    await resuming.catch(() => undefined);
+    await context.resume().catch(() => undefined); // iOS can suspend it again meanwhile
     // ScriptProcessorNode is deprecated, but it runs everywhere without a worklet file.
     const processor = context.createScriptProcessor(FRAME, 1, 1);
     processor.onaudioprocess = (e) => this.frame(e.inputBuffer.getChannelData(0), context.sampleRate);
