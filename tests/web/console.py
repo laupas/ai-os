@@ -551,7 +551,7 @@ class Console:
             OpenAiTranscriber(self.voice_settings),
             AzureOpenAiTranscriber(self.voice_settings),
         )
-        self.speech_settings = SpeechSettings(self.variable_resolver, self.voice_settings)
+        self.speech_settings = SpeechSettings(self.variable_resolver)
         self.speech_synthesizer = SelectedSynthesizer(
             self.speech_settings,
             OpenAiSynthesizer(self.speech_settings),

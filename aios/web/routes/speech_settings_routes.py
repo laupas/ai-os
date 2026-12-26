@@ -55,6 +55,7 @@ class SpeechSettingsRoutes(WebRoutes):
         app.router.add_get("/api/settings/speech", self._read)
         app.router.add_put("/api/settings/speech", self._save)
         app.router.add_post("/api/settings/speech/check", self._check)
+        app.router.add_post("/api/settings/speech/sample", self._sample)
 
     async def _read(self, request: web.Request) -> web.Response:
         WebAuth.caller(request, Permission.ADMINISTER)
@@ -99,9 +100,22 @@ class SpeechSettingsRoutes(WebRoutes):
             {"ok": True, "detail": f"works, {len(audio) // 1024} KB in {seconds:.1f} s"}
         )
 
+    async def _sample(self, request: web.Request) -> web.Response:
+        """A short greeting spoken with the chosen voice (`?voice=`, the saved one
+        otherwise), as MP3, so an administrator can hear how a voice sounds before
+        saving it. Uses the saved service and keys."""
+        WebAuth.caller(request, Permission.ADMINISTER)
+        if not self._synthesizer.is_available():
+            raise web.HTTPServiceUnavailable(text=MISSING[self._settings.provider()])
+        voice = SpeechVoices.clean(request.query.get("voice") or self._settings.voice())
+        try:
+            audio = await self._synthesizer.synthesize(SAMPLE, voice)
+        except Exception as exc:  # noqa: BLE001 - whatever failed is what the admin needs to hear about
+            raise web.HTTPBadGateway(text=str(exc)[:300]) from exc
+        return web.Response(body=audio, content_type="audio/mpeg")
+
     def _state(self) -> dict:
         return {
-            "chosen": self._settings.chosen(),
             "provider": self._settings.provider(),
             "available": self._synthesizer.is_available(),
             "voice": self._settings.voice(),

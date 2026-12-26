@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, CheckCircle2, Download, Loader2, PlugZap, Plus, RefreshCw, Save, Trash2, X, XCircle } from "lucide-react";
+import { BookOpen, CheckCircle2, Download, Loader2, PlugZap, Plus, RefreshCw, Save, Trash2, Volume2, X, XCircle } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { AI_NOTICE } from "@/components/ai-notice";
@@ -1083,7 +1083,6 @@ export function VoicePanel() {
 // ─── Speech output ────────────────────────────────────────────────────────────
 
 interface SpeechState {
-  chosen: "follow" | "openai" | "azure" | "off";
   provider: "openai" | "azure" | "off";
   available: boolean;
   voice: string;
@@ -1091,7 +1090,7 @@ interface SpeechState {
   fields: VoiceField[];
 }
 
-const SPEECH_PROVIDERS: SpeechState["chosen"][] = ["follow", "openai", "azure", "off"];
+const SPEECH_PROVIDERS: SpeechState["provider"][] = ["openai", "azure", "off"];
 
 export function SpeechOutputPanel() {
   const queryClient = useQueryClient();
@@ -1102,6 +1101,7 @@ export function SpeechOutputPanel() {
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [checked, setChecked] = useState<{ ok: boolean; detail: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [playing, setPlaying] = useState(false);
   const t = useT(settingsSectionsMessages);
   if (!data) return error ? <ErrorBox error={error} /> : <Loading />;
   const field = (name: string) => data.fields.find((f) => f.variable === name)!;
@@ -1111,9 +1111,7 @@ export function SpeechOutputPanel() {
     setDraft((d) => ({ ...d, [name]: value }));
     setChecked(null);
   };
-  const chosen = (draft.AIOS_SPEAK_PROVIDER as SpeechState["chosen"] | undefined) ?? data.chosen;
-  // When "same as transcription" is chosen, what it resolves to (approximate until saved).
-  const resolved = chosen === "follow" ? data.provider : chosen;
+  const resolved = (draft.AIOS_SPEAK_PROVIDER as SpeechState["provider"] | undefined) ?? data.provider;
   const changes = Object.fromEntries(Object.entries(draft).filter(([name, value]) => value.trim() && value.trim() !== saved(name)));
   const dirty = Object.keys(changes).length > 0;
   const replace = (state: SpeechState) => queryClient.setQueryData(["settings-speech"], state);
@@ -1135,6 +1133,26 @@ export function SpeechOutputPanel() {
       setChecked({ ok: false, detail: (e as Error).message });
     } finally {
       setBusy(false);
+    }
+  };
+  // Plays a greeting with the voice picked in the dropdown (saved service and keys),
+  // so the voice can be heard before it is saved.
+  const listen = async (voice: string) => {
+    setPlaying(true);
+    try {
+      const response = await fetch(`/api/settings/speech/sample?voice=${encodeURIComponent(voice)}`, {
+        method: "POST",
+        headers: { "X-Aios": "1" },
+      });
+      if (!response.ok) throw new Error((await response.text()) || response.statusText);
+      const url = URL.createObjectURL(await response.blob());
+      const audio = new Audio(url);
+      audio.addEventListener("ended", () => URL.revokeObjectURL(url));
+      await audio.play();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setPlaying(false);
     }
   };
 
@@ -1172,14 +1190,14 @@ export function SpeechOutputPanel() {
         <span className="flex items-center gap-2">
           {t("service")} <code className="text-xs font-normal text-muted-foreground">AIOS_SPEAK_PROVIDER</code> {source(field("AIOS_SPEAK_PROVIDER"))}
         </span>
-        <NativeSelect className="w-64" value={chosen} onChange={(e) => set("AIOS_SPEAK_PROVIDER", e.target.value)}>
+        <NativeSelect className="w-64" value={resolved} onChange={(e) => set("AIOS_SPEAK_PROVIDER", e.target.value)}>
           {SPEECH_PROVIDERS.map((p) => (
             <option key={p} value={p}>
-              {p === "follow" ? t("speechFollow") : p === "off" ? t("speechOff") : p === "openai" ? "OpenAI" : "Azure OpenAI"}
+              {p === "off" ? t("speechOff") : p === "openai" ? "OpenAI" : "Azure OpenAI"}
             </option>
           ))}
         </NativeSelect>
-        <Hint>{chosen === "follow" ? t("hintSpeechFollow") : chosen === "off" ? t("hintSpeechOff") : chosen === "openai" ? t("hintSpeechOpenai") : t("hintSpeechAzure")}</Hint>
+        <Hint>{resolved === "off" ? t("hintSpeechOff") : resolved === "openai" ? t("hintSpeechOpenai") : t("hintSpeechAzure")}</Hint>
       </Label>
 
       {resolved !== "off" ? (
@@ -1187,13 +1205,24 @@ export function SpeechOutputPanel() {
           <span className="flex items-center gap-2">
             {t("speechVoiceLabel")} <code className="text-xs font-normal text-muted-foreground">AIOS_SPEAK_VOICE</code> {source(field("AIOS_SPEAK_VOICE"))}
           </span>
-          <NativeSelect className="w-64" value={current("AIOS_SPEAK_VOICE") || data.voice} onChange={(e) => set("AIOS_SPEAK_VOICE", e.target.value)}>
-            {data.voices.map((v) => (
-              <option key={v} value={v}>
-                {v}
-              </option>
-            ))}
-          </NativeSelect>
+          <span className="flex flex-wrap items-center gap-2">
+            <NativeSelect className="w-64" value={current("AIOS_SPEAK_VOICE") || data.voice} onChange={(e) => set("AIOS_SPEAK_VOICE", e.target.value)}>
+              {data.voices.map((v) => (
+                <option key={v} value={v}>
+                  {v}
+                </option>
+              ))}
+            </NativeSelect>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void listen(current("AIOS_SPEAK_VOICE") || data.voice)}
+              disabled={playing || !data.available}
+              title={data.available ? undefined : t("saveThenTest")}
+            >
+              {playing ? <Loader2 className="animate-spin" /> : <Volume2 />} {t("speechListen")}
+            </Button>
+          </span>
           <Hint>{t("speechVoiceHint")}</Hint>
         </Label>
       ) : null}

@@ -155,7 +155,6 @@ class ApplicationContainer(containers.DeclarativeContainer):
     synthesis = providers.Container(
         SynthesisContainer,
         resolver=variables.resolver,
-        transcription_settings=transcription.settings,
     )
     imaging = providers.Container(
         ImagingContainer,

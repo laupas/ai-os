@@ -8,11 +8,8 @@ from aios.synthesis.speech_settings import SpeechSettings
 
 class SynthesisContainer(containers.DeclarativeContainer):
     resolver = providers.Dependency()
-    transcription_settings = providers.Dependency()
 
-    settings = providers.Singleton(
-        SpeechSettings, resolver=resolver, transcription=transcription_settings
-    )
+    settings = providers.Singleton(SpeechSettings, resolver=resolver)
     synthesizer = providers.Singleton(
         SelectedSynthesizer,
         settings=settings,

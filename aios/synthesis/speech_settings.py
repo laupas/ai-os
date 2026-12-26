@@ -1,6 +1,5 @@
 from aios.synthesis.speech_provider import SpeechProvider
 from aios.synthesis.speech_voices import SpeechVoices
-from aios.transcription.transcription_provider import TranscriptionProvider
 from aios.transcription.transcription_settings import TranscriptionSettings
 from aios.variables.variable_resolver import VariableResolver
 
@@ -10,10 +9,10 @@ class SpeechSettings:
     environment as fallback. Read for every reply spoken, so a change needs no
     restart.
 
-    The account keys are the ones Settings → Voice uses for transcription: one
-    OpenAI or Azure OpenAI account serves both ears and voice. The provider follows
-    transcription by default (`FOLLOW`); local transcription has no voice, so it
-    resolves to `OFF` and the browser's own voices read the reply."""
+    The account keys are the ones Settings → Voice uses for transcription, so one
+    OpenAI or Azure OpenAI account serves both ears and voice. The provider is its
+    own choice (OpenAI, Azure OpenAI, or off); it is `OFF` until an administrator
+    picks one, so until then the browser's own voices read the reply."""
 
     PROVIDER = "AIOS_SPEAK_PROVIDER"
     VOICE = "AIOS_SPEAK_VOICE"
@@ -26,18 +25,8 @@ class SpeechSettings:
     SECRET = {OPENAI_KEY, AZURE_KEY}
     DEFAULT_OPENAI_MODEL = "gpt-4o-mini-tts"
 
-    # How the transcription provider maps to a voice provider when speech follows it.
-    _FROM_INPUT = {
-        TranscriptionProvider.OPENAI: SpeechProvider.OPENAI,
-        TranscriptionProvider.AZURE: SpeechProvider.AZURE,
-        TranscriptionProvider.LOCAL: SpeechProvider.OFF,
-    }
-
-    def __init__(
-        self, resolver: VariableResolver | None, transcription: TranscriptionSettings
-    ) -> None:
+    def __init__(self, resolver: VariableResolver | None) -> None:
         self._resolver = resolver
-        self._transcription = transcription
 
     @classmethod
     def names(cls) -> list[str]:
@@ -51,18 +40,10 @@ class SpeechSettings:
             cls.AZURE_KEY,
         ]
 
-    def chosen(self) -> SpeechProvider:
-        """What Settings → Speech output has set (FOLLOW when nothing is chosen)."""
-        value = (self.value(self.PROVIDER) or "").strip().lower()
-        return SpeechProvider(value) if value in set(SpeechProvider) else SpeechProvider.FOLLOW
-
     def provider(self) -> SpeechProvider:
-        """The voice provider in effect: never FOLLOW, which resolves to whatever
-        transcription uses (OFF for the local model, which has no voice)."""
-        chosen = self.chosen()
-        if chosen is SpeechProvider.FOLLOW:
-            return self._FROM_INPUT[self._transcription.provider()]
-        return chosen
+        """The voice provider Settings → Speech output chose (OFF until one is set)."""
+        value = (self.value(self.PROVIDER) or "").strip().lower()
+        return SpeechProvider(value) if value in set(SpeechProvider) else SpeechProvider.OFF
 
     def voice(self) -> str:
         return SpeechVoices.clean(self.value(self.VOICE))
