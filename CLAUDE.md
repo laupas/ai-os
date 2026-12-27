@@ -3,6 +3,37 @@
 Read `README.md` for what ai-os is. This file holds the rules for changing it: how
 work reaches `main`, the code conventions, and the security model.
 
+## Structure
+
+```
+aios/            the service, Python. One folder per domain
+web/             the web console, React and Vite. ai-os serves its build
+runner/          aios-runner, the client that lets another computer run agents
+builtin/         agents and skills that ship with every version
+deploy/azure/    the Deploy to Azure template
+docs/            guides that are too long for the README
+examples/        examples to start from
+tests/           pytest, laid out like aios/. Fakes are in tests/fakes/
+```
+
+Where to look inside `aios/`:
+
+| Subject | Folders |
+|---|---|
+| Start-up and wiring | `__main__.py`, `bootstrap/` |
+| Settings and the configuration repository | `config/`, `config_repo/` |
+| Running an agent's turn | `engine/`, `admission/`, `conversations/`, `steering/`, `progress/` |
+| What an agent can use | `tools/`, `connectors/`, `knowledge/`, `storages/`, `sandbox/`, `runners/` |
+| Permission, rights and cost | `approvals/`, `users/`, `tokens/`, `budgets/`, `usage/`, `audit/` |
+| Where messages come in and go out | `channels/` (one folder per channel), `messaging/` |
+| Work that starts by itself | `triggers/`, `workflows/`, `goals/` |
+| The console's API | `web/` |
+| Persisted models | `entities/` |
+
+Two pairs are easy to mix up: `storage/` is how ai-os keeps its own documents, while
+`storages/` holds the file storages agents work with. `aios/web/` is the Python API,
+while `web/` at the top is the console that calls it.
+
 ## Development workflow
 
 `main` is protected on GitHub. Nobody pushes to it, not even an administrator: every
