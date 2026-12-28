@@ -16,6 +16,7 @@ export function SaveBar({
   onSave,
   onDiscard,
   note,
+  locked,
   children,
 }: {
   dirty: boolean;
@@ -26,6 +27,8 @@ export function SaveBar({
   onDiscard?: () => void;
   /** Shown while there is nothing to save, e.g. when a change applies. */
   note?: ReactNode;
+  /** Why saving is not allowed here: Save stays in sight but disabled, with this as its tooltip. */
+  locked?: string;
   /** More actions, before the status: Delete, History. */
   children?: ReactNode;
 }) {
@@ -50,9 +53,12 @@ export function SaveBar({
           {t("discard")}
         </Button>
       ) : null}
-      <Button type={onSave ? "button" : "submit"} onClick={onSave} disabled={!dirty || busy}>
-        {busy ? <Loader2 className="animate-spin" /> : null} {label ?? common("save")}
-      </Button>
+      {/* A disabled button takes no pointer events, so the wrapper carries the tooltip. */}
+      <span title={locked} className={locked ? "cursor-not-allowed" : undefined}>
+        <Button type={onSave ? "button" : "submit"} onClick={onSave} disabled={!dirty || busy || !!locked}>
+          {busy ? <Loader2 className="animate-spin" /> : null} {label ?? common("save")}
+        </Button>
+      </span>
     </div>
   );
 }

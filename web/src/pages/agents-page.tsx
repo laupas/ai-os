@@ -698,27 +698,22 @@ function AgentForm({ data, name, onReload }: { data: AgentsData; name: string; o
             </Suspense>
           </div>
         </CollapsibleCard>
-        {readOnly ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm text-muted-foreground">{t("fixedReadOnly")}</span>
-            <HistoryButton kind="agents" id={a.name} />
-          </div>
-        ) : (
-          <SaveBar
-            dirty={dirty}
-            busy={save.isPending}
-            label={isNew ? common("create") : common("save")}
-            onDiscard={() => setForm(fresh())}
-            note={t("appliesNextTurn")}
-          >
-            {!isNew && !a.fixed ? (
-              <Button type="button" variant="ghost" className="text-destructive" onClick={remove}>
-                {common("delete")}
-              </Button>
-            ) : null}
-            {isNew ? null : <HistoryButton kind="agents" id={a.name} />}
-          </SaveBar>
-        )}
+        {/* Save stays in sight on a fixed agent too, disabled, and says why. */}
+        <SaveBar
+          dirty={dirty}
+          busy={save.isPending}
+          label={isNew ? common("create") : common("save")}
+          onDiscard={() => setForm(fresh())}
+          note={readOnly ? t("fixedReadOnly") : t("appliesNextTurn")}
+          locked={readOnly ? t("fixedReadOnly") : undefined}
+        >
+          {!isNew && !a.fixed ? (
+            <Button type="button" variant="ghost" className="text-destructive" onClick={remove}>
+              {common("delete")}
+            </Button>
+          ) : null}
+          {isNew ? null : <HistoryButton kind="agents" id={a.name} />}
+        </SaveBar>
       </form>
       {isNew ? null : (
         <AllowRulesList
