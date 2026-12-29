@@ -35,7 +35,8 @@ class ConnectorRelay:
     from the connector's and the tool's names with `UNSAFE` characters replaced.
 
     A failure reaches the runner only as an error the connector sent itself
-    (`MCPError`); any other says just that the connector failed. Its own message
+    (`MCPError`); any other is passed on as one that says just that the connector
+    failed (mcp would otherwise send only "Internal server error"). Its own message
     can hold what must stay here, such as an address with a key in it.
 
     What the connector says beyond its tools (its instructions, notifications)
@@ -66,7 +67,7 @@ class ConnectorRelay:
                 raise
             except Exception as exc:
                 log.warning("the relayed connector %s could not %s: %s", name, doing, exc)
-                raise RuntimeError(FAILED.format(name=name)) from None
+                raise MCPError(types.INTERNAL_ERROR, FAILED.format(name=name)) from None
 
         async def list_tools(
             ctx: Any, params: types.PaginatedRequestParams | None
