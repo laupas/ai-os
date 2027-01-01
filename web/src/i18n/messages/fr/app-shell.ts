@@ -28,5 +28,6 @@ export default {
   more: "Plus",
   goTo: "Aller à une page, un agent ou une conversation",
   goToShortcut: "Aller à une page, un agent ou une conversation ({shortcut})",
+  lockedHint: "{page}: Accessible uniquement lorsque vos droits d'administration sont activés. Cliquez pour les activer.",
   account: "Compte",
 } satisfies Translation<typeof appShellMessages>;

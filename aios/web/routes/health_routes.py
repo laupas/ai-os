@@ -20,6 +20,7 @@ from aios.entities.users.user import User
 from aios.logs.log_reader import LogReader
 from aios.messaging.sender_directory import SenderDirectory
 from aios.storage.collection import Collection
+from aios.users.authorizer import Authorizer
 from aios.web.web_auth import WebAuth
 from aios.web.web_routes import WebRoutes
 
@@ -42,12 +43,14 @@ class HealthRoutes(WebRoutes):
         connectors: ConnectorCatalog,
         build: BuildVersion,
         approver_rights: ApproverRights,
+        authorizer: Authorizer,
         credentials: ClaudeCredentials | None = None,
         live: LiveAppConfig | None = None,
     ) -> None:
         self._config = config
         self._live = live
         self._approver_rights = approver_rights
+        self._authorizer = authorizer
         self._build = build
         self._credentials = credentials
         self._connectors = connectors
@@ -73,6 +76,9 @@ class HealthRoutes(WebRoutes):
                 "name": caller.user.name,
                 "email": caller.account.address,
                 "permissions": sorted(caller.permissions),
+                # What their groups give, switched on or not: the console shows what
+                # switching on would open, greyed out (the rights stay decided here).
+                "eligible": sorted(self._authorizer.eligible_of(caller.user)),
                 "approves": self._approver_rights.any_held(set(caller.permissions)),
                 "chat": "web" in self._channels.names(),
                 "version": self._build.describe(),

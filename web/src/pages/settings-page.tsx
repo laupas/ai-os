@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronRight, Power } from "lucide-react";
+import { ArrowLeft, ChevronRight, Lock, Power } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ErrorBox, Loading, Page, PageHeader } from "@/components/page";
@@ -11,7 +11,9 @@ import { Textarea } from "@/components/ui/input";
 import { tr, useT } from "@/i18n/i18n";
 import { settingsPageMessages } from "@/i18n/messages/settings-page";
 import { api, type Me, type Permission, type Settings } from "@/lib/api";
-import { can, useMe } from "@/lib/use-me";
+import { can, couldHave, useMe } from "@/lib/use-me";
+import { ActivateRightsDialog } from "@/components/rights-activation";
+import { appShellMessages } from "@/i18n/messages/app-shell";
 import { useConfirm } from "@/lib/confirm";
 import { restartAiOs } from "@/lib/restart";
 import { href } from "@/lib/router";
@@ -61,10 +63,23 @@ export const SECTIONS = [
 /** The sections someone without administer may open, by the right that opens each. */
 const OPENED_BY: Record<string, Permission> = { users: "manage_people", groups: "manage_people", teams: "manage_teams" };
 
-/** SECTIONS as far as `me` may open them: all for an administrator. */
-export function sectionsFor(me: Me | undefined) {
-  if (can(me, "administer")) return SECTIONS;
-  return SECTIONS.map((g) => ({ group: g.group, items: g.items.filter((s) => OPENED_BY[s.id] && can(me, OPENED_BY[s.id])) })).filter((g) => g.items.length);
+function opens(id: string, has: (permission: Permission) => boolean): boolean {
+  return has("administer") || Boolean(OPENED_BY[id] && has(OPENED_BY[id]));
+}
+
+type Section = { id: string; label: string; locked?: boolean };
+
+/** SECTIONS as far as `me` may open them: all for an administrator. `withLocked`:
+ * also those only switching on their rights would open, marked `locked`. */
+export function sectionsFor(me: Me | undefined, { withLocked = false }: { withLocked?: boolean } = {}): { group: string; items: Section[] }[] {
+  return SECTIONS.map((g) => ({
+    group: g.group,
+    items: g.items.flatMap((s): Section[] => {
+      if (opens(s.id, (p) => can(me, p))) return [s];
+      if (withLocked && opens(s.id, (p) => couldHave(me, p))) return [{ id: s.id, label: s.label, locked: true }];
+      return [];
+    }),
+  })).filter((g) => g.items.length);
 }
 /** Sections that were merged into another; their old links land there. */
 const MOVED: Record<string, string> = { approvals: "permissions", access: "permissions" };
@@ -94,8 +109,8 @@ export function SettingsPage({ tab }: { tab?: string }) {
       toast.error((e as Error).message);
     }
   };
-  const sections = sectionsFor(me);
-  const all = sections.flatMap((g) => g.items);
+  const sections = sectionsFor(me, { withLocked: true });
+  const all = sections.flatMap((g) => g.items).filter((s) => !s.locked);
   const chosen = all.find((s) => s.id === (tab && (MOVED[tab] ?? tab)));
   const shown = chosen ?? all[0];
   const panel = {
@@ -164,31 +179,49 @@ export function SettingsPage({ tab }: { tab?: string }) {
 }
 
 /** Grouped rows to tap on a phone; on a wider screen a list of links beside the section. */
-function SectionNav({ sections, current, className }: { sections: typeof SECTIONS; current: string; className?: string }) {
+function SectionNav({ sections, current, className }: { sections: { group: string; items: Section[] }[]; current: string; className?: string }) {
   const t = useT(settingsPageMessages);
+  const shell = useT(appShellMessages);
+  const [activating, setActivating] = useState(false);
   return (
     <nav aria-label={t("sectionsNav")} className={cn("space-y-5 md:space-y-4", className)}>
       {sections.map(({ group, items }) => (
         <div key={group}>
           <div className="px-1 pb-1.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase md:px-3 md:pb-1 md:text-[11px]">{group}</div>
           <div className="divide-y overflow-hidden rounded-xl border bg-card md:space-y-0.5 md:divide-y-0 md:overflow-visible md:rounded-none md:border-0 md:bg-transparent">
-            {items.map(({ id, label }) => (
-              <a
-                key={id}
-                href={href("settings", id)}
-                aria-current={id === current ? "page" : undefined}
-                className={cn(
-                  "flex min-h-12 items-center px-4 text-sm hover:bg-accent/50 md:min-h-0 md:rounded-lg md:px-3 md:py-1.5 md:text-muted-foreground md:hover:bg-accent md:hover:text-foreground",
-                  id === current && "md:bg-primary/10 md:font-medium md:text-primary md:hover:bg-primary/15 md:hover:text-primary",
-                )}
-              >
-                <span className="flex-1">{label}</span>
-                <ChevronRight className="size-4 text-muted-foreground md:hidden" />
-              </a>
-            ))}
+            {items.map(({ id, label, locked }) =>
+              locked ? (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setActivating(true)}
+                  title={shell("lockedHint", { page: label })}
+                  aria-label={shell("lockedHint", { page: label })}
+                  aria-disabled
+                  className="flex min-h-12 w-full items-center gap-2 px-4 text-left text-sm text-muted-foreground/60 hover:bg-accent/50 md:min-h-0 md:rounded-lg md:px-3 md:py-1.5"
+                >
+                  <span className="flex-1">{label}</span>
+                  <Lock className="size-3.5" />
+                </button>
+              ) : (
+                <a
+                  key={id}
+                  href={href("settings", id)}
+                  aria-current={id === current ? "page" : undefined}
+                  className={cn(
+                    "flex min-h-12 items-center px-4 text-sm hover:bg-accent/50 md:min-h-0 md:rounded-lg md:px-3 md:py-1.5 md:text-muted-foreground md:hover:bg-accent md:hover:text-foreground",
+                    id === current && "md:bg-primary/10 md:font-medium md:text-primary md:hover:bg-primary/15 md:hover:text-primary",
+                  )}
+                >
+                  <span className="flex-1">{label}</span>
+                  <ChevronRight className="size-4 text-muted-foreground md:hidden" />
+                </a>
+              ),
+            )}
           </div>
         </div>
       ))}
+      <ActivateRightsDialog open={activating} onOpenChange={setActivating} />
     </nav>
   );
 }
