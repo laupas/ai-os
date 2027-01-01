@@ -11,6 +11,7 @@ import {
   ClipboardList,
   Brain,
   LayoutGrid,
+  Lock,
   Search,
   MessagesSquare,
   Plug,
@@ -27,7 +28,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { AccountBox } from "@/components/account-box";
 import { CommandPalette, shortcut } from "@/components/command-palette";
 import { RestartBanner } from "@/components/restart-banner";
-import { ActivationBanner } from "@/components/rights-activation";
+import { ActivateRightsDialog, ActivationBanner } from "@/components/rights-activation";
 import { SecurityBanner } from "@/components/security-banner";
 import { UncommittedBanner } from "@/components/uncommitted-banner";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -36,7 +37,7 @@ import { appShellMessages } from "@/i18n/messages/app-shell";
 import { commonMessages } from "@/i18n/messages/common";
 import { api, type Approval, type ConsolidationReviewItem, type GitOverview, type Me, type Permission } from "@/lib/api";
 import { href } from "@/lib/router";
-import { can, useMe } from "@/lib/use-me";
+import { can, couldHave, useMe } from "@/lib/use-me";
 import { cn } from "@/lib/utils";
 
 const GROUPS = ["Work", "Build", "Operate"] as const;
@@ -52,14 +53,16 @@ interface NavEntry {
   icon: LucideIcon;
   group: (typeof GROUPS)[number];
   needs?: Permission;
-  /** Instead of `needs`, when no single right decides. */
-  shows?: (me: Me | undefined) => boolean;
+  /** Instead of `needs`, when no single right decides; `has` asks for a right. */
+  shows?: (me: Me | undefined, has: (permission: Permission) => boolean) => boolean;
 }
 
 interface NavItem extends Omit<NavEntry, "label"> {
   label: string;
   /** The group's name in the console's language. */
   groupLabel: string;
+  /** Shown greyed out: only switching on their rights (administer and the like) opens it. */
+  locked: boolean;
 }
 
 /** The rights that open the Settings page, each to its own sections (`settings-page.tsx`). */
@@ -91,18 +94,57 @@ export const NAV: NavEntry[] = [
   { id: "logs", label: "navLogs", icon: ScrollText, group: "Operate", needs: "view_logs" },
   { id: "health", label: "navHealth", icon: Activity, group: "Operate", needs: "view_logs" },
   // Administrators get every section; manage_people users and groups, manage_teams teams.
-  { id: "settings", label: "navSettings", icon: Settings, group: "Operate", shows: (me) => SETTINGS_RIGHTS.some((p) => can(me, p)) },
+  { id: "settings", label: "navSettings", icon: Settings, group: "Operate", shows: (_me, has) => SETTINGS_RIGHTS.some(has) },
 ];
 
 /** On a phone these sit in the tab bar at the bottom; everything else is under More. */
 const TABS = ["chat", "approvals"];
 
-export function useNav(): NavItem[] {
+function opens(item: NavEntry, me: Me | undefined, has: (permission: Permission) => boolean): boolean {
+  return item.shows ? item.shows(me, has) : !item.needs || has(item.needs);
+}
+
+/** The pages the caller may open now. `withLocked`: also those only switching on
+ * their rights would open, marked `locked`, so the menu shows them greyed out
+ * rather than hiding them. */
+export function useNav({ withLocked = false }: { withLocked?: boolean } = {}): NavItem[] {
   const t = useT(appShellMessages);
   const { data: me } = useMe();
-  return NAV.filter((item) =>
-    item.shows ? item.shows(me) : !item.needs || can(me, item.needs),
-  ).map((item) => ({ ...item, label: t(item.label), groupLabel: t(GROUP_LABELS[item.group]) }));
+  return NAV.flatMap((item) => {
+    const open = opens(item, me, (p) => can(me, p));
+    const locked = !open && withLocked && opens(item, me, (p) => couldHave(me, p));
+    if (!open && !locked) return [];
+    return [{ ...item, label: t(item.label), groupLabel: t(GROUP_LABELS[item.group]), locked }];
+  });
+}
+
+/** A page only switching on rights opens: greyed out with a lock, saying why;
+ * a click offers to switch them on. */
+function LockedItem({ label, icon: Icon, rail, grid }: { label: string; icon: LucideIcon; rail?: boolean; grid?: boolean }) {
+  const t = useT(appShellMessages);
+  const [open, setOpen] = useState(false);
+  const why = t("lockedHint", { page: label });
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        title={why}
+        aria-label={why}
+        aria-disabled
+        className={cn(
+          "relative flex items-center gap-3 text-left text-sm font-medium text-muted-foreground/60 transition-colors hover:bg-accent/50",
+          grid ? "min-h-12 rounded-xl px-3" : "rounded-lg px-3 py-2.5 md:py-2",
+          rail && "justify-center px-0 xl:justify-start xl:px-3",
+        )}
+      >
+        <Icon className={grid ? "size-5" : "size-4"} />
+        <span className={cn("flex-1", rail && "hidden xl:inline")}>{label}</span>
+        <Lock className={cn("size-3.5", rail && "absolute top-1 right-2 size-3 xl:static xl:size-3.5")} />
+      </button>
+      <ActivateRightsDialog open={open} onOpenChange={setOpen} />
+    </>
+  );
 }
 
 /** What waits for the caller, by menu item: approvals to answer, and memory
@@ -152,7 +194,7 @@ function RunningBranch({ compact }: { compact?: boolean }) {
 /** `rail`: below 1280px only the icons, so a tablet keeps room for the page. */
 function NavList({ current, onPick, rail }: { current: string; onPick?: () => void; rail?: boolean }) {
   const t = useT(appShellMessages);
-  const items = useNav();
+  const items = useNav({ withLocked: true });
   const pending = usePending();
   const groups = GROUPS.map((group) => ({ group, links: items.filter((n) => n.group === group) })).filter((g) => g.links.length);
   return (
@@ -163,30 +205,34 @@ function NavList({ current, onPick, rail }: { current: string; onPick?: () => vo
             {t(GROUP_LABELS[group])}
           </div>
           {rail && i ? <div className="mx-2 my-2 h-px bg-border xl:hidden" /> : null}
-          {links.map(({ id, label, icon: Icon }) => (
-            <a
-              key={id}
-              href={href(id)}
-              onClick={onPick}
-              title={label}
-              aria-label={rail ? label : undefined}
-              aria-current={current === id ? "page" : undefined}
-              className={cn(
-                "relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground md:py-2",
-                rail && "justify-center px-0 xl:justify-start xl:px-3",
-                current === id && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
-              )}
-            >
-              <Icon className="size-4" />
-              <span className={cn("flex-1", rail && "hidden xl:inline")}>{label}</span>
-              {pending[id] ? (
-                <>
-                  <span className={cn("rounded-full bg-destructive px-1.5 text-xs text-white", rail && "hidden xl:inline")}>{pending[id]}</span>
-                  {rail ? <span className="absolute top-1.5 right-2.5 size-2 rounded-full bg-destructive xl:hidden" /> : null}
-                </>
-              ) : null}
-            </a>
-          ))}
+          {links.map(({ id, label, icon: Icon, locked }) =>
+            locked ? (
+              <LockedItem key={id} label={label} icon={Icon} rail={rail} />
+            ) : (
+              <a
+                key={id}
+                href={href(id)}
+                onClick={onPick}
+                title={label}
+                aria-label={rail ? label : undefined}
+                aria-current={current === id ? "page" : undefined}
+                className={cn(
+                  "relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground md:py-2",
+                  rail && "justify-center px-0 xl:justify-start xl:px-3",
+                  current === id && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
+                )}
+              >
+                <Icon className="size-4" />
+                <span className={cn("flex-1", rail && "hidden xl:inline")}>{label}</span>
+                {pending[id] ? (
+                  <>
+                    <span className={cn("rounded-full bg-destructive px-1.5 text-xs text-white", rail && "hidden xl:inline")}>{pending[id]}</span>
+                    {rail ? <span className="absolute top-1.5 right-2.5 size-2 rounded-full bg-destructive xl:hidden" /> : null}
+                  </>
+                ) : null}
+              </a>
+            ),
+          )}
         </div>
       ))}
     </nav>
@@ -232,7 +278,7 @@ function TabBar({ current, onMore }: { current: string; onMore: () => void }) {
 function MoreSheet({ current, open, onOpenChange, onSearch }: { current: string; open: boolean; onOpenChange: (open: boolean) => void; onSearch: () => void }) {
   const t = useT(appShellMessages);
   const { data: me } = useMe();
-  const items = useNav().filter((n) => !TABS.includes(n.id));
+  const items = useNav({ withLocked: true }).filter((n) => !TABS.includes(n.id));
   const pending = usePending();
   const groups = GROUPS.map((group) => ({ group, links: items.filter((n) => n.group === group) })).filter((g) => g.links.length);
   return (
@@ -256,18 +302,22 @@ function MoreSheet({ current, open, onOpenChange, onSearch }: { current: string;
             <div key={group}>
               <div className="px-3 pt-3 pb-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase">{t(GROUP_LABELS[group])}</div>
               <div className="grid grid-cols-2 gap-1">
-                {links.map(({ id, label, icon: Icon }) => (
-                  <a
-                    key={id}
-                    href={href(id)}
-                    onClick={() => onOpenChange(false)}
-                    className={cn("flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium hover:bg-accent", current === id && "bg-primary/10 text-primary")}
-                  >
-                    <Icon className="size-5 text-muted-foreground" />
-                    <span className="flex-1">{label}</span>
-                    {pending[id] ? <span className="rounded-full bg-destructive px-1.5 text-xs text-white">{pending[id]}</span> : null}
-                  </a>
-                ))}
+                {links.map(({ id, label, icon: Icon, locked }) =>
+                  locked ? (
+                    <LockedItem key={id} label={label} icon={Icon} grid />
+                  ) : (
+                    <a
+                      key={id}
+                      href={href(id)}
+                      onClick={() => onOpenChange(false)}
+                      className={cn("flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium hover:bg-accent", current === id && "bg-primary/10 text-primary")}
+                    >
+                      <Icon className="size-5 text-muted-foreground" />
+                      <span className="flex-1">{label}</span>
+                      {pending[id] ? <span className="rounded-full bg-destructive px-1.5 text-xs text-white">{pending[id]}</span> : null}
+                    </a>
+                  ),
+                )}
               </div>
             </div>
           ))}

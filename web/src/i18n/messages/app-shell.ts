@@ -28,5 +28,6 @@ export const appShellMessages = defineMessages("app-shell", {
   more: "More",
   goTo: "Go to a page, agent or conversation",
   goToShortcut: "Go to a page, agent or conversation ({shortcut})",
+  lockedHint: "{page}: Only open while your administrator rights are switched on. Click to switch them on.",
   account: "Account",
 });

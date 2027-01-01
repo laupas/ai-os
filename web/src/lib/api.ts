@@ -65,6 +65,9 @@ export interface Me {
   name: string;
   email: string;
   permissions: Permission[];
+  /** What their groups give, switched on or not: `permissions` plus the powerful
+   * rights (and what they bring) still to switch on. */
+  eligible: Permission[];
   /** Whether some approval is theirs to answer: `approve`, or the right that writes
    * what an agent asks to write (shared memories, users). */
   approves: boolean;

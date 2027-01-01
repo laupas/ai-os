@@ -26,6 +26,18 @@ function useRefreshRights() {
   return () => queryClient.invalidateQueries();
 }
 
+/** The "Switch on rights" dialog on its own, for whatever opens it (a locked menu item). */
+export function ActivateRightsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { data } = useActivation();
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        {open && data?.activatable.length ? <ActivateForm activatable={data.activatable} onDone={() => onOpenChange(false)} /> : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** "Switch on rights…" in the account box, for whoever's groups give a powerful
  * right: which, for how long, and why (rights on demand, like PIM). */
 export function ActivateRightsButton() {

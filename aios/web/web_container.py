@@ -539,6 +539,7 @@ class WebContainer(containers.DeclarativeContainer):
             connectors=connector_catalog,
             build=providers.Singleton(BuildVersion),
             approver_rights=providers.Singleton(ApproverRights, registry=collection_registry),
+            authorizer=authorizer,
             credentials=claude_credentials,
             live=live_config,
         ),
